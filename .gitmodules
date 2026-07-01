@@ -1,0 +1,4 @@
+[submodule "sglang"]
+	path = sglang
+	url = https://github.com/meituan-longcat/omni-flow-sglang.git
+	branch = omni_flow_v0.5.10

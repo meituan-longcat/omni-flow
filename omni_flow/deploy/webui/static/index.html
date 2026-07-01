@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>omni-flow webui</title>
+<link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <div class="brand">
+      <div>
+        <h1>omni-flow</h1>
+        <div class="sub">text / image / audio / video → streaming text + audio</div>
+      </div>
+    </div>
+    <div class="topright">
+      <label class="toggle"><input type="checkbox" id="realtime-toggle"><span>realtime</span></label>
+      <select id="audio-format" class="mini-sel" title="server audio chunk encoding">
+        <option value="auto">audio: auto</option>
+        <option value="pcm16_24k">pcm16 24k</option>
+        <option value="pcm16_16k">pcm16 16k</option>
+        <option value="wav">wav</option>
+        <option value="mp3">mp3/opus</option>
+      </select>
+      <span class="status" id="status">
+        <span class="row"><span class="lab">backend</span><span id="status-backend">?</span></span>
+        <span class="row"><span class="lab">ttft</span><span id="status-ttft">-</span></span>
+        <span class="row"><span class="lab">tok</span><span id="status-tok">0</span></span>
+      </span>
+    </div>
+  </div>
+
+  <div class="chat" id="chat"></div>
+
+  <div class="composer">
+    <div class="attachments" id="attachments"></div>
+    <div class="composer-row">
+      <button class="btn icon" id="btn-image" title="upload image">
+        <svg viewBox="0 0 24 24"><path d="M21 19V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2zm-13.5-7l2.5 3 3.5-4.5 4.5 6H5l2.5-4.5z"/></svg>
+      </button>
+      <button class="btn icon" id="btn-audio" title="upload audio">
+        <svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
+      </button>
+      <button class="btn icon" id="btn-video" title="upload video">
+        <svg viewBox="0 0 24 24"><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11l-4 4z"/></svg>
+      </button>
+      <button class="btn icon" id="btn-record" title="record voice">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/></svg>
+      </button>
+      <button class="btn icon" id="btn-camera" title="camera (1fps frames)">
+        <svg viewBox="0 0 24 24"><path d="M9 3L7.17 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.17L15 3H9zm3 14a5 5 0 1 1 0-10 5 5 0 0 1 0 10z"/></svg>
+      </button>
+      <textarea id="msg" placeholder="message..." rows="1"></textarea>
+      <button class="btn primary" id="btn-send">send</button>
+      <button class="btn danger hidden" id="btn-stop">stop</button>
+    </div>
+  </div>
+
+  <video id="cam-preview" class="cam-preview hidden" autoplay playsinline muted></video>
+
+  <input type="file" id="file-image" accept="image/*" hidden>
+  <input type="file" id="file-audio" accept="audio/*" hidden>
+  <input type="file" id="file-video" accept="video/*" hidden>
+</div>
+
+<script type="module" src="/static/app.js"></script>
+</body>
+</html>

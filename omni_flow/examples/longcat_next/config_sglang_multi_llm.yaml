@@ -1,0 +1,80 @@
+llm_text:
+  backend_params:
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    json_model_override_args:
+      omni_architectures: ${OMNI_FLOW_ARCHITECTURES}
+      onmi_extra_info:
+        context:
+          num_multi_ids: 8
+          visual_enable: False
+          audio_enable: False
+          use_oe: True
+        input_processor:
+          enable_cuda_graph: False
+        output_processor:
+          enable_cuda_graph: False
+          image_head_enable: True
+          audio_head_enable: True
+      num_multi_ids: 8
+      vocab_size: 131125
+      rope_scaling: null
+    nnodes: 1
+    tensor_parallel_size: 4
+    data_parallel_size: 1
+    expert_parallel_size: 4
+    base_gpu_id: 0
+    trust_remote_code:
+    port: 8008
+    max_total_tokens: 9999999
+    chunked_prefill_size: 8192
+    mem_fraction_static: 0.85
+    host: 0.0.0.0
+    schedule_conservativeness: 5
+    max_running_requests: 16
+    log_level: info
+    attention_backend: flashmla
+    decode_log_interval: 10
+    watchdog_timeout: 9999999
+    disable-overlap-schedule:
+    cuda_graph_max_bs: 16
+    load_balance_method: round_robin
+    # stream_output:
+    flashinfer_mla_disable_ragged:
+    # disable_cuda_graph:
+
+    request_cache_config:
+      request_cache_name_dtype_dim:
+        [
+          "multi_tokens,int64,8",
+          "history_input_embs,bfloat16,${OMNI_FLOW_MODEL_HIDDEN_SIZE}",
+        ]
+      request_cache_input_names: ["history_input_embs"]
+      request_cache_output_names:
+        ["multi_tokens", "history_input_embs"]
+      request_cache_server_output_names: ["multi_tokens"]
+
+# llm_img / llm_aud 继承 llm_text 全部配置，仅覆盖端口号与对应模态开关
+llm_img:
+  __extends__: llm_text
+  backend_params:
+    port: 8009
+    json_model_override_args:
+      onmi_extra_info:
+        context:
+          visual_enable: True
+        output_processor:
+          enable_cuda_graph: True
+
+llm_aud:
+  __extends__: llm_text
+  backend_params:
+    port: 8010
+    json_model_override_args:
+      onmi_extra_info:
+        context:
+          audio_enable: True
+        output_processor:
+          enable_cuda_graph: True
+
+entry:
+  max_running_requests: 16

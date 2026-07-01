@@ -1,0 +1,2 @@
+assets/* filter=lfs diff=lfs merge=lfs -text
+omni_flow/examples/longcat_next/assets/* filter=lfs diff=lfs merge=lfs -text

@@ -1,0 +1,102 @@
+# HunyuanImage-3 e2e resource layout（单 graph，五 Role；2 卡共享部署）。
+#
+# 单一 resource_group ``e2e_group`` 同时持有 understanding 链路（llm + vision）
+# 与 image generation 链路（diffusion + vae + entry），共享 2 张 H20-3e：
+#   layer 0  llm        TP=2 单 actor，CUDA_VISIBLE_DEVICES=0,1
+#   layer 1  diffusion  TP=2 单 actor 共享同 2 卡（layer co-locate）
+#   layer 2  vision     1 卡 actor，按 yaml 顺序拿到 cuda:0
+#   layer 2  vae    1 卡 actor，按 yaml 顺序拿到 cuda:1
+# 同 layer 多 role 时框架按 ``accelerator`` 顺序顺次切分 PG 的 local cuda id；
+# 用户代码无需自己读 CUDA_VISIBLE_DEVICES 选卡。
+
+resources:
+  resource_groups:
+    - name: e2e_group
+      min_group_count: 1
+      accelerator_kind: GPU
+
+      memory_manager:
+        # hbm_capacity_gb: [2, 2]
+        cpu_capacity_gb: 8
+        global_params_cpu_radio: 2
+        global_params_ssd_radio: 0.0
+        disaggregation_ib_device: ${OMNI_FLOW_IB_DEVICE}
+
+      roles:
+        # ── understanding LLM (TP=2, cuda:0,1) ────────────────────────
+        - name: llm
+          role_class: omni_flow.examples.hunyuan_image3_pipeline.role_impl.hunyuan_image3_llm.HunyuanImage3LlmBackend
+          resource:
+            replicas: 1
+            accelerator: 2
+            layer: 0
+          ray_actor_options:
+            env_vars:
+              SERVING_APPKEY: "com.sankuai.llm.multimodal.worker"
+              OMNI_FLOW_MODEL_ROOT: "${OMNI_FLOW_HUNYUAN3_MODEL_ROOT}"
+              OMNI_FLOW_ARCHITECTURES: "HunyuanImage3ForCausalLM"
+              OMNI_FLOW_MODEL_NAME: "hunyuan-image3"
+              SGLANG_EXTERNAL_MODEL_PACKAGE: "omni_flow.examples.hunyuan_image3_pipeline.role_impl.modeling"
+        # ── Diffusion (TP=2, 共享 cuda:0,1 与 llm) — 内嵌 sglang Engine + LLM-backbone ──
+        - name: diffusion
+          role_class: omni_flow.examples.hunyuan_image3_pipeline.role_impl.hunyuan_image3_diffusion.HunyuanImage3DiffusionBackend
+          resource:
+            replicas: 1
+            accelerator: 2
+            layer: 1
+          ray_actor_options:
+            env_vars:
+              SERVING_APPKEY: "com.sankuai.llm.multimodal.worker"
+              OMNI_FLOW_HUNYUAN3_MODEL_ROOT: "${OMNI_FLOW_HUNYUAN3_MODEL_ROOT}"
+              # LLM-backbone is activated by the diffusion role's
+              # ``llm_backbone_params`` config block; the backend bridges
+              # subprocess itself, so no env var is needed here.
+              PYTORCH_CUDA_ALLOC_CONF: "expandable_segments:True"
+              SGLANG_EXTERNAL_MODEL_PACKAGE: "omni_flow.examples.hunyuan_image3_pipeline.role_impl.modeling"
+
+        # ── Vision (Hunyuan ViT) — 同 layer 内按 yaml 顺序拿到 cuda:0 ──
+        - name: vision
+          role_class: omni_flow.examples.hunyuan_image3_pipeline.role_impl.hunyuan_image3_vision.HunyuanImage3VisionRole
+          resource:
+            replicas: 1
+            accelerator: 1
+            layer: 2
+          ray_actor_options:
+            env_vars:
+              SERVING_APPKEY: "com.sankuai.llm.multimodal.worker"
+              VISION_MODEL_ROOT: "${OMNI_FLOW_HUNYUAN3_MODEL_ROOT}"
+
+        # ── vae (VAE) — 同 layer 内按 yaml 顺序拿到 cuda:1 ──
+        # 与 vision 同处 layer 2，框架按 accelerator 顺序顺次切：vision→cuda:0、vae→cuda:1。
+        # graph.py 里 launch_order(vae=0) < launch_order(diffusion=1)，
+        # 让 VAE ~5GB 在 sglang Engine 启动前就锁定显存（与 image_generate/graph.py
+        # 注释一致）。
+        - name: vae
+          role_class: omni_flow.examples.hunyuan_image3_pipeline.role_impl.hunyuan_vae.HunyuanImage3VaeBackend
+          resource:
+            replicas: 1
+            accelerator: 1
+            layer: 2
+          ray_actor_options:
+            env_vars:
+              SERVING_APPKEY: "com.sankuai.llm.multimodal.worker"
+              OMNI_FLOW_HUNYUAN3_MODEL_ROOT: "${OMNI_FLOW_HUNYUAN3_MODEL_ROOT}"
+              # E2E TI2I cond image 路径：vae 同时承担 VAE encode 职责
+              # (encode_cond_image 接口)，需要加载 VAE encoder 分支。
+              # 用纯 ${VAR}：config_utils 不认 bash 的 :-default 语法（会原样
+              # 留成字面串注入，致 with_encoder 判定失败）；默认值由 start.sh
+              # 的 export OMNI_FLOW_HUNYUAN3_VAE_WITH_ENCODER=${...:-1} 兜底。
+              OMNI_FLOW_HUNYUAN3_VAE_WITH_ENCODER: "${OMNI_FLOW_HUNYUAN3_VAE_WITH_ENCODER}"
+              # PNG 输出目录由 e2e/start.sh 设默认值 (e2e/output/)，外部可覆盖。
+              OMNI_FLOW_DIFFUSION_OUTPUT_DIR: "${OMNI_FLOW_DIFFUSION_OUTPUT_DIR}"
+
+        # ── Entry HTTP ───────────────────────────────────────────────
+        - name: entry
+          role_class: omni_flow.examples.hunyuan_image3_pipeline.e2e.entry.Entry
+          resource:
+            replicas: 1
+            cpu: 2
+          ray_actor_options:
+            env_vars:
+              SERVING_APPKEY: "com.sankuai.llm.multimodal.worker"
+              OMNI_FLOW_HUNYUAN3_MODEL_ROOT: "${OMNI_FLOW_HUNYUAN3_MODEL_ROOT}"

@@ -1,0 +1,136 @@
+# HunyuanImage-3 e2e config（多轮理解 + 多轮生成统一入口）。
+#
+# 取自两个上游例子的合并：
+#   - llm + vision 块：来自 hunyuan_image3_understanding/config.yaml
+#   - diffusion + vae 块：来自 hunyuan_image3_pipeline/image_generate/config.yaml
+# 两个 backend 各自加载一份 80B 权重；跨轮 KV 复用通过 sglang RadixAttention
+# 在同 session_id 下的前缀缓存自动达成（不依赖跨 backend 共享 Engine）。
+#
+# 与上游差异
+# ----------
+# llm 块新增 ``trigger_token_map``：监听 HunyuanImage-3 的 ratio token
+# ([128044-128076] ∪ [130103-130106])。task=auto 时 LLM 解码若命中即 abort，
+# 由 entry HTTP handler 接力派发到 generate 链路完成图像生成。trigger_token_map
+# 即便配置了，对 task=understand 路径也无副作用——纯文本回复不会出现 ratio token。
+
+llm:
+  backend_params:
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    json_model_override_args:
+      architectures: ["${OMNI_FLOW_ARCHITECTURES}"]
+      omni_architectures: ${OMNI_FLOW_ARCHITECTURES}
+      v_head_dim: 128
+    nnodes: 1
+    tp_size: 2
+    dp_size: 1
+    ep_size: 2
+    trust_remote_code:
+    port: 8008
+    max_prefill_tokens: 999999
+    dist_init_addr: "127.0.0.1:4001"
+    # chunked_prefill_size 不是当初挂起的根因（一度怀疑 512 把长帧切成 8×512
+    # chunk、跨 chunk 丢 KV）。实测 understand 路径 #cached-token 正常（KV 复用
+    # 有效），真正的 60s RPC 超时来自 get_embedding_sep / get_embedding_full 这两个
+    # 别名节点漏传 embedding_lookup(batch, batch_rid) 的 batch_rid（基类签名在
+    # commit 0e5d8a9 加了必填 batch_rid，别名没跟着改）→ TypeError → 该帧 drain →
+    # diffusion 永不激活 → 超时。该 bug 已在 hunyuan_image3_llm.py 修复。
+    # chunked-prefill 跨 chunk 丢 KV 的死循环另有 BUG-15 fail-fast 兜底（见
+    # sglang_backend.py:853）+ 上游 history 误判清理防抖修复，正常路径不会触发。
+    # 注意：仍不能用 -1，RequestCache.buffer_max_seq_len = chunked_prefill_size *
+    # max_running_requests，-1 会算出负 buffer 维度直接启动崩溃。
+    chunked_prefill_size: 8192
+    mem_fraction_static: 0.75
+    # 与 diffusion.llm_backbone_params.page_size 保持一致：MM 端 KV pool
+    # 复用要求 (name, sub, slice, device, page_size, page_count) 全部匹配，
+    # page_size 不一致会触发 reuse=False 分支的 page_count mismatch warning，
+    # llm 已 alloc 的 LevelStorage 被 clear 重建，KV cache 实际上不能跨 role
+    # 共享。同步设为 64 后 page_count 还得在 sglang profile 阶段对齐，但至少
+    # page_size 不再阻塞复用。
+    page_size: 64
+    enable_metrics:
+    served_model_name: ${OMNI_FLOW_MODEL_NAME}
+    host: 0.0.0.0
+    schedule_conservativeness: 5
+    max_running_requests: 16
+    log_level: info
+    attention_backend: triton
+    decode_log_interval: 50
+    watchdog_timeout: 9999999
+    disable_overlap_schedule:
+    cuda_graph_max_bs: 16
+    disable_cuda_graph:
+    disable_piecewise_cuda_graph:
+    load_balance_method: round_robin
+    # auto 模式触发：参 omni_flow/compute_flow/llm/sglang_backend.py:158-194
+    # 引用 HF modeling_hunyuan_image_3.py:3301。LLM 输出图像 ratio token 时
+    # 视为"接下来要生图"，abort 后 entry 接力派发 generate 链路。
+    # task=understand 路径不走该分支（纯文本回复不会触发 ratio token）。
+    trigger_token_map:
+      ranges:
+        - { start: 128044, end: 128076, field: to_diffusion }
+        - { start: 130103, end: 130106, field: to_diffusion }
+    request_cache_config:
+      request_cache_name_dtype_dim: []
+      request_cache_input_names: []
+      request_cache_output_names: []
+      request_cache_server_output_names: []
+
+vision:
+  backend_params:
+    model_path: ${VISION_MODEL_ROOT}
+    # device 不再需要写：vision_role 在进程内自决（CUDA_VISIBLE_DEVICES 已收敛到 owned 卡）
+    dtype: bfloat16
+
+diffusion:
+  # 取自 image_generate/config.yaml（LLM-backbone path）。diffusion 自己起的
+  # sglang Engine 加载第二份 HunyuanImage-3 权重，与上面 llm 块的 Engine 互不
+  # 共享 KV pool / 进程。
+  model_class: omni_flow.examples.hunyuan_image3_pipeline.role_impl.modeling.hunyuan_image3.HunyuanImage3ForCausalLM
+
+  backend_params:
+    model_path: ${OMNI_FLOW_HUNYUAN3_MODEL_ROOT}
+    log_level: info
+    # 内嵌 sglang Engine 的 KV pool 走 MM-backed RequestCache：sglang
+    # ``_alloc_kv_cache`` 通过 ``RequestCache.get_instance().enable_request_cache
+    # == 2`` 判定，空 input/output 集即可满足 contract。
+    request_cache_config:
+      request_cache_name_dtype_dim:
+        ["latents,bfloat16,1"]
+      request_cache_input_names: []
+      request_cache_output_names: []
+      request_cache_server_output_names: []
+
+  llm_backbone_params:
+    json_model_override_args:
+      v_head_dim: 128
+      qk_rope_head_dim: 0
+    tensor_parallel_size: 2
+    ep_size: 2
+    trust_remote_code: true
+    max_running_requests: 4
+    chunked_prefill_size: -1
+    page_size: 64
+    attention_backend: triton
+    enable_request_cache: 2
+    # 不再固定 max_total_tokens：由 sglang profile 算出来即可。MM 端 KV pool
+    # reuse=True：先到方分配的 buffer 后到方直接共享，不论各自 profile 出多大
+    # page_count。memory_pool._create_buffers 会按 buffer 真实容量收紧本进程
+    # max_total_num_tokens，scheduler 派发请求不会越界。
+    # mem_fraction_static 仍要够大让 profile 公式不返回负值；diffusion 与 llm
+    # 同卡 co-locate，profile 时机由 kv_pool_barrier 同步到一致。
+    mem_fraction_static: 0.8
+
+vae:
+  backend_params:
+    vae_enable_tiling: true
+    model_path: ${OMNI_FLOW_HUNYUAN3_MODEL_ROOT}
+    log_level: info
+    request_cache_config:
+      request_cache_name_dtype_dim:
+        ["latents,bfloat16,1"]
+      request_cache_input_names: []
+      request_cache_output_names: []
+      request_cache_server_output_names: []
+
+entry:
+  max_running_requests: 4
