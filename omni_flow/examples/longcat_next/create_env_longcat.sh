@@ -64,13 +64,6 @@ uv pip install soundfile==0.13.1
 uv pip install librosa==0.11.0
 uv pip install opencv-python==4.13.0.92
 uv pip install transformers==4.56.2
+uv pip install flash_attn==2.7.4.post1 --no-build-isolation --no-cache-dir --no-deps
 
-# flash_attn：whl下载
-FLASH_ATTN_WHL="flash_attn-2.7.4.post1+cu128torch2.9cxx11abiTRUE-cp312-cp312-linux_x86_64.whl"
-if [ ! -f "${FLASH_ATTN_WHL}" ]; then
-    wget https://s3plus.sankuai.com/mtcv-model/${FLASH_ATTN_WHL}
-else
-    echo "[install_sglang] ${FLASH_ATTN_WHL} 已存在，跳过下载"
-fi
-uv pip install "${FLASH_ATTN_WHL}" --no-build-isolation --no-cache-dir --no-deps
 echo "[install_sglang] 安装完成"

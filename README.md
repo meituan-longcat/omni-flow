@@ -20,15 +20,17 @@ As multimodal models rapidly evolve from text-only to image, audio, and video, i
 Omni-Flow builds on top of the official [SGLang](https://github.com/sgl-project/sglang) image. Pull the recommended version before proceeding:
 
 ```bash
-docker pull lmsysorg/sglang:v0.5.10-cu128
+docker pull lmsysorg/sglang:v0.5.10.post1-cu130
 ```
+
+> **Note:** Use `v0.5.10.post1` (without `-cu130`) if your NVIDIA driver is older than 570 (CUDA < 13.0).
 
 Start a container (adjust volume mounts and GPU flags as needed):
 
 ```bash
 docker run -it --gpus all \
   -v /path/to/omni-flow:/workspace/omni-flow \
-  lmsysorg/sglang:v0.5.10-cu128 bash
+  lmsysorg/sglang:v0.5.10.post1-cu130 bash
 ```
 
 ### 2. Install Dependencies

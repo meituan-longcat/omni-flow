@@ -387,8 +387,7 @@ class Entry(RoleImpl):
 
         model_root = os.environ.get(
             "OMNI_FLOW_HUNYUAN3_MODEL_ROOT",
-            "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/"
-            "xiaobin14/omni-flow2/HunyuanImage-3-Instruct",
+            "",
         )
         self._prompt_encoder = _HunyuanPromptEncoder(model_root)
 
