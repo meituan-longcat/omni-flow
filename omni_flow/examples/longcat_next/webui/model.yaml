@@ -1,0 +1,283 @@
+service:
+  id: longcat-next-local
+  name: LongCat Next (local)
+  base_url: http://127.0.0.1:8181
+
+readme_path: README.md
+launch:
+  command: bash omni_flow/examples/longcat_next/start.sh
+  prerequisites:
+    - bash omni_flow/deploy/start_redis.sh
+  health_url: http://127.0.0.1:8181/health
+  readme: README.md
+  notes: |
+    Start with `bash omni_flow/examples/longcat_next/start.sh`.
+    Override bind using OMNI_FLOW_ENTRY_HOST/OMNI_FLOW_ENTRY_PORT.
+
+models:
+  - id: longcat-next-chat
+    family: longcat-next
+    family_label: LongCat Next
+    task: dialog
+    task_label: Dialog
+    mode: chat
+    mode_label: Chat
+    description: Multimodal text conversation.
+    service_id: longcat-next-local
+    capabilities:
+      input_modalities: [text, image, audio]
+      output_modalities: [text]
+      streaming: true
+      interrupt: true
+      realtime: false
+      multi_turn: true
+    constraints:
+      attachments:
+        image: {min: 0, max: 32}
+        audio: {min: 0, max: 32}
+        video: {min: 0, max: 0}
+        file: {min: 0, max: 0}
+    parameters:
+      - id: max_tokens
+        label: Max tokens
+        type: integer
+        default: 32
+        min: 1
+        max: 8192
+        step: 1
+        request_path: max_tokens
+      - id: temperature
+        label: Temperature
+        type: number
+        default: 0.0
+        min: 0.0
+        max: 2.0
+        step: 0.1
+        request_path: temperature
+    request_defaults:
+      model: longcat-next-chat
+      stream: true
+      timeout: 600
+
+  - id: longcat-next-image
+    family: longcat-next
+    family_label: LongCat Next
+    task: image_generation
+    task_label: Image Generation
+    mode: image
+    mode_label: Generate Image
+    description: Text-to-image generation.
+    service_id: longcat-next-local
+    capabilities:
+      input_modalities: [text]
+      output_modalities: [image]
+      streaming: true
+      interrupt: true
+      realtime: false
+      multi_turn: false
+    constraints:
+      attachments:
+        image: {min: 0, max: 0}
+        audio: {min: 0, max: 0}
+        video: {min: 0, max: 0}
+        file: {min: 0, max: 0}
+    parameters:
+      - id: sampling_params.max_new_tokens
+        label: Max new tokens
+        type: integer
+        default: 324
+        min: 1
+        max: 1024
+        step: 1
+        request_path: sampling_params.max_new_tokens
+      - id: input_extra_infos.token_w
+        label: Image token width
+        type: integer
+        default: 18
+        min: 1
+        max: 64
+        step: 1
+        advanced: true
+        request_path: input_extra_infos.token_w
+      - id: input_extra_infos.token_h
+        label: Image token height
+        type: integer
+        default: 18
+        min: 1
+        max: 64
+        step: 1
+        advanced: true
+        request_path: input_extra_infos.token_h
+      - id: input_extra_infos.cfg_scale
+        label: CFG scale
+        type: number
+        default: 1.8
+        min: 0.1
+        max: 10.0
+        step: 0.1
+        advanced: true
+        request_path: input_extra_infos.cfg_scale
+      - id: input_extra_infos.multi_sampling_params.temperature
+        label: Multi temperature
+        type: number
+        default: 0.5
+        min: 0.0
+        max: 2.0
+        step: 0.1
+        advanced: true
+        request_path: input_extra_infos.multi_sampling_params.temperature
+      - id: input_extra_infos.multi_sampling_params.top_p
+        label: Multi top p
+        type: number
+        default: 0.75
+        min: 0.0
+        max: 1.0
+        step: 0.01
+        advanced: true
+        request_path: input_extra_infos.multi_sampling_params.top_p
+      - id: input_extra_infos.multi_sampling_params.top_k
+        label: Multi top k
+        type: integer
+        default: 1024
+        min: 1
+        max: 4096
+        step: 1
+        advanced: true
+        request_path: input_extra_infos.multi_sampling_params.top_k
+    request_defaults:
+      model: longcat-next-image
+      stream: true
+      timeout: 600
+      sampling_params:
+        max_new_tokens: 324
+        temperature: 0.0
+        top_p: 1.0
+        top_k: 1
+      input_extra_infos:
+        gen_image: true
+        token_w: 18
+        token_h: 18
+        cfg_scale: 1.8
+        multi_sampling_params:
+          temperature: 0.5
+          top_p: 0.75
+          top_k: 1024
+          repetition_penalty: 1.0
+
+  - id: longcat-next-speech
+    family: longcat-next
+    family_label: LongCat Next
+    task: speech_generation
+    task_label: Speech Generation
+    mode: speech
+    mode_label: Generate Speech
+    description: Text-to-speech synthesis.
+    service_id: longcat-next-local
+    capabilities:
+      input_modalities: [text, audio]
+      output_modalities: [audio]
+      streaming: true
+      interrupt: true
+      realtime: false
+      multi_turn: true
+    constraints:
+      attachments:
+        image: {min: 0, max: 0}
+        audio: {min: 0, max: 1}
+        video: {min: 0, max: 0}
+        file: {min: 0, max: 0}
+    parameters:
+      - id: max_tokens
+        label: Max tokens
+        type: integer
+        default: 512
+        min: 1
+        max: 8192
+        step: 1
+        request_path: max_tokens
+      - id: temperature
+        label: Temperature
+        type: number
+        default: 0.2
+        min: 0.0
+        max: 2.0
+        step: 0.1
+        request_path: temperature
+      - id: top_p
+        label: Top p
+        type: number
+        default: 0.85
+        min: 0.0
+        max: 1.0
+        step: 0.01
+        request_path: top_p
+      - id: top_k
+        label: Top k
+        type: integer
+        default: 20
+        min: 1
+        max: 1024
+        step: 1
+        request_path: top_k
+      - id: repetition_penalty
+        label: Repetition penalty
+        type: number
+        default: 1.1
+        min: 0.1
+        max: 2.0
+        step: 0.1
+        request_path: repetition_penalty
+      - id: input_extra_infos.delay
+        label: Audio delay
+        type: integer
+        default: 0
+        min: 0
+        max: 100
+        step: 1
+        advanced: true
+        request_path: input_extra_infos.delay
+      - id: input_extra_infos.multi_sampling_params.temperature
+        label: Multi temperature
+        type: number
+        default: 0.5
+        min: 0.0
+        max: 2.0
+        step: 0.1
+        advanced: true
+        request_path: input_extra_infos.multi_sampling_params.temperature
+      - id: input_extra_infos.multi_sampling_params.top_p
+        label: Multi top p
+        type: number
+        default: 0.85
+        min: 0.0
+        max: 1.0
+        step: 0.01
+        advanced: true
+        request_path: input_extra_infos.multi_sampling_params.top_p
+      - id: input_extra_infos.multi_sampling_params.top_k
+        label: Multi top k
+        type: integer
+        default: 5
+        min: 1
+        max: 128
+        step: 1
+        advanced: true
+        request_path: input_extra_infos.multi_sampling_params.top_k
+    request_defaults:
+      model: longcat-next-speech
+      stream: true
+      timeout: 600
+      sampling_params:
+        max_new_tokens: 512
+        temperature: 0.2
+        top_p: 0.85
+        top_k: 20
+        repetition_penalty: 1.1
+      input_extra_infos:
+        gen_audio: true
+        delay: 0
+        multi_sampling_params:
+          temperature: 0.5
+          top_p: 0.85
+          top_k: 5
+          repetition_penalty: 1.3

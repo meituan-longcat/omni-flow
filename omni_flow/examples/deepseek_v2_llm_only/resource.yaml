@@ -1,0 +1,38 @@
+resources:
+  resource_groups:
+    - name: decode_group
+      min_group_count: 1
+      accelerator_kind: GPU
+      # v2 schema：num_nodes / accelerators_per_node 由 roles[].resource 自动推算。
+      # 推算结果：layer 0 acc_total=1, num_nodes=1, acc_per_node=1（与 config.yaml
+      # 中 nprocs_per_node: 1 对应；多卡机器把 accelerator 改成对应卡数即可）。
+
+      memory_manager:
+        hbm_capacity_gb: []         # 每张卡 HBM 容量（GB），与旧 start_memory_manager.sh 一致
+        cpu_capacity_gb: 12           # 与旧 --cpu-capacity-gb 4 一致
+        global_params_cpu_radio: 2   # 与旧 --global-params-cpu-radio 2 一致
+        global_params_ssd_radio: 0.0
+        disaggregation_ib_device: ${OMNI_FLOW_IB_DEVICE}
+
+      roles:
+        # LLM 角色：对应旧 start_one_role.sh
+        - name: llm
+          role_class: omni_flow.compute_flow.llm.sglang_backend.SglangBackend
+          resource:
+            replicas: 1
+            accelerator: 1
+          ray_actor_options:
+            env_vars:
+              SERVING_APPKEY: "com.sankuai.llm.multimodal.worker"
+              OMNI_FLOW_ARCHITECTURES: "DeepseekV2OmniTestForCausalLM"
+              SGLANG_EXTERNAL_MODEL_PACKAGE: "omni_flow.examples.deepseek_v2_llm_only.role_impl.modeling"
+
+        # Entry 角色：对应旧 start_one_entry.sh
+        - name: entry
+          role_class: omni_flow.examples.deepseek_v2_llm_only.entry.Entry
+          resource:
+            replicas: 1
+            cpu: 2
+          ray_actor_options:
+            env_vars:
+              SERVING_APPKEY: "com.sankuai.llm.multimodal.worker"

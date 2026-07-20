@@ -1,0 +1,153 @@
+resources:
+  resource_groups:
+    - name: decode_group
+      min_group_count: 1
+      accelerator_kind: GPU
+      # v2 schema：num_nodes / accelerators_per_node 由 roles[].resource 自动推算。
+      # 三个 LLM 均为 TP=4（各 accelerator:4），通过 layer co-locate 共享同一组 4 张物理卡：
+      #   layer 0  llm_text → 决定 PG 形状：acc_total=4, num_nodes=1, acc_per_node=4
+      #   layer 1  llm_img  → co-locate 到同 4 张卡，不额外申请物理卡
+      #   layer 2  llm_aud  → co-locate 到同 4 张卡，不额外申请物理卡
+      # 三个 LLM 开启 OMNI_FLOW_SHARED_WEIGHT="1"：第一个启动的为 owner（写入权重），
+      # 后两个为 follower（复用同一份 IPC 显存视图，load_weights 变为 no-op）。
+      # 显存占用：~4卡×50G（权重） + 3份各自独立的 KV cache（按剩余显存各自评估）。
+      # vision_encoder / audio_encoder / image_decoder / audio_decoder 放在 layer 3，
+      # 各 accelerator:1，共 4 张卡（≤ layer 0 的 4 张），子集 round-robin 分配。
+      # 推算结果：layer 0 acc_total=4, num_nodes=1, acc_per_node=4。
+
+      memory_manager:
+        hbm_capacity_gb: [4, 4, 4, 4]   # 4 张卡 HBM 容量（GB）
+        cpu_capacity_gb: 4
+        global_params_cpu_radio: 2
+        global_params_ssd_radio: 0.0
+
+      roles:
+        # LLM-Text 角色：longcat backbone (LongcatNextForCausalLM)，TP=4，layer 0。
+        # 作为 shared_weight owner：第一个到达，把模型权重写入 IPC 共享显存。
+        # 负责文本模态的主推理链路（parse_request / prefix_matching / generate）。
+        - name: llm_text
+          role_class: omni_flow.examples.longcat_next.role_impl.sglang_backend_next.SglangBackendNext
+          resource:
+            replicas: 1
+            accelerator: 4
+            layer: 0                # 决定 PG 形状（4 张卡）
+          ray_actor_options:
+            env_vars:
+              SERVING_APPKEY: "com.sankuai.llm.multimodal.worker"
+              OMNI_FLOW_MODEL_ROOT: "${OMNI_FLOW_LONGCATNEXT_MODEL_ROOT}"
+              OMNI_FLOW_ARCHITECTURES: "LongcatNextForCausalLM"
+              OMNI_FLOW_MODEL_NAME: "longcat-next"
+              OMNI_FLOW_SHARED_WEIGHT: "1"
+              SGLANG_EXTERNAL_MODEL_PACKAGE: "omni_flow.examples.longcat_next.role_impl.modeling"
+
+        # LLM-Img 角色：与 llm_text 同 4 张卡 co-locate（layer 1），作为 shared_weight follower。
+        # 处理图像生成相关任务，各自维护独立的 KV cache 和请求上下文。
+        - name: llm_img
+          role_class: omni_flow.examples.longcat_next.role_impl.sglang_backend_next.SglangBackendNext
+          resource:
+            replicas: 1
+            accelerator: 4
+            layer: 1                # co-locate 到与 llm_text 相同的 4 张卡，不增加物理卡需求
+          ray_actor_options:
+            env_vars:
+              SERVING_APPKEY: "com.sankuai.llm.multimodal.worker"
+              OMNI_FLOW_MODEL_ROOT: "${OMNI_FLOW_LONGCATNEXT_MODEL_ROOT}"
+              OMNI_FLOW_ARCHITECTURES: "LongcatNextForCausalLM"
+              OMNI_FLOW_MODEL_NAME: "longcat-next"
+              OMNI_FLOW_SHARED_WEIGHT: "1"
+              SGLANG_EXTERNAL_MODEL_PACKAGE: "omni_flow.examples.longcat_next.role_impl.modeling"
+
+        # LLM-Aud 角色：与 llm_text/llm_img 同 4 张卡 co-locate（layer 2），作为 shared_weight follower。
+        # 处理音频生成相关任务，各自维护独立的 KV cache 和请求上下文。
+        - name: llm_aud
+          role_class: omni_flow.examples.longcat_next.role_impl.sglang_backend_next.SglangBackendNext
+          resource:
+            replicas: 1
+            accelerator: 4
+            layer: 2                # co-locate 到与 llm_text 相同的 4 张卡，不增加物理卡需求
+          ray_actor_options:
+            env_vars:
+              SERVING_APPKEY: "com.sankuai.llm.multimodal.worker"
+              OMNI_FLOW_MODEL_ROOT: "${OMNI_FLOW_LONGCATNEXT_MODEL_ROOT}"
+              OMNI_FLOW_ARCHITECTURES: "LongcatNextForCausalLM"
+              OMNI_FLOW_MODEL_NAME: "longcat-next"
+              OMNI_FLOW_SHARED_WEIGHT: "1"
+              SGLANG_EXTERNAL_MODEL_PACKAGE: "omni_flow.examples.longcat_next.role_impl.modeling"
+
+        # Vision Encoder 角色：OmniImageProcessor + DiscreteQwenVitEncoder + VisualEmbeddingBridge。
+        # layer 3，accelerator:1，子集模式 round-robin 到 4 张卡中的某一张。
+        # 必须等所有 llm_*（launch_order=1）先把 GPU 显存 grab 完再 to(cuda)，故 launch_order=0
+        # （graph_multi_llm.py 中 vision_encoder launch_order=0，llm_* launch_order=1）。
+        - name: vision_encoder
+          role_class: omni_flow.examples.longcat_next.role_impl.vision_encoder.LongcatNextVisionRole
+          resource:
+            replicas: 1
+            accelerator: 1
+            layer: 3                # co-locate，子集模式，round-robin 分配到某张卡
+          ray_actor_options:
+            env_vars:
+              SERVING_APPKEY: "com.sankuai.llm.multimodal.worker"
+              OMNI_FLOW_MODEL_ROOT: "${OMNI_FLOW_LONGCATNEXT_MODEL_ROOT}"
+              PYTHONPATH: "${OMNI_FLOW_LONGCAT_ENV}/lib/python3.12/site-packages"
+            runtime_env:
+              py_executable: "${OMNI_FLOW_LONGCAT_ENV}/bin/python3"
+
+        # Audio Encoder 角色：OmniAudioProcessor + LongcatAudioTokenizer + audio_embed_layers。
+        # layer 3，accelerator:1，子集模式。
+        - name: audio_encoder
+          role_class: omni_flow.examples.longcat_next.role_impl.audio_encoder.LongcatNextAudioRole
+          resource:
+            replicas: 1
+            accelerator: 1
+            layer: 3                # co-locate，子集模式，round-robin 分配到某张卡
+          ray_actor_options:
+            env_vars:
+              SERVING_APPKEY: "com.sankuai.llm.multimodal.worker"
+              OMNI_FLOW_MODEL_ROOT: "${OMNI_FLOW_LONGCATNEXT_MODEL_ROOT}"
+              PYTHONPATH: "${OMNI_FLOW_LONGCAT_ENV}/lib/python3.12/site-packages"
+            runtime_env:
+              py_executable: "${OMNI_FLOW_LONGCAT_ENV}/bin/python3"
+
+        # Image Decoder 角色：图像 multi_tokens → PNG。
+        # layer 3，accelerator:1，子集模式。
+        - name: image_decoder
+          role_class: omni_flow.examples.longcat_next.role_impl.image_decoder_role.LongcatNextImageDecoderRole
+          resource:
+            replicas: 1
+            accelerator: 1
+            layer: 3                # co-locate，子集模式，round-robin 分配到某张卡
+          ray_actor_options:
+            env_vars:
+              SERVING_APPKEY: "com.sankuai.llm.multimodal.worker"
+              OMNI_FLOW_MODEL_ROOT: "${OMNI_FLOW_LONGCATNEXT_MODEL_ROOT}"
+              PYTHONPATH: "${OMNI_FLOW_LONGCAT_ENV}/lib/python3.12/site-packages"
+              # 显存紧张时用 bfloat16 节省 ~5G 峰值显存，精度损失可忽略（PSNR ~39dB）
+              IMAGE_DECODER_COMPUTE_DTYPE: "bfloat16"
+            runtime_env:
+              py_executable: "${OMNI_FLOW_LONGCAT_ENV}/bin/python3"
+
+        # Audio Decoder 角色：音频 multi_tokens → WAV。
+        # layer 3，accelerator:1，与 image_decoder 同层 round-robin。
+        - name: audio_decoder
+          role_class: omni_flow.examples.longcat_next.role_impl.audio_decoder_role.LongcatNextAudioDecoderRole
+          resource:
+            replicas: 1
+            accelerator: 1
+            layer: 3                # co-locate，子集模式，round-robin 分配到某张卡
+          ray_actor_options:
+            env_vars:
+              SERVING_APPKEY: "com.sankuai.llm.multimodal.worker"
+              OMNI_FLOW_MODEL_ROOT: "${OMNI_FLOW_LONGCATNEXT_MODEL_ROOT}"
+              PYTHONPATH: "${OMNI_FLOW_LONGCAT_ENV}/lib/python3.12/site-packages"
+            runtime_env:
+              py_executable: "${OMNI_FLOW_LONGCAT_ENV}/bin/python3"
+
+        # Entry 角色：HTTP 入口，等所有 role 就绪后对外服务
+        - name: entry
+          role_class: omni_flow.examples.longcat_next.entry.Entry
+          resource:
+            replicas: 1
+            cpu: 2
+          ray_actor_options:
+            env_vars:
+              SERVING_APPKEY: "com.sankuai.llm.multimodal.worker"

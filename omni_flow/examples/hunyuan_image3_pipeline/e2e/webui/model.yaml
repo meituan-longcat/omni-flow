@@ -1,0 +1,254 @@
+service:
+  id: hunyuan-image3-e2e-local
+  name: Hunyuan Image3 E2E (local)
+  base_url: http://127.0.0.1:8181
+
+readme_path: README.md
+launch:
+  command: bash omni_flow/examples/hunyuan_image3_pipeline/e2e/start.sh
+  prerequisites:
+    - bash omni_flow/deploy/start_redis.sh
+  health_url: http://127.0.0.1:8181/health
+  readme: README.md
+  notes: |
+    Start with `bash omni_flow/examples/hunyuan_image3_pipeline/e2e/start.sh`.
+    Override bind using OMNI_FLOW_ENTRY_HOST/OMNI_FLOW_ENTRY_PORT.
+
+models:
+  - id: hunyuan-image3-understand
+    order: 10
+    family: hunyuan-image3
+    family_label: Hunyuan Image 3
+    task: understanding
+    task_label: Understanding
+    mode: understand
+    mode_label: Understand
+    description: Image understanding and analysis.
+    service_id: hunyuan-image3-e2e-local
+    capabilities:
+      input_modalities: [text, image]
+      output_modalities: [text]
+      streaming: true
+      interrupt: true
+      multi_turn: true
+    constraints:
+      attachments:
+        image: {min: 0, max: 4}
+        audio: {min: 0, max: 0}
+        video: {min: 0, max: 0}
+        file: {min: 0, max: 0}
+    parameters:
+      - id: max_tokens
+        label: Max tokens
+        type: integer
+        default: 2048
+        min: 1
+        max: 8192
+        step: 1
+        request_path: max_tokens
+      - id: temperature
+        label: Temperature
+        type: number
+        default: 0.7
+        min: 0.0
+        max: 2.0
+        step: 0.1
+        request_path: temperature
+      - id: bot_task
+        label: Bot task
+        type: string
+        default: ""
+        options: ["", think_recaption, image]
+        advanced: true
+        request_path: bot_task
+    request_defaults:
+      model: hunyuan-image3-understand
+      stream: true
+      timeout: 600
+      sampling_params:
+        max_new_tokens: 2048
+        temperature: 0.7
+
+  - id: hunyuan-image3-generate
+    order: 20
+    family: hunyuan-image3
+    family_label: Hunyuan Image 3
+    task: generation
+    task_label: Generation
+    mode: generate
+    mode_label: Generate
+    description: Image generation.
+    service_id: hunyuan-image3-e2e-local
+    capabilities:
+      input_modalities: [text]
+      output_modalities: [image]
+      streaming: true
+      interrupt: true
+      multi_turn: true
+    constraints:
+      attachments:
+        image: {min: 0, max: 4}
+        audio: {min: 0, max: 0}
+        video: {min: 0, max: 0}
+        file: {min: 0, max: 0}
+    parameters:
+      - id: diffusion_params.height
+        label: Height
+        type: integer
+        default: 1024
+        min: 256
+        max: 2048
+        step: 64
+        request_path: diffusion_params.height
+      - id: diffusion_params.width
+        label: Width
+        type: integer
+        default: 1024
+        min: 256
+        max: 2048
+        step: 64
+        request_path: diffusion_params.width
+      - id: diffusion_params.num_inference_steps
+        label: DiT steps
+        type: integer
+        default: 50
+        min: 1
+        max: 100
+        step: 1
+        request_path: diffusion_params.num_inference_steps
+      - id: diffusion_params.guidance_scale
+        label: Guidance scale
+        type: number
+        default: 2.5
+        min: 0.1
+        max: 20.0
+        step: 0.1
+        request_path: diffusion_params.guidance_scale
+      - id: diffusion_params.seed
+        label: Seed
+        type: integer
+        default: 42
+        min: 0
+        max: 2147483647
+        step: 1
+        request_path: diffusion_params.seed
+      - id: diffusion_params.cfg_distilled
+        label: CFG distilled
+        type: boolean
+        default: false
+        advanced: true
+        request_path: diffusion_params.cfg_distilled
+      - id: bot_task
+        label: Bot task
+        type: string
+        default: image
+        options: [image, think_recaption]
+        advanced: true
+        request_path: bot_task
+    request_defaults:
+      model: hunyuan-image3-generate
+      stream: true
+      timeout: 1800
+      sampling_params:
+        max_new_tokens: 1
+      diffusion_params:
+        height: 1024
+        width: 1024
+        num_inference_steps: 50
+        guidance_scale: 2.5
+        seed: 42
+        cfg_distilled: false
+      bot_task: image
+
+  - id: hunyuan-image3-auto
+    order: 30
+    family: hunyuan-image3
+    family_label: Hunyuan Image 3
+    task: automatic
+    task_label: Automatic
+    mode: auto
+    mode_label: Auto
+    description: Automatic multimodal task selection.
+    service_id: hunyuan-image3-e2e-local
+    capabilities:
+      input_modalities: [text, image]
+      output_modalities: [text, image]
+      streaming: true
+      interrupt: true
+      multi_turn: true
+    constraints:
+      attachments:
+        image: {min: 0, max: 4}
+        audio: {min: 0, max: 0}
+        video: {min: 0, max: 0}
+        file: {min: 0, max: 0}
+    parameters:
+      - id: max_tokens
+        label: Max tokens
+        type: integer
+        default: 2048
+        min: 1
+        max: 8192
+        step: 1
+        request_path: max_tokens
+      - id: temperature
+        label: Temperature
+        type: number
+        default: 0.7
+        min: 0.0
+        max: 2.0
+        step: 0.1
+        request_path: temperature
+      - id: diffusion_params.num_inference_steps
+        label: DiT steps
+        type: integer
+        default: 50
+        min: 1
+        max: 100
+        step: 1
+        request_path: diffusion_params.num_inference_steps
+      - id: diffusion_params.guidance_scale
+        label: Guidance scale
+        type: number
+        default: 2.5
+        min: 0.1
+        max: 20.0
+        step: 0.1
+        request_path: diffusion_params.guidance_scale
+      - id: diffusion_params.seed
+        label: Seed
+        type: integer
+        default: 42
+        min: 0
+        max: 2147483647
+        step: 1
+        request_path: diffusion_params.seed
+      - id: bot_task
+        label: Bot task
+        type: string
+        default: think_recaption
+        options: [think_recaption, image]
+        advanced: true
+        request_path: bot_task
+      - id: need_ratio
+        label: Need ratio
+        type: boolean
+        default: true
+        advanced: true
+        request_path: need_ratio
+    request_defaults:
+      model: hunyuan-image3-auto
+      stream: true
+      timeout: 1800
+      sampling_params:
+        max_new_tokens: 2048
+        temperature: 0.7
+      diffusion_params:
+        height: 1024
+        width: 1024
+        num_inference_steps: 50
+        guidance_scale: 2.5
+        seed: 42
+        cfg_distilled: false
+      bot_task: think_recaption
+      need_ratio: true
