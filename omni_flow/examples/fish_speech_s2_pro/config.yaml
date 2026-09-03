@@ -1,0 +1,59 @@
+talker:
+  backend_params:
+    model_family: fish_speech_s2_pro
+    codec_chunk_frames: 45
+    initial_codec_chunk_frames: 40
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    json_model_override_args:
+      omni_architectures: S2ProSGLangTextModel
+      enable_depth_transformer_cuda_graph: true
+      depth_transformer_cuda_graph_warmup_steps: 5
+    tensor_parallel_size: 1
+    data_parallel_size: 1
+    dtype: bfloat16
+    trust_remote_code:
+    skip_tokenizer_init:
+    max_running_requests: 16
+    max_total_tokens: 4096
+    context_length: 4096
+    chunked_prefill_size: 4096
+    max_prefill_tokens: 4096
+    mem_fraction_static: 0.72
+    # disable_overlap_schedule:
+    cuda_graph_max_bs: 16
+    torch_compile_max_bs: 16
+    request_cache_config:
+      request_cache_name_dtype_dim:
+        - "history_input_ids,int32,1"
+        - "history_input_hash_ids,int32,1"
+        - "history_input_embs,bfloat16,2560"
+        - "audio_codes,int64,11"
+      request_cache_input_names:
+        - history_input_ids
+        - history_input_embs
+      request_cache_output_names:
+        - history_input_ids
+        - history_input_hash_ids
+        - history_input_embs
+        - audio_codes
+      request_cache_server_output_names: ["audio_codes"]
+      request_cache_feedback_names: ["history_input_embs"]
+
+audio_decoder:
+  backend_params:
+    hook: fish_speech_s2_pro
+    hook_module: omni_flow.examples.fish_speech_s2_pro.role_impl.decoder_hook
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    dtype: bfloat16
+    max_batch_size: 8
+    max_wait_ms: 2.0
+    enable_cuda_graph: true
+    hook_config:
+      num_codebooks: 10
+      stream_overlap_tokens: 20
+      stream_crossfade_samples: 512
+      enable_cuda_graph: true
+      cuda_graph_batch_sizes: [1, 2, 4, 8]
+      cuda_graph_frame_sizes: [40, 45, 65]
+
+entry: {}

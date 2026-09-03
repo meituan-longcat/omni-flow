@@ -1,0 +1,242 @@
+thinker:
+  dynamic_batching: {}
+  backend_params:
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    json_model_override_args:
+      omni_architectures: [MiniCPMO45SplitQwen3Thinker]
+    nnodes: 1
+    tensor_parallel_size: 1
+    data_parallel_size: 1
+    base_gpu_id: 0
+    trust_remote_code:
+    dtype: bfloat16
+    max_total_tokens: 65536
+    chunked_prefill_size: 4096
+    page_size: 64
+    mem_fraction_static: 0.72
+    max_running_requests: 16
+    # Concurrent CI can briefly queue KV offload/admission behind another
+    # request.  Keep this above the MemoryManager completion timeout so a
+    # healthy offload is not rejected by the scheduler's default 10 ms bound.
+    kv_allocation_timeout: 60
+    # The Thinker exports sampled-token hidden states through RequestCache.
+    # Those rows must be committed before the bridge reads them; overlap mode
+    # can expose the next-token buffer before its auxiliary hidden-state row is
+    # authoritative, producing mismatched/invalid Talker conditions on later
+    # turns.
+    disable_overlap_schedule:
+    disable_piecewise_cuda_graph:
+    # MiniCPM's official streaming path advances Thinker in ten-token text
+    # chunks.  The Talker consumes each chunk in one bounded activation and
+    # retains its own history/KV between activations.
+    talker_bridge_streaming_enabled: true
+    talker_bridge_chunk_tokens: 10
+    request_cache_config:
+      request_cache_name_dtype_dim:
+        - history_input_ids,int32,1
+        - history_input_hash_ids,int32,1
+        - history_input_embs,bfloat16,${OMNI_FLOW_MODEL_HIDDEN_SIZE}
+        - thinker_hidden_states,bfloat16,${OMNI_FLOW_MODEL_HIDDEN_SIZE}
+      request_cache_input_names:
+        - history_input_ids
+        - history_input_hash_ids
+        - history_input_embs
+      request_cache_output_names:
+        - history_input_ids
+        - history_input_hash_ids
+        - history_input_embs
+        - thinker_hidden_states
+      request_cache_server_output_names:
+        - thinker_hidden_states
+      request_cache_feedback_names: []
+
+vision_encoder:
+  dynamic_batching:
+    # Vision has a prepared-ready pipeline: two in-flight batches overlap
+    # publish(N) with the serial device forward(N+1); GPU forwards never overlap.
+    encode: {max_batch_size: 8, max_wait_ms: 10, max_inflight_batches: 2}
+  backend_params:
+    hook_class: omni_flow.examples.minicpmo_4_5.role_impl.encoders.MiniCPMO45VisionEncoderHook
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    dtype: bfloat16
+    attention_backend: sdpa
+    # join_input recognizes this canonical embedding-axis name for both image
+    # and video frames; the Role itself remains the shared visual tower.
+    output_name: image_emb
+    enable_cuda_graph: false
+    vision_batch_size: 8
+    max_video_frames: 64
+
+audio_encoder:
+  dynamic_batching:
+    encode: {max_batch_size: 16, max_wait_ms: 10, max_concurrent_batches: 1}
+  backend_params:
+    hook_class: omni_flow.examples.minicpmo_4_5.role_impl.encoders.MiniCPMO45AudioEncoderHook
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    dtype: bfloat16
+    attention_backend: sdpa
+    output_name: audio_emb
+    enable_cuda_graph: false
+    compile:
+      enabled: true
+      fullgraph: false
+      dynamic: true
+      options:
+        triton.cudagraphs: false
+
+talker:
+  dynamic_batching:
+    prepare_conditioning: {max_batch_size: 16, max_wait_ms: 5, max_concurrent_batches: 1}
+  backend_params:
+    # Official TTSStreamingGenerator bounds each non-terminal text-chunk
+    # decode to 500 codec steps.  Reserving the full remaining 4096-token
+    # context for every short activation pins the entire KV pool repeatedly.
+    streaming_segment_max_new_tokens: 500
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    json_model_override_args:
+      omni_architectures: [MiniCPMO45SglangTalker]
+      hidden_size: 768
+      intermediate_size: 3072
+      num_hidden_layers: 20
+      num_attention_heads: 12
+      num_key_value_heads: 12
+      head_dim: 64
+      vocab_size: 6562
+      max_position_embeddings: 4096
+    tensor_parallel_size: 1
+    data_parallel_size: 1
+    base_gpu_id: 0
+    trust_remote_code:
+    skip_tokenizer_init:
+    dtype: bfloat16
+    attention_backend: triton
+    sampling_backend: pytorch
+    # Keep the whole Talker round resident until its GraphCall terminates.
+    # Sixteen model-supported 4K contexts require a 65,536-token baseline.
+    # Keep four additional contexts of headroom while segmented activations
+    # from the current round remain resident during the next admission wave.
+    max_total_tokens: 81920
+    context_length: 4096
+    chunked_prefill_size: 4096
+    page_size: 64
+    mem_fraction_static: 0.70
+    max_running_requests: 16
+    kv_allocation_timeout: 60
+    # Audio-code feedback is part of the next autoregressive input. Keep the
+    # scheduler boundary synchronous, as in the Qwen3-Omni Talker, so a later
+    # text segment cannot observe an unresolved codec/embedding feedback row.
+    disable_overlap_schedule:
+    disable_piecewise_cuda_graph:
+    request_cache_config:
+      request_cache_name_dtype_dim:
+        - "history_input_ids,int32,1"
+        - "history_input_hash_ids,int32,1"
+        - "history_input_embs,bfloat16,768"
+        - "audio_codes,int64,1"
+        - "minicpm_talker_text_token_ids,int32,1"
+        - "minicpm_talker_thinker_hidden,bfloat16,4096"
+        - "minicpm_talker_input_mode,int32,1"
+      request_cache_input_names:
+        - history_input_ids
+        - history_input_embs
+        - minicpm_talker_text_token_ids
+        - minicpm_talker_thinker_hidden
+        - minicpm_talker_input_mode
+      request_cache_output_names:
+        - history_input_ids
+        - history_input_hash_ids
+        - history_input_embs
+        - audio_codes
+      request_cache_server_output_names: ["audio_codes"]
+      request_cache_feedback_names: ["history_input_embs"]
+      request_cache_input_defaults:
+        minicpm_talker_input_mode: 0
+    codec_chunk_frames: 25
+    initial_codec_chunk_frames: 0
+
+audio_decoder:
+  backend_params:
+    hook: minicpmo_4_5
+    hook_module: omni_flow.examples.minicpmo_4_5.role_impl.decoder
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    dtype: bfloat16
+    max_batch_size: 8
+    # Real C8 requests reach the streaming decoder a few milliseconds apart
+    # after independent Talker scheduling.  Two milliseconds observed only
+    # B1 in CI; ten retains low streaming latency while allowing true model
+    # batches instead of merely advertising a batch capacity.
+    max_wait_ms: 10.0
+    # Realtime cancellation commonly ends after the first PCM chunk, so the
+    # codec producer cannot send an is_final frame. Bound the lifetime of its
+    # request-owned CUDA caches and sweep without requiring another request.
+    state_ttl_seconds: 10.0
+    state_sweep_interval_seconds: 1.0
+    enable_cuda_graph: false
+    hook_config:
+      sample_rate: 24000
+      prompt_sample_rate: 16000
+      max_prompt_seconds: 10
+      n_timesteps: 10
+      # Official MiniCPM-o Token2Wav streaming contract: commit 25 codec
+      # tokens per call while retaining three tokens of right lookahead.
+      chunk_size: 25
+      pre_lookahead: 3
+      silence_token_id: 4218
+
+entry:
+  max_running_requests: 16
+  realtime:
+    # Exact OpenBMB MiniCPM-o 4.5 Chinese audio-assistant prompt. The same
+    # reference audio conditions both the Thinker system turn and Token2Wav.
+    system_prompt:
+      prefix: 模仿输入音频中的声音特征。
+      reference_audio: ${OMNI_FLOW_MODEL_ROOT}/assets/HT_ref_audio.wav
+      suffix: 你的任务是用这种声音模式来当一个助手。请认真、高质量地回复用户的问题。请用高自然度的方式和用户聊天。你是由面壁智能开发的人工智能助手：面壁小钢炮。
+    instructions: ""
+    allow_instruction_override: false
+    sampling_params:
+      max_new_tokens: 512
+      # Official half-duplex realtime generation defaults.
+      temperature: 0.7
+      top_p: 0.8
+      top_k: 100
+      repetition_penalty: 1.02
+    # OpenBMB streaming_prefill feeds a cumulative one-second audio snapshot
+    # before the terminal generate. Each speculative request rewinds to the
+    # last committed turn, so it warms encoder/Thinker KV without creating an
+    # independent assistant response.
+    prefill:
+      enabled: true
+      interval_ms: 1000
+      min_audio_ms: 1000
+      min_audio_growth_ms: 800
+      min_video_frames: 0
+      min_video_growth_frames: 0
+      max_prefills_per_turn: 16
+    vad:
+      provider: silero
+      # Desktop auto resolves to this base profile. The previous 0.5 / 96 ms
+      # policy accepted short speaker leakage and stationary noise as speech.
+      threshold: 0.62
+      negative_threshold: 0.42
+      min_speech_ms: 192
+      min_silence_ms: 960
+      pre_roll_ms: 320
+      max_segment_ms: 20000
+      onnx: true
+      profiles:
+        # Phone auto selects noise_resistant. Require sustained, high-confidence
+        # speech so traffic, fans and handling noise cannot cancel playback.
+        noise_resistant:
+          threshold: 0.72
+          negative_threshold: 0.52
+          min_speech_ms: 256
+          min_silence_ms: 1280
+    video:
+      enabled: true
+      provider: sampled_frames
+      sample_fps: 1.0
+      max_buffered_frames: 48
+      max_frames_per_turn: 8
+      pre_roll_ms: 500
+      similarity_threshold: 3.0

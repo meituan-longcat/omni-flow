@@ -1,0 +1,813 @@
+{
+  "contract_version": 1,
+  "selection_id": "librispeech-test-clean-fixed100-v2",
+  "source_repo_id": "openslr/librispeech_asr",
+  "source_revision": "71cacbfb7e2354c4226d01e70d77d5fca3d04ba1",
+  "dataset_file": "clean/test/0000.parquet",
+  "dataset_file_bytes": 350452636,
+  "dataset_file_sha256": "7113aa4c3cf963fb54697145719a7725f984c8836d1c494a554cbb9f1a017df0",
+  "selection_policy": "speaker round-robin after sha256('omni-flow-librispeech-test-clean-v2:' + id), first 100 rows",
+  "sample_ids_sha256": "dc67fe7692af4aa65b4399fc1914468b5863604faa6498cc7cb3f9dbdda6b168",
+  "samples": [
+    {
+      "id": "61-70968-0012",
+      "speaker_id": 61,
+      "chapter_id": 70968,
+      "transcript_sha256": "24b98204106850ed302157b1e105c5b0d364eb3168e271a4e965f8ef2326a90f",
+      "audio_sha256": "980dd86b87c173dc5c0e5395de5619c95523fb59e8dfbece50108afb4ce2277f",
+      "audio_bytes": 59853
+    },
+    {
+      "id": "121-127105-0016",
+      "speaker_id": 121,
+      "chapter_id": 127105,
+      "transcript_sha256": "6b3791289196fbc10ef54440040da0a38ea8bbb23ebd6e5514a768c3eb402bbb",
+      "audio_sha256": "44c1c39dbc69b56ac109bc091a670c42c0f82e7d95db73e0b20c9748b8f09005",
+      "audio_bytes": 46284
+    },
+    {
+      "id": "237-134500-0014",
+      "speaker_id": 237,
+      "chapter_id": 134500,
+      "transcript_sha256": "d0eac2cda2c42a98f143ffbfbd1f11a3f6ddb56742c0fed1a8e6cad6c8a3d65e",
+      "audio_sha256": "48fbfe7b599e8346e14ee0bad2f828d29e3b27a713bc68e5585ba529aaf90466",
+      "audio_bytes": 88080
+    },
+    {
+      "id": "260-123286-0002",
+      "speaker_id": 260,
+      "chapter_id": 123286,
+      "transcript_sha256": "9c3041d449be265fea6525f466d61239999f7c4026435a789c640a8a26d1ffeb",
+      "audio_sha256": "25d5b388fb4d8f14752fbbfb9f1b020b4de121b9be7d20ee6632b060ab88bd82",
+      "audio_bytes": 175737
+    },
+    {
+      "id": "672-122797-0055",
+      "speaker_id": 672,
+      "chapter_id": 122797,
+      "transcript_sha256": "a75d14f4b551b960ccaa3d661550aae57cf93b17e99a9ed27ff6c634f0d9df69",
+      "audio_sha256": "7863c30ce21c2fe4937772d90229ee7168137ccc14b981ce586a391e7916c483",
+      "audio_bytes": 154979
+    },
+    {
+      "id": "908-31957-0002",
+      "speaker_id": 908,
+      "chapter_id": 31957,
+      "transcript_sha256": "31d333fc9a8c7791491ae1df32079431d15543ce4862f20308c38e3f1cf09c0e",
+      "audio_sha256": "77ad707e976d262395c265cdfda5b9a3da7439f329aac0f5216a404acefe3fe7",
+      "audio_bytes": 87989
+    },
+    {
+      "id": "1089-134686-0036",
+      "speaker_id": 1089,
+      "chapter_id": 134686,
+      "transcript_sha256": "1d8309efea106f5456d23dff9b7bc369e5016b9b0177d1fd7f553ac82bcc03d2",
+      "audio_sha256": "1bda5af10c11f1f310ebc29580e502efe1194607e97f29b63378e7729668c6d0",
+      "audio_bytes": 67768
+    },
+    {
+      "id": "1188-133604-0023",
+      "speaker_id": 1188,
+      "chapter_id": 133604,
+      "transcript_sha256": "7e2eb0e16021486d0601e1d709a6e47762bb7e2c92a79622b010f0d274ac77a4",
+      "audio_sha256": "2a2b1566f7d49c7a96e438841ac5e01199f708c291c21ebadf1e591e3f0d128f",
+      "audio_bytes": 366208
+    },
+    {
+      "id": "1221-135767-0000",
+      "speaker_id": 1221,
+      "chapter_id": 135767,
+      "transcript_sha256": "8eb594b2256e629bfca80a35bfe2d551d9ae0ce921835794de4d7ebca6f19d93",
+      "audio_sha256": "3c2a567579ba2887aceba70a639f5ef78fbd75e896c4ee1f1af417697ceb9079",
+      "audio_bytes": 500040
+    },
+    {
+      "id": "1284-1180-0032",
+      "speaker_id": 1284,
+      "chapter_id": 1180,
+      "transcript_sha256": "c43693d27954d6db731f016bee0347e6842a02286bab48abedb19d971ee9f249",
+      "audio_sha256": "3ef38251975138c3e44a29e0513c95daf3816bb7b23b276e8ce7aff5a2fddea3",
+      "audio_bytes": 103351
+    },
+    {
+      "id": "1320-122617-0025",
+      "speaker_id": 1320,
+      "chapter_id": 122617,
+      "transcript_sha256": "dad42188ae6e3f1174b8e7ed7d8f1a9069cd1913215ca4f9e07ca42c6e22aee3",
+      "audio_sha256": "f4ced0ed4c93b6419b189fa02344e85c629f697581f62bde20c89b74b6cb6391",
+      "audio_bytes": 120760
+    },
+    {
+      "id": "1580-141084-0032",
+      "speaker_id": 1580,
+      "chapter_id": 141084,
+      "transcript_sha256": "b6f4f597d01771b833cf1d77f033fcf52edcc6f36b3d2704ffcb304cd314f9f5",
+      "audio_sha256": "bb6343eef931b6e7e205910bb4c027658726b31dbb11525e95fa61a4ae88a6d3",
+      "audio_bytes": 103903
+    },
+    {
+      "id": "1995-1837-0000",
+      "speaker_id": 1995,
+      "chapter_id": 1837,
+      "transcript_sha256": "a5d12d0bf334bedd002d21274d102f8c8f4537336e7352a2b5730b4e829d9e58",
+      "audio_sha256": "852b5b03cd72e80e23b9f563b7e0d83a812466f2772539f3d30c0294de60aecd",
+      "audio_bytes": 85837
+    },
+    {
+      "id": "2094-142345-0032",
+      "speaker_id": 2094,
+      "chapter_id": 142345,
+      "transcript_sha256": "651a050d4956dc2bb755fb9fa8d881312fc8007269264471869a5a6e19142dc5",
+      "audio_sha256": "b92bf752cc5264a2a47e0153c236b90edb48dd32b819cfd12d0e5250ca3c7a1e",
+      "audio_bytes": 72140
+    },
+    {
+      "id": "2300-131720-0040",
+      "speaker_id": 2300,
+      "chapter_id": 131720,
+      "transcript_sha256": "00f5ee593e3253298338080c27e6cacfc1353331443f42d3b0ef33fe9441e052",
+      "audio_sha256": "7d1571dc6548048c90bc468132446a79181c2bafd874590d10e36233860530b9",
+      "audio_bytes": 94744
+    },
+    {
+      "id": "2830-3980-0038",
+      "speaker_id": 2830,
+      "chapter_id": 3980,
+      "transcript_sha256": "b2d3de7d9a42bcff555cfd674bddea7e3a702b9dbc3c2669a8ea6152138de25b",
+      "audio_sha256": "2c8978e75dd10716d066062bb2fbfd1a002ac3190e42b0f251f15d0aa2d6d272",
+      "audio_bytes": 111036
+    },
+    {
+      "id": "2961-961-0021",
+      "speaker_id": 2961,
+      "chapter_id": 961,
+      "transcript_sha256": "5b59f264f69af13b624793c8d2e52ac81d1c88e01cd8fedad0fee4829c274bd0",
+      "audio_sha256": "1939ef1d1cdcf61af44f9a08e0cc2be460c772be3f68841d571985468f4b6211",
+      "audio_bytes": 88677
+    },
+    {
+      "id": "3570-5694-0003",
+      "speaker_id": 3570,
+      "chapter_id": 5694,
+      "transcript_sha256": "c2fe2adc2fd1d2f5cf346efa791cfe9a030519278df22ae9b204d67ca1e6e330",
+      "audio_sha256": "c868f313fa94c067f61064692dbecfbcc909a55c325f702314fe62ea40cb3857",
+      "audio_bytes": 343693
+    },
+    {
+      "id": "3575-170457-0002",
+      "speaker_id": 3575,
+      "chapter_id": 170457,
+      "transcript_sha256": "d1323c0b6b5c95801785d6d3a91b7ca66d6b8c7bd2efb64f23bdd7613b27a3a3",
+      "audio_sha256": "71424d99aec4f6f7f8c2fe505bff29ab2dd444001027518696844dd8f697e9aa",
+      "audio_bytes": 44168
+    },
+    {
+      "id": "3729-6852-0025",
+      "speaker_id": 3729,
+      "chapter_id": 6852,
+      "transcript_sha256": "c15121d010e7c527d8857f5a2779f5ea121a89574dadfc32f269aa01983bae42",
+      "audio_sha256": "41892dd21edd6b787a9a5aa3a5cd6641b9193387ab528ded79b4273e2dba3083",
+      "audio_bytes": 56005
+    },
+    {
+      "id": "4077-13751-0016",
+      "speaker_id": 4077,
+      "chapter_id": 13751,
+      "transcript_sha256": "28d0867e1ca9e5015fa14f8435fe0123405f7793812bbcbbb0fe8ea201de97be",
+      "audio_sha256": "4d4a697aadecd5dbffd9663d68670ea9565700dbd052fee0d7d41ff7e7c0365f",
+      "audio_bytes": 286510
+    },
+    {
+      "id": "4446-2271-0001",
+      "speaker_id": 4446,
+      "chapter_id": 2271,
+      "transcript_sha256": "35ce814ebd1f80ded51359b9bfc16f6823479f9f6ceb218eaed520df19873e6c",
+      "audio_sha256": "0469768ab489b6855389d9ac8532b7dde006891820d8137913d7789965b07c89",
+      "audio_bytes": 108405
+    },
+    {
+      "id": "4507-16021-0022",
+      "speaker_id": 4507,
+      "chapter_id": 16021,
+      "transcript_sha256": "fbef84a4f8023da97dae394467e25a4c074f72caf19f259f19f17555e4a728d9",
+      "audio_sha256": "584a65245392a2f94850a9973a2f17b62c40970d0cb749ebfe23ac0a9001d610",
+      "audio_bytes": 119838
+    },
+    {
+      "id": "4970-29093-0015",
+      "speaker_id": 4970,
+      "chapter_id": 29093,
+      "transcript_sha256": "cb538812803789ea57ac182d95fadc10b65f3849e01469b696f4903b4f30c3be",
+      "audio_sha256": "32564b65842444196664636527a2bd38fc78b23f07e3433dc5a410ce40e4b1c4",
+      "audio_bytes": 70297
+    },
+    {
+      "id": "4992-41797-0009",
+      "speaker_id": 4992,
+      "chapter_id": 41797,
+      "transcript_sha256": "7eb78163e49c83315eed7be9d1da08ab791d22252875df8e1e2ce5ebd2018601",
+      "audio_sha256": "fd25752fff6cb5c14db52a1a877582712f85ad52ddbd5c5667026e85427d8b95",
+      "audio_bytes": 223117
+    },
+    {
+      "id": "5105-28233-0001",
+      "speaker_id": 5105,
+      "chapter_id": 28233,
+      "transcript_sha256": "3b9aa7f72a3f45f131a5d700cf8721d3ea3a1082bcf3ddf16cf0c6abcb7dbc4e",
+      "audio_sha256": "4b2e61eaf4628b801edf27360703c1e8bf45857ed30f5eb4395b9c9aa830a01f",
+      "audio_bytes": 91670
+    },
+    {
+      "id": "5142-36377-0005",
+      "speaker_id": 5142,
+      "chapter_id": 36377,
+      "transcript_sha256": "5f08aecba69aaf960d1db126c4becedddc2365415f9f032a6166190c0192bdfb",
+      "audio_sha256": "8d87505e5f26ea39f96b63e3cff62f96b6848d08d55a7b75487528ad090c030e",
+      "audio_bytes": 145921
+    },
+    {
+      "id": "5639-40744-0014",
+      "speaker_id": 5639,
+      "chapter_id": 40744,
+      "transcript_sha256": "b76e0142dcd6d5845b935de9fe78493f6dbe24803507db016ccf8cd2513c6824",
+      "audio_sha256": "778442121ad38d5a4682aa55bb8c5137510a49bfbe33a834c639410fba2ed6dc",
+      "audio_bytes": 127440
+    },
+    {
+      "id": "5683-32879-0005",
+      "speaker_id": 5683,
+      "chapter_id": 32879,
+      "transcript_sha256": "d98c5ea0829bd7e5eaf719cf89d4235965d4dcac813826ec80a17d81bd46f247",
+      "audio_sha256": "3095fbc36e945f8d369a0e10094303d7132150a89fe6b466115b78e46509e035",
+      "audio_bytes": 120516
+    },
+    {
+      "id": "6829-68769-0004",
+      "speaker_id": 6829,
+      "chapter_id": 68769,
+      "transcript_sha256": "c61dbc41dc1aa2703f8102816aaf26f2c62658d27ba2027fb1bd69eb275815c4",
+      "audio_sha256": "a471183f3b10b77d22f9e53071339bfeba2f7dd131f39e6cffe96c8b17e4e58e",
+      "audio_bytes": 151643
+    },
+    {
+      "id": "6930-81414-0010",
+      "speaker_id": 6930,
+      "chapter_id": 81414,
+      "transcript_sha256": "2a8240658cbc1382c8b19fd850857c15f9a3f78c8145cd772256314a322a247a",
+      "audio_sha256": "95c0e69d62052ce6b6925216e4746fb1a279bb7badc8cd4a7c642c5c8f0f9d96",
+      "audio_bytes": 85051
+    },
+    {
+      "id": "7021-79730-0001",
+      "speaker_id": 7021,
+      "chapter_id": 79730,
+      "transcript_sha256": "0d8a138ce75712cace10154e3d4f87134546e9ebd0de6217f21016147515da50",
+      "audio_sha256": "e3c99827d8617e55b049399baf4bf190bb51a51dc1dc2e4572519029968e49ba",
+      "audio_bytes": 208974
+    },
+    {
+      "id": "7127-75946-0022",
+      "speaker_id": 7127,
+      "chapter_id": 75946,
+      "transcript_sha256": "fac32f830d1d51c03acc6a8940246b29002b816fc4da74db85d318c40ef054a4",
+      "audio_sha256": "85163692e8b15a2f3e23a9ad1efcad490219e4e4ed9145f3bba94bbe10cedbdc",
+      "audio_bytes": 222156
+    },
+    {
+      "id": "7176-92135-0018",
+      "speaker_id": 7176,
+      "chapter_id": 92135,
+      "transcript_sha256": "6386958ad072b89ac3bfe7dde8ebd940e7008af0834eeff8eb92b74475864469",
+      "audio_sha256": "383cfcbb7e5e785ba590aa3acfe038ad2bc57886abd5c15d43b1732b7735f6a6",
+      "audio_bytes": 165851
+    },
+    {
+      "id": "7729-102255-0006",
+      "speaker_id": 7729,
+      "chapter_id": 102255,
+      "transcript_sha256": "02b9a1517d3a793d625c6d07059ce2f57367de8c9a1277fbf2620a4b61263616",
+      "audio_sha256": "f117259879e15bbf02156d17523e2e718ac0515ace007f362ea9c89cf3511d3e",
+      "audio_bytes": 316605
+    },
+    {
+      "id": "8224-274381-0007",
+      "speaker_id": 8224,
+      "chapter_id": 274381,
+      "transcript_sha256": "fa3c5b15e93ea23284339db2f5eda51c9bda387fe1a16ae3a60be51de5392a5d",
+      "audio_sha256": "aacc75f2207fbf23a872ac00477c3c6a31fe90136892e41c738ec95ef5b97dec",
+      "audio_bytes": 191740
+    },
+    {
+      "id": "8230-279154-0001",
+      "speaker_id": 8230,
+      "chapter_id": 279154,
+      "transcript_sha256": "73f5b5987e9b5e9da6dfc9a51fe1e886c39d380e85942edadacc7d2e1f7e9b44",
+      "audio_sha256": "7ee6c3c0a955798b7f90d357a123c87ad1b226ac94ee1549f96930568f4ed29f",
+      "audio_bytes": 307246
+    },
+    {
+      "id": "8455-210777-0048",
+      "speaker_id": 8455,
+      "chapter_id": 210777,
+      "transcript_sha256": "a64a4ebd2320fa9acdcaed2d892890c2182774b85b8ed8676252681587af297a",
+      "audio_sha256": "05522f65a6ba8a9abbcc4c2efedbd8e324b6f7b7d1298558761aa49998e7508d",
+      "audio_bytes": 64603
+    },
+    {
+      "id": "8463-287645-0010",
+      "speaker_id": 8463,
+      "chapter_id": 287645,
+      "transcript_sha256": "566d5523cc510cbc8920589e9b99fdf6753dad440771828f9b0b674a04c7922e",
+      "audio_sha256": "7a0e54163a0d243f619b5ebe79df0ddb2ee64e43485d67cd766d9796765c06ae",
+      "audio_bytes": 85386
+    },
+    {
+      "id": "8555-284447-0018",
+      "speaker_id": 8555,
+      "chapter_id": 284447,
+      "transcript_sha256": "c8b468d8d85c315c6c261c60466273384e6f51a9d288a6a6f8c255900a189c5c",
+      "audio_sha256": "118d98dffeaf185f3910e8cacc029e2b16044c42f38cc3b1885c3694eb57e1e4",
+      "audio_bytes": 95658
+    },
+    {
+      "id": "61-70970-0007",
+      "speaker_id": 61,
+      "chapter_id": 70970,
+      "transcript_sha256": "79f01f4577580faeab3a15089aec10ffaf2ed276ca6640036504975ce2389877",
+      "audio_sha256": "a890f0490f79cd661c625ad81371d9eaa4b8ad98fabeb50bead3402405bccced",
+      "audio_bytes": 89507
+    },
+    {
+      "id": "121-121726-0010",
+      "speaker_id": 121,
+      "chapter_id": 121726,
+      "transcript_sha256": "754e00fa433b5711f4f3543fd86467422f560353b343b6d8f019724841f5516c",
+      "audio_sha256": "cbc584728e726a535ef3d1ebb2d8f4c9431c2c46734e2715e5a52cf81e729b4d",
+      "audio_bytes": 158089
+    },
+    {
+      "id": "237-134493-0004",
+      "speaker_id": 237,
+      "chapter_id": 134493,
+      "transcript_sha256": "50e73740cb884bffdc9ed8dd705b13971cdc82ff4e13c31911082171dc4d719b",
+      "audio_sha256": "9e93d53719f46803eb1b632690199ef2b2b2c44b08fe49de679bec28c43ba7fd",
+      "audio_bytes": 145802
+    },
+    {
+      "id": "260-123440-0004",
+      "speaker_id": 260,
+      "chapter_id": 123440,
+      "transcript_sha256": "18b27d2563d60624cfe44f476effd29c3d263b3e7020a98850b13574b2be278a",
+      "audio_sha256": "288d22f60ab2527ac2e4035a16c9095438c71deed8becde769d91a964234d139",
+      "audio_bytes": 213575
+    },
+    {
+      "id": "672-122797-0062",
+      "speaker_id": 672,
+      "chapter_id": 122797,
+      "transcript_sha256": "4226fa629681a79eb3b61f0669bbe937ff0c9d936c8f88a5c31117a4521c93ad",
+      "audio_sha256": "ab7c649db5aa1cc21536291bc763ff57c0c6ec7a406e8a25a7ab7a19915ab8a0",
+      "audio_bytes": 51298
+    },
+    {
+      "id": "908-31957-0003",
+      "speaker_id": 908,
+      "chapter_id": 31957,
+      "transcript_sha256": "7377d2d1ed62061cd14c82d135ee85c2379bee1c6107c58cbcc9279d633788d2",
+      "audio_sha256": "cfd3d47b87659db848ecb3f232607c223ae67a864e26fa700e189a1254723b89",
+      "audio_bytes": 127322
+    },
+    {
+      "id": "1089-134686-0012",
+      "speaker_id": 1089,
+      "chapter_id": 134686,
+      "transcript_sha256": "5c92c17ed6a66d4d88868521cf4620ab748a4048c2d8744afa61a07a8054ffe0",
+      "audio_sha256": "35c698b1e8468fcfa2e726ae69f34a165fd7b4bec9297fc11cfe744cdda413fa",
+      "audio_bytes": 194669
+    },
+    {
+      "id": "1188-133604-0029",
+      "speaker_id": 1188,
+      "chapter_id": 133604,
+      "transcript_sha256": "bca4d1a66a09b1e595854513147400190ff62c04b990c4f708f542589cc95364",
+      "audio_sha256": "dda0cac1d5c1bfa95fe61e8a1baff50facd58923a0d6f18f262f783dd2cf8dc1",
+      "audio_bytes": 59115
+    },
+    {
+      "id": "1221-135767-0020",
+      "speaker_id": 1221,
+      "chapter_id": 135767,
+      "transcript_sha256": "ef6795fd04407268da969e258ad2d1a592dccd7a38f6c50a5ac017765815176a",
+      "audio_sha256": "73d7d7039525e29af90833b9e6a7a46781896436c5ac2bade834d5231f0e1d96",
+      "audio_bytes": 76613
+    },
+    {
+      "id": "1284-134647-0007",
+      "speaker_id": 1284,
+      "chapter_id": 134647,
+      "transcript_sha256": "ff907e2ee1e6acab1bda187fdb5ec8d8cc5de868d95d73303fe170ceb07abc3f",
+      "audio_sha256": "2af7d4f71879d51e0f72bf732723ff4d5bc740394b53cbcd317ebf0661c7cf89",
+      "audio_bytes": 258878
+    },
+    {
+      "id": "1320-122617-0013",
+      "speaker_id": 1320,
+      "chapter_id": 122617,
+      "transcript_sha256": "4f033a225c1041250dadc688d895d5d8891896c7c3802de5035d0b4722f861d5",
+      "audio_sha256": "8088117dc65e65435ddc724bd11cb46bbc57d6f4e6b7dc3c554b2f345d41eb08",
+      "audio_bytes": 200941
+    },
+    {
+      "id": "1580-141084-0049",
+      "speaker_id": 1580,
+      "chapter_id": 141084,
+      "transcript_sha256": "45e20896dbcacd884b92d40a1a1c70175d309282f08a58fe1d6bd635c2df83b9",
+      "audio_sha256": "75590fc1e5c5751832f68eb20b5716cf9950b0146146e7fce2690008d485c77a",
+      "audio_bytes": 149650
+    },
+    {
+      "id": "1995-1837-0009",
+      "speaker_id": 1995,
+      "chapter_id": 1837,
+      "transcript_sha256": "2a8463ce4ddae4a1f7bd5ccb694c50a91a9e3d2a7cb992b574a84d3bc9f73c86",
+      "audio_sha256": "49440fe5723751ea40630e1c69e2a02b4d35d209b05754463f705c5b292b18ce",
+      "audio_bytes": 74721
+    },
+    {
+      "id": "2094-142345-0027",
+      "speaker_id": 2094,
+      "chapter_id": 142345,
+      "transcript_sha256": "e82c9e21fb80e5b37cd8d651715cd1a79f0673ae0ec528dc6445ac3da5af1fec",
+      "audio_sha256": "cde1a4c8223ade53dde976f62d45430c0b91834152c7badb4f05a6792526b9a8",
+      "audio_bytes": 117962
+    },
+    {
+      "id": "2300-131720-0019",
+      "speaker_id": 2300,
+      "chapter_id": 131720,
+      "transcript_sha256": "b2d1c3242e1e17673e765e803e5541452081a2d2f1e96fa292b63d2d3d96c1ec",
+      "audio_sha256": "1332a958fecdee90b9c78a9b96f363747b13eaab741603223a2e337e813c4e1f",
+      "audio_bytes": 274444
+    },
+    {
+      "id": "2830-3980-0006",
+      "speaker_id": 2830,
+      "chapter_id": 3980,
+      "transcript_sha256": "14bcc406b32eef09492f0e232c36036e16d1a72a043c19c68b4b04ba6a8f29de",
+      "audio_sha256": "a0f9f7d3920e4aa72f95a55ab984f3ffec6562c1c887998674da75a7c19ec8eb",
+      "audio_bytes": 122516
+    },
+    {
+      "id": "2961-961-0017",
+      "speaker_id": 2961,
+      "chapter_id": 961,
+      "transcript_sha256": "62de2115b164c1b6332b7886fe52540b6f33ad2bd6af006ef38aa29cd03f10f7",
+      "audio_sha256": "258d757fbc6afeb4623ac3e83bac5f34bac17ac71333271eacb9a530e797f48e",
+      "audio_bytes": 166896
+    },
+    {
+      "id": "3570-5695-0014",
+      "speaker_id": 3570,
+      "chapter_id": 5695,
+      "transcript_sha256": "6185b7b5cb05fe9d29ff058e16531a835ef8c7de667b3311b9dbbf076ef61d46",
+      "audio_sha256": "7b6d551c27077aaf069a53123c68bccdb1704347161bd844adf4b5a27be90495",
+      "audio_bytes": 201158
+    },
+    {
+      "id": "3575-170457-0054",
+      "speaker_id": 3575,
+      "chapter_id": 170457,
+      "transcript_sha256": "d348eac4e21486ce655bedc30eec3009f4e7b7427e9da202f4eaec0edc2321bc",
+      "audio_sha256": "638053737df40babfd92ea956f1083964cfe38bf547b96334228a8f67b2cb78b",
+      "audio_bytes": 155283
+    },
+    {
+      "id": "3729-6852-0023",
+      "speaker_id": 3729,
+      "chapter_id": 6852,
+      "transcript_sha256": "93fc95e92b969ce1860d5e3b861cc63d231b415cee134c35fb2aad1643614966",
+      "audio_sha256": "1de3b6cd0c79d1dea7827c35db02bda81a3fc135f16e54b95aa94f02dfdb5966",
+      "audio_bytes": 156353
+    },
+    {
+      "id": "4077-13751-0005",
+      "speaker_id": 4077,
+      "chapter_id": 13751,
+      "transcript_sha256": "f66fa95ccd60b04f36abd43e466939970fa14ae6ab76e677be45ae28b286a389",
+      "audio_sha256": "075530d2e6997005be783073f61914785492b5fd5a5aef67211e65d77890333d",
+      "audio_bytes": 382056
+    },
+    {
+      "id": "4446-2275-0030",
+      "speaker_id": 4446,
+      "chapter_id": 2275,
+      "transcript_sha256": "8caabdae4e77394ee367909e71802b37e7ee3d3b38b71bf12a9602a2338a7df3",
+      "audio_sha256": "999a14a74f38405b77c3927fb313a979902d62029e019432dfe12a9750af363b",
+      "audio_bytes": 56836
+    },
+    {
+      "id": "4507-16021-0057",
+      "speaker_id": 4507,
+      "chapter_id": 16021,
+      "transcript_sha256": "95e6291d64d0e45993168c5ae7b4a0d2ce00553a1cff5e53276d19d31da68421",
+      "audio_sha256": "393602ac094c2f4a096e7e8606a4c785e8ebbb6aa058b7c44359c985132783a1",
+      "audio_bytes": 82715
+    },
+    {
+      "id": "4970-29095-0006",
+      "speaker_id": 4970,
+      "chapter_id": 29095,
+      "transcript_sha256": "52e90339e905b618547b715386d5dd9be79748853a37794a3650c47c7e0b12a0",
+      "audio_sha256": "1d9845976d3d44b4620a222bbf1c67b6c748c1d36f1979594651f940edb7f031",
+      "audio_bytes": 84266
+    },
+    {
+      "id": "4992-23283-0004",
+      "speaker_id": 4992,
+      "chapter_id": 23283,
+      "transcript_sha256": "fcecd726e803b6b17de7232370d114c3689f123513f38df08403436ffd9b7b7e",
+      "audio_sha256": "3795dc1cc9dec95afe10291a2dc05d762dc15339562ae03e75747fad620bd0dc",
+      "audio_bytes": 137220
+    },
+    {
+      "id": "5105-28241-0005",
+      "speaker_id": 5105,
+      "chapter_id": 28241,
+      "transcript_sha256": "524269f946dcec530c27b442d39f28e32ee1247e97907f1f64cd6e9418f8baae",
+      "audio_sha256": "7a1668c505323bc5b686a709c45832ad3d759cf5f5febb9205aaf1829ed33544",
+      "audio_bytes": 153393
+    },
+    {
+      "id": "5142-33396-0048",
+      "speaker_id": 5142,
+      "chapter_id": 33396,
+      "transcript_sha256": "b19bb229b51a9eab3c95ad321c2a70fbdf6c316de08c6346dabe53fd8b735f91",
+      "audio_sha256": "f0636a310d5316e62535fb679c664abaff0490d5dfd772b2dd74a9d6363b4b22",
+      "audio_bytes": 80941
+    },
+    {
+      "id": "5639-40744-0036",
+      "speaker_id": 5639,
+      "chapter_id": 40744,
+      "transcript_sha256": "18da95ef90fe60cb8aa8e1c5158918a074afcb81356db89be09d2f219ce924a9",
+      "audio_sha256": "961a517e9571425aa5c23bab46bdc0dc5bfb8ed2db06967a9b355b6ef322e63d",
+      "audio_bytes": 191757
+    },
+    {
+      "id": "5683-32866-0000",
+      "speaker_id": 5683,
+      "chapter_id": 32866,
+      "transcript_sha256": "dd876bc7d794e0f88982953ae84d55e446c3392cc2a219083ea9a5d46473fb32",
+      "audio_sha256": "c3009a18bf01ce4b4bd687c595763f3d339f776ac9ac2049ba5b7130d4fe5dd8",
+      "audio_bytes": 53789
+    },
+    {
+      "id": "6829-68771-0030",
+      "speaker_id": 6829,
+      "chapter_id": 68771,
+      "transcript_sha256": "a30676a2ca14335a6a78920beab0c01b1bc265b39533644891fc635dbe3b8610",
+      "audio_sha256": "7467334e5542e628ee5ad9956c039a47b71281b085b5a3d5065074854410d587",
+      "audio_bytes": 130366
+    },
+    {
+      "id": "6930-81414-0014",
+      "speaker_id": 6930,
+      "chapter_id": 81414,
+      "transcript_sha256": "cb9f4d84fe0cf3859d01ac37f15f43a8e9e485efedc6e30a0c7ee72f247a09ca",
+      "audio_sha256": "c68acfb6fba7dee5c50d015de2bbffc8db3f08800dbc18279f829d0dee72d12a",
+      "audio_bytes": 153890
+    },
+    {
+      "id": "7021-85628-0005",
+      "speaker_id": 7021,
+      "chapter_id": 85628,
+      "transcript_sha256": "88acee22742ab6272769c029941a4cfd89ad578bfedbb61da80eb251db898d43",
+      "audio_sha256": "96ec05f8232ee838e2cdf5ff25c247505d87e650b0179b74d1084afb8a27f820",
+      "audio_bytes": 101015
+    },
+    {
+      "id": "7127-75947-0014",
+      "speaker_id": 7127,
+      "chapter_id": 75947,
+      "transcript_sha256": "207fb78badd7d580c6ef63e129bea3710083cd03e6c321ff8b291a189325b2a8",
+      "audio_sha256": "856fcf01e9700fc320a6a7f5588761ec35b0e508ab7afa7a2907a78617fe10e8",
+      "audio_bytes": 186666
+    },
+    {
+      "id": "7176-92135-0027",
+      "speaker_id": 7176,
+      "chapter_id": 92135,
+      "transcript_sha256": "0910f2ed99ba1d712c2fbb26d9dd1c0490d49f17d479a1d4f8bc8cce33267f48",
+      "audio_sha256": "d9d97f5748a95c6f9f8eb2019b416a972623a718ab97d507b960d11ce8bac219",
+      "audio_bytes": 61551
+    },
+    {
+      "id": "7729-102255-0007",
+      "speaker_id": 7729,
+      "chapter_id": 102255,
+      "transcript_sha256": "d76bb4c7171b9dc6a595b1e3dcc368d4852c8e5e633b22f81bdee3016b75c0e4",
+      "audio_sha256": "8ede2d4a434792f423affe0b509469950bb6e2f3b4d20356d2d384a00f579f0b",
+      "audio_bytes": 222596
+    },
+    {
+      "id": "8224-274384-0000",
+      "speaker_id": 8224,
+      "chapter_id": 274384,
+      "transcript_sha256": "fc07c77a8c0b1c75e54bda7d0d9f0cb2a21132274d437505b354f246f7eb8274",
+      "audio_sha256": "4625344176f2d28a1269d43165a38313dcb9b139aa2618e57da5006243a9b959",
+      "audio_bytes": 134501
+    },
+    {
+      "id": "8230-279154-0004",
+      "speaker_id": 8230,
+      "chapter_id": 279154,
+      "transcript_sha256": "a17b52e96fc984fc6d9e692bb7b8baacee8bb2b22b6b1c0db8ca2033fa97aa96",
+      "audio_sha256": "86c86f72e7913b2bf48d8e2fece50daa228b2b15d6fb7e0dcb609def7350699d",
+      "audio_bytes": 237241
+    },
+    {
+      "id": "8455-210777-0058",
+      "speaker_id": 8455,
+      "chapter_id": 210777,
+      "transcript_sha256": "c0d0ba9c9756bcc6b8f97fbdfb14da3fe79500f07ec10ed8ab44f463d25aa218",
+      "audio_sha256": "c522072c015e7217eb14b60f39df7265df51c0af42d0b1611802b40ad4946ede",
+      "audio_bytes": 139437
+    },
+    {
+      "id": "8463-294828-0007",
+      "speaker_id": 8463,
+      "chapter_id": 294828,
+      "transcript_sha256": "159225661b113e1a916637c27005ea572c1703b8eafdfe0d746b593709e6861c",
+      "audio_sha256": "a3ed68e1514f0892cdf2e0bbd24103d8a551d44922130bfb134af645d5b51030",
+      "audio_bytes": 277568
+    },
+    {
+      "id": "8555-292519-0014",
+      "speaker_id": 8555,
+      "chapter_id": 292519,
+      "transcript_sha256": "1ffc72c25566e2ac5e82fc6ecf2688d89921feaf234e5e5e77e88036b46c5fb1",
+      "audio_sha256": "f5379ac93421713b25cf55a32f026c19cc62017114e65b2ae2526c5f73ab359b",
+      "audio_bytes": 42599
+    },
+    {
+      "id": "61-70968-0050",
+      "speaker_id": 61,
+      "chapter_id": 70968,
+      "transcript_sha256": "2809cf6e2736d304279db92b974bd6d5eadaaba78fa9c5d081d985df35cbced5",
+      "audio_sha256": "1c8dc479861b1f972dabe35f3779dc2a71d1ea31edc5400b59398f6a5158eb89",
+      "audio_bytes": 108760
+    },
+    {
+      "id": "121-127105-0015",
+      "speaker_id": 121,
+      "chapter_id": 127105,
+      "transcript_sha256": "313abc65e0761920133411b8e995af37e575ae40da4e3b4771ab196f54be2b84",
+      "audio_sha256": "cf433db7e39b4653ce7999a97f79998aa10bac1df90a7a7bf3806c7598faa512",
+      "audio_bytes": 59972
+    },
+    {
+      "id": "237-126133-0002",
+      "speaker_id": 237,
+      "chapter_id": 126133,
+      "transcript_sha256": "a7b93740e3a4002f7f1b6da84c132d89f61999096898d39fb55a063c1ba9827a",
+      "audio_sha256": "3b5dc6a941b833c976fb1d5fec3f443820b199b5d718943b22de023ab1a9a53d",
+      "audio_bytes": 148346
+    },
+    {
+      "id": "260-123288-0006",
+      "speaker_id": 260,
+      "chapter_id": 123288,
+      "transcript_sha256": "f8aaf8214aafc069f0a2d32800e06f34d1cc95574e92f2567a23c65c3f15a02e",
+      "audio_sha256": "1dc77141c7f583aa984b7ef50e079ab289eda23790d497b695174557ee559bd5",
+      "audio_bytes": 87813
+    },
+    {
+      "id": "672-122797-0050",
+      "speaker_id": 672,
+      "chapter_id": 122797,
+      "transcript_sha256": "11aca7ff718347fa987f175e4661efd5b3968246ad2cc37d9eac30fff96eaa43",
+      "audio_sha256": "edbff18b4a11a0a47f08408c082042fb2ced81caa9aee73e037e8223ed692421",
+      "audio_bytes": 97595
+    },
+    {
+      "id": "908-157963-0028",
+      "speaker_id": 908,
+      "chapter_id": 157963,
+      "transcript_sha256": "cbf57bdba34cd77577a412e8e96a77f7d84e1cac409f920403eb175a984f0661",
+      "audio_sha256": "36058450d583c09b184179f3065e0f769c5fcb04f213e146cd2bdbd478796159",
+      "audio_bytes": 102684
+    },
+    {
+      "id": "1089-134686-0001",
+      "speaker_id": 1089,
+      "chapter_id": 134686,
+      "transcript_sha256": "0a82f678afe953b8ac316479bbe3548169e249817dfc236153c5aad966da92b3",
+      "audio_sha256": "3fc09ec6d4cc496c530b2019b17bd8fc8ef8a43d6697090971dd1d52cc3d4d89",
+      "audio_bytes": 58350
+    },
+    {
+      "id": "1188-133604-0001",
+      "speaker_id": 1188,
+      "chapter_id": 133604,
+      "transcript_sha256": "9b32c5d9f297c62dd958f699f40d6e91c55f05074d1f3216f5d783e2a7537340",
+      "audio_sha256": "3022b442af790536b60f18abe88b5376418a208f2774547b8d9700d4ef00bb03",
+      "audio_bytes": 145808
+    },
+    {
+      "id": "1221-135766-0006",
+      "speaker_id": 1221,
+      "chapter_id": 135766,
+      "transcript_sha256": "a961e807842babdc040d5a38297dd94f905426400c42d0acf81fb01512ee44ea",
+      "audio_sha256": "2d2ce93b5e27db02117c0ca8fa7bb1b6533999bc60512a4a6244ad584e642024",
+      "audio_bytes": 229523
+    },
+    {
+      "id": "1284-1181-0021",
+      "speaker_id": 1284,
+      "chapter_id": 1181,
+      "transcript_sha256": "d30dd9d1692eff9c8929fdd2f9c5a9250caeacb2b702eceb254e2d70175db025",
+      "audio_sha256": "003586f06bc53ad20bcabf37279ea58c4feb05a0ada81ed6920b763fccece605",
+      "audio_bytes": 55375
+    },
+    {
+      "id": "1320-122617-0001",
+      "speaker_id": 1320,
+      "chapter_id": 122617,
+      "transcript_sha256": "dbae4fac740439bd0d1c5f7c32384ca0215883c66d69eb955747ab8365db2bb4",
+      "audio_sha256": "58ce003d42fef7fcb3ddecb28071ce6ec8adff7039a7846d0347a814bf467f2d",
+      "audio_bytes": 254296
+    },
+    {
+      "id": "1580-141083-0006",
+      "speaker_id": 1580,
+      "chapter_id": 141083,
+      "transcript_sha256": "0fe75e5702b664fea9baa18822899bf11f6108924fcf30c9f0f6d2d526655c09",
+      "audio_sha256": "ff2026014f1a8388d90c757b4b1ac0db84fa634dd92c94ab9139581527ea5e45",
+      "audio_bytes": 219354
+    },
+    {
+      "id": "1995-1837-0026",
+      "speaker_id": 1995,
+      "chapter_id": 1837,
+      "transcript_sha256": "8a0084c93730fb000891cca6a514d45b4e8dbfe86448449ab4e6bfae84327915",
+      "audio_sha256": "2cba61e7f2f9af6c811c38a636982064485a3d72a8b5558bede26cb70e77fbdf",
+      "audio_bytes": 148847
+    },
+    {
+      "id": "2094-142345-0025",
+      "speaker_id": 2094,
+      "chapter_id": 142345,
+      "transcript_sha256": "44584239d089d96d4cb3c1beffdec15513e82867c08aa93ad96c4727a5586995",
+      "audio_sha256": "cc2994c3794099d9f00dfb61c32f3d6097e1b5d78de83f810addf1cd98e642ad",
+      "audio_bytes": 74309
+    },
+    {
+      "id": "2300-131720-0018",
+      "speaker_id": 2300,
+      "chapter_id": 131720,
+      "transcript_sha256": "b36d11d1777876c496d1dc207123681079c1898d7c411dad73b70b5e2b4b80f7",
+      "audio_sha256": "7aea995f8027306c101ee16cd0d71dae0b319ab61663ef259295d1427c98195e",
+      "audio_bytes": 233298
+    },
+    {
+      "id": "2830-3980-0065",
+      "speaker_id": 2830,
+      "chapter_id": 3980,
+      "transcript_sha256": "d7ef653f4e222872a28f4ee5a47d448c0dd7d7724306856831e2a407e7709ecf",
+      "audio_sha256": "35109bbb10092c39b7aab92038916e313e0eeb71b172f04a557257f90e89d502",
+      "audio_bytes": 134229
+    },
+    {
+      "id": "2961-960-0004",
+      "speaker_id": 2961,
+      "chapter_id": 960,
+      "transcript_sha256": "34e185365d01f471c8838304ffba2984e85db9986b6130044c5403c340b298f1",
+      "audio_sha256": "c815b1d8d37cd643047430c39f790067c75ee3adb93fdfbbe3da493f71d44615",
+      "audio_bytes": 157949
+    },
+    {
+      "id": "3570-5694-0016",
+      "speaker_id": 3570,
+      "chapter_id": 5694,
+      "transcript_sha256": "adb1c38ca3261c9e01bfb6c2862fe9e1f8b04f91c2bc8759f14aaf5b096380f3",
+      "audio_sha256": "53cd5451bd27252f0652f83d269e9086c31690e33348de08a3addcc688449e93",
+      "audio_bytes": 249502
+    },
+    {
+      "id": "3575-170457-0027",
+      "speaker_id": 3575,
+      "chapter_id": 170457,
+      "transcript_sha256": "e5ec62cd36bff1e5e98c67b8e7a12108b39fb11ec83aa431acff8bfd30d3091d",
+      "audio_sha256": "3ed3fecfe9704df156f249291366e1873a25427efe131304be9e147dce150eb7",
+      "audio_bytes": 94922
+    },
+    {
+      "id": "3729-6852-0013",
+      "speaker_id": 3729,
+      "chapter_id": 6852,
+      "transcript_sha256": "5d4fc763330767b4012543bff96c1fd20e08c0b5926b1b01bddbec9d1e112370",
+      "audio_sha256": "561903c4730b81ecfc0cfc0f573ba827753a2b66d888235b7fe5d1201ffadd4f",
+      "audio_bytes": 58761
+    }
+  ]
+}

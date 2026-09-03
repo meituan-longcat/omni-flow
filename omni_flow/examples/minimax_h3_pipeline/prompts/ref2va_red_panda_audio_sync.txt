@@ -1,0 +1,20 @@
+subject_definitions:
+<Subject 1> is the red panda in <Picture 1>, with orange-red fur, white facial markings, dark round eyes, and a black nose.
+<Audio 1> is the voice-timbre reference for <Subject 1> (S1), containing a spoken English vocal layer.
+
+summary:
+[reference generation + audio reference] Generate a close-up portrait video of <Subject 1>. <Subject 1> speaks one short line at a normal conversational pace using the voice timbre of <Audio 1>. Do not show a piano, keyboard, stage, or any musical instrument.
+
+retention_analysis:
+<Subject 1> (appears in [Shot 1]): fully_preserved - preserve the red panda's facial identity, fur colors, and markings while allowing natural head, eye, ear, and mouth movement.
+<Audio 1>: reference - its vocal timbre guides <Subject 1>'s dialogue without copying the original signal or words.
+
+detailed_description:
+The target uses a realistic cinematic style.
+[Shot 1] A stable close-up frames <Subject 1>, the red panda from <Picture 1>, facing the camera against a softly blurred warm interior background. No piano, keyboard, stage, or musical instrument appears anywhere in the frame. At 00:00.350, <Subject 1> (S1) begins speaking clearly in the voice timbre referenced from <Audio 1>, at a natural conversational pace, <d>[English] What a beautiful day!</d> The complete line ends by 00:02.000. <Subject 1> then closes its lips, blinks, shifts its gaze, and moves its ears naturally for the remainder of the shot. Its face remains coherent and recognizable throughout. The camera stays close and stable with only a gentle natural drift.
+
+overall_soundscape:
+One clear, normally paced spoken line is heard from 0.35 to at most 2.00 seconds, using the voice timbre of <Audio 1>. Do not stretch speech to fill the video. After the line, retain only quiet natural room tone through the end.
+
+non_diegetic_music:
+Do not add music.

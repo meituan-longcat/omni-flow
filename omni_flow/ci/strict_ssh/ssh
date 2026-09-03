@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# A deployment harness may supply permissive SSH options after the executable
+# name. OpenSSH keeps the first scalar value, so strict options are placed first.
+: "${OMNI_FLOW_PD_SSH_KNOWN_HOSTS:?set a CI-owned known-hosts file}"
+: "${OMNI_FLOW_PD_SSH_IDENTITY:?set a CI-owned SSH identity}"
+
+if [[ ! -r "${OMNI_FLOW_PD_SSH_KNOWN_HOSTS}" ]]; then
+  echo "known-hosts file is not readable: ${OMNI_FLOW_PD_SSH_KNOWN_HOSTS}" >&2
+  exit 2
+fi
+if [[ ! -r "${OMNI_FLOW_PD_SSH_IDENTITY}" ]]; then
+  echo "SSH identity is not readable: ${OMNI_FLOW_PD_SSH_IDENTITY}" >&2
+  exit 2
+fi
+
+control_args=()
+if [[ -n "${OMNI_FLOW_PD_SSH_CONTROL_PATH:-}" ]]; then
+  control_path="${OMNI_FLOW_PD_SSH_CONTROL_PATH}"
+  if [[ "${control_path}" != /* || ! -S "${control_path}" ]]; then
+    echo "SSH control path must be an existing absolute socket: ${control_path}" >&2
+    exit 2
+  fi
+  if [[ "$(stat -c %u -- "${control_path}")" != "$(id -u)" ]]; then
+    echo "SSH control socket is not owned by the current uid: ${control_path}" >&2
+    exit 2
+  fi
+  control_args=(-o "ControlPath=${control_path}")
+fi
+
+exec /usr/bin/ssh \
+  -o BatchMode=yes \
+  -o IdentitiesOnly=yes \
+  -o StrictHostKeyChecking=yes \
+  -o "UserKnownHostsFile=${OMNI_FLOW_PD_SSH_KNOWN_HOSTS}" \
+  -o "IdentityFile=${OMNI_FLOW_PD_SSH_IDENTITY}" \
+  "${control_args[@]}" \
+  "$@"

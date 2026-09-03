@@ -1,0 +1,105 @@
+llm:
+  backend_params:
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    json_model_override_args:
+      omni_architectures: ${OMNI_FLOW_ARCHITECTURES}
+      onmi_extra_info:
+        context:
+          num_multi_ids: 8
+          visual_enable: True
+          audio_enable: True
+          use_oe: True
+        input_processor:
+          enable_cuda_graph: False
+        output_processor:
+          enable_cuda_graph: True
+          image_head_enable: True
+          audio_head_enable: True
+          head_enable_tp: True
+          head_attention_backend: sdpa
+      num_multi_ids: 8
+      vocab_size: 131125
+      rope_scaling: null
+    nnodes: 1
+    tensor_parallel_size: 2
+    data_parallel_size: 1
+    expert_parallel_size: 2
+    base_gpu_id: 0
+    trust_remote_code:
+    port: 8008
+    max_total_tokens: 65536
+    chunked_prefill_size: 8192
+    mem_fraction_static: 0.7
+    host: 0.0.0.0
+    schedule_conservativeness: 5
+    max_running_requests: 16
+    log_level: info
+    attention_backend: flashmla
+    decode_log_interval: 10
+    watchdog_timeout: 9999999
+    # disable-overlap-schedule:
+    cuda_graph_max_bs: 16
+    load_balance_method: round_robin
+    # stream_output:
+    flashinfer_mla_disable_ragged:
+    # disable_cuda_graph:
+
+    request_cache_config:
+      request_cache_name_dtype_dim:
+        [
+          "multi_tokens,int64,8",
+          "history_input_embs,bfloat16,${OMNI_FLOW_MODEL_HIDDEN_SIZE}",
+        ]
+      request_cache_input_names: ["history_input_embs"]
+      request_cache_output_names:
+        ["multi_tokens", "history_input_embs"]
+      request_cache_server_output_names: ["multi_tokens"]
+      request_cache_feedback_names: ["history_input_embs"]
+
+vision_encoder:
+  dynamic_batching:
+    encode: {max_batch_size: 8, max_wait_ms: 2.0, max_concurrent_batches: 1}
+  backend_params:
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    model_family: longcat_next
+    hook_class: omni_flow.examples.longcat_next.role_impl.vision_encoder.LongcatNextVisionEncoderHook
+    dtype: bfloat16
+    attention_backend: sdpa
+    output_name: image_emb
+    enable_cuda_graph: false
+
+audio_encoder:
+  dynamic_batching:
+    encode: {max_batch_size: 8, max_wait_ms: 2.0, max_concurrent_batches: 1}
+  backend_params:
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    model_family: longcat_next
+    hook_class: omni_flow.examples.longcat_next.role_impl.audio_encoder.LongcatNextAudioEncoderHook
+    dtype: bfloat16
+    attention_backend: sdpa
+    output_name: audio_emb
+    enable_cuda_graph: false
+
+image_decoder:
+  dynamic_batching:
+    decode: {max_batch_size: 4, max_wait_ms: 10.0, max_concurrent_batches: 1}
+  backend_params:
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    output_name: image_file
+    output_dir: ${OMNI_FLOW_LONGCAT_OUTPUT_DIR}
+    enable_cuda_graph: false
+
+audio_decoder:
+  backend_params:
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    dtype: bfloat16
+    enable_cuda_graph: true
+    cuda_graph_warmup_steps: 2
+    cuda_graph_max_shapes: 4
+    max_batch_size: 8
+    max_wait_ms: 5.0
+    output_name: audio_file
+    output_dir: ${OMNI_FLOW_LONGCAT_OUTPUT_DIR}
+
+entry:
+  max_running_requests: 16

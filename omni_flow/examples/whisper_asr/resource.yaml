@@ -1,0 +1,42 @@
+resources:
+  resource_groups:
+    - name: asr_group
+      min_group_count: 1
+      accelerator_kind: GPU
+      memory_manager:
+        hbm_capacity_gb: [0]
+        # A 30 s Whisper feature is 1500 x 1280 x fp16 (about 3.7 MiB).
+        # Four GiB leaves ample room for the configured concurrency while
+        # avoiding an unconditional 8 GiB /dev/shm reservation at startup.
+        cpu_capacity_gb: 4
+        # This is a single-node profile. A CPU L2 KV mirror is not needed for
+        # failover or cross-node residency. At max_total_tokens=32768, ratio 2
+        # mirrors the 5 GiB decoder KV into about 10 GiB of additional shared
+        # memory and was the failing allocation in the real bring-up logs.
+        global_params_cpu_radio: 0.0
+        global_params_ssd_radio: 0.0
+        global_params_model_path: ${OMNI_FLOW_MODEL_ROOT}
+      roles:
+        - name: decoder
+          role_class: omni_flow.examples.whisper_asr.role_impl.asr_backend.WhisperSglangBackend
+          resource: {replicas: 1, accelerator: 1, layer: 0}
+          ray_actor_options:
+            env_vars:
+              OMNI_FLOW_MODEL_ROOT: ${OMNI_FLOW_MODEL_ROOT}
+              SGLANG_EXTERNAL_MODEL_PACKAGE: omni_flow.examples.whisper_asr.role_impl.modeling
+              SGLANG_EXTERNAL_MM_PROCESSOR_PACKAGE: omni_flow.examples.whisper_asr.role_impl.modeling
+              # The cluster image currently provides FlashInfer 0.6.6. It has
+              # Whisper's cross-attention wrappers, but predates SGLang's global
+              # 0.6.7.post3 package gate. Keep this exception actor-local.
+              SGLANG_SKIP_SGL_KERNEL_VERSION_CHECK: "1"
+              OMNI_FLOW_SHARED_WEIGHT: "0"
+        - name: audio_encoder
+          role_class: omni_flow.compute_flow.encoder.audio_encoder.role.BatchedAudioEncoderRole
+          resource: {replicas: 1, accelerator: 1, layer: 1}
+        - name: entry
+          role_class: omni_flow.examples.whisper_asr.entry.Entry
+          resource: {replicas: 1, cpu: 2}
+          ray_actor_options:
+            env_vars:
+              OMNI_FLOW_ENTRY_HOST: 0.0.0.0
+              OMNI_FLOW_ENTRY_PORT: "8181"

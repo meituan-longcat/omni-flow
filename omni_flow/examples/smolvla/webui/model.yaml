@@ -1,0 +1,80 @@
+service:
+  id: smolvla-local
+  name: SmolVLA (local)
+
+models:
+  - id: smolvla
+    family: smolvla
+    family_label: SmolVLA
+    task: robot_control
+    task_label: Robot Control
+    mode: action_prediction
+    mode_label: Action Chunk
+    description: Upload camera1, camera2 and camera3 in order, enter the current 6D state under Parameters, then describe the task.
+    capabilities:
+      input_modalities: [text, image]
+      output_modalities: [action]
+      streaming: true
+      interrupt: true
+      multi_turn: false
+    realtime:
+      enabled: false
+      vad: {enabled: false}
+      video: {enabled: false}
+    constraints:
+      attachments:
+        image: {min: 3, max: 3}
+        audio: {min: 0, max: 0}
+        video: {min: 0, max: 0}
+        file: {min: 0, max: 0}
+    vla:
+      state_dim: 6
+      camera_names: [camera1, camera2, camera3]
+    parameters:
+      - id: state
+        label: Robot state (6D)
+        type: string
+        widget: textarea
+        default: "[0, 0, 0, 0, 0, 0]"
+        request_path: state
+      - id: unnorm_key
+        label: Action statistics
+        type: string
+        default: so100
+        request_path: unnorm_key
+        options:
+          - {label: SO100, value: so100}
+          - {label: SO100 Blue, value: so100-blue}
+          - {label: SO100 Red, value: so100-red}
+      - id: inference.num_steps
+        label: Flow matching steps
+        type: integer
+        default: 10
+        min: 1
+        max: 100
+        step: 1
+        request_path: inference.num_steps
+      - id: seed
+        label: Noise seed
+        type: integer
+        default: 7
+        min: 0
+        max: 2147483647
+        step: 1
+        request_path: seed
+        advanced: true
+      - id: reset
+        label: Reset control state
+        type: boolean
+        default: false
+        request_path: reset
+        advanced: true
+    request_defaults:
+      model: smolvla
+      graph_name: predict_action
+      stream: true
+      timeout: 600
+      state: [0, 0, 0, 0, 0, 0]
+      unnorm_key: so100
+      seed: 7
+      inference: {num_steps: 10}

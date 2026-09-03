@@ -1,0 +1,30 @@
+request_parser:
+  backend_params:
+    max_total_tokens: 70000
+
+context:
+  backend_params:
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    variant: ref2va
+    device: cuda:0
+    condition_cache_entries: 4
+    condition_cache_bytes: 536870912
+    reference_cache_entries: 4
+    reference_cache_bytes: 268435456
+    max_total_tokens: 70000
+
+diffusion:
+  backend_params:
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    variant: ref2va
+    device: cuda:0
+    shared_weights: true
+    max_total_tokens: 70000
+    max_model_batch_rows: 1
+
+muxer:
+  backend_params:
+    output_dir: ${OMNI_FLOW_MOT_OUTPUT_DIR}
+
+entry:
+  max_running_requests: 2

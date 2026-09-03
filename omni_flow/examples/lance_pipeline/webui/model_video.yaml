@@ -1,0 +1,65 @@
+service: {id: lance-video-native, name: Lance Video Pipeline}
+models:
+  - id: lance-text2video
+    family: lance
+    family_label: Lance
+    task: generation
+    task_label: Text to Video
+    mode: text2video
+    mode_label: T2V
+    capabilities: {input_modalities: [text], output_modalities: [video], streaming: true, interrupt: true, multi_turn: false}
+    realtime: {enabled: false, vad: {enabled: false}, video: {enabled: false}}
+    constraints: {attachments: {image: {min: 0, max: 0}, video: {min: 0, max: 0}, audio: {min: 0, max: 0}, file: {min: 0, max: 0}}}
+    parameters: &video_params
+      - {id: height, label: Height, type: integer, default: 480, min: 480, max: 768, step: 16, request_path: height}
+      - {id: width, label: Width, type: integer, default: 848, min: 480, max: 1024, step: 16, request_path: width}
+      - {id: num_frames, label: Frames, type: integer, default: 61, min: 5, max: 121, step: 4, request_path: num_frames}
+      - {id: num_inference_steps, label: Steps, type: integer, default: 30, min: 1, max: 100, step: 1, request_path: num_inference_steps}
+      - {id: seed, label: Seed, type: integer, default: 42, min: 0, max: 2147483647, step: 1, request_path: seed}
+      - {id: cfg_text_scale, label: Text CFG, type: number, default: 4.0, min: 1.0, max: 20.0, step: 0.1, request_path: cfg_text_scale}
+      - {id: cfg_vit_scale, label: Vision CFG (reference only), type: number, default: 1.0, min: 1.0, max: 20.0, step: 0.1, request_path: cfg_vit_scale, advanced: true}
+      - {id: timestep_shift, label: Timestep shift, type: number, default: 3.0, min: 0.1, max: 10.0, step: 0.1, request_path: timestep_shift, advanced: true}
+      - {id: cfg_renorm_min, label: CFG renorm minimum, type: number, default: 0.0, min: 0.0, max: 1.0, step: 0.01, request_path: cfg_renorm_min, advanced: true}
+      - id: cfg_renorm_type
+        label: CFG renorm
+        type: enum
+        default: global
+        request_path: cfg_renorm_type
+        advanced: true
+        options: [{label: Global, value: global}, {label: Per channel, value: channel}]
+    request_defaults: {model: lance-text2video, graph_name: generate_video, task: text2video, mode: text2video, stream: true, timeout: 3600, height: 480, width: 848, num_frames: 61, num_inference_steps: 30, seed: 42}
+  - id: lance-image2video
+    family: lance
+    family_label: Lance
+    task: generation
+    task_label: Image to Video
+    mode: image2video
+    mode_label: I2V
+    capabilities: {input_modalities: [text, image], output_modalities: [video], streaming: true, interrupt: true, multi_turn: false}
+    realtime: {enabled: false, vad: {enabled: false}, video: {enabled: false}}
+    constraints: {attachments: {image: {min: 1, max: 1}, video: {min: 0, max: 0}, audio: {min: 0, max: 0}, file: {min: 0, max: 0}}}
+    parameters: *video_params
+    request_defaults: {model: lance-image2video, graph_name: generate_video, task: image2video, mode: image2video, stream: true, timeout: 3600, height: 480, width: 848, num_frames: 61, num_inference_steps: 30, seed: 42}
+  - id: lance-video-edit
+    family: lance
+    family_label: Lance
+    task: editing
+    task_label: Video Editing
+    mode: video_edit
+    mode_label: Edit
+    capabilities: {input_modalities: [text, video], output_modalities: [video], streaming: true, interrupt: true, multi_turn: true}
+    realtime: {enabled: false, vad: {enabled: false}, video: {enabled: false}}
+    constraints: {attachments: {image: {min: 0, max: 0}, video: {min: 1, max: 1}, audio: {min: 0, max: 0}, file: {min: 0, max: 0}}}
+    parameters: *video_params
+    request_defaults: {model: lance-video-edit, graph_name: generate_video, task: video2video, mode: video_edit, stream: true, timeout: 3600, num_inference_steps: 30, seed: 42}
+  - id: lance-video-understand
+    family: lance
+    family_label: Lance
+    task: understanding
+    task_label: Video Understanding
+    mode: x2t_video
+    mode_label: Understand
+    capabilities: {input_modalities: [text, video], output_modalities: [text], streaming: true, interrupt: true, multi_turn: false}
+    realtime: {enabled: false, vad: {enabled: false}, video: {enabled: false}}
+    constraints: {attachments: {image: {min: 0, max: 0}, video: {min: 1, max: 1}, audio: {min: 0, max: 0}, file: {min: 0, max: 0}}}
+    request_defaults: {model: lance-video-understand, graph_name: understand, task: understand, mode: x2t_video, stream: true, timeout: 1200, max_tokens: 256}

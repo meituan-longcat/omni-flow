@@ -1,0 +1,182 @@
+schema_version: 1
+catalog: omni-flow-example-inputs
+policy:
+  inputs_only: true
+  forbidden_path_segments: [output, request_output, result, results]
+ground_truth:
+  path: labels/ground_truth.jsonl
+  asset_ids_field: asset_ids
+  accuracy_flag: accuracy_eligible
+
+assets:
+  - id: image/golden-retriever-puppy
+    kind: image
+    path: image/pet_for_poster.png
+    mime_type: image/png
+    sha256: 36d373a42642830e6cbe5f71b4da058bda52e074191342c94d00959103d9bdf7
+    bytes: 1050550
+    metadata: {width: 735, height: 1104, color_mode: RGB}
+    description: A smiling golden retriever puppy sitting on a wooden deck.
+    source:
+      origin: HunyuanImage-3.0 demo_instruct_imgs
+      license: inherited-from-upstream
+      redistribution_review: required
+    labels: [image-editing, pet, poster]
+
+  - id: image/blue-round-logo
+    kind: image
+    path: image/logo_mark.png
+    mime_type: image/png
+    sha256: 4cbc1e8e1fc9757e2e96ab2871e77461edfec374a743e0301f829d383395d913
+    bytes: 35830
+    metadata: {width: 512, height: 512, color_mode: RGBA}
+    description: A circular blue abstract logo on a transparent background.
+    source:
+      origin: HunyuanImage-3.0 demo_instruct_imgs
+      license: inherited-from-upstream
+      redistribution_review: required
+    labels: [image-editing, logo, multi-image]
+
+  - id: image/animal-fridge-magnets
+    kind: image
+    path: image/fridge_magnet_reference.png
+    mime_type: image/png
+    sha256: fd1ba82af0f6374c52cfd412f142817a9b1516ab769d7b05eb6774201e8ff3d6
+    bytes: 1186493
+    metadata: {width: 1179, height: 685, color_mode: RGB}
+    description: Four colorful animal-shaped fridge magnets on gray fabric.
+    source:
+      origin: HunyuanImage-3.0 demo_instruct_imgs
+      license: inherited-from-upstream
+      redistribution_review: required
+    labels: [image-editing, material-reference, multi-image]
+
+  - id: image/cat-with-flowers
+    kind: image
+    path: image/cat_portrait_1.jpg
+    mime_type: image/jpeg
+    sha256: d95260cb9efed53907d9964b73c4335427bd981cf2cf04a19c250973597df86e
+    bytes: 110710
+    metadata: {width: 1296, height: 1279, color_mode: RGB}
+    description: A long-haired white cat sitting beside pink flowers in a vase.
+    source:
+      origin: HunyuanImage-3.0 demo_instruct_imgs
+      license: inherited-from-upstream
+      redistribution_review: required
+    labels: [image-editing, cat, multi-image]
+
+  - id: image/orange-cat
+    kind: image
+    path: image/cat_portrait_2.png
+    mime_type: image/png
+    sha256: 7828363e20b7b0faa7fa19d2c58ce335c931125a668345726070e7943166a07f
+    bytes: 955497
+    metadata: {width: 736, height: 977, color_mode: RGB}
+    description: An orange-and-white cat sitting indoors and facing the camera.
+    source:
+      origin: HunyuanImage-3.0 demo_instruct_imgs
+      license: inherited-from-upstream
+      redistribution_review: required
+    labels: [image-editing, cat, multi-image]
+
+  - id: image/rural-courtyard
+    kind: image
+    path: image/rural_background.jpg
+    mime_type: image/jpeg
+    sha256: b977d8ed0f9dc2f37378947e91d5af97c65a3240261f9758ab1db89be6a02516
+    bytes: 191017
+    metadata: {width: 654, height: 643, color_mode: RGB}
+    description: A sunlit rural courtyard beside fields, trees, and tiled houses.
+    source:
+      origin: HunyuanImage-3.0 demo_instruct_imgs
+      license: inherited-from-upstream
+      redistribution_review: required
+    labels: [image-understanding, image-editing, rural-background, multi-image]
+
+  - id: image/bilingual-library-plaque
+    kind: image
+    path: image/ocr_plaque.png
+    mime_type: image/png
+    sha256: 6acf4fc7f9a1815308033daec34990b6c52107a36071d5c8f9233f0cbd06f319
+    bytes: 410764
+    metadata: {width: 800, height: 600, color_mode: RGB}
+    description: A metal library donation plaque with Chinese and English text.
+    source:
+      origin: existing omni-flow LongCat-Next example
+      license: unknown
+      redistribution_review: required
+    labels: [image-understanding, ocr, chinese, english]
+
+  - id: image/woman-and-dog-on-beach
+    kind: image
+    path: image/beach_dog.jpeg
+    mime_type: image/jpeg
+    sha256: 9eeaa87013b4e800930e8a411b58ff9e2fd5383906b1a022f4a712720af34cc2
+    bytes: 496395
+    metadata: {width: 2048, height: 1365, color_mode: RGB}
+    description: A woman and a dog high-fiving while sitting on a beach at sunset.
+    source:
+      origin: existing omni-flow Qwen3-VL example
+      license: unknown
+      redistribution_review: required
+    labels: [image-understanding, woman, dog, beach]
+
+  - id: audio/speech-question
+    kind: audio
+    path: audio/speech_question.wav
+    mime_type: audio/wav
+    sha256: e88c12d17ba1b6d8a28fa6688311222673db0f958a3679347f03ba4afd4b78c2
+    bytes: 1140560
+    metadata:
+      sample_rate_hz: 24000
+      channels: 1
+      duration_s: 11.88
+      sample_format: float32
+      transcript_status: unverified
+    description: A mono speech recording used for audio understanding and ASR smoke tests.
+    source:
+      origin: existing omni-flow LongCat-Next example
+      license: unknown
+      redistribution_review: required
+    labels: [audio-understanding, asr, speech]
+
+  - id: audio/speaker-reference
+    kind: audio
+    path: audio/speaker_reference.wav
+    mime_type: audio/wav
+    sha256: c8313c738deac97e9c36cb861a85a896c9bbdaa22fe9f9f432feace766a75c65
+    bytes: 1282618
+    metadata:
+      sample_rate_hz: 16000
+      channels: 1
+      duration_s: 20.04
+      sample_format: float32
+      transcript_status: unverified
+    description: A mono speech recording used only as a TTS speaker reference.
+    source:
+      origin: existing omni-flow LongCat-Next example
+      license: unknown
+      redistribution_review: required
+    labels: [tts, speaker-reference, voice-cloning]
+
+  - id: video/synthetic-motion-v1
+    kind: video
+    mime_type: video/mp4
+    generated:
+      script: scripts/generate_video_fixture.py
+      script_sha256: a211b6981cbe6651aa153686a339fad5377352181b34022981354677b65a89e0
+      output_name: synthetic_motion_v1.mp4
+      arguments: [--width, '160', --height, '96', --fps, '8', --frames, '16']
+    metadata:
+      width: 160
+      height: 96
+      fps: 8
+      frames: 16
+      duration_s: 2.0
+      content: red square moving left-to-right on a blue background
+    description: A generated red square moving left-to-right on a blue background.
+    source:
+      origin: deterministic omni-flow generator
+      license: repository-license
+      redistribution_review: not-required
+    labels: [video-understanding, synthetic, motion, performance-only]

@@ -1,0 +1,58 @@
+schema_version: "1.0"
+defaults:
+  vision_pairwise_judge: qwen_vl_pairwise_v1
+  asr_pairwise_judge: qwen_asr_pairwise_v1
+profiles:
+  qwen_vl_pairwise_v1:
+    kind: vision_pairwise_judge
+    decision_policy: model_choice
+    allowed_decisions: [A, B, A==B]
+    prompt: |-
+      You are a strict visual regression judge. Compare Output A and Output B
+      against the same request/reference below. Consider prompt alignment,
+      required objects and attributes, visual quality, and—when applicable—
+      temporal consistency or preservation of conditioning content. Ignore the
+      A/B position. First assess each output independently on every applicable
+      dimension. Choose A or B only when that output has a concrete, material
+      advantage (for example, a required element is present only there, it has
+      a visible defect only in the other output, or it is clearly better on
+      multiple dimensions). Treat small composition, lighting, crop, texture,
+      or style tradeoffs as A==B. When both outputs visibly satisfy a requested
+      continuous style attribute (such as fisheye strength, film grain, polish,
+      realism, or color intensity), a difference in degree on that attribute
+      alone is A==B; it is material only when the attribute is visibly absent
+      from one output or reinforced by another concrete advantage. Do not turn
+      one optional implementation cue into a required element: when the request
+      specifies a semantic scene, pose, action, or viewpoint and both outputs
+      clearly convey it, the presence of one particular unspecific cue in only
+      one output is not by itself an advantage. Apply the same rule to temporal
+      effects: when both outputs visibly contain the
+      requested transition or action, differences only in effect intensity
+      (for example, the amount of dust, blur, debris, or camera shake) are
+      A==B. Select a winner only when the transition or action is visibly
+      absent, broken, or materially less complete in the other output. Video
+      frames are labeled with their source frame number and elapsed percentage;
+      compare matching elapsed positions and use visible before/after state
+      changes as action evidence even when uniform sampling does not capture
+      the peak instant of motion. Do not infer that an action is absent merely
+      because its intensity differs or its fastest instant falls between two
+      sampled frames. Before
+      answering, mentally swap the A/B labels and verify that the same physical
+      output would still win; if the evidence does not support a position-
+      invariant winner, answer A==B. The reason for an A or B decision must
+      identify the concrete distinguishing evidence.
+
+      Request/reference: {reference}
+
+      Respond with JSON only:
+      {"decision":"A"|"B"|"A==B","reason":"short evidence"}
+  qwen_asr_pairwise_v1:
+    kind: asr_pairwise_judge
+    decision_policy: reference_error_rate
+    allowed_decisions: [A, B, A==B]
+    prompt: |-
+      Transcribe the spoken content exactly. Do not summarize, translate, add
+      punctuation not present in the speech, or explain the answer. The CI
+      compares each transcript with the same immutable reference using the
+      configured WER or CER metric: lower error selects that item and exactly
+      equal error yields A==B.

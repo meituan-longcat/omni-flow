@@ -1,0 +1,2 @@
+"""BAGEL multimodal serving example."""
+

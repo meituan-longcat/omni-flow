@@ -1,0 +1,26 @@
+# Local fallback only. CI runs set OMNI_FLOW_CI_ARTIFACT_DIR instead.
+*/result/
+
+# Benchmark payloads belong under OMNI_FLOW_BENCHMARK_DATA_ROOT, never here.
+**/*.parquet
+**/*.zip
+**/*.tar
+**/*.tar.gz
+**/*.tgz
+**/*.flac
+**/*.mp4
+**/.omni-flow-source-receipt.json
+**/.omni-flow-partial.json
+**/*.part
+.omni-flow-downloads/
+
+# Canonical external directory names; lowercase evaluator/plugin directories
+# remain tracked.
+/RealWorldQA/
+/MathVision/
+/MMMU/
+/ODinW-13/
+/VideoMME/
+/GSM8K/
+/LibriSpeech-ASR/
+/GenEval2/

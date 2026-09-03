@@ -1,0 +1,86 @@
+llm:
+  backend_params:
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    vlm_model_path: ${OMNI_FLOW_SMOLVLM_ROOT}
+    decrypted_config_file: ${OMNI_FLOW_SMOLVLA_SGLANG_CONFIG}
+    json_model_override_args:
+      omni_architectures: ["SmolVLAForCausalLM"]
+      num_attention_heads: 15
+      num_key_value_heads: 5
+    tensor_parallel_size: 1
+    data_parallel_size: 1
+    base_gpu_id: 0
+    dtype: bfloat16
+    skip_tokenizer_init: true
+    attention_backend: triton
+    chunked_prefill_size: -1
+    page_size: 64
+    max_total_tokens: 16384
+    max_running_requests: 32
+    mem_fraction_static: 0.55
+    disable_cuda_graph: true
+    request_cache_config:
+      request_cache_name_dtype_dim: []
+      request_cache_input_names: []
+      request_cache_output_names: []
+      request_cache_server_output_names: []
+      request_cache_feedback_names: []
+
+vision_encoder:
+  dynamic_batching:
+    encode: {max_batch_size: 16, max_wait_ms: 0, max_concurrent_batches: 1}
+  backend_params:
+    hook_class: omni_flow.examples.smolvla.role_impl.vision_encoder.SmolVLAVisionEncoderHook
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    vlm_model_path: ${OMNI_FLOW_SMOLVLM_ROOT}
+    dtype: bfloat16
+    output_name: image_emb
+    local_files_only: true
+    enable_cuda_graph: false
+
+diffusion:
+  model_class: omni_flow.examples.smolvla.role_impl.sglang_model.SmolVLAForCausalLM
+  backend_params:
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    num_inference_steps: 10
+    # SmolVLA's denoise steps are only ~15 ms. A fixed 100 ms/step batching
+    # rendezvous dominates singleton latency; a 1 ms cooperative ingress
+    # window still lets simultaneously arriving requests form a physical batch.
+    enable_cross_request_batch_wait: false
+    cooperative_window_seconds: 0.001
+    # One action request has no intermediate previews. Drive its resident
+    # denoise loop without returning through the graph generator after every
+    # step; a live peer or output frame still terminates the burst immediately.
+    max_singleton_step_burst: 10
+    # Final-only action generation can lower the full Euler loop into one V2
+    # leaf while retaining the same per-step model forwards and numerics.
+    fuse_resident_denoise_loop: true
+  llm_backbone_params:
+    decrypted_config_file: ${OMNI_FLOW_SMOLVLA_SGLANG_CONFIG}
+    json_model_override_args:
+      omni_architectures: ["SmolVLAForCausalLM"]
+      num_attention_heads: 15
+      num_key_value_heads: 5
+    tensor_parallel_size: 1
+    data_parallel_size: 1
+    base_gpu_id: 0
+    dtype: bfloat16
+    page_size: 64
+    max_total_tokens: 16384
+    max_running_requests: 32
+    mem_fraction_static: 0.55
+    chunked_prefill_size: -1
+    attention_backend: triton
+    disable_cuda_graph: true
+
+action_decoder:
+  dynamic_batching:
+    decode: {max_batch_size: 32, max_wait_ms: 0, max_concurrent_batches: 1}
+  backend_params:
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    action_decoder_hook_class: omni_flow.examples.smolvla.role_impl.action_decoder.SmolVLAActionDecoderHook
+    dtype: float32
+    device: cpu
+
+entry:
+  max_running_requests: 32

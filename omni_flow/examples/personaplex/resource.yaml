@@ -1,0 +1,51 @@
+resources:
+  ray:
+    worker_ready_timeout_seconds: 1800
+  resource_groups:
+    - name: personaplex_group
+      min_group_count: 1
+      accelerator_kind: GPU
+      memory_manager:
+        cpu_capacity_gb: 4
+        # A 4 GiB pool is one contiguous allocation and one registration.
+        # Larger pools split registration/transfer spans, not allocation.
+        transfer_engine_chunk_size_limit_gb: 4
+        # This is the single-node profile: roles consume their GPU L1 pages
+        # directly, so an L2 failover/cross-node copy is optional.  At the
+        # configured 32,768-token ceiling the 32-layer, 32-KV-head bf16 cache
+        # is up to 16 GiB; ratio=2 would add up to about 32 GiB of CPU L2,
+        # outside cpu_capacity_gb, before history and Ray plasma are counted.
+        # That cannot fit a bounded single-node /dev/shm allocation.
+        global_params_cpu_radio: 0.0
+        global_params_ssd_radio: 0.0
+        global_params_model_path: ${OMNI_FLOW_MODEL_ROOT}
+        # PersonaPlex submits one latency-sensitive L1 hit/allocation per
+        # 80-ms frame. Do not hold that OFFLOAD-lane task for the default
+        # 2-ms coalescing window; upload and remote-copy batching are unchanged.
+        offload_batch_window_ms: 0
+        offload_timeout_s: 30
+      roles:
+        - name: moshi
+          role_class: omni_flow.examples.personaplex.role_impl.moshi.PersonaPlexMoshiRole
+          resource: {replicas: 1, accelerator: 1, layer: 0}
+          ray_actor_options:
+            env_vars:
+              OMNI_FLOW_MODEL_ROOT: ${OMNI_FLOW_MODEL_ROOT}
+              OMNI_FLOW_ARCHITECTURES: OmniPersonaPlexForCausalLM
+              SGLANG_EXTERNAL_MODEL_PACKAGE: omni_flow.examples.personaplex.role_impl.modeling
+              OMNI_FLOW_SHARED_WEIGHT: "0"
+        - name: mimi_encoder
+          role_class: omni_flow.examples.personaplex.role_impl.encoder.PersonaPlexMimiEncoderRole
+          resource: {replicas: 1, accelerator: 1, layer: 1}
+          ray_actor_options:
+            env_vars:
+              OMNI_FLOW_MODEL_ROOT: ${OMNI_FLOW_MODEL_ROOT}
+        - name: mimi_decoder
+          role_class: omni_flow.examples.personaplex.role_impl.decoder.PersonaPlexMimiDecoderRole
+          resource: {replicas: 1, accelerator: 1, layer: 2}
+          ray_actor_options:
+            env_vars:
+              OMNI_FLOW_MODEL_ROOT: ${OMNI_FLOW_MODEL_ROOT}
+        - name: entry
+          role_class: omni_flow.examples.personaplex.entry.PersonaPlexEntry
+          resource: {replicas: 1, cpu: 2}

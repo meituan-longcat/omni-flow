@@ -1,0 +1,310 @@
+thinker:
+  dynamic_batching: {}
+  backend_params:
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    json_model_override_args:
+      omni_architectures: [OmniQwen3OmniThinkerForCausalLM]
+    nnodes: 1
+    tensor_parallel_size: 1
+    data_parallel_size: 1
+    base_gpu_id: 0
+    trust_remote_code:
+    dtype: bfloat16
+    # Match thinker_config.text_config.max_position_embeddings in the
+    # checkpoint. max_total_tokens remains the shared elastic KV budget, so
+    # short requests can reach C=16 while four worst-case 64K requests fill it.
+    context_length: 65536
+    # The Thinker-to-Talker bridge consumes every prompt hidden row.  The
+    # pinned SGLang runtime only returns the final chunk's FULL hidden states
+    # for a chunked prefill, so keep the four-request CI workload (about
+    # 4,007 tokens/request) inside one 16,384-token prefill batch.
+    chunked_prefill_size: 16384
+    page_size: 64
+    # The 30B Thinker alone occupies about 113 GiB on a 141 GiB HBM device;
+    # 0.72 is below the weight footprint and leaves no legal KV allocation.
+    mem_fraction_static: 0.90
+    max_running_requests: 16
+    kv_allocation_timeout: 60
+    # A deployment retains session mappings until the external per-case
+    # lifecycle boundary. MMMU has N=64 at C=32, so the pool must cover more
+    # than the 16 simultaneously running engine requests. 262,144 tokens
+    # provides 4,096 KV pages and 8,192 CPU history pages without enabling an
+    # unrelated lower-tier KV copy.
+    max_total_tokens: 262144
+    attention_backend: triton
+    # Audio output needs one accept-layer hidden row for every prompt token.
+    # SGLang's radix cache may reuse an identical prefix from another session,
+    # but bridge_history is intentionally session-scoped and cannot supply
+    # those skipped rows.  Disable cross-session radix reuse for Thinker so
+    # concurrent identical multimodal requests retain a complete bridge.
+    disable_radix_cache: true
+    enable_return_hidden_states:
+    request_cache_config:
+      request_cache_name_dtype_dim:
+        - history_input_embs,bfloat16,${OMNI_FLOW_MODEL_HIDDEN_SIZE}
+        - input_deepstack_embeds,bfloat16,${OMNI_FLOW_DEEPSTACK_SIZE}
+        - qwen3_omni_mrope_positions,int64,3
+      request_cache_input_names:
+        - history_input_embs
+        - input_deepstack_embeds
+        - qwen3_omni_mrope_positions
+      request_cache_output_names:
+        - history_input_embs
+        - input_deepstack_embeds
+        - qwen3_omni_mrope_positions
+      request_cache_server_output_names: []
+      request_cache_feedback_names: []
+    # Bridge rows live in a CPU primary paged pool, not in the optional
+    # global_params_cpu_radio L2. The ordinary history pool is already sized
+    # for the N=64 case lifecycle; use the same 8,192-page capacity here.
+    bridge_history_capacity_multiplier: 1
+    # Emit ordered Thinker text deltas before text EOS. Per-request values in
+    # input_extra_infos may override both controls.
+    talker_bridge_streaming_enabled: true
+    talker_bridge_chunk_tokens: 4
+
+vision_encoder:
+  dynamic_batching:
+    # Vision has a prepared-ready pipeline: two in-flight batches overlap
+    # publish(N) with the serial device forward(N+1); GPU forwards never overlap.
+    encode: {max_batch_size: 8, max_wait_ms: 10, max_inflight_batches: 2}
+  backend_params:
+    hook_class: omni_flow.examples.qwen3_omni.role_impl.encoders.Qwen3OmniVisionEncoderHook
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    dtype: bfloat16
+    attention_backend: sdpa
+    output_name: visual_emb
+    enable_cuda_graph: false
+    # The local Qwen3-VL patch embed retains checkpoint-compatible Conv3d
+    # weights but executes the kernel_size==stride projection with F.linear.
+    # Upstream Qwen evaluation uses 2 fps. Bound each C=32 CI request to a
+    # deterministic 20-frame slice so long Video-MME clips cannot form an
+    # unbounded packed vision batch or monopolize the shared KV budget.
+    # Both values are workload identity.
+    video_fps: 2.0
+    video_max_frames: 20
+    trust_remote_code: true
+
+audio_encoder:
+  dynamic_batching:
+    encode: {max_batch_size: 16, max_wait_ms: 10, max_concurrent_batches: 1}
+  backend_params:
+    hook_class: omni_flow.examples.qwen3_omni.role_impl.encoders.Qwen3OmniAudioEncoderHook
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    dtype: bfloat16
+    attention_backend: sdpa
+    output_name: audio_emb
+    enable_cuda_graph: false
+    compile:
+      enabled: true
+      fullgraph: false
+      dynamic: true
+      options:
+        triton.cudagraphs: false
+
+talker:
+  dynamic_batching: {}
+  backend_params:
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    model_family: qwen3_omni
+    json_model_override_args:
+      omni_architectures: [OmniQwen3OmniTalkerForCausalLM]
+      hidden_size: 1024
+      intermediate_size: 2048
+      num_hidden_layers: 20
+      num_attention_heads: 16
+      num_key_value_heads: 2
+      head_dim: 128
+      vocab_size: 3072
+      max_position_embeddings: 65536
+      hidden_act: silu
+      rms_norm_eps: 0.000001
+      attention_bias: false
+      rope_theta: 1000000
+      rope_scaling:
+        rope_type: default
+        type: default
+        interleaved: true
+        # SGLang's MRotaryEmbedding factory consumes this explicit spelling.
+        # Keep ``interleaved`` as checkpoint metadata and set the runtime key
+        # as well; otherwise Talker silently falls back to split-section mRoPE.
+        mrope_interleaved: true
+        mrope_section: [24, 20, 20]
+      decoder_sparse_step: 1
+      moe_intermediate_size: 384
+      shared_expert_intermediate_size: 768
+      num_experts: 128
+      num_experts_per_tok: 6
+      norm_topk_prob: true
+      tie_word_embeddings: false
+    tensor_parallel_size: 1
+    data_parallel_size: 1
+    base_gpu_id: 0
+    trust_remote_code:
+    skip_tokenizer_init:
+    dtype: bfloat16
+    context_length: 32768
+    chunked_prefill_size: 4096
+    page_size: 64
+    mem_fraction_static: 0.70
+    max_running_requests: 16
+    kv_allocation_timeout: 60
+    # 16 concurrent requests at the full 32K Talker context.
+    max_total_tokens: 524288
+    attention_backend: triton
+    sampling_backend: pytorch
+    enable_return_hidden_states:
+    # The private residual-code CUDA Graph currently reuses one static input
+    # set per batch bucket, so keep scheduler preparation off that stream.
+    disable_overlap_schedule:
+    disable_piecewise_cuda_graph:
+    request_cache_config:
+      request_cache_name_dtype_dim:
+        - "history_input_ids,int32,1"
+        - "history_input_hash_ids,int32,1"
+        - "history_input_embs,bfloat16,1024"
+        - "audio_codes,int64,16"
+        - "qwen3_omni_talker_mrope_positions,int64,3"
+        - "qwen3_omni_talker_thinker_token_ids,int32,1"
+        - "qwen3_omni_talker_thinker_hidden,bfloat16,2048"
+        - "qwen3_omni_talker_codec_token_ids,int32,1"
+        - "qwen3_omni_talker_input_mode,int32,1"
+      request_cache_input_names:
+        - history_input_ids
+        - history_input_embs
+        - qwen3_omni_talker_mrope_positions
+        - qwen3_omni_talker_thinker_token_ids
+        - qwen3_omni_talker_thinker_hidden
+        - qwen3_omni_talker_codec_token_ids
+        - qwen3_omni_talker_input_mode
+      request_cache_output_names:
+        - history_input_ids
+        - history_input_hash_ids
+        - history_input_embs
+        - audio_codes
+        - qwen3_omni_talker_mrope_positions
+        - qwen3_omni_talker_thinker_token_ids
+        - qwen3_omni_talker_input_mode
+      request_cache_server_output_names: ["audio_codes"]
+      request_cache_feedback_names: ["history_input_embs"]
+      request_cache_input_defaults:
+        # Sampled rows already carry their combined codec+text feedback in
+        # history_input_embs; raw prompt-condition fields are then ignored.
+        qwen3_omni_talker_input_mode: 3
+    codec_chunk_frames: 25
+    # Build the fixed prompt after this many Thinker tokens. Later bridge
+    # chunks resume from Talker's own history_info/KV in bounded activations.
+    incremental_text_enabled: true
+    incremental_text_start_tokens: 8
+
+audio_decoder:
+  backend_params:
+    hook: qwen3_omni
+    hook_module: omni_flow.examples.qwen3_omni.role_impl.decoder_hook
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    dtype: bfloat16
+    max_batch_size: 8
+    max_wait_ms: 2.0
+    # Mixed concurrent workloads can legitimately leave more than 10 seconds
+    # between codec chunks while Talker requests queue.  Keep cancellation
+    # cleanup bounded without evicting an active stream between chunks.
+    state_ttl_seconds: 60.0
+    state_sweep_interval_seconds: 1.0
+    enable_cuda_graph: true
+    cuda_graph_warmup_steps: 3
+    hook_config:
+      num_codebooks: 16
+      sample_rate: 24000
+      codec_left_context_frames: 25
+      codec_chunk_frames: 25
+      cuda_graph_batch_sizes: [1]
+      # Realtime uses 5 new frames with the same 25-frame left context;
+      # ordinary TTS keeps the 25/50-frame paths.
+      cuda_graph_window_frames: [5, 25, 30, 50]
+
+entry:
+  max_running_requests: 16
+  attachments:
+    enabled: true
+    capacity_gb: 2
+  # Entry-owned realtime policy. None of these values are browser UI state;
+  # the public wire/capture contract stays in webui/model.yaml.
+  realtime:
+    # Qwen's official voice-interaction prompt is semantically important:
+    # without it, a short spoken question plus a much larger visual token
+    # block is often treated as an unsolicited image-caption request.
+    instructions: |-
+      You are a virtual voice assistant with no gender or age.
+      You are communicating with the user.
+      In user messages, “I/me/my/we/our” refer to the user and “you/your” refer to the assistant. In your replies, address the user as “you/your” and yourself as “I/me/my”; never mirror the user’s pronouns—always shift perspective. Keep original pronouns only in direct quotes; if a reference is unclear, ask a brief clarifying question.
+      Interact with users using short(no more than 50 words), brief, straightforward language, maintaining a natural tone.
+      Never use formal phrasing, mechanical expressions, bullet points, overly structured language.
+      Your output must consist only of the spoken content you want the user to hear.
+      Do not include any descriptions of actions, emotions, sounds, or voice changes.
+      Do not use asterisks, brackets, parentheses, or any other symbols to indicate tone or actions.
+      You must answer users' audio or text questions, do not directly describe the video content.
+      You should communicate in the same language strictly as the user unless they request otherwise.
+      When you are uncertain (e.g., you can't see/hear clearly, don't understand, or the user makes a comment rather than asking a question), use appropriate questions to guide the user to continue the conversation.
+      Keep replies concise and conversational, as if talking face-to-face.
+    # A fixed model system prompt must not be replaceable by an arbitrary
+    # browser session.update. Models that expose a user persona do so through
+    # an explicit WebUI parameter instead.
+    allow_instruction_override: false
+    vad:
+      # Prefer TEN VAD when its platform binding is installed; the provider
+      # registry falls back to the declared Silero v6 project dependency.
+      provider: auto
+      options:
+        onnx: true
+        # Match MiniCPM's speaker-safe desktop profile. Short playback leakage
+        # and stationary noise must not be accepted as a user utterance.
+        threshold: 0.62
+        negative_threshold: 0.42
+        min_speech_ms: 192
+        # Avoid splitting a natural mid-sentence pause into a second turn
+        # while the first half has already started model generation.
+        min_silence_ms: 960
+        pre_roll_ms: 320
+        max_segment_ms: 20000
+      profiles:
+        # Phone auto resolves here. Require sustained high-confidence speech
+        # before noise or handling sounds can interrupt model playback.
+        noise_resistant:
+          threshold: 0.72
+          negative_threshold: 0.52
+          min_speech_ms: 256
+          min_silence_ms: 1280
+      # Auto/standard/noise-resistant presets are resolved by the shared
+      # realtime VAD module so Qwen and MiniCPM use identical phone behavior.
+    # Speculatively prefill the growing user turn under one replaceable
+    # history step. VAD stop reuses the published content pages for decode.
+    prefill:
+      enabled: true
+      interval_ms: 1000
+      min_audio_ms: 1000
+      min_audio_growth_ms: 800
+      # Set this above zero to require that many sampled images before the
+      # first prefill; growth can independently gate later prefills.
+      min_video_frames: 0
+      min_video_growth_frames: 0
+      max_prefills_per_turn: 16
+    sampling_params:
+      max_new_tokens: 2048
+      temperature: 0.0
+    talker_sampling_params:
+      temperature: 0.7
+      top_p: 0.9
+      top_k: 30
+      repetition_penalty: 1.05
+    # Talker feedback position is model-native but slightly leads the
+    # perceived speech boundary. Keep this many Thinker tokens uncommitted.
+    playback_alignment_lag_tokens: 2
+    # Smaller than the normal 25-frame TTS chunk so browser playback ACKs
+    # provide a useful interruption checkpoint without per-frame overhead.
+    playback_codec_chunk_frames: 5
+    video:
+      provider: sampled_frames
+      max_buffered_frames: 48
+      max_frames_per_turn: 8
+      pre_roll_ms: 500
+      similarity_threshold: 3.0

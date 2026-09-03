@@ -1,0 +1,108 @@
+vision_encoder:
+  dynamic_batching:
+    encode: {max_batch_size: 4, max_wait_ms: 10, max_concurrent_batches: 1}
+  backend_params:
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    hook_class: omni_flow.examples.bagel_pipeline.role_impl.vision_hook.BagelVisionEncoderHook
+    dtype: bfloat16
+    output_name: image_emb
+
+vae_encoder:
+  dynamic_batching:
+    encode: {max_batch_size: 4, max_wait_ms: 10, max_concurrent_batches: 1}
+  backend_params:
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    hook_class: omni_flow.examples.bagel_pipeline.role_impl.vae_hook.BagelVaeEncoderHook
+    dtype: bfloat16
+    output_name: vae_latents
+    spatial_output_name: vae_spatial_shapes
+    latent_sample_mode: sample
+
+llm:
+  backend_params:
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    decrypted_config_file: llm_config.json
+    json_model_override_args: &bagel_model_overrides
+      architectures: [OmniFlowBagelForConditionalGeneration]
+      omni_architectures: [OmniFlowBagelForConditionalGeneration]
+      qk_norm: true
+      layer_module: Qwen2MoTDecoderLayer
+      max_latent_size: 64
+      latent_patch_size: 2
+      latent_channels: 16
+      image_pad_token_id: 151655
+      vision_pad_token_id: 151654
+      # Generic MoT fast path: each dense MLP sees only its routed token rows.
+      sparse_route_mlp: true
+      # Match vLLM-Omni: route QKV/O projections before their dense GEMMs.
+      sparse_route_attention: true
+    tp_size: 1
+    dp_size: 1
+    mem_fraction_static: 0.25
+    max_running_requests: 4
+    max_prefill_tokens: 32768
+    chunked_prefill_size: -1
+    page_size: 64
+    attention_backend: triton
+    disable_cuda_graph: true
+    disable_piecewise_cuda_graph: true
+    trust_remote_code: false
+    request_cache_config:
+      request_cache_name_dtype_dim: []
+      request_cache_input_names: []
+      request_cache_output_names: []
+      request_cache_server_output_names: []
+      request_cache_feedback_names: []
+
+diffusion:
+  model_class: omni_flow.examples.bagel_pipeline.role_impl.modeling.bagel.OmniFlowBagelForConditionalGeneration
+  runtime:
+    # On one diffusion GPU, request fusion disables per-request Cache-DiT and
+    # has lower C4 throughput than singleton physical forwards.
+    max_batch_size: 1
+  backend_params:
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    request_cache_config:
+      request_cache_name_dtype_dim: ["latents,bfloat16,1"]
+      request_cache_input_names: []
+      request_cache_output_names: []
+      request_cache_server_output_names: []
+  llm_backbone_params:
+    decrypted_config_file: llm_config.json
+    json_model_override_args: *bagel_model_overrides
+    tensor_parallel_size: 1
+    max_running_requests: 4
+    mem_fraction_static: 0.25
+    chunked_prefill_size: -1
+    page_size: 64
+    attention_backend: triton
+    # Diffusion-only weight/activation quantization experiment. The LLM and
+    # shared KV cache stay BF16; retain only after BAGEL image-quality A/B.
+    quantization: fp8
+    disable_cuda_graph: true
+    disable_piecewise_cuda_graph: true
+    trust_remote_code: false
+    cache_acceleration:
+      backend: cache_dit
+      feature_dtype: bfloat16
+      max_bytes: 1073741824
+      max_cached_states: 8
+      cache_dit:
+        profile: dbcache
+        warmup_steps: 2
+        threshold: 0.1
+        # BAGEL quality/performance switch: permit two cached back-block
+        # reuses before a mandatory refresh. Other models keep their own
+        # conservative defaults until an image-quality A/B passes.
+        max_continuous_skips: 2
+
+vae_decoder:
+  dynamic_batching:
+    decode: {max_batch_size: 4, max_wait_ms: 10, max_concurrent_batches: 1}
+  backend_params:
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    dtype: bfloat16
+    output_dir: ${OMNI_FLOW_MOT_OUTPUT_DIR}
+    output_name: response_json
+
+entry: {max_running_requests: 4}

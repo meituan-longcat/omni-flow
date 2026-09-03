@@ -1,0 +1,1 @@
+"""Vanilla autoregressive OpenVLA example."""

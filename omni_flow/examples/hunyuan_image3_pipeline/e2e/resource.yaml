@@ -1,0 +1,142 @@
+# HunyuanImage-3 e2e resource layout（单 graph，六 Role；2 卡共享部署）。
+#
+# 单一 resource_group ``e2e_group`` 同时持有 understanding 链路（llm + vision）
+# 与 image generation 链路（diffusion + vae_encoder + vae + entry），共享 2 张 H20-3e：
+#   layer 0  llm        TP=2 单 actor，CUDA_VISIBLE_DEVICES=0,1
+#   layer 1  diffusion  TP=2 单 actor 共享同 2 卡（layer co-locate）
+#   layer 2  vision     1 卡 actor，复用 cuda:0
+#   layer 3  vae_encoder / vae 各 1 卡；按 yaml 顺序分别拿 cuda:0 / cuda:1
+# 同 layer 多 role 时框架按 ``accelerator`` 顺序顺次切分 PG 的 local cuda id；
+# 用户代码无需自己读 CUDA_VISIBLE_DEVICES 选卡。
+
+resources:
+  # Ray 启动参数（全字段有框架默认值）。worker __init__ 含模型加载，放宽就绪超时。
+  ray:
+    worker_ready_timeout_seconds: 1800
+  resource_groups:
+    - name: e2e_group
+      min_group_count: 1
+      accelerator_kind: GPU
+
+      memory_manager:
+        # Keep enough L1 capacity for the validated 262,144-token
+        # (4,096-page) C4 KV pool. The 10-GiB temporary arena is independent
+        # from the model-owned KV buffers; runtime admission prevents a waiting
+        # allocation from blocking already-admitted sessions.
+        hbm_capacity_gb: [10, 10]
+        cpu_capacity_gb: 8
+        # This host's RDMA provider rejects multi-GiB memory regions.  Keep
+        # the same pool capacity while registering it as 128-MiB MRs.  The
+        # canonical 1024px Hunyuan token embedding is ~64.52 MiB, so the
+        # otherwise common 64-MiB chunks cannot satisfy one contiguous output.
+        transfer_engine_chunk_size_limit_gb: 0.125
+        # Enable CPU L2 for evictable KV histories.
+        global_params_cpu_radio: 1.0
+        global_params_ssd_radio: 0.0
+        # Capacity is sized for C4, but cache residency and transient transfer
+        # leases can still create bounded pressure. Apply backpressure long
+        # enough for an earlier request to release pages instead of failing at
+        # the MemoryManager's generic 60-second default.
+        offload_timeout_s: 300
+        upload_timeout_s: 300
+        disaggregation_ib_device: ${OMNI_FLOW_IB_DEVICE}
+        # Model-scoped Redis namespace: isolates KV layout / provider / session
+        # metadata from other models (e.g. MLA) that share the same Redis.
+        # LLM and Diffusion in the same resource_group connect to the same MM
+        # and thus share the same namespace automatically.
+        global_params_model_path: ${OMNI_FLOW_MODEL_ROOT}
+
+      roles:
+        # ── understanding LLM (TP=2, cuda:0,1) ────────────────────────
+        - name: llm
+          role_class: omni_flow.examples.hunyuan_image3_pipeline.role_impl.hunyuan_image3_llm.HunyuanImage3LlmBackend
+          resource:
+            replicas: 1
+            accelerator: 2
+            layer: 0
+          ray_actor_options:
+            env_vars:
+              SERVING_APPKEY: "com.sankuai.llm.multimodal.worker"
+              OMNI_FLOW_MODEL_ROOT: "${OMNI_FLOW_HUNYUAN3_MODEL_ROOT}"
+              OMNI_FLOW_ARCHITECTURES: "HunyuanImage3ForCausalLM"
+              OMNI_FLOW_MODEL_NAME: "hunyuan-image3"
+              SGLANG_EXTERNAL_MODEL_PACKAGE: "omni_flow.examples.hunyuan_image3_pipeline.role_impl.modeling"
+        # ── Diffusion (TP=2, 共享 cuda:0,1 与 llm) — 内嵌 sglang Engine + LLM-backbone ──
+        - name: diffusion
+          role_class: omni_flow.examples.hunyuan_image3_pipeline.role_impl.hunyuan_image3_diffusion.HunyuanImage3DiffusionBackend
+          resource:
+            replicas: 1
+            accelerator: 2
+            layer: 1
+          ray_actor_options:
+            env_vars:
+              SERVING_APPKEY: "com.sankuai.llm.multimodal.worker"
+              OMNI_FLOW_HUNYUAN3_MODEL_ROOT: "${OMNI_FLOW_HUNYUAN3_MODEL_ROOT}"
+              # The embedded diffusion Engine deliberately disables SGLang's
+              # request-cache lifecycle, but it still shares the same
+              # checkpoint and GPUs with the LLM role.  Opt into the
+              # independent shared-weight path so both TP workers participate
+              # in the per-device load lock and the diffusion copy binds the
+              # LLM-published weights instead of profiling two concurrent
+              # checkpoint loads.
+              OMNI_FLOW_SHARED_WEIGHT: "1"
+              # LLM-backbone is activated by the diffusion role's
+              # ``llm_backbone_params`` config block; the backend bridges
+              # subprocess itself, so no env var is needed here.
+              PYTORCH_CUDA_ALLOC_CONF: "expandable_segments:True"
+              SGLANG_EXTERNAL_MODEL_PACKAGE: "omni_flow.examples.hunyuan_image3_pipeline.role_impl.modeling"
+
+        # ── Vision (Hunyuan ViT) — 同 layer 内按 yaml 顺序拿到 cuda:0 ──
+        - name: vision
+          role_class: omni_flow.compute_flow.encoder.vision_encoder.role.BatchedVisionEncoderRole
+          resource:
+            replicas: 1
+            accelerator: 1
+            layer: 2
+          ray_actor_options:
+            env_vars:
+              SERVING_APPKEY: "com.sankuai.llm.multimodal.worker"
+              VISION_MODEL_ROOT: "${OMNI_FLOW_HUNYUAN3_MODEL_ROOT}"
+
+        # ── VAE encoder — encoder-only 权重，独立于 decode role ───────
+        # 在 layer 3 先声明，因此使用 cuda:0；同分辨率请求在 role 内组成真实
+        # device batch。它只在有条件图时进入峰值，纯 T2I 不执行 encode。
+        - name: vae_encoder
+          role_class: omni_flow.compute_flow.encoder.vae_encoder.role.BatchedVaeEncoderRole
+          resource:
+            replicas: 1
+            accelerator: 1
+            layer: 3
+          ray_actor_options:
+            env_vars:
+              SERVING_APPKEY: "com.sankuai.llm.multimodal.worker"
+              OMNI_FLOW_HUNYUAN3_MODEL_ROOT: "${OMNI_FLOW_HUNYUAN3_MODEL_ROOT}"
+              OMNI_FLOW_VAE_ENCODE_CACHE: "${OMNI_FLOW_VAE_ENCODE_CACHE}"
+
+        # ── vae (VAE decoder) — layer 3 的第二个单卡 role，使用 cuda:1 ──
+        # Decoder 延迟加载完整 decode 分支，1024x1024 首次解码还有约 4 GiB
+        # 峰值；放到余量更大的 cuda:1，避免与 cuda:0 上的 vision 叠加 OOM。
+        - name: vae
+          role_class: omni_flow.examples.hunyuan_image3_pipeline.decoder.vae.HunyuanImage3VaeDecoderRole
+          resource:
+            replicas: 1
+            accelerator: 1
+            layer: 3
+          ray_actor_options:
+            env_vars:
+              SERVING_APPKEY: "com.sankuai.llm.multimodal.worker"
+              OMNI_FLOW_HUNYUAN3_MODEL_ROOT: "${OMNI_FLOW_HUNYUAN3_MODEL_ROOT}"
+              PYTORCH_CUDA_ALLOC_CONF: "expandable_segments:True"
+              # PNG 输出目录由 e2e/start.sh 设默认值 (e2e/output/)，外部可覆盖。
+              OMNI_FLOW_DIFFUSION_OUTPUT_DIR: "${OMNI_FLOW_DIFFUSION_OUTPUT_DIR}"
+
+        # ── Entry HTTP ───────────────────────────────────────────────
+        - name: entry
+          role_class: omni_flow.examples.hunyuan_image3_pipeline.e2e.entry.Entry
+          resource:
+            replicas: 1
+            cpu: 2
+          ray_actor_options:
+            env_vars:
+              SERVING_APPKEY: "com.sankuai.llm.multimodal.worker"
+              OMNI_FLOW_HUNYUAN3_MODEL_ROOT: "${OMNI_FLOW_HUNYUAN3_MODEL_ROOT}"

@@ -1,0 +1,97 @@
+service: {id: cosmos3-nano-local, name: Cosmos3 Nano (local)}
+models:
+  - id: cosmos3-nano-image-reasoner
+    family: cosmos3-nano
+    family_label: Cosmos3 Nano
+    task: multimodal_reasoning
+    task_label: Multimodal Reasoning
+    mode: image_reasoning
+    mode_label: Image → Text
+    capabilities: {input_modalities: [text, image], output_modalities: [text], streaming: true, interrupt: true, multi_turn: true}
+    realtime: {enabled: false, vad: {enabled: false}, video: {enabled: false}}
+    constraints: {attachments: {image: {min: 1, max: 1}, video: {min: 0, max: 0}, audio: {min: 0, max: 0}, file: {min: 0, max: 0}}}
+    parameters:
+      - {id: max_tokens, label: Max tokens, type: integer, default: 512, min: 1, max: 4096, step: 1, request_path: max_tokens}
+      - {id: temperature, label: Temperature, type: number, default: 0.0, min: 0.0, max: 2.0, step: 0.1, request_path: temperature}
+    request_defaults: {model: cosmos3-nano-image-reasoner, graph_name: reason, model_variant: nano, stream: true, timeout: 600}
+  - id: cosmos3-nano-video-reasoner
+    family: cosmos3-nano
+    family_label: Cosmos3 Nano
+    task: multimodal_reasoning
+    task_label: Multimodal Reasoning
+    mode: video_reasoning
+    mode_label: Video → Text
+    capabilities: {input_modalities: [text, video], output_modalities: [text], streaming: true, interrupt: true, multi_turn: true}
+    realtime: {enabled: false, vad: {enabled: false}, video: {enabled: false}}
+    constraints: {attachments: {image: {min: 0, max: 0}, video: {min: 1, max: 1}, audio: {min: 0, max: 0}, file: {min: 0, max: 0}}}
+    parameters:
+      - {id: max_tokens, label: Max tokens, type: integer, default: 512, min: 1, max: 4096, step: 1, request_path: max_tokens}
+      - {id: temperature, label: Temperature, type: number, default: 0.0, min: 0.0, max: 2.0, step: 0.1, request_path: temperature}
+    request_defaults: {model: cosmos3-nano-video-reasoner, graph_name: reason, model_variant: nano, stream: true, timeout: 600}
+  - id: cosmos3-nano-t2v
+    family: cosmos3-nano
+    family_label: Cosmos3 Nano
+    task: world_generation
+    task_label: World Generation
+    mode: text_to_video
+    mode_label: Text → Video
+    capabilities: {input_modalities: [text], output_modalities: [video], streaming: true, interrupt: true, multi_turn: false}
+    realtime: {enabled: false, vad: {enabled: false}, video: {enabled: false}}
+    constraints: {attachments: {image: {min: 0, max: 0}, video: {min: 0, max: 0}, audio: {min: 0, max: 0}, file: {min: 0, max: 0}}}
+    parameters: &video_parameters
+      - {id: height, label: Height, type: integer, default: 480, min: 240, max: 720, step: 16, request_path: height}
+      - {id: width, label: Width, type: integer, default: 832, min: 240, max: 1280, step: 16, request_path: width}
+      - {id: num_frames, label: Frames, type: integer, default: 121, min: 1, max: 189, step: 4, request_path: num_frames}
+      - {id: fps, label: FPS, type: number, default: 24, min: 1, max: 60, step: 1, request_path: fps}
+      - {id: num_inference_steps, label: Steps, type: integer, default: 35, min: 1, max: 100, step: 1, request_path: num_inference_steps}
+      - {id: guidance_scale, label: CFG, type: number, default: 6.0, min: 1.0, max: 7.0, step: 0.1, request_path: guidance_scale}
+      - {id: seed, label: Seed, type: integer, default: 0, min: 0, max: 2147483647, step: 1, request_path: seed}
+      - {id: negative_prompt, label: Negative prompt, type: textarea, default: "", request_path: negative_prompt, advanced: true}
+      - {id: use_system_prompt, label: Short-prompt template, type: boolean, default: true, request_path: use_system_prompt, advanced: true}
+    request_defaults: {model: cosmos3-nano-t2v, graph_name: generate_video, mode: text_to_video, model_variant: nano, stream: true, timeout: 7200}
+  - id: cosmos3-nano-i2v
+    family: cosmos3-nano
+    family_label: Cosmos3 Nano
+    task: world_generation
+    task_label: World Generation
+    mode: image_to_video
+    mode_label: Image → Video
+    capabilities: {input_modalities: [text, image], output_modalities: [video], streaming: true, interrupt: true, multi_turn: false}
+    realtime: {enabled: false, vad: {enabled: false}, video: {enabled: false}}
+    constraints: {attachments: {image: {min: 1, max: 1}, video: {min: 0, max: 0}, audio: {min: 0, max: 0}, file: {min: 0, max: 0}}}
+    parameters: *video_parameters
+    request_defaults: {model: cosmos3-nano-i2v, graph_name: generate_video, mode: image_to_video, model_variant: nano, stream: true, timeout: 7200}
+  - id: cosmos3-nano-policy
+    family: cosmos3-nano
+    family_label: Cosmos3 Nano
+    task: robot_control
+    task_label: Robot Control
+    mode: policy
+    mode_label: Policy Action
+    capabilities: {input_modalities: [text, image, video], output_modalities: [action], streaming: true, interrupt: true, multi_turn: false}
+    realtime: {enabled: false, vad: {enabled: false}, video: {enabled: false}}
+    constraints: {attachments: {image: {min: 0, max: 1}, video: {min: 0, max: 1}, audio: {min: 0, max: 0}, file: {min: 0, max: 0}}}
+    parameters: &action_parameters
+      - {id: domain_name, label: Robot domain, type: string, default: agibotworld, request_path: domain_name}
+      - {id: action_chunk_size, label: Action horizon, type: integer, default: 16, min: 1, max: 120, step: 1, request_path: action_chunk_size}
+      - {id: raw_action_dim, label: Action dimension, type: integer, default: 14, min: 1, max: 64, step: 1, request_path: raw_action_dim}
+      - {id: num_inference_steps, label: Steps, type: integer, default: 30, min: 1, max: 100, step: 1, request_path: num_inference_steps}
+      - {id: seed, label: Seed, type: integer, default: 0, min: 0, max: 2147483647, step: 1, request_path: seed}
+    request_defaults: {model: cosmos3-nano-policy, graph_name: predict_action, mode: policy, model_variant: nano, stream: true, timeout: 3600}
+  - id: cosmos3-nano-forward
+    family: cosmos3-nano
+    family_label: Cosmos3 Nano
+    task: world_simulation
+    task_label: World Simulation
+    mode: forward_dynamics
+    mode_label: Action → Video
+    capabilities: {input_modalities: [text, image, video, action], output_modalities: [video], streaming: true, interrupt: true, multi_turn: false}
+    realtime: {enabled: false, vad: {enabled: false}, video: {enabled: false}}
+    constraints: {attachments: {image: {min: 0, max: 1}, video: {min: 0, max: 1}, audio: {min: 0, max: 0}, file: {min: 0, max: 0}}}
+    parameters:
+      - {id: action, label: "Action chunk [T,D]", type: textarea, default: "[[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0]]", request_path: action}
+      - {id: domain_name, label: Robot domain, type: string, default: agibotworld, request_path: domain_name}
+      - {id: action_chunk_size, label: Action horizon, type: integer, default: 16, min: 1, max: 120, step: 1, request_path: action_chunk_size}
+      - {id: num_inference_steps, label: Steps, type: integer, default: 30, min: 1, max: 100, step: 1, request_path: num_inference_steps}
+      - {id: seed, label: Seed, type: integer, default: 0, min: 0, max: 2147483647, step: 1, request_path: seed}
+    request_defaults: {model: cosmos3-nano-forward, graph_name: forward_dynamics, mode: forward_dynamics, model_variant: nano, stream: true, timeout: 7200}

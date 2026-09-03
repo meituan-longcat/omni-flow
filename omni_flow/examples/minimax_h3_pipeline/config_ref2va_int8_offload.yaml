@@ -1,0 +1,47 @@
+request_parser:
+  backend_params:
+    max_total_tokens: 70000
+
+context:
+  backend_params:
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    variant: ref2va
+    device: cuda:0
+    max_total_tokens: 70000
+
+diffusion:
+  backend_params:
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    variant: ref2va
+    device: cuda:0
+    # Offload owns a derived CPU/GPU residency lifecycle, so it must not borrow
+    # MemoryManager GPU storage until the platform exposes residency leases.
+    shared_weights: false
+    attention_backend: auto
+    compile_mode: eager
+    quantization:
+      weight: int8_weight_only
+      activation: null
+      kv_dtype: auto
+      cache_feature_dtype: auto
+      collective: null
+    offload:
+      mode: layer
+      pinned_cpu_bytes: 68719476736
+      gpu_resident_bytes: 0
+      resident_layers: []
+      prefetch_depth: 1
+      # torchao tensor subclasses currently use the correct pageable fallback.
+      # Use BF16 layer offload when transfer/compute overlap is required.
+      overlap: false
+    max_total_tokens: 70000
+    max_model_batch_rows: 1
+
+muxer:
+  backend_params:
+    output_dir: ${OMNI_FLOW_MOT_OUTPUT_DIR}
+
+entry:
+  # Offload residency remains one physical batch at a time, but concurrent
+  # sessions enter and queue at the role scheduler instead of the graph edge.
+  max_running_requests: 4

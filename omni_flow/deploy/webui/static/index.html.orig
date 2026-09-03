@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Omni Flow — Multimodal AI Workspace</title>
+<link rel="icon" type="image/png" sizes="128x128" href="assets/favicon.png">
+<link rel="stylesheet" href="static/styles.css?v=20260806-trace-merge">
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="topbar-primary">
+    <div class="brand">
+      <img src="assets/title.png" alt="omni-flow" class="logo" onerror="this.style.display='none';this.parentElement.querySelector('h1').style.display=''">
+      <h1 style="display:none"><span>omni</span> flow</h1>
+    </div>
+
+    <div class="entry-picker global-entry-picker" title="OmniFlow Entry URL">
+      <span class="entry-status-dot" id="entry-status-dot" aria-hidden="true"></span>
+      <input id="entry-url" class="entry-url-input" type="url" value="http://127.0.0.1:8181" aria-label="Entry URL">
+      <button class="btn sm entry-connect-button" id="btn-entry-connect" type="button">Connect</button>
+    </div>
+
+    <nav class="tabs" aria-label="Workspace">
+      <button class="tab active" data-tab="chat">Chat</button>
+      <button class="tab" id="tab-realtime" data-tab="realtime">Realtime</button>
+      <button class="tab" data-tab="timeline">Timeline</button>
+      <button class="tab" data-tab="request-timeline">Request Timeline</button>
+      <button class="tab" data-tab="function-trace">Function Trace</button>
+    </nav>
+    </div>
+    <div class="topbar-secondary" aria-label="Tab configuration">
+
+    <div class="page-actions">
+      <div class="settings-entry" id="model-settings-entry">
+        <button class="btn sm settings-toggle" id="btn-model-settings" title="Parameters" aria-label="Parameters" aria-expanded="false">Parameters</button>
+        <section class="model-settings hidden" id="model-settings">
+          <div class="settings-head"><span>Parameters</span><button class="settings-close" id="btn-model-settings-close" aria-label="Close parameters">×</button></div>
+          <div class="parameter-grid" id="parameter-grid"></div>
+          <div class="settings-advanced-head"><span>Advanced</span><button class="btn sm" id="btn-toggle-advanced" aria-expanded="false">Show</button></div>
+          <div class="parameter-grid advanced-grid hidden" id="parameter-advanced"></div>
+        </section>
+      </div>
+      <div class="timeline-actions hidden" id="timeline-actions">
+        <button class="btn primary sm" id="tl-refresh">Refresh</button>
+        <label class="toggle" title="Retain per-request metrics for Request Timeline">
+          <input type="checkbox" id="tl-request-timeline" checked> Request Timeline
+        </label>
+        <button class="btn primary sm" id="tl-profile-start">Start profile</button>
+        <button class="btn danger sm" id="tl-profile-end" disabled>End profile</button>
+      </div>
+    </div>
+
+    <div class="family-picker model-status status-unknown sr-only" title="Current Entry model">
+      <span id="model-status-label" class="model-status-label">Connecting to Entry…</span>
+      <select id="family-select" hidden aria-hidden="true" tabindex="-1"><option></option></select>
+    </div>
+
+    <div class="topright-request-tl hidden" id="topright-request-tl">
+      <div class="tl-urlrow">
+        <input type="text" id="rtl-trace-id" class="rtl-trace-input" spellcheck="false" placeholder="filter request id (optional)" title="filter automatically collected request ids">
+        <button class="btn primary sm" id="rtl-refresh">load trace</button>
+      </div>
+    </div>
+
+    <div class="topright-function-trace hidden" id="topright-function-trace">
+      <div class="tl-urlrow">
+        <select id="ft-trace-select" class="ft-trace-select" aria-label="Function trace"></select>
+        <button class="btn primary sm" id="ft-refresh">refresh</button>
+        <button class="btn sm" id="ft-load">load</button>
+        <label class="toggle ft-capture-toggle" title="trace the next request received by the configured Entry service">
+          <input type="checkbox" id="ft-capture-next">
+          capture next Entry request
+        </label>
+        <a class="btn sm ft-download disabled" id="ft-download" aria-disabled="true">download JSON</a>
+        <button class="btn sm ft-perfetto-button" id="ft-perfetto" disabled>open in Perfetto ↗</button>
+      </div>
+    </div>
+    </div>
+  </header>
+
+  <section class="tabpane" id="pane-chat">
+    <div class="chat-layout">
+      <aside class="conversation-sidebar" id="conversation-sidebar">
+        <button class="btn primary sm conversation-new" id="btn-new-chat"><span aria-hidden="true">＋</span> New chat</button>
+        <div class="conversation-history-head"><span>History chats</span></div>
+        <div class="conversation-list" id="conversation-list"></div>
+      </aside>
+
+      <main class="chat-main">
+        <div class="catalog-issues hidden" id="catalog-issues"></div>
+        <div class="chat" id="chat"></div>
+        <section class="composer-modebar" id="composer-modebar">
+          <div class="selection-controls" id="composer-selection-controls"></div>
+          <div class="selection-description" id="composer-selection-description"></div>
+        </section>
+        <section class="composer">
+          <div class="composer-error hidden" id="composer-error" aria-live="assertive"></div>
+          <div class="attachments" id="attachments"></div>
+          <div class="composer-row">
+            <textarea id="msg" placeholder="Message Omni Flow…" aria-label="Message" rows="1"></textarea>
+            <div class="composer-footer">
+              <div class="composer-media-actions">
+                <div class="add-menu-wrap">
+                  <button class="add-button" id="btn-add-media" title="Add media" aria-label="Add media" aria-expanded="false">＋</button>
+                  <div class="media-menu hidden" id="media-menu" role="menu">
+                    <button id="btn-image" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9" r="1.5"/><path d="m4 17 5-5 4 4 2-2 5 5"/></svg><span>Image</span></button>
+                    <button id="btn-audio" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l10-2v12"/><circle cx="6" cy="18" r="3"/><circle cx="16" cy="16" r="3"/></svg><span>Audio</span></button>
+                    <button id="btn-video" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="14" height="14" rx="2"/><path d="m17 10 4-2v8l-4-2"/></svg><span>Video</span></button>
+                    <button id="btn-record" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/></svg><span>Record</span></button>
+                    <button id="btn-camera" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6 9.5 4h5L16 6h3a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4"/></svg><span>Camera</span></button>
+                  </div>
+                </div>
+              </div>
+              <button class="recording-control hidden" id="btn-record-stop" type="button" aria-label="Stop recording">
+                <span class="recording-pulse" aria-hidden="true"></span>
+                <span class="recording-label">Recording</span>
+                <span class="recording-time" id="recording-time">00:00</span>
+                <span class="recording-stop" aria-hidden="true">■</span>
+              </button>
+              <div class="composer-actions">
+                <span class="composer-hint"><kbd>Enter</kbd> to send</span>
+                <button class="btn primary send-btn" id="btn-send"><span>Send</span><span class="send-arrow" aria-hidden="true">↑</span></button>
+                <button class="btn danger send-btn stop-btn hidden" id="btn-stop"><span>Stop</span><span class="stop-mark" aria-hidden="true">■</span></button>
+              </div>
+            </div>
+          </div>
+        </section>
+        <video id="cam-preview" class="cam-preview hidden" autoplay playsinline muted></video>
+      </main>
+    </div>
+  </section>
+
+  <section class="tabpane hidden" id="pane-realtime">
+    <div class="realtime-layout">
+      <section class="realtime-live-panel" aria-label="Realtime input">
+        <header class="realtime-panel-head">
+          <div><span class="realtime-eyebrow">LIVE INPUT</span><h2>Realtime capture</h2></div>
+          <span class="realtime-status idle" id="realtime-status">Idle</span>
+        </header>
+        <div class="realtime-stage" id="realtime-stage">
+          <video id="realtime-video-preview" class="realtime-video-preview hidden" autoplay playsinline muted></video>
+          <div class="realtime-audio-visual" id="realtime-audio-visual">
+            <div class="realtime-meter-track"><div class="realtime-meter-bar" id="realtime-meter-bar"></div></div>
+            <span id="realtime-level-label">Microphone is off</span>
+          </div>
+        </div>
+        <div class="realtime-controls">
+          <button class="btn primary realtime-session-button" id="btn-realtime" type="button" aria-pressed="false">Start realtime</button>
+          <input type="checkbox" id="realtime-toggle" hidden aria-hidden="true" tabindex="-1">
+          <button class="btn realtime-camera-button hidden" id="btn-realtime-camera" type="button" aria-pressed="false">Enable video</button>
+        </div>
+        <div class="realtime-capability-row">
+          <span class="realtime-capability" id="realtime-input-capability">Input: audio</span>
+          <span class="realtime-capability" id="realtime-output-capability">Output: text</span>
+        </div>
+        <div class="composer-error hidden" id="realtime-error" aria-live="assertive"></div>
+      </section>
+      <section class="realtime-turn-panel" aria-label="Realtime conversation turns">
+        <header class="realtime-panel-head">
+          <div><span class="realtime-eyebrow">VAD TURNS</span><h2>Conversation breakdown</h2><p>Each detected utterance and its model response appear as one turn.</p></div>
+          <button class="btn sm" id="btn-realtime-clear" type="button">Clear</button>
+        </header>
+        <div class="realtime-turns" id="realtime-turns"></div>
+      </section>
+    </div>
+  </section>
+
+  <section class="tabpane hidden" id="pane-timeline">
+    <div class="tl-status" id="tl-status">Click refresh to load timeline</div>
+    <div class="tl-report" id="tl-report"></div>
+  </section>
+
+  <section class="tabpane hidden" id="pane-request-timeline">
+    <div class="tl-status" id="rtl-status">Load cached request timelines</div>
+    <div class="rtl-summary" id="rtl-summary"></div>
+    <div class="rtl-report" id="rtl-report"></div>
+  </section>
+
+  <section class="tabpane hidden" id="pane-function-trace">
+    <div class="tl-status" id="ft-status">Select a function trace to load</div>
+    <div class="ft-warning" id="ft-warning">Function Trace changes Python execution timing. Use it for call relationships and relative waits, not production TTFT, TPOT or throughput.</div>
+    <div class="ft-filters">
+      <input type="search" id="ft-search" placeholder="filter function / file" aria-label="Filter function or file">
+      <div class="ft-filter-options">
+        <select id="ft-role-filter" aria-label="Filter role"><option value="">all roles</option></select>
+        <select id="ft-thread-filter" aria-label="Filter thread"><option value="">all threads</option></select>
+        <label>min duration <input type="number" id="ft-min-duration" min="0" step="0.01" value="0"> ms</label>
+        <label><input type="checkbox" id="ft-show-flows" checked> flows</label>
+      </div>
+    </div>
+    <div class="ft-layout">
+      <div class="ft-viewer" id="ft-viewer">
+        <canvas id="ft-canvas" tabindex="0" aria-label="Function trace timeline"></canvas>
+        <div class="ft-label-resizer" id="ft-label-resizer" role="separator" tabindex="0" aria-label="Resize thread name column" aria-orientation="vertical" aria-valuemin="140" aria-valuemax="520" aria-valuenow="225" title="Drag to resize thread names"><span></span></div>
+        <div class="ft-empty" id="ft-empty">No trace loaded.</div>
+      </div>
+      <aside class="ft-detail" id="ft-detail"><h3>Event details</h3><p>Select a function slice or flow endpoint.</p></aside>
+    </div>
+  </section>
+
+  <select id="task-select" hidden></select>
+  <select id="mode-select" hidden></select>
+  <div id="task-segmented" hidden></div>
+  <input type="file" id="file-image" accept="image/*" hidden>
+  <input type="file" id="file-audio" accept="audio/*" hidden>
+  <input type="file" id="file-video" accept="video/*" hidden>
+</div>
+<script type="module" src="static/app.js?v=20260806-trace-merge"></script>
+</body>
+</html>

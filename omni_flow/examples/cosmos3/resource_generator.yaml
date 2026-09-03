@@ -1,0 +1,31 @@
+resources:
+  ray:
+    worker_ready_timeout_seconds: 1800
+  resource_groups:
+    - name: cosmos3_group
+      min_group_count: 1
+      accelerator_kind: GPU
+      memory_manager:
+        hbm_capacity_gb: [16, 16]
+        cpu_capacity_gb: 2
+        transfer_engine_chunk_size_limit_gb: 0.0625
+        offload_timeout_s: 30
+        disaggregation_ib_device: ${OMNI_FLOW_IB_DEVICE}
+        global_params_cpu_radio: 0.0
+        global_params_ssd_radio: 0.0
+        global_params_model_path: ${OMNI_FLOW_MODEL_ROOT}
+      roles:
+        - {name: vae_encoder, role_class: omni_flow.compute_flow.encoder.vae_encoder.role.BatchedVaeEncoderRole, resource: {replicas: 1, accelerator: 1, layer: 2}}
+        - name: llm
+          role_class: omni_flow.examples.cosmos3.role_impl.llm.Cosmos3LlmBackend
+          resource: {replicas: 1, accelerator: 2, layer: 0}
+          ray_actor_options:
+            env_vars: {SGLANG_EXTERNAL_MODEL_PACKAGE: omni_flow.examples.cosmos3.role_impl.modeling}
+        - name: diffusion
+          role_class: omni_flow.examples.cosmos3.role_impl.diffusion.Cosmos3DiffusionBackend
+          resource: {replicas: 1, accelerator: 2, layer: 1}
+          ray_actor_options:
+            env_vars: {SGLANG_EXTERNAL_MODEL_PACKAGE: omni_flow.examples.cosmos3.role_impl.modeling}
+        - {name: vae_decoder, role_class: omni_flow.examples.cosmos3.role_impl.vae.Cosmos3VaeDecoderRole, resource: {replicas: 1, accelerator: 1, layer: 3}}
+        - {name: action_encoder, role_class: omni_flow.compute_flow.encoder.action_encoder.role.BatchedActionEncoderRole, resource: {replicas: 1, accelerator: 1, layer: 2}}
+        - {name: entry, role_class: omni_flow.examples.cosmos3.entry.Entry, resource: {replicas: 1, cpu: 2}}

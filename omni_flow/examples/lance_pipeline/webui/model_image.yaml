@@ -1,0 +1,53 @@
+service: {id: lance-image-native, name: Lance Image Pipeline}
+models:
+  - id: lance-text2img
+    family: lance
+    family_label: Lance
+    task: generation
+    task_label: Text to Image
+    mode: text2img
+    mode_label: T2I
+    capabilities: {input_modalities: [text], output_modalities: [image], streaming: true, interrupt: true, multi_turn: false}
+    realtime: {enabled: false, vad: {enabled: false}, video: {enabled: false}}
+    constraints: &no_media {attachments: {image: {min: 0, max: 0}, video: {min: 0, max: 0}, audio: {min: 0, max: 0}, file: {min: 0, max: 0}}}
+    parameters: &lance_image_params
+      - {id: height, label: Height, type: integer, default: 768, min: 256, max: 1024, step: 16, request_path: height}
+      - {id: width, label: Width, type: integer, default: 768, min: 256, max: 1024, step: 16, request_path: width}
+      - {id: num_inference_steps, label: Steps, type: integer, default: 30, min: 1, max: 100, step: 1, request_path: num_inference_steps}
+      - {id: seed, label: Seed, type: integer, default: 42, min: 0, max: 2147483647, step: 1, request_path: seed}
+      - {id: cfg_text_scale, label: Text CFG, type: number, default: 4.0, min: 1.0, max: 20.0, step: 0.1, request_path: cfg_text_scale}
+      - {id: cfg_vit_scale, label: Vision CFG (reference only), type: number, default: 1.0, min: 1.0, max: 20.0, step: 0.1, request_path: cfg_vit_scale, advanced: true}
+      - {id: timestep_shift, label: Timestep shift, type: number, default: 3.0, min: 0.1, max: 10.0, step: 0.1, request_path: timestep_shift, advanced: true}
+      - {id: cfg_renorm_min, label: CFG renorm minimum, type: number, default: 0.0, min: 0.0, max: 1.0, step: 0.01, request_path: cfg_renorm_min, advanced: true}
+      - id: cfg_renorm_type
+        label: CFG renorm
+        type: enum
+        default: global
+        request_path: cfg_renorm_type
+        advanced: true
+        options: [{label: Global, value: global}, {label: Per channel, value: channel}]
+    request_defaults: {model: lance-text2img, graph_name: generate_image, task: text2img, mode: text2img, stream: true, timeout: 1800, height: 768, width: 768, num_inference_steps: 30, seed: 42}
+  - id: lance-image-edit
+    family: lance
+    family_label: Lance
+    task: editing
+    task_label: Image Editing
+    mode: image_edit
+    mode_label: Edit
+    description: Multi-turn media chaining with shared-reference VAE sampling and overlapping mRoPE.
+    capabilities: {input_modalities: [text, image], output_modalities: [image], streaming: true, interrupt: true, multi_turn: true}
+    realtime: {enabled: false, vad: {enabled: false}, video: {enabled: false}}
+    constraints: {attachments: {image: {min: 1, max: 1}, video: {min: 0, max: 0}, audio: {min: 0, max: 0}, file: {min: 0, max: 0}}}
+    parameters: *lance_image_params
+    request_defaults: {model: lance-image-edit, graph_name: generate_image, task: img2img, mode: image_edit, stream: true, timeout: 1800, num_inference_steps: 30, seed: 42}
+  - id: lance-image-understand
+    family: lance
+    family_label: Lance
+    task: understanding
+    task_label: Image Understanding
+    mode: x2t_image
+    mode_label: Understand
+    capabilities: {input_modalities: [text, image], output_modalities: [text], streaming: true, interrupt: true, multi_turn: false}
+    realtime: {enabled: false, vad: {enabled: false}, video: {enabled: false}}
+    constraints: {attachments: {image: {min: 1, max: 1}, video: {min: 0, max: 0}, audio: {min: 0, max: 0}, file: {min: 0, max: 0}}}
+    request_defaults: {model: lance-image-understand, graph_name: understand, task: understand, mode: x2t_image, stream: true, timeout: 600, max_tokens: 256}

@@ -1,0 +1,42 @@
+resources:
+  ray:
+    worker_ready_timeout_seconds: 1800
+  resource_groups:
+    - name: lance_group
+      min_group_count: 1
+      accelerator_kind: GPU
+      memory_manager:
+        # Device-resident graph outputs use one compact pool per TP rank.  The
+        # final image/video latent is published as equivalent replicas and the
+        # independent VAE decoder selects its local allocation by CUDA IPC.
+        hbm_capacity_gb: [1, 1]
+        # This is a fixed tmp-buffer correctness contract, not a tuning knob.
+        # Deployment preflight must reserve all 16 GiB rather than lower it to
+        # fit a busy shared host.
+        cpu_capacity_gb: 16
+        # Keep the fixed 16-GiB correctness capacity while using the 64-MiB
+        # Mooncake memory-region size verified on this H20 host.
+        transfer_engine_chunk_size_limit_gb: 0.0625
+        # CPU L2 is an optional cache for this single-node functional profile.
+        # Keep it disabled so correctness does not depend on an additional
+        # workload-shaped /dev/shm allocation beyond the fixed tmp pool.
+        global_params_cpu_radio: 0.0
+        global_params_ssd_radio: 0.0
+        global_params_model_path: "${OMNI_FLOW_MODEL_ROOT}"
+      roles:
+        - {name: vision_encoder, role_class: omni_flow.compute_flow.encoder.vision_encoder.role.BatchedVisionEncoderRole, resource: {replicas: 1, accelerator: 1, layer: 2}}
+        - {name: vae_encoder, role_class: omni_flow.compute_flow.encoder.vae_encoder.role.BatchedVaeEncoderRole, resource: {replicas: 1, accelerator: 1, layer: 2}}
+        - {name: vae_decoder, role_class: omni_flow.examples.lance_pipeline.role_impl.decoder.LanceDecoderRole, resource: {replicas: 1, accelerator: 1, layer: 3}}
+        - name: llm
+          role_class: omni_flow.examples.lance_pipeline.role_impl.sglang_backend.LanceLlmBackend
+          resource: {replicas: 1, accelerator: 2, layer: 0}
+          ray_actor_options:
+            env_vars:
+              SGLANG_EXTERNAL_MODEL_PACKAGE: omni_flow.examples.lance_pipeline.role_impl.modeling
+        - name: diffusion
+          role_class: omni_flow.examples.lance_pipeline.role_impl.diffusion_backend.LanceDiffusionBackend
+          resource: {replicas: 1, accelerator: 2, layer: 1}
+          ray_actor_options:
+            env_vars:
+              SGLANG_EXTERNAL_MODEL_PACKAGE: omni_flow.examples.lance_pipeline.role_impl.modeling
+        - {name: entry, role_class: omni_flow.examples.lance_pipeline.entry.Entry, resource: {replicas: 1, cpu: 2}}

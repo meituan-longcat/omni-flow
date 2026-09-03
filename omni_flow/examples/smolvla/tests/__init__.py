@@ -1,0 +1,1 @@
+"""SmolVLA integration tests."""

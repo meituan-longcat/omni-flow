@@ -1,0 +1,155 @@
+service:
+  id: qwen3-tts-local
+  name: Qwen3-TTS (local)
+
+models:
+  - id: qwen3-tts
+    family: qwen3-tts
+    family_label: Qwen3-TTS
+    task: speech_generation
+    task_label: Speech Generation
+    mode: speech
+    mode_label: Text to Speech
+    description: Qwen3-TTS text-to-speech with configurable voice templates.
+    capabilities:
+      input_modalities: [text]
+      output_modalities: [audio]
+      streaming: true
+      interrupt: true
+      multi_turn: false
+    realtime:
+      enabled: false
+      vad: {enabled: false}
+      video: {enabled: false}
+    constraints:
+      attachments:
+        image: {min: 0, max: 0}
+        audio: {min: 0, max: 0}
+        video: {min: 0, max: 0}
+        file: {min: 0, max: 0}
+    parameters:
+      - id: task_type
+        label: Voice template
+        type: enum
+        default: CustomVoice
+        options:
+          - {label: Built-in voice, value: CustomVoice}
+          - {label: Voice design, value: VoiceDesign}
+        request_path: task_type
+      - id: voice
+        label: Speaker
+        type: enum
+        default: Vivian
+        options:
+          - {label: Vivian, value: Vivian}
+          - {label: Serena, value: Serena}
+          - {label: Uncle Fu, value: Uncle_Fu}
+          - {label: Ryan, value: Ryan}
+          - {label: Aiden, value: Aiden}
+          - {label: Ono Anna, value: Ono_Anna}
+          - {label: Sohee, value: Sohee}
+          - {label: Eric, value: Eric}
+          - {label: Dylan, value: Dylan}
+        request_path: voice
+      - id: language
+        label: Language
+        type: enum
+        default: Auto
+        options:
+          - {label: Auto, value: Auto}
+          - {label: Chinese, value: Chinese}
+          - {label: English, value: English}
+          - {label: Japanese, value: Japanese}
+          - {label: Korean, value: Korean}
+          - {label: French, value: French}
+          - {label: German, value: German}
+          - {label: Spanish, value: Spanish}
+          - {label: Russian, value: Russian}
+        request_path: language
+      - id: instructions
+        label: Voice design instructions
+        type: string
+        default: ""
+        advanced: true
+        request_path: instructions
+      - id: split_granularity
+        label: Long-text split
+        type: enum
+        default: none
+        options:
+          - {label: Sentence, value: sentence}
+          - {label: Clause, value: clause}
+          - {label: Disabled, value: none}
+        request_path: split_granularity
+      - id: max_segment_chars
+        label: Max segment characters
+        type: integer
+        default: 0
+        min: 0
+        max: 2000
+        step: 10
+        advanced: true
+        request_path: max_segment_chars
+      - id: max_new_tokens
+        label: Max codec tokens
+        type: integer
+        default: 512
+        min: 1
+        max: 8192
+        step: 1
+        request_path: max_new_tokens
+      - id: initial_codec_chunk_frames
+        label: Initial codec frames
+        type: integer
+        default: 0
+        min: 0
+        max: 25
+        step: 1
+        advanced: true
+        request_path: initial_codec_chunk_frames
+      - id: temperature
+        label: Temperature
+        type: number
+        default: 0.9
+        min: 0.01
+        max: 2.0
+        step: 0.01
+        advanced: true
+        request_path: temperature
+      - id: top_p
+        label: Top p
+        type: number
+        default: 1.0
+        min: 0.01
+        max: 1.0
+        step: 0.01
+        advanced: true
+        request_path: top_p
+      - id: top_k
+        label: Top k
+        type: integer
+        default: 50
+        min: 0
+        max: 1024
+        step: 1
+        advanced: true
+        request_path: top_k
+      - id: repetition_penalty
+        label: Repetition penalty
+        type: number
+        default: 1.05
+        min: 0.1
+        max: 2.0
+        step: 0.01
+        advanced: true
+        request_path: repetition_penalty
+    request_defaults:
+      model: qwen3-tts
+      model_family: qwen3_tts
+      task_type: CustomVoice
+      voice: Vivian
+      language: Auto
+      split_granularity: none
+      max_segment_chars: 0
+      stream: true
+      timeout: 1200

@@ -1,0 +1,75 @@
+resources:
+  ray:
+    # This example owns two GPUs and its own MM/role topology. Never attach to
+    # an unrelated user's local Ray session discovered through address=auto.
+    connect_existing: false
+    worker_ready_timeout_seconds: 1800
+  resource_groups:
+    - name: minicpmo_4_5_group
+      min_group_count: 1
+      accelerator_kind: GPU
+      memory_manager:
+        # Thinker and Talker own separate layer-0 bundles. Give both physical
+        # GPUs an external KV/prefix pool; a zero second entry would force the
+        # Talker cache into /dev/shm even though it runs on GPU 1.
+        hbm_capacity_gb: [4, 4]
+        cpu_capacity_gb: 8
+        # Keep one contiguous pool allocation; split only Mooncake
+        # registrations and transfers whose span is greater than 4 GiB.
+        transfer_engine_chunk_size_limit_gb: 4
+        # KV transfers can take longer than the framework's 10 ms default
+        # when the release suite drives audio and multimodal cases together.
+        offload_timeout_s: 30
+        # This is a single-node profile, so an L2 copy is not required for
+        # failover or cross-node residency.  A ratio of 2 would mirror the
+        # roughly 11 GiB Thinker/Talker L1 layout into roughly 22 GiB of
+        # additional /dev/shm-backed CPU storage.  That exhausts a bounded
+        # local tmpfs before Talker's first lazy NCCL collective.  Keep the
+        # optional CPU tier disabled; remote profiles must size their own L2.
+        global_params_cpu_radio: 0.0
+        global_params_ssd_radio: 0.0
+        global_params_model_path: ${OMNI_FLOW_MODEL_ROOT}
+      roles:
+        - name: thinker
+          role_class: omni_flow.examples.minicpmo_4_5.role_impl.thinker.MiniCPMO45ThinkerRole
+          resource: {replicas: 1, accelerator: 1, layer: 0}
+          ray_actor_options:
+            env_vars:
+              OMNI_FLOW_MODEL_ROOT: ${OMNI_FLOW_MODEL_ROOT}
+              OMNI_FLOW_MODEL_HIDDEN_SIZE: ${OMNI_FLOW_MODEL_HIDDEN_SIZE}
+              OMNI_FLOW_ARCHITECTURES: MiniCPMO45SplitQwen3Thinker
+              SGLANG_EXTERNAL_MODEL_PACKAGE: omni_flow.examples.minicpmo_4_5.role_impl.modeling
+              OMNI_FLOW_SHARED_WEIGHT: "0"
+        - name: vision_encoder
+          role_class: omni_flow.compute_flow.encoder.vision_encoder.role.BatchedVisionEncoderRole
+          resource: {replicas: 1, accelerator: 1, layer: 2}
+          ray_actor_options:
+            env_vars: {OMNI_FLOW_MODEL_ROOT: "${OMNI_FLOW_MODEL_ROOT}"}
+        - name: audio_encoder
+          role_class: omni_flow.compute_flow.encoder.audio_encoder.role.BatchedAudioEncoderRole
+          resource: {replicas: 1, accelerator: 1, layer: 1}
+          ray_actor_options:
+            env_vars: {OMNI_FLOW_MODEL_ROOT: "${OMNI_FLOW_MODEL_ROOT}"}
+        - name: talker
+          role_class: omni_flow.examples.minicpmo_4_5.role_impl.talker.MiniCPMO45TalkerRole
+          # A second layer-0 role allocates an independent physical GPU bundle.
+          resource: {replicas: 1, accelerator: 1, layer: 0}
+          ray_actor_options:
+            env_vars:
+              OMNI_FLOW_MODEL_ROOT: ${OMNI_FLOW_MODEL_ROOT}
+              SGLANG_EXTERNAL_MODEL_PACKAGE: omni_flow.examples.minicpmo_4_5.role_impl.modeling
+              OMNI_FLOW_SHARED_WEIGHT: "0"
+        - name: audio_decoder
+          role_class: omni_flow.compute_flow.decoder.audio_decoder.omni_role.TtsAudioDecoderRole
+          # At layer 2 the vision tower takes bundle 0 and Token2Wav takes
+          # bundle 1, colocating the codec generator and waveform decoder.
+          resource: {replicas: 1, accelerator: 1, layer: 2}
+          ray_actor_options:
+            env_vars: {OMNI_FLOW_MODEL_ROOT: "${OMNI_FLOW_MODEL_ROOT}"}
+        - name: entry
+          role_class: omni_flow.examples.minicpmo_4_5.entry.MiniCPMO45Entry
+          resource: {replicas: 1, cpu: 2}
+          ray_actor_options:
+            env_vars:
+              OMNI_FLOW_ENTRY_HOST: "0.0.0.0"
+              OMNI_FLOW_ENTRY_PORT: "8183"

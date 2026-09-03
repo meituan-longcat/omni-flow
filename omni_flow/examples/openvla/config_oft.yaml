@@ -1,0 +1,53 @@
+llm:
+  backend_params:
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    assets_path: ${OMNI_FLOW_OPENVLA_ASSETS}
+    decrypted_config_file: ${OMNI_FLOW_OPENVLA_OFT_SGLANG_CONFIG}
+    json_model_override_args:
+      omni_architectures: ["OpenVLAOFTForCausalLM"]
+    tensor_parallel_size: 1
+    data_parallel_size: 1
+    base_gpu_id: 0
+    dtype: bfloat16
+    skip_tokenizer_init: true
+    attention_backend: triton
+    chunked_prefill_size: -1
+    page_size: 64
+    max_total_tokens: 4096
+    max_running_requests: 8
+    mem_fraction_static: 0.55
+    disable_cuda_graph: true
+    disable_radix_cache: true
+    enable_return_hidden_states: true
+    request_cache_config:
+      request_cache_name_dtype_dim: []
+      request_cache_input_names: []
+      request_cache_output_names: []
+      request_cache_server_output_names: []
+      request_cache_feedback_names: []
+
+vision_encoder:
+  dynamic_batching:
+    encode: {max_batch_size: 8, max_wait_ms: 5, max_concurrent_batches: 1}
+  backend_params:
+    hook_class: omni_flow.examples.openvla.role_impl.vision_encoder_oft.OpenVLAOFTVisionEncoderHook
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    assets_path: ${OMNI_FLOW_OPENVLA_ASSETS}
+    dtype: bfloat16
+    output_name: image_emb
+    center_crop: true
+    enable_cuda_graph: false
+
+action_decoder:
+  dynamic_batching:
+    decode: {max_batch_size: 8, max_wait_ms: 5, max_concurrent_batches: 1}
+  backend_params:
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    action_decoder_hook_class: omni_flow.examples.openvla.role_impl.action_decoder_oft.OpenVLAOFTL1ActionDecoderHook
+    chunk_size: 8
+    dtype: bfloat16
+    enable_cuda_graph: true
+    cuda_graph_warmup_steps: 2
+
+entry:
+  max_running_requests: 8

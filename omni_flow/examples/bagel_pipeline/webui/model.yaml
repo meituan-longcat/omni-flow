@@ -1,0 +1,62 @@
+service: {id: bagel-native, name: BAGEL Native Pipeline}
+models:
+  - id: bagel-text2img
+    family: bagel
+    family_label: BAGEL
+    task: generation
+    task_label: Text to Image
+    mode: text2img
+    mode_label: T2I
+    description: Text-conditioned BAGEL image generation.
+    capabilities: {input_modalities: [text], output_modalities: [image], streaming: true, interrupt: true, multi_turn: false}
+    realtime: {enabled: false, vad: {enabled: false}, video: {enabled: false}}
+    constraints: {attachments: {image: {min: 0, max: 0}, video: {min: 0, max: 0}, audio: {min: 0, max: 0}, file: {min: 0, max: 0}}}
+    parameters: &image_params
+      - {id: height, label: Height, type: integer, default: 1024, min: 256, max: 1024, step: 64, request_path: height}
+      - {id: width, label: Width, type: integer, default: 1024, min: 256, max: 1024, step: 64, request_path: width}
+      - {id: num_inference_steps, label: Steps, type: integer, default: 50, min: 1, max: 100, step: 1, request_path: num_inference_steps}
+      - {id: seed, label: Seed, type: integer, default: 42, min: 0, max: 2147483647, step: 1, request_path: seed}
+      - {id: cfg_text_scale, label: Text CFG, type: number, default: 4.0, min: 1.0, max: 20.0, step: 0.1, request_path: cfg_text_scale}
+      - {id: cfg_img_scale, label: Image CFG (edit only), type: number, default: 1.5, min: 1.0, max: 10.0, step: 0.1, request_path: cfg_img_scale}
+    request_defaults: {model: bagel-text2img, graph_name: send_request, task: text2img, mode: text2img, stream: true, timeout: 1800, height: 1024, width: 1024, num_inference_steps: 50, seed: 42}
+  - id: bagel-img2img
+    family: bagel
+    family_label: BAGEL
+    task: editing
+    task_label: Image Editing
+    mode: img2img
+    mode_label: Edit
+    description: Chained multi-turn editing; the latest output image is the next reference.
+    capabilities: {input_modalities: [text, image], output_modalities: [image], streaming: true, interrupt: true, multi_turn: true}
+    realtime: {enabled: false, vad: {enabled: false}, video: {enabled: false}}
+    constraints: {attachments: {image: {min: 1, max: 1}, video: {min: 0, max: 0}, audio: {min: 0, max: 0}, file: {min: 0, max: 0}}}
+    parameters:
+      - {id: height, label: Height, type: integer, default: 1024, min: 256, max: 1024, step: 64, request_path: height}
+      - {id: width, label: Width, type: integer, default: 1024, min: 256, max: 1024, step: 64, request_path: width}
+      - {id: num_inference_steps, label: Steps, type: integer, default: 50, min: 1, max: 100, step: 1, request_path: num_inference_steps}
+      - {id: seed, label: Seed, type: integer, default: 42, min: 0, max: 2147483647, step: 1, request_path: seed}
+      - {id: cfg_text_scale, label: Text CFG, type: number, default: 4.0, min: 1.0, max: 20.0, step: 0.1, request_path: cfg_text_scale}
+      - {id: cfg_img_scale, label: Image CFG, type: number, default: 2.0, min: 1.0, max: 10.0, step: 0.1, request_path: cfg_img_scale}
+    request_defaults: {model: bagel-img2img, graph_name: send_request, task: img2img, mode: img2img, stream: true, timeout: 1800, num_inference_steps: 50, seed: 42, cfg_img_scale: 2.0, cfg_interval: [0.0, 1.0], cfg_renorm_type: text_channel}
+  - id: bagel-img2text
+    family: bagel
+    family_label: BAGEL
+    task: understanding
+    task_label: Image Understanding
+    mode: img2text
+    mode_label: Understand
+    capabilities: {input_modalities: [text, image], output_modalities: [text], streaming: true, interrupt: true, multi_turn: false}
+    realtime: {enabled: false, vad: {enabled: false}, video: {enabled: false}}
+    constraints: {attachments: {image: {min: 1, max: 1}, video: {min: 0, max: 0}, audio: {min: 0, max: 0}, file: {min: 0, max: 0}}}
+    request_defaults: {model: bagel-img2text, graph_name: understand, task: img2text, mode: img2text, stream: true, timeout: 600, max_tokens: 512}
+  - id: bagel-text2text
+    family: bagel
+    family_label: BAGEL
+    task: dialog
+    task_label: Text Chat
+    mode: text2text
+    mode_label: Chat
+    capabilities: {input_modalities: [text], output_modalities: [text], streaming: true, interrupt: true, multi_turn: true}
+    realtime: {enabled: false, vad: {enabled: false}, video: {enabled: false}}
+    constraints: {attachments: {image: {min: 0, max: 0}, video: {min: 0, max: 0}, audio: {min: 0, max: 0}, file: {min: 0, max: 0}}}
+    request_defaults: {model: bagel-text2text, graph_name: understand, task: text2text, mode: text2text, stream: true, timeout: 600, max_tokens: 512}

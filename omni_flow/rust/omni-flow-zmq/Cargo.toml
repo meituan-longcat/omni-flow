@@ -1,0 +1,17 @@
+[package]
+name = "omni-flow-zmq-rust"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+
+[lib]
+name = "omni_flow_zmq_rust"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = { version = "0.23", features = ["extension-module"] }
+zmq = "0.10"
+
+[profile.release]
+opt-level = 3
+lto = true

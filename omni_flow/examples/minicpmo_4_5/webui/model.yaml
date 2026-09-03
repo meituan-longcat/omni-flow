@@ -1,0 +1,104 @@
+service:
+  id: minicpmo-4-5-local
+  name: MiniCPM-o 4.5 (Omni Flow)
+
+models:
+  - id: MiniCPM-o-4_5
+    family: minicpmo
+    family_label: MiniCPM-o
+    task: multimodal_dialog
+    task_label: Multimodal Dialog
+    mode: half_duplex
+    mode_label: VAD-segmented realtime turns
+    description: Split vision/audio towers with text and 24 kHz speech output.
+    capabilities:
+      input_modalities: [text, image, video, audio]
+      output_modalities: [text, audio]
+      streaming: true
+      interrupt: true
+      multi_turn: true
+    realtime:
+      enabled: true
+      transport:
+        mode: websocket_turns
+        endpoint: /v1/realtime
+        input_format: pcm_s16le
+        output_format: pcm_s16le
+        sample_rate_hz: 16000
+        frame_samples: 512
+      vad:
+        enabled: true
+        selectable: false
+        default_enabled: true
+        location: server
+        interrupt_on_speech: true
+        client_barge_in:
+          enabled: true
+          # Silero nominates a playback-overlapping turn; capture energy must
+          # independently confirm it against the current playback reference.
+          # Unconfirmed overlap is discarded by Entry as acoustic echo.
+          confirmation: client_energy
+          energy_threshold: 0.045
+          echo_energy_ratio: 0.65
+          min_speech_ms: 256
+          mobile:
+            energy_threshold: 0.06
+            echo_energy_ratio: 0.8
+            min_speech_ms: 320
+      audio_processing:
+        denoise:
+          enabled: true
+          high_pass_hz: 100
+          min_noise_floor: 0.008
+          max_noise_floor: 0.025
+          noise_floor_ratio: 1.8
+          playback_echo_ratio: 0.65
+          playback_min_energy: 0.01
+          playback_release_ms: 400
+          attenuation: 0.03
+          mobile:
+            high_pass_hz: 140
+            min_noise_floor: 0.012
+            max_noise_floor: 0.04
+            noise_floor_ratio: 2.4
+            playback_echo_ratio: 0.8
+            playback_min_energy: 0.008
+            playback_release_ms: 600
+            attenuation: 0.01
+      video:
+        enabled: true
+        mirror_preview: true
+        sample_fps: 1.0
+        max_edge: 960
+        jpeg_quality: 0.72
+    constraints:
+      attachments:
+        image: {min: 0, max: 16}
+        audio: {min: 0, max: 16}
+        video: {min: 0, max: 4}
+        file: {min: 0, max: 0}
+    parameters:
+      - id: sampling_params.max_new_tokens
+        label: Max text tokens
+        type: integer
+        default: 512
+        min: 1
+        max: 4096
+        step: 1
+        request_path: sampling_params.max_new_tokens
+      - id: sampling_params.temperature
+        label: Text temperature
+        type: number
+        default: 0.7
+        min: 0.0
+        max: 2.0
+        step: 0.01
+        request_path: sampling_params.temperature
+    request_defaults:
+      model: MiniCPM-o-4_5
+      modalities: [text, audio]
+      stream: true
+      timeout: 1200
+      sampling_params:
+        max_new_tokens: 512
+        temperature: 0.7

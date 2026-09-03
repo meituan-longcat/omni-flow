@@ -1,0 +1,61 @@
+llm:
+  backend_params:
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    json_model_override_args:
+      omni_architectures: ${OMNI_FLOW_ARCHITECTURES}
+      onmi_extra_info:
+        num_multi_ids: 4
+        audio_head_num: 4
+        audio_vocab_size: 8224
+        audio_embed_pt: ${OMNI_FLOW_MODEL_ROOT}/audio/audio_embeddings.pt
+        hf_path: ${OMNI_FLOW_MODEL_ROOT}
+        audio_id_offset: 32
+        audio_rep_penalty_window: 30
+        text_rep_penalty_window: 30
+        audio_repetition_penalty: 1.1
+        audio_output_layer_pt: ${OMNI_FLOW_MODEL_ROOT}/audio/audio_output_layers.pt
+        has_proj: False
+    nnodes: 1
+    nprocs_per_node: 1
+    dp_size: 1
+    ep_size: 1
+    attn_tp_size: 1
+    dense_parallel_strategy: tp
+    moe_parallel_strategy: ep
+    trust_remote_code:
+    port: 8008
+    max_prefill_tokens: 999999
+    low_latency_max_num_tokens_per_gpu: 1024
+    dist_init_addr: "127.0.0.1:4000"
+    chunked_prefill_size: 512
+    mem_fraction_static: 0.75
+    app_key: ${SERVING_APPKEY}
+    enable_metrics:
+    served_model_name: ${OMNI_FLOW_MODEL_NAME}
+    host: 0.0.0.0
+    schedule_conservativeness: 5
+    max_running_requests: 16
+    log_level: info
+    attention_backend: triton
+    decode_log_interval: 50
+    watchdog_timeout: 9999999
+    # FluentLLM's fork does not implement OmniFlow's typed future relay.
+    disable_overlap_schedule: true
+    # disable_cuda_graph:
+    cuda_graph_max_bs: 16
+    load_balance_method: round_robin
+    # enable_mixed_chunk:
+    request_cache_config:
+      request_cache_name_dtype_dim:
+        [
+          "history_input_embs,bfloat16,${OMNI_FLOW_MODEL_HIDDEN_SIZE}",
+          "audio_tokens,int64,4",
+        ]
+      request_cache_input_names: ["history_input_embs"]
+      request_cache_output_names: ["audio_tokens", "history_input_embs"]
+      request_cache_server_output_names: ["audio_tokens"]
+      request_cache_feedback_names: ["history_input_embs"]
+llm_prefill:
+  __extends__: llm 
+entry:
+  max_running_requests: 16

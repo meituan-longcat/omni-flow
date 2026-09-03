@@ -1,0 +1,52 @@
+service:
+  id: openvla-local
+  name: OpenVLA (local)
+
+models:
+  - id: openvla
+    family: openvla
+    family_label: OpenVLA
+    task: robot_control
+    task_label: Robot Control
+    mode: action_prediction
+    mode_label: Discrete Action
+    description: Upload the current robot camera image, select the checkpoint statistics key and describe the task.
+    capabilities:
+      input_modalities: [text, image]
+      output_modalities: [action]
+      streaming: true
+      interrupt: true
+      multi_turn: false
+    realtime:
+      enabled: false
+      vad: {enabled: false}
+      video: {enabled: false}
+    constraints:
+      attachments:
+        image: {min: 1, max: 1}
+        audio: {min: 0, max: 0}
+        video: {min: 0, max: 0}
+        file: {min: 0, max: 0}
+    vla:
+      state_dim: 1
+      camera_names: [camera1]
+    parameters:
+      - id: state
+        label: Robot state
+        type: string
+        widget: textarea
+        default: "[0]"
+        description: Vanilla OpenVLA does not condition on proprio, but the common observation contract requires a finite vector.
+        request_path: state
+      - id: unnorm_key
+        label: Action statistics key
+        type: string
+        default: bridge_orig
+        request_path: unnorm_key
+    request_defaults:
+      model: openvla
+      graph_name: predict_action
+      stream: true
+      timeout: 600
+      state: [0]
+      unnorm_key: bridge_orig

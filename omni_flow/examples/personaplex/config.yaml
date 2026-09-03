@@ -1,0 +1,130 @@
+moshi:
+  backend_params:
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    json_model_override_args:
+      omni_architectures: [OmniPersonaPlexForCausalLM]
+      model_type: llama
+      vocab_size: 32000
+      hidden_size: 4096
+      intermediate_size: 11264
+      num_hidden_layers: 32
+      num_attention_heads: 32
+      num_key_value_heads: 32
+      head_dim: 128
+      max_position_embeddings: 32768
+      sliding_window: 3000
+      rms_norm_eps: 1.0e-8
+      rope_theta: 10000.0
+      hidden_act: silu
+      attention_bias: false
+      tie_word_embeddings: false
+      rope_is_neox_style: false
+      # Capture the fixed batch/shape 8-codebook Depformer through the shared
+      # compute_flow.decoder depth-transformer graph runtime.
+      # Shared depth-transformer graph path. A controlled warm A/B on this
+      # deployment reduced Moshi generate P50 by about 3.4 ms.
+      enable_depformer_cuda_graph: true
+      depformer_cuda_graph_warmup_steps: 5
+    nnodes: 1
+    tensor_parallel_size: 1
+    data_parallel_size: 1
+    base_gpu_id: 0
+    trust_remote_code: true
+    skip_tokenizer_init: true
+    dtype: bfloat16
+    context_length: 32768
+    # CI drives 8 independent WebSocket sessions. The scheduler admits at
+    # most 16 frame-generations at once. Keep GPU KV at
+    # 65,536 tokens; history state is sized independently below.
+    max_total_tokens: 65536
+    # The former fixed48/C32 FullDuplexBench probe contained 14,305 paced 80-ms
+    # input frames and projected about 25,565 live pages with dirty tails. The
+    # current fixed16/C8 CI keeps the already verified 32,768 physical CPU
+    # pages as conservative headroom without changing externally-owned session
+    # lifetime or GPU KV allocation.
+    history_info_page_count: ${OMNI_FLOW_PERSONAPLEX_HISTORY_PAGE_COUNT}
+    chunked_prefill_size: 4096
+    # Keep the shared KV storage page size. PersonaPlex join_input returns the
+    # exact stable prefix before its one pending temporal row; the common KV
+    # path can reuse a published short tail page via COW, so generate still
+    # forwards one temporal token without reducing the physical page size.
+    page_size: 64
+    mem_fraction_static: 0.72
+    # Different sessions may share one temporal-model batch. Per-session
+    # ordering remains enforced by the entry/session lifecycle, while a larger
+    # scheduler window lets SGLang overlap CPU scheduling with GPU execution.
+    max_running_requests: 16
+    # A release run drives several C8 realtime workloads together.  A healthy
+    # KV transfer can queue behind another frame for longer than the generic
+    # 10 ms default, so keep scheduler admission above the MM timeout.
+    kv_allocation_timeout: 60
+    # Every live frame samples exactly one temporal token. With overlap enabled,
+    # SGLang schedules one decode before the preceding sample's terminal state
+    # reaches the CPU, so each frame pays for a guaranteed-discarded forward.
+    disable_overlap_schedule: true
+    attention_backend: triton
+    # SGLang's per-prefill INFO record is a per-frame hot-path operation for
+    # PersonaPlex. Keep errors and warnings, but do not synchronously write one
+    # distributed-filesystem log record every 80 ms.
+    log_level: warning
+    # Dynamic RequestCache inputs are now preserved by the piecewise runner,
+    # but the validated one-token graph remains slower than eager execution on
+    # this workload. Keep it opt-out until replay/metadata overhead is reduced.
+    disable_piecewise_cuda_graph:
+    request_cache_config:
+      request_cache_name_dtype_dim:
+        - "history_input_ids,int32,1"
+        - "history_input_hash_ids,int32,1"
+        - "history_input_embs,bfloat16,4096"
+      request_cache_input_names:
+        - history_input_ids
+        - history_input_embs
+      request_cache_output_names:
+        - history_input_ids
+        - history_input_hash_ids
+        - history_input_embs
+      request_cache_server_output_names: []
+      request_cache_feedback_names: ["history_input_embs"]
+
+mimi_encoder:
+  dynamic_batching:
+    # Live streams quickly drift to different frame positions, so sequence-keyed
+    # B>1 cohorts are rare under the real C8 replay. Avoid paying a batching
+    # window on every 80-ms frame; the hook still retains its multi-stream state
+    # implementation for explicit synchronized-batch callers.
+    encode: {max_batch_size: 1, max_wait_ms: 0, max_concurrent_batches: 1}
+  backend_params:
+    hook_class: omni_flow.examples.personaplex.role_impl.mimi.PersonaPlexMimiEncoderHook
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    dtype: bfloat16
+    output_name: unused_embedding
+    num_quantizers: 8
+    local_files_only: true
+    enable_cuda_graph: false
+    compile:
+      enabled: true
+      fullgraph: true
+      dynamic: false
+      cache_dir: /tmp/omni_flow_personaplex_mimi_encoder_compile
+      options:
+        triton.cudagraphs: false
+
+mimi_decoder:
+  backend_params:
+    hook: personaplex_mimi
+    hook_module: omni_flow.examples.personaplex.role_impl.mimi
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    dtype: bfloat16
+    # A fixed B1 path keeps the streaming-state slot shape stable and makes the
+    # validated decoder CUDA graph safe. This outperformed elastic B1-B8 eager
+    # decode on the fixed16/C8 realtime workload.
+    max_batch_size: 1
+    max_wait_ms: 0
+    enable_cuda_graph: true
+    cuda_graph_warmup_steps: 5
+    hook_config:
+      sample_rate: 24000
+      local_files_only: true
+
+entry:
+  max_running_requests: 16

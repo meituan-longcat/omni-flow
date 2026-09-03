@@ -1,0 +1,69 @@
+talker:
+  backend_params:
+    model_family: qwen3_tts
+    codec_chunk_frames: 25
+    initial_codec_chunk_frames: 0
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    json_model_override_args:
+      omni_architectures: Qwen3TTSTalker
+    tensor_parallel_size: 1
+    data_parallel_size: 1
+    dtype: bfloat16
+    sampling_backend: pytorch
+    trust_remote_code:
+    skip_tokenizer_init:
+    # 512 codec tokens cover about 42 seconds at the model's 12 Hz rate.
+    # Keeping the ordinary request reservation close to expected speech length
+    # prevents a handful of requests from monopolizing the 8192-page KV pool.
+    default_max_new_tokens: 512
+    # A warm concurrent wave can join a shared prefix page while the previous
+    # wave is being evicted to CPU. Match the MemoryManager transfer SLA so a
+    # decode waiter does not abandon a healthy in-flight migration at the
+    # generic 10-second default.
+    kv_allocation_timeout: 60
+    max_running_requests: 16
+    max_total_tokens: 8192
+    context_length: 8192
+    chunked_prefill_size: 8192
+    max_prefill_tokens: 8192
+    mem_fraction_static: 0.78
+    # Predictor graph shares sampling/index buffers across inner codebook
+    # steps, so overlap remains disabled until those buffers are per-flight.
+    disable_overlap_schedule:
+    cuda_graph_max_bs: 16
+    torch_compile_max_bs: 16
+    request_cache_config:
+      request_cache_name_dtype_dim:
+        - "history_input_ids,int32,1"
+        - "history_input_hash_ids,int32,1"
+        - "history_input_embs,bfloat16,2048"
+        - "audio_codes,int64,16"
+      request_cache_input_names:
+        - history_input_ids
+        - history_input_embs
+      request_cache_output_names:
+        - history_input_ids
+        - history_input_hash_ids
+        - history_input_embs
+        - audio_codes
+      request_cache_server_output_names: ["audio_codes"]
+      request_cache_feedback_names: ["history_input_embs"]
+
+audio_decoder:
+  backend_params:
+    hook: qwen3_tts
+    hook_module: omni_flow.examples.qwen3_tts.role_impl.decoder_hook
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    dtype: bfloat16
+    max_batch_size: 8
+    max_wait_ms: 2.0
+    enable_cuda_graph: true
+    cuda_graph_warmup_steps: 3
+    hook_config:
+      num_codebooks: 16
+      sample_rate: 24000
+      codec_left_context_frames: 25
+      cuda_graph_batch_sizes: [1]
+      cuda_graph_window_frames: [25, 50]
+
+entry: {}

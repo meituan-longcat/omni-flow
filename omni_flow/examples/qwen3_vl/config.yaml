@@ -1,0 +1,68 @@
+# Qwen3-VL stateless split-tower config. Hidden sizes differ by checkpoint;
+# export OMNI_FLOW_MODEL_HIDDEN_SIZE and OMNI_FLOW_QWEN3_VL_DEEPSTACK_SIZE
+# (the latter is hidden_size * number_of_deepstack_visual_indexes).
+llm:
+  dynamic_batching: {}
+  backend_params:
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    json_model_override_args:
+      omni_architectures: ["OmniQwen3VLSplitForConditionalGeneration"]
+    nnodes: 1
+    tensor_parallel_size: 1
+    data_parallel_size: 1
+    base_gpu_id: 0
+    trust_remote_code:
+    dtype: bfloat16
+    attention_backend: sdpa
+    max_total_tokens: 49152
+    chunked_prefill_size: 4096
+    page_size: 64
+    mem_fraction_static: 0.8
+    max_running_requests: ${OMNI_FLOW_QWEN3_VL_MAX_RUNNING_REQUESTS}
+    attention_backend: triton
+    request_cache_config:
+      request_cache_name_dtype_dim:
+        - "history_input_embs,bfloat16,${OMNI_FLOW_MODEL_HIDDEN_SIZE}"
+        - "input_deepstack_embeds,bfloat16,${OMNI_FLOW_QWEN3_VL_DEEPSTACK_SIZE}"
+        - "qwen3_vl_mrope_positions,int64,3"
+      request_cache_input_names:
+        - history_input_embs
+        - input_deepstack_embeds
+        - qwen3_vl_mrope_positions
+      request_cache_output_names:
+        - input_deepstack_embeds
+        - qwen3_vl_mrope_positions
+      request_cache_server_output_names: []
+      request_cache_feedback_names: []
+
+vision_encoder:
+  # CPU is the compatibility default. Accelerator keeps Fast ImageProcessor
+  # outputs resident on the Vision device through dynamic batching and ViT.
+  processor_device: accelerator
+  # Concurrent per-item Vision preprocessing: load/decode the input, run the
+  # image processor, and produce tensors for batching and ViT.
+  prepare_workers: 2
+  # CPU processor only; defaults to 8 when processor_device is cpu.
+  # prepare_intraop_threads: 8
+  dynamic_batching:
+    encode:
+      max_batch_size: 16
+      max_wait_ms: 5
+      max_inflight_batches: 2
+  backend_params:
+    hook_class: omni_flow.examples.qwen3_vl.role_impl.vision_encoder.Qwen3VLVisionEncoderHook
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    dtype: bfloat16
+    attention_backend: fa3
+    output_name: image_emb
+    enable_cuda_graph: false
+    cuda_graph_warmup_steps: 1
+    cuda_graph_max_entries: 8
+    cuda_graph_verify_replay: false
+    trust_remote_code: true
+
+entry:
+  max_running_requests: ${OMNI_FLOW_QWEN3_VL_ENTRY_MAX_RUNNING_REQUESTS}
+  attachments:
+    enabled: true
+    capacity_gb: 2

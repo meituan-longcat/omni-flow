@@ -1,0 +1,68 @@
+models:
+  - id: Qwen/Qwen3-Omni-30B-A3B-Instruct
+    label: Qwen3-Omni 30B-A3B Instruct
+    capabilities:
+      input_modalities: [text, image, video, audio]
+      output_modalities: [text, audio]
+    realtime:
+      enabled: true
+      transport:
+        mode: websocket_turns
+        endpoint: /v1/realtime
+        input_format: pcm_s16le
+        output_format: pcm_s16le
+        sample_rate_hz: 16000
+        frame_samples: 512
+        voice: Ethan
+      vad:
+        enabled: true
+        selectable: false
+        default_enabled: true
+        location: server
+        interrupt_on_speech: true
+        # Browser acoustic echo cancellation cleans the capture stream first.
+        # Once server VAD confirms speech, interrupt immediately: a second RMS
+        # gate made ordinary voices and short commands unreliable on speakers.
+        client_barge_in:
+          enabled: true
+          confirmation: server_vad
+          energy_threshold: 0.045
+          echo_energy_ratio: 0.65
+          min_speech_ms: 256
+          mobile:
+            energy_threshold: 0.06
+            echo_energy_ratio: 0.8
+            min_speech_ms: 320
+      audio_processing:
+        denoise:
+          enabled: true
+          high_pass_hz: 100
+          min_noise_floor: 0.008
+          max_noise_floor: 0.025
+          noise_floor_ratio: 1.8
+          # Apply only a capped, soft residual-echo reduction after browser
+          # AEC. Digital playback RMS is not a physical microphone level, so it
+          # must never raise the gate without bound or erase a real barge-in.
+          playback_echo_ratio: 0.2
+          playback_echo_max_threshold: 0.03
+          playback_min_energy: 0.01
+          playback_release_ms: 400
+          attenuation: 0.5
+          mobile:
+            high_pass_hz: 140
+            min_noise_floor: 0.012
+            max_noise_floor: 0.04
+            noise_floor_ratio: 2.4
+            playback_echo_ratio: 0.25
+            playback_echo_max_threshold: 0.035
+            playback_min_energy: 0.008
+            playback_release_ms: 600
+            attenuation: 0.5
+      video:
+        enabled: true
+        # Mirror only the local selfie preview. On phones both the preview and
+        # sampled JPEG use the same centered 9:16 crop.
+        mirror_preview: true
+        sample_fps: 1.0
+        max_edge: 960
+        jpeg_quality: 0.72

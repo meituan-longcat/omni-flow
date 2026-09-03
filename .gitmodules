@@ -1,0 +1,5 @@
+[submodule "sglang"]
+	path = sglang
+	url = ssh://git@git.sankuai.com/~wangchangran/sglang.git
+	branch = omni_flow_v0.5.10
+

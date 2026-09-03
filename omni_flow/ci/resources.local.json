@@ -1,0 +1,41 @@
+{
+  "schema_version": "1.0",
+  "machines": [
+    {
+      "id": "local-h20",
+      "host": "127.0.0.1",
+      "workdir": "${OMNI_CI_REPO_ROOT}",
+      "cpu_count": 128,
+      "transport": "local",
+      "labels": {
+        "pool": "multimodal",
+        "pd": "supported"
+      },
+      "accelerator": {
+        "type": "gpu",
+        "model": "NVIDIA H20-3e",
+        "count": 2,
+        "memory_gb": 140,
+        "device_ids": ["0", "1"]
+      }
+    },
+    {
+      "id": "npu-runner-template",
+      "host": "127.0.0.1",
+      "workdir": "${OMNI_CI_NPU_REPO_ROOT}",
+      "cpu_count": 96,
+      "transport": "local",
+      "enabled": false,
+      "labels": {
+        "pool": "npu"
+      },
+      "accelerator": {
+        "type": "npu",
+        "model": "Ascend 910B",
+        "count": 8,
+        "memory_gb": 64,
+        "device_ids": ["0", "1", "2", "3", "4", "5", "6", "7"]
+      }
+    }
+  ]
+}

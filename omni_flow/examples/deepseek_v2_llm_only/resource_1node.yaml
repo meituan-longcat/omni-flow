@@ -1,0 +1,73 @@
+resources:
+  ray:
+    worker_ready_timeout_seconds: 1800
+  resource_groups:
+    - name: decode_group
+      min_group_count: 1
+      accelerator_kind: GPU
+      # 单机两卡（llm + llm_prefill）：自然描述为 2 bundle × 1 acc，每 role 独占一张卡。
+      # 显式 PACK 让两个 bundle 落同一物理节点；同节点多 bundle 在 launch.launch_mm_actors
+      # 里按 ray 物理 node_id 去重共用一个 MM（fix BUG_PD_KV_SYNC_DEADLOCK.md，Plan B），
+      # 这样 KV pool 的 page_count 同步可在同一 MM 收齐 proposed → finalize，
+      # 预期成员数由启动层自动推算（无需手写 OMNI_FLOW_KV_SYNC_EXPECTED）。
+      placement_strategy: PACK
+      # v2 schema：num_nodes / accelerators_per_node 由 roles[].resource 自动推算。
+      # 推算结果：layer 0 acc_total=2, num_nodes=2, acc_per_node=1
+      # （PACK 让 2 bundle 落同节点；MM 在 launch 层按 node_id 去重）。
+
+      memory_manager:
+        global_params_model_path: ${OMNI_FLOW_MODEL_ROOT}
+        hbm_capacity_gb: [4, 4]      # 两张卡各自 4GB（llm→cuda:0, llm_prefill→cuda:1）
+        cpu_capacity_gb: 4           # 与旧 --cpu-capacity-gb 4 一致
+        # This 1P1D profile keeps prefill and decode on the same physical
+        # machine and consumes their GPU L1 KV pages directly.  A CPU L2
+        # mirror is optional here.  ratio=2 attempted to register multi-GiB
+        # host tensors with Mooncake and produced ret=-202 in real bring-up.
+        global_params_cpu_radio: 0.0
+        global_params_ssd_radio: 0.0
+        disaggregation_ib_device: ${OMNI_FLOW_IB_DEVICE}
+        # Local 1P1D has the same multi-page planning/copy-launch latency as
+        # the single-role profile under a mixed concurrent workload.  Do not
+        # inherit the global 10 ms fail-fast SLA for this DeepSeek topology.
+        offload_timeout_s: 30
+
+      roles:
+        # LLM 角色：对应旧 start_one_role.sh
+        - name: llm
+          role_class: omni_flow.compute_flow.llm.sglang_backend.SglangBackend
+          resource:
+            replicas: 1
+            accelerator: 1
+          ray_actor_options:
+            env_vars:
+              SERVING_APPKEY: "com.sankuai.llm.multimodal.worker"
+              OMNI_FLOW_ARCHITECTURES: "DeepseekV2OmniTestForCausalLM"
+              SGLANG_EXTERNAL_MODEL_PACKAGE: "omni_flow.examples.deepseek_v2_llm_only.role_impl.modeling"
+              # PD 模式下 llm/llm_prefill 共享同一 MM 端 LevelStorage(name="kv_cache")，
+              # profile_max_num_token 必须等两边都登记 proposed 后再返回 min，否则
+              # 先到方拿自己的 proposed 算 max_total_num_tokens，KV slot/page 索引
+              # 会越过后到方 SHRINK 后的实际 buffer → decode 输出错位。
+              # expected 成员数由启动层按"共享同一 MM 的标记 role 子进程数"自动推算
+              # 并注入 OMNI_FLOW_KV_SYNC_EXPECTED_AUTO（见 kv_barrier_planner.
+              # plan_kv_sync_expected），此处无需手写。
+
+        # Entry 角色：对应旧 start_one_entry.sh
+        - name: entry
+          role_class: omni_flow.examples.deepseek_v2_llm_only.entry.Entry
+          resource:
+            replicas: 1
+            cpu: 2
+          ray_actor_options:
+            env_vars:
+              SERVING_APPKEY: "com.sankuai.llm.multimodal.worker"
+
+        - name: llm_prefill
+          role_class: omni_flow.compute_flow.llm.sglang_backend.SglangBackend
+          resource:
+            replicas: 1
+            accelerator: 1
+          ray_actor_options:
+            env_vars:
+              SERVING_APPKEY: "com.sankuai.llm.multimodal.worker"
+              OMNI_FLOW_ARCHITECTURES: "DeepseekV2OmniTestForCausalLM"
+              SGLANG_EXTERNAL_MODEL_PACKAGE: "omni_flow.examples.deepseek_v2_llm_only.role_impl.modeling"

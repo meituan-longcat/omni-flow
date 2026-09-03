@@ -1,0 +1,46 @@
+resources:
+  ray:
+    worker_ready_timeout_seconds: 3600
+  resource_groups:
+    - name: openvla_oft_group
+      min_group_count: 1
+      accelerator_kind: GPU
+      memory_manager:
+        hbm_capacity_gb: [1]
+        cpu_capacity_gb: 16
+        global_params_cpu_radio: 0.0
+        global_params_ssd_radio: 0.0
+        global_params_model_path: ${OMNI_FLOW_MODEL_ROOT}
+      roles:
+        - name: vision_encoder
+          role_class: omni_flow.compute_flow.encoder.vision_encoder.role.BatchedVisionEncoderRole
+          resource: {replicas: 1, accelerator: 1, layer: 0}
+          ray_actor_options:
+            env_vars:
+              OMNI_FLOW_MODEL_ROOT: ${OMNI_FLOW_MODEL_ROOT}
+              OMNI_FLOW_OPENVLA_ASSETS: ${OMNI_FLOW_OPENVLA_ASSETS}
+              OMNI_FLOW_OPENVLA_OFT_SGLANG_CONFIG: ${OMNI_FLOW_OPENVLA_OFT_SGLANG_CONFIG}
+              SGLANG_EXTERNAL_MODEL_PACKAGE: "omni_flow.examples.openvla.role_impl.sglang_models"
+        - name: llm
+          role_class: omni_flow.examples.openvla.role_impl.llm_oft.OpenVLAOFTLlmBackend
+          resource: {replicas: 1, accelerator: 1, layer: 1}
+          ray_actor_options:
+            env_vars:
+              OMNI_FLOW_MODEL_ROOT: ${OMNI_FLOW_MODEL_ROOT}
+              OMNI_FLOW_OPENVLA_ASSETS: ${OMNI_FLOW_OPENVLA_ASSETS}
+              OMNI_FLOW_OPENVLA_OFT_SGLANG_CONFIG: ${OMNI_FLOW_OPENVLA_OFT_SGLANG_CONFIG}
+              SGLANG_EXTERNAL_MODEL_PACKAGE: "omni_flow.examples.openvla.role_impl.sglang_models"
+        - name: action_decoder
+          role_class: omni_flow.compute_flow.decoder.action_decoder.role.ActionDecoderRole
+          resource: {replicas: 1, accelerator: 1, layer: 2}
+          ray_actor_options:
+            env_vars:
+              OMNI_FLOW_MODEL_ROOT: ${OMNI_FLOW_MODEL_ROOT}
+        - name: entry
+          role_class: omni_flow.examples.openvla.entry.Entry
+          resource: {replicas: 1, cpu: 2}
+          ray_actor_options:
+            env_vars:
+              OMNI_FLOW_VLA_HTTP_HOST: "0.0.0.0"
+              OMNI_FLOW_VLA_HTTP_PORT: "8182"
+              OMNI_FLOW_WEBUI_CONFIG: ${OMNI_FLOW_WEBUI_CONFIG}

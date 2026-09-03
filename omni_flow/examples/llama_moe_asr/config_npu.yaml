@@ -1,0 +1,97 @@
+# LlamaMoE-ASR omni-flow + sglang on NPU 配置。
+#
+# 关键差异 (相对 GPU + flashinfer 的 longcat_next 配置)
+# --------------------------------------------------
+# - attention_backend: ascend  (NPU 上的 attention 后端, 见 sglang/python/sglang/srt/hardware_backend/npu/attention/ascend_backend.py)
+# - disable_cuda_graph: True   (NPU 用 npu_graph_runner, 通过 graph_runner 参数控制)
+# - dtype: bfloat16            (Ascend 910b 支持 bf16; ckpt 若为 fp8 需先转 bf16)
+# - mem_fraction_static: 0.6   (按显存调; FP8→BF16 后参数 ≈ 2x, 谨慎设置)
+#
+# 模型目录约定 (ckpt_dir = OMNI_FLOW_MODEL_ROOT)
+# ---------------------------------------------
+# ${OMNI_FLOW_MODEL_ROOT}/
+#   ├── audio/
+#   │   ├── wav_preprocessor_config.json   DFSMNFeatureProcessor 配置
+#   │   ├── adaptor_config.json            LongCatSAdaptor 配置
+#   │   ├── audio_encoder.pt               音频编码器权重
+#   │   └── audio_projector.pt             MLP 投影器权重
+#   ├── *.safetensors                      LLM 权重 (含 model.embed_tokens.weight)
+#   ├── config.json                        LlamaMoE HF config
+#   └── tokenizer.json                     Tokenizer
+#
+# request_cache_config
+# --------------------
+# history_input_embs 只缓存 join_input 产生的音频 embedding。RequestCache 根据
+# joined_input_ids 和模型的 multimodal_pad_token_ids 生成 mask；文本和 decode token
+# 使用模型原生 embedding，因此无需 request-cache 输出 buffer。
+
+llm:
+  dynamic_batching:
+    embedding_lookup:
+      max_batch_size: 32
+      max_wait_ms: 4.0
+  backend_params:
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    json_model_override_args:
+      omni_architectures: ${OMNI_FLOW_ARCHITECTURES}
+
+    # ── ASR 特殊 token id (与训练 / mllm-infer-asr 对齐) ──
+    audio_start_token_id: 134       # <audio>
+    audio_end_token_id: 135         # </audio>
+    eos_token_id: 2                 # </s> (ASR decode 终止信号, 作为 stop)
+
+    nnodes: 1
+    tensor_parallel_size: 1         # ASR 模型相对较小, 单卡 NPU 起步; 多卡按需调整
+    data_parallel_size: 1
+    expert_parallel_size: 1
+    base_gpu_id: 0
+    trust_remote_code:
+    dtype: bfloat16
+    port: 8008
+    host: 0.0.0.0
+    max_total_tokens: 524288
+    chunked_prefill_size: 4096
+    mem_fraction_static: 0.6
+    schedule_conservativeness: 5
+    max_running_requests: 32
+    log_level: info
+
+    # ── NPU 特有 ──
+    attention_backend: ascend       # NPU attention backend (ascend_backend.py)
+    disable_cuda_graph:             # 用 NPU graph runner; 调试期可先开启此项关闭
+    disable-overlap-schedule:
+    decode_log_interval: 10
+    watchdog_timeout: 9999999
+
+    request_cache_config:
+      request_cache_name_dtype_dim:
+        [
+          "history_input_embs,bfloat16,${OMNI_FLOW_MODEL_HIDDEN_SIZE}",
+          "history_input_ids,int32,1",
+        ]
+      request_cache_input_names: ["history_input_ids", "history_input_embs"]
+      request_cache_output_names: []
+      request_cache_server_output_names: []
+      request_cache_feedback_names: []
+
+audio_encoder:
+  dynamic_batching:
+    encode: {max_batch_size: 16, max_wait_ms: 10, max_concurrent_batches: 1}
+  backend_params:
+    model_family: llama-moe-asr
+    hook_class: omni_flow.examples.llama_moe_asr.role_impl.audio_encoder.LlamaMoEASRAudioEncoderHook
+    dtype: "bfloat16"
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    hidden_size: 2048
+    emb_mult: 1.0
+    # 若 NPU 上 torch.fft.rfft 不可用, 可设 feature_device: "cpu" 走 CPU 提特征
+    # ASR 特殊 token id (与 llm 段保持一致)
+    audio_start_token_id: 134       # <audio>
+    audio_end_token_id: 135         # </audio>
+    user_token_id: 99               # <mask_95> (用户输入标记)
+    assistant_token_id: 100         # <mask_96> (助手输出标记, decode 触发)
+    # 通用 graph runner 当前只捕获 CUDA；NPU 自动走 eager batch。
+    enable_cuda_graph: false
+
+entry:
+  max_running_requests: 32

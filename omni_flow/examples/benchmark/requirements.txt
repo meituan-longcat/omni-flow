@@ -1,0 +1,7 @@
+pyarrow>=14
+Pillow>=10
+pycocotools>=2.0.7
+PyYAML>=6.0.2
+huggingface_hub>=0.24
+av>=12
+numpy>=1.26

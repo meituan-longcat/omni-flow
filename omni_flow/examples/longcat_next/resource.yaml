@@ -1,0 +1,104 @@
+resources:
+  # Ray 启动参数（全字段有框架默认值）。worker __init__ 含模型加载，放宽就绪超时。
+  ray:
+    worker_ready_timeout_seconds: 1800
+  resource_groups:
+    - name: decode_group
+      min_group_count: 1
+      accelerator_kind: GPU
+      # v2 schema：num_nodes / accelerators_per_node 由 roles[].resource 自动推算。
+      # llm 为 TP=2（accelerator:2），决定 PG 形状：acc_total=2, num_nodes=1, acc_per_node=2。
+      # vision_encoder / audio_encoder 放在 layer 3。image_decoder 在 layer 4
+      # 部署两个副本；audio_decoder 在 layer 5 部署一个真实 batch=8 的实例。
+      # 后两个 layer 都复用同一对物理卡。
+
+      memory_manager:
+        global_params_model_path: ${OMNI_FLOW_LONGCATNEXT_MODEL_ROOT}
+        # Vision embeddings are explicitly published on the encoder GPU, so
+        # both colocated devices need an HBM tmp pool for bundle storage.
+        hbm_capacity_gb: [4, 4]
+        cpu_capacity_gb: 4
+        global_params_cpu_radio: 0.0
+        global_params_ssd_radio: 0.0
+
+      roles:
+        # LLM 角色：longcat backbone (LongcatNextForCausalLM)，TP=2，layer 0。
+        - name: llm
+          role_class: omni_flow.examples.longcat_next.role_impl.sglang_backend_next.SglangBackendNext
+          resource:
+            replicas: 1
+            accelerator: 2
+            layer: 0                # 决定 PG 形状（2 张卡）
+          ray_actor_options:
+            env_vars:
+              SERVING_APPKEY: "com.sankuai.llm.multimodal.worker"
+              OMNI_FLOW_MODEL_ROOT: "${OMNI_FLOW_LONGCATNEXT_MODEL_ROOT}"
+              OMNI_FLOW_ARCHITECTURES: "LongcatNextForCausalLM"
+              OMNI_FLOW_MODEL_NAME: "longcat-next"
+              OMNI_FLOW_SHARED_WEIGHT: "0"
+              SGLANG_EXTERNAL_MODEL_PACKAGE: "omni_flow.examples.longcat_next.role_impl.modeling"
+
+        # Vision Encoder：通用动态批 Role + LongcatNext 模型 Hook。
+        # layer 3，accelerator:1，子集模式 round-robin 到 2 张卡中的某一张。
+        # 必须等 llm（launch_order=1）先把 GPU 显存 grab 完再 to(cuda)，故 launch_order=0。
+        - name: vision_encoder
+          role_class: omni_flow.compute_flow.encoder.vision_encoder.role.BatchedVisionEncoderRole
+          resource:
+            replicas: 1
+            accelerator: 1
+            layer: 3                # co-locate，子集模式，round-robin 分配到某张卡
+          ray_actor_options:
+            env_vars:
+              SERVING_APPKEY: "com.sankuai.llm.multimodal.worker"
+              OMNI_FLOW_MODEL_ROOT: "${OMNI_FLOW_LONGCATNEXT_MODEL_ROOT}"
+
+        # Audio Encoder：通用动态批 Role + LongcatNext 模型 Hook。
+        # layer 3，accelerator:1，和 vision_encoder 分占两张卡。
+        - name: audio_encoder
+          role_class: omni_flow.compute_flow.encoder.audio_encoder.role.BatchedAudioEncoderRole
+          resource:
+            replicas: 1
+            accelerator: 1
+            layer: 3                # co-locate，子集模式，round-robin 分配到某张卡
+          ray_actor_options:
+            env_vars:
+              SERVING_APPKEY: "com.sankuai.llm.multimodal.worker"
+              OMNI_FLOW_MODEL_ROOT: "${OMNI_FLOW_LONGCATNEXT_MODEL_ROOT}"
+
+        # Image Decoder 角色：图像 multi_tokens → PNG。
+        # 两个副本分别落到两张卡；单副本内部做 batch=4，两副本可同时解码。
+        - name: image_decoder
+          role_class: omni_flow.examples.longcat_next.role_impl.image_decoder_role.LongcatNextImageDecoderRole
+          resource:
+            replicas: 2
+            accelerator: 1
+            layer: 4                # 两副本 round-robin 覆盖两张物理卡
+          ray_actor_options:
+            env_vars:
+              SERVING_APPKEY: "com.sankuai.llm.multimodal.worker"
+              OMNI_FLOW_MODEL_ROOT: "${OMNI_FLOW_LONGCATNEXT_MODEL_ROOT}"
+              # 两张卡各加载一份，确保 SGLang TP 初始化前后显存保持均衡。
+              IMAGE_DECODER_COMPUTE_DTYPE: "bfloat16"
+
+        # Audio Decoder 角色：音频 multi_tokens → WAV。
+        # 独立 layer 的单实例通过 tensor batch 并发解码，不使用模型副本并行。
+        - name: audio_decoder
+          role_class: omni_flow.examples.longcat_next.role_impl.audio_decoder_role.LongcatNextAudioDecoderRole
+          resource:
+            replicas: 1
+            accelerator: 1
+            layer: 5                # 单实例 batch=8，复用其中一张物理卡
+          ray_actor_options:
+            env_vars:
+              SERVING_APPKEY: "com.sankuai.llm.multimodal.worker"
+              OMNI_FLOW_MODEL_ROOT: "${OMNI_FLOW_LONGCATNEXT_MODEL_ROOT}"
+
+        # Entry 角色：HTTP 入口，等所有 role 就绪后对外服务
+        - name: entry
+          role_class: omni_flow.examples.longcat_next.entry.Entry
+          resource:
+            replicas: 1
+            cpu: 2
+          ray_actor_options:
+            env_vars:
+              SERVING_APPKEY: "com.sankuai.llm.multimodal.worker"

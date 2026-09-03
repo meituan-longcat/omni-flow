@@ -1,0 +1,71 @@
+resources:
+  resource_groups:
+    - name: decode_group
+      min_group_count: 1
+      accelerator_kind: GPU
+      # v2 schema：num_nodes / accelerators_per_node 由 roles[].resource 自动推算。
+      # 推算结果：layer 0 acc_total=1, num_nodes=1, acc_per_node=1（与 config.yaml
+      # 中 nprocs_per_node: 1 对应；多卡机器把 accelerator 改成对应卡数即可）。
+
+      # 百分比作用于扣除系统预留后的物理核，合计必须为 100。
+      # 53.333/33.333/13.333 等价于原有 LLM:MM:Entry = 8:5:2。
+      cpu_affinity:
+        enabled: true
+        reserve_percent: 5
+        percentages:
+          llm: 50
+          memory_manager: 35
+          entry: 15
+
+      memory_manager:
+        global_params_model_path: ${OMNI_FLOW_MODEL_ROOT}
+        hbm_capacity_gb: []         # 每张卡 HBM 容量（GB），与旧 start_memory_manager.sh 一致
+        cpu_capacity_gb: 4            # 与旧 --cpu-capacity-gb 4 一致
+        global_params_cpu_radio: 2   # 与旧 --global-params-cpu-radio 2 一致
+        global_params_ssd_radio: 0.0
+        disaggregation_ib_device: ${OMNI_FLOW_IB_DEVICE}
+        # The mixed release workload can need an L1 -> L2 demotion while
+        # several long prompts are active.  DeepSeek's multi-page planning and
+        # copy launch can legitimately exceed the global 10 ms fail-fast
+        # default; the request-level KV allocation timeout remains the outer
+        # bound for this example-local override.
+        offload_timeout_s: 30
+        # 可选 Linux CPU-list；空字符串表示不绑核。建议按容器 cpuset/NUMA 调整。
+        cpu_affinity: "${OMNI_FLOW_MM_CPU_AFFINITY}"
+        omp_num_threads: 1
+
+      roles:
+        # LLM 角色：对应旧 start_one_role.sh
+        - name: llm
+          role_class: omni_flow.compute_flow.llm.sglang_backend.SglangBackend
+          resource:
+            replicas: 1
+            accelerator: 1
+          ray_actor_options:
+            env_vars:
+              SERVING_APPKEY: "com.sankuai.llm.multimodal.worker"
+              OMNI_FLOW_ARCHITECTURES: "DeepseekV2OmniTestForCausalLM"
+              SGLANG_EXTERNAL_MODEL_PACKAGE: "omni_flow.examples.deepseek_v2_llm_only.role_impl.modeling"
+              OMNI_FLOW_CPU_AFFINITY: "${OMNI_FLOW_LLM_CPU_AFFINITY}"
+              OMP_NUM_THREADS: "${OMNI_FLOW_LLM_OMP_NUM_THREADS}"
+              MKL_NUM_THREADS: "${OMNI_FLOW_LLM_OMP_NUM_THREADS}"
+              OPENBLAS_NUM_THREADS: "${OMNI_FLOW_LLM_OMP_NUM_THREADS}"
+              NUMEXPR_NUM_THREADS: "${OMNI_FLOW_LLM_OMP_NUM_THREADS}"
+              # 不设置 OMP_PROC_BIND/OMP_PLACES：libgomp 会把 SGLang scheduler、
+              # detokenizer 和 compile worker 的主线程缩到首个物理核（如 4,100）。
+              # 进程级 OMNI_FLOW_CPU_AFFINITY 已限定其可用 CPU 范围。
+
+        # Entry 角色：对应旧 start_one_entry.sh
+        - name: entry
+          role_class: omni_flow.examples.deepseek_v2_llm_only.entry.Entry
+          resource:
+            replicas: 1
+            cpu: 2
+          ray_actor_options:
+            env_vars:
+              SERVING_APPKEY: "com.sankuai.llm.multimodal.worker"
+              OMNI_FLOW_CPU_AFFINITY: "${OMNI_FLOW_ENTRY_CPU_AFFINITY}"
+              OMP_NUM_THREADS: "1"
+              MKL_NUM_THREADS: "1"
+              OPENBLAS_NUM_THREADS: "1"
+              NUMEXPR_NUM_THREADS: "1"

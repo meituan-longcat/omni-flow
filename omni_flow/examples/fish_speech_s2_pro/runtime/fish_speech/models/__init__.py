@@ -1,0 +1,1 @@
+"""Fish Speech model definitions."""

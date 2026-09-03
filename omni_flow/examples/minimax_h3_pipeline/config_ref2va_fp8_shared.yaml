@@ -1,0 +1,38 @@
+request_parser:
+  backend_params:
+    max_total_tokens: 70000
+
+context:
+  backend_params:
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    variant: ref2va
+    device: cuda:0
+    max_total_tokens: 70000
+
+diffusion:
+  backend_params:
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    variant: ref2va
+    device: cuda:0
+    shared_weights: true
+    attention_backend: auto
+    compile_mode: eager
+    quantization:
+      weight: fp8_weight_only
+      activation: null
+      kv_dtype: auto
+      cache_feature_dtype: auto
+      collective: null
+    offload:
+      mode: none
+    max_total_tokens: 70000
+    max_model_batch_rows: 1
+
+muxer:
+  backend_params:
+    output_dir: ${OMNI_FLOW_MOT_OUTPUT_DIR}
+
+entry:
+  # Accept C4 at the graph boundary. max_model_batch_rows controls physical
+  # fusion independently; a one-row kernel must not serialize whole sessions.
+  max_running_requests: 4

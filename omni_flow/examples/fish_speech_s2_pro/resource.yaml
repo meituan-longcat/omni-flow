@@ -1,0 +1,43 @@
+resources:
+  ray:
+    worker_ready_timeout_seconds: 1800
+  resource_groups:
+    - name: fish_speech_s2_pro_group
+      min_group_count: 1
+      accelerator_kind: GPU
+      memory_manager:
+        hbm_capacity_gb: [2]
+        cpu_capacity_gb: 8
+        global_params_cpu_radio: 2
+        global_params_ssd_radio: 0.0
+        global_params_model_path: ${OMNI_FLOW_MODEL_ROOT}
+      roles:
+        - name: talker
+          role_class: omni_flow.examples.fish_speech_s2_pro.role_impl.talker.FishSpeechS2ProTalkerRole
+          resource:
+            replicas: 1
+            accelerator: 1
+            layer: 0
+          ray_actor_options:
+            env_vars:
+              OMNI_FLOW_MODEL_ROOT: ${OMNI_FLOW_MODEL_ROOT}
+              OMNI_FLOW_ARCHITECTURES: S2ProSGLangTextModel
+              SGLANG_EXTERNAL_MODEL_PACKAGE: omni_flow.examples.fish_speech_s2_pro.role_impl
+        - name: audio_decoder
+          role_class: omni_flow.compute_flow.decoder.audio_decoder.omni_role.TtsAudioDecoderRole
+          resource:
+            replicas: 1
+            accelerator: 1
+            layer: 1
+          ray_actor_options:
+            env_vars:
+              OMNI_FLOW_MODEL_ROOT: ${OMNI_FLOW_MODEL_ROOT}
+        - name: entry
+          role_class: omni_flow.examples.fish_speech_s2_pro.entry.FishSpeechS2ProEntry
+          resource:
+            replicas: 1
+            cpu: 2
+          ray_actor_options:
+            env_vars:
+              OMNI_FLOW_TTS_HTTP_HOST: "0.0.0.0"
+              OMNI_FLOW_TTS_HTTP_PORT: "8182"

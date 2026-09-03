@@ -1,0 +1,114 @@
+schema_version: 1
+catalog: multimodal-fixture-cases
+asset_manifest: ../asset/manifest.yaml
+
+default_tolerances: &case_tolerances
+  accuracy:
+    absolute_floor: 1.0
+    max_absolute_drop_pp: 0.0
+    max_relative_regression: 0.0
+  performance:
+    throughput_max_drop: 0.10
+    latency_max_increase: {p50: 0.10, p95: 0.15, p99: 0.20}
+    absolute_slack_ms: 5.0
+
+# Profiles declare capability selection and allow each model to tune both
+# accuracy and performance tolerances without changing the cases themselves.
+model_profiles:
+  qwen3_vl:
+    include_cases: [text-exact, image-question, two-image-question, synthetic-video]
+    tolerances: *case_tolerances
+  qwen3_omni:
+    include_cases: [text-exact, image-question, audio-smoke, image-audio, synthetic-video, synthetic-all-inputs]
+    tolerances: *case_tolerances
+  longcat_next:
+    # The checked-in LongCat-Next request path currently enables image/audio
+    # but not video.  Keep unsupported modalities out of its executable
+    # profile instead of reporting synthetic coverage that never ran.
+    include_cases: [text-exact, image-question, two-image-question, audio-smoke, image-audio]
+    tolerances: *case_tolerances
+
+cases:
+  - id: text-exact
+    suites: [functional, performance]
+    assets: []
+    question: Reply with exactly OMNI_FLOW_CI_OK.
+    reference: OMNI_FLOW_CI_OK
+    acceptable_answers: [OMNI_FLOW_CI_OK]
+    scoring: {type: normalized_exact, case_sensitive: true}
+    input_modalities: [text]
+    accuracy_eligible: true
+    synthetic: false
+
+  - id: image-question
+    suites: [functional, performance]
+    assets: [image/woman-and-dog-on-beach]
+    question: Where are the woman and dog sitting? Give a short answer.
+    reference: on a beach
+    acceptable_answers: [beach, on a beach, seaside, sand by the sea]
+    scoring: {type: normalized_contains_any, case_sensitive: false}
+    input_modalities: [image, text]
+    accuracy_eligible: true
+    synthetic: false
+
+  - id: two-image-question
+    suites: [functional, performance]
+    assets: [image/cat-with-flowers, image/orange-cat]
+    question: How many cat images were provided? Give only the number.
+    reference: '2'
+    acceptable_answers: ['2', two]
+    scoring: {type: normalized_exact, case_sensitive: false}
+    input_modalities: [multi_image, text]
+    accuracy_eligible: true
+    synthetic: false
+
+  - id: audio-smoke
+    suites: [functional, performance]
+    assets: [audio/speech-question]
+    question: Transcribe the recording.
+    reference: null
+    acceptable_answers: []
+    scoring: {type: non_empty}
+    input_modalities: [audio, text]
+    accuracy_eligible: false
+    synthetic: false
+    reason: human_verified_transcript_missing
+
+  - id: image-audio
+    suites: [functional, performance]
+    assets: [image/bilingual-library-plaque, audio/speech-question]
+    question: Briefly describe the image, then transcribe the audio.
+    reference: null
+    acceptable_answers: []
+    scoring: {type: non_empty}
+    input_modalities: [image, audio, text]
+    accuracy_eligible: false
+    synthetic: false
+    reason: combined_ground_truth_not_curated
+
+  - id: synthetic-video
+    suites: [functional, performance]
+    assets: [video/synthetic-motion-v1]
+    question: Describe the moving shape and its direction in one sentence.
+    reference: a red square moves from left to right on a blue background
+    acceptable_answers: [red square moving left to right]
+    scoring: {type: non_empty}
+    input_modalities: [video, text]
+    accuracy_eligible: false
+    synthetic: true
+    reason: synthetic_cases_are_functional_and_performance_only
+
+  - id: synthetic-all-inputs
+    suites: [functional, performance]
+    assets:
+      - image/woman-and-dog-on-beach
+      - audio/speech-question
+      - video/synthetic-motion-v1
+    question: Acknowledge each input modality in a short response.
+    reference: null
+    acceptable_answers: []
+    scoring: {type: non_empty}
+    input_modalities: [image, audio, video, text]
+    accuracy_eligible: false
+    synthetic: true
+    reason: synthetic_cases_are_functional_and_performance_only

@@ -1,0 +1,77 @@
+resources:
+  resource_groups:
+    - name: decode_group
+      min_group_count: 1
+      accelerator_kind: GPU
+      # 钉到 label "omni_flow.role=decode" 的 ray 节点 (worker 机)。
+      # 配套: start_ray_cluster.sh worker 启动时给 ray 打这个 label。
+      label_selector:
+        omni_flow.role: decode
+      # v2 schema：num_nodes / accelerators_per_node 由 roles[].resource 自动推算。
+      # 推算结果：layer 0 acc_total=1, num_nodes=1, acc_per_node=1（与 config.yaml
+      # 中 nprocs_per_node: 1 对应；多卡机器把 accelerator 改成对应卡数即可）。
+
+      memory_manager:
+        global_params_model_path: ${OMNI_FLOW_MODEL_ROOT}
+        hbm_capacity_gb: [4]         # 每张卡 HBM 容量（GB），与旧 start_memory_manager.sh 一致
+        cpu_capacity_gb: 4           # 与旧 --cpu-capacity-gb 4 一致
+        global_params_cpu_radio: 2   # 与旧 --global-params-cpu-radio 2 一致
+        global_params_ssd_radio: 0.0
+        # decode_group 跑在 worker 机。运行时由 replace_yaml_with_envs 展开
+        # ${OMNI_FLOW_IB_DEVICE}，两机 NIC 不同时各自 export 覆盖。
+        disaggregation_ib_device: ${OMNI_FLOW_IB_DEVICE}
+
+      roles:
+        # LLM 角色：对应旧 start_one_role.sh
+        - name: llm
+          role_class: omni_flow.compute_flow.llm.sglang_backend.SglangBackend
+          resource:
+            replicas: 1
+            accelerator: 1
+          ray_actor_options:
+            env_vars:
+              SERVING_APPKEY: "com.sankuai.llm.multimodal.worker"
+              OMNI_FLOW_ARCHITECTURES: "DeepseekV2OmniTestForCausalLM"
+              SGLANG_EXTERNAL_MODEL_PACKAGE: "omni_flow.examples.deepseek_v2_llm_only.role_impl.modeling"
+
+    - name: prefill_group
+      min_group_count: 1
+      accelerator_kind: GPU
+      # 钉到 label "omni_flow.role=prefill" 的 ray 节点 (head 机)。
+      label_selector:
+        omni_flow.role: prefill
+      # v2 schema 推算：layer 0 acc_total=1, num_nodes=1, acc_per_node=1
+
+      memory_manager:
+        global_params_model_path: ${OMNI_FLOW_MODEL_ROOT}
+        hbm_capacity_gb: [4]
+        cpu_capacity_gb: 4
+        global_params_cpu_radio: 2
+        global_params_ssd_radio: 0.0
+        # prefill_group 跑在 head 机。运行时由 replace_yaml_with_envs 展开
+        # ${OMNI_FLOW_IB_DEVICE}，两机 NIC 不同时各自 export 覆盖。
+        disaggregation_ib_device: ${OMNI_FLOW_IB_DEVICE}
+
+      roles:
+        - name: llm_prefill
+          role_class: omni_flow.compute_flow.llm.sglang_backend.SglangBackend
+          resource:
+            replicas: 1
+            accelerator: 1
+          ray_actor_options:
+            env_vars:
+              SERVING_APPKEY: "com.sankuai.llm.multimodal.worker"
+              OMNI_FLOW_ARCHITECTURES: "DeepseekV2OmniTestForCausalLM"
+              SGLANG_EXTERNAL_MODEL_PACKAGE: "omni_flow.examples.deepseek_v2_llm_only.role_impl.modeling"
+
+        # Entry 角色：CPU-only role, 按 schema §4.5 落到 bundle-0。
+        # 放在 prefill_group 里，bundle-0 钉在 head 机 (10.10.10.10)，
+        # 这样 8181 HTTP server 就在 head 上，方便 head 本机或外部访问。
+        - name: entry
+          role_class: omni_flow.examples.deepseek_v2_llm_only.entry.Entry
+          resource:
+            replicas: 1
+            cpu: 2
+          ray_actor_options:
+            env_vars:
+              SERVING_APPKEY: "com.sankuai.llm.multimodal.worker"

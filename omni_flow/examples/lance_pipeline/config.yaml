@@ -1,0 +1,113 @@
+vision_encoder:
+  backend_params:
+    model_path: "${OMNI_FLOW_MODEL_ROOT}"
+    hook_class: omni_flow.examples.lance_pipeline.role_impl.vision_hook.LanceVisionEncoderHook
+    vit_path: "${OMNI_FLOW_LANCE_VIT_PATH}"
+    dtype: bfloat16
+    output_name: image_emb
+vae_encoder:
+  backend_params:
+    model_path: "${OMNI_FLOW_MODEL_ROOT}"
+    hook_class: omni_flow.examples.lance_pipeline.role_impl.vae_hook.LanceVaeEncoderHook
+    vae_path: "${OMNI_FLOW_LANCE_VAE_PATH}"
+    dtype: bfloat16
+    output_name: vae_emb
+    spatial_output_name: vae_spatial_shapes
+llm:
+  backend_params:
+    model_path: "${OMNI_FLOW_MODEL_ROOT}"
+    dtype: bfloat16
+    decrypted_config_file: llm_config.json
+    json_model_override_args:
+      architectures: [LanceForCausalLM]
+      omni_architectures: LanceForCausalLM
+      tie_word_embeddings: false
+      lance_latent_channels: 48
+      lance_max_latent_size: 64
+      lance_max_latent_frames: "${OMNI_FLOW_LANCE_MAX_LATENT_FRAMES}"
+      sparse_route_attention: true
+      sparse_route_mlp: true
+    trust_remote_code: true
+    tp_size: 2
+    page_size: 64
+    chunked_prefill_size: 32768
+    # Release CI starts the AB, editing and understanding workloads together.
+    # Their four C4 clients can put 16 independent prompts at the LLM boundary;
+    # sizing this for one stage deadlocks the later stages behind the first C4
+    # prefill batch even though its downstream diffusion work has already begun.
+    max_running_requests: 16
+    # C4 61-frame generation owns three CFG rows of about 399 pages each.
+    # Eight concurrent release video requests combine four 30k-token editing
+    # prefixes with generation CFG pages. With all eight requests live, the
+    # measured eighth 781-page allocation starts after 7572 non-evictable
+    # pages are already held, so 8192 pages is 161 pages short. Keep 10240
+    # pages for that observed 8353-page floor plus scheduling headroom.
+    max_total_tokens: 655360
+    mem_fraction_static: 0.40
+    attention_backend: triton
+    disable_cuda_graph: true
+    request_cache_config:
+      request_cache_name_dtype_dim: []
+      request_cache_input_names: []
+      request_cache_output_names: []
+      request_cache_server_output_names: []
+      request_cache_feedback_names: []
+diffusion:
+  model_class: omni_flow.examples.lance_pipeline.role_impl.modeling.lance.LanceForCausalLM
+  backend_params:
+    model_path: "${OMNI_FLOW_MODEL_ROOT}"
+    dtype: bfloat16
+    decrypted_config_file: llm_config.json
+    request_cache_config:
+      request_cache_name_dtype_dim: []
+      request_cache_input_names: []
+      request_cache_output_names: []
+      request_cache_server_output_names: []
+  llm_backbone_params:
+    decrypted_config_file: llm_config.json
+    json_model_override_args:
+      architectures: [LanceForCausalLM]
+      omni_architectures: LanceForCausalLM
+      tie_word_embeddings: false
+      lance_latent_channels: 48
+      lance_max_latent_size: 64
+      lance_max_latent_frames: "${OMNI_FLOW_LANCE_MAX_LATENT_FRAMES}"
+      sparse_route_attention: true
+      sparse_route_mlp: true
+    trust_remote_code: true
+    tensor_parallel_size: 2
+    page_size: 64
+    chunked_prefill_size: 32768
+    # LLM admission and diffusion execution have different concurrency peaks:
+    # all four CI streams reach the shared LLM, while only the two generated-
+    # media streams reach diffusion (AB C4 + editing C4).
+    max_running_requests: 16
+    # This role shares the same MemoryManager KV parameter as the LLM role;
+    # both members must propose the identical release-concurrency page count.
+    max_total_tokens: 655360
+    mem_fraction_static: 0.40
+    attention_backend: triton
+    disable_cuda_graph: true
+    cache_acceleration:
+      backend: cache_dit
+      feature_dtype: bfloat16
+      max_bytes: 1073741824
+      max_cached_states: 8
+      cache_dit:
+        profile: dbcache
+        warmup_steps: 2
+        threshold: 0.05
+        max_continuous_skips: 1
+vae_decoder:
+  backend_params:
+    model_path: "${OMNI_FLOW_MODEL_ROOT}"
+    vae_path: "${OMNI_FLOW_LANCE_VAE_PATH}"
+    dtype: bfloat16
+    # Release the first shape bucket's transient VAE workspace before the
+    # next concurrently-admitted video bucket is decoded. Without this, the
+    # allocator retained about 18 GiB after the C4 T2V bucket and the C4 edit
+    # bucket subsequently failed while requesting another 10.84 GiB.
+    release_cuda_cache_after_decode: true
+    output_dir: "${OMNI_FLOW_MOT_OUTPUT_DIR}"
+    output_name: response_json
+entry: {max_running_requests: 16}

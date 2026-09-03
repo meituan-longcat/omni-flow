@@ -1,0 +1,75 @@
+# Default LlamaMoE-ASR GPU configuration for graph.py (stateless).
+# joined audio embeddings are input-only: decode uses native token embeddings
+# under multimodal_fill_mask and therefore creates no output cache buffers.
+llm:
+  dynamic_batching: {}
+  backend_params:
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    json_model_override_args:
+      omni_architectures: ${OMNI_FLOW_ARCHITECTURES}
+    audio_start_token_id: 134
+    audio_end_token_id: 135
+    eos_token_id: 2
+    nnodes: 1
+    tensor_parallel_size: 1
+    data_parallel_size: 1
+    expert_parallel_size: 1
+    base_gpu_id: 0
+    trust_remote_code:
+    dtype: bfloat16
+    port: 8018
+    host: 0.0.0.0
+    max_total_tokens: 131072
+    chunked_prefill_size: 4096
+    page_size: 64
+    mem_fraction_static: 0.8
+    schedule_conservativeness: 5
+    max_running_requests: 32
+    log_level: info
+    attention_backend: fa3
+    # disable_overlap_schedule:
+    disable_piecewise_cuda_graph:
+    decode_log_interval: 10
+    watchdog_timeout: 9999999
+    request_cache_config:
+      request_cache_name_dtype_dim:
+        [
+          "history_input_embs,bfloat16,${OMNI_FLOW_MODEL_HIDDEN_SIZE}",
+          "history_input_ids,int32,1",
+        ]
+      request_cache_input_names: ["history_input_ids", "history_input_embs"]
+      request_cache_output_names: []
+      request_cache_server_output_names: []
+      request_cache_feedback_names: []
+
+audio_encoder:
+  dynamic_batching:
+    encode: {max_batch_size: 16, max_wait_ms: 10, max_concurrent_batches: 1}
+  backend_params:
+    model_family: llama-moe-asr
+    hook_class: omni_flow.examples.llama_moe_asr.role_impl.audio_encoder.LlamaMoEASRAudioEncoderHook
+    dtype: "bfloat16"
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    hidden_size: 2048
+    emb_mult: 1.0
+    attention_backend: fa3
+    audio_start_token_id: 134
+    audio_end_token_id: 135
+    user_token_id: 99
+    assistant_token_id: 100
+    enable_cuda_graph: false
+    cuda_graph_batch_sizes: [1, 2, 4, 8, 16]
+    cuda_graph_feature_buckets: [512, 1024, 2048, 4096, 8192]
+    compile:
+      # The benchmark admits C8 while audio shapes vary per request.  The
+      # current Dynamo wrapper specializes both batch size and feature length,
+      # so a serial B1 warmup cannot cover measured B2-B8 batches.  Keep the
+      # real dynamic batching path eager until exact-shape dispatch exists.
+      enabled: false
+      fullgraph: false
+      dynamic: true
+      options:
+        triton.cudagraphs: false
+
+entry:
+  max_running_requests: 32

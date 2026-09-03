@@ -1,0 +1,35 @@
+# Baseline catalogs and authoritative payloads are reviewed, versioned data
+# owned by each example CI manifest. Runtime candidates, decisions, and audit
+# records stay under artifacts/ and remain covered by the repository's global
+# JSON ignore rule.
+!**/ci/baselines/index.json
+!**/ci/baselines/promoted/**/*.json
+!**/ci/baselines/**/*.json
+!**/ci/baselines/**/*.png
+!**/ci/baselines/**/*.wav
+!**/ci/baselines/**/*.mp4
+
+# Runtime capture/decision JSON is never a reviewed baseline payload.  These
+# exclusions must follow the broad legacy baseline exceptions above so the
+# generated trees remain ignored.
+**/ci/baselines/captures/
+**/ci/baselines/decisions/
+
+# SmolVLA owns this small model config as source, despite the repository-wide
+# generated-JSON ignore rule.
+!smolvla/sglang_config.json
+
+# Shared accuracy labels are source data, not generated benchmark output.
+!asset/labels/ground_truth.jsonl
+
+# Reviewed benchmark inputs referenced by asset/manifest.yaml and example
+# request contracts.  Keep the exceptions exact so generated media remains
+# ignored by the repository-wide *.png/*.wav/*.json rules.
+!asset/image/pet_for_poster.png
+!asset/image/logo_mark.png
+!asset/image/fridge_magnet_reference.png
+!asset/image/cat_portrait_2.png
+!asset/image/ocr_plaque.png
+!asset/audio/speech_question.wav
+!asset/audio/speaker_reference.wav
+!longcat_lion/chunk/request_chunk_cases.json

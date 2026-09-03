@@ -1,0 +1,29 @@
+{
+  "nodes": {
+    "local": {
+      "host": "127.0.0.1",
+      "transport": "local",
+      "workdir": "${OMNI_CI_LOCAL_WORKDIR}",
+      "accelerator_type": "gpu",
+      "accelerator_model": "H20",
+      "accelerator_count": "2",
+      "device_ids": "0,1"
+    },
+    "remote": {
+      "host": "${OMNI_CI_REMOTE_HOST}",
+      "transport": "ssh",
+      "ssh_user": "${OMNI_CI_REMOTE_USER}",
+      "ssh_port": "22",
+      "ssh_options": "-o ConnectTimeout=10 -o StrictHostKeyChecking=yes",
+      "workdir": "${OMNI_CI_REMOTE_WORKDIR}",
+      "attributes": {
+        "management_ip": "${OMNI_CI_REMOTE_HOST}",
+        "data_ip": "${OMNI_CI_REMOTE_DATA_IP}",
+        "accelerator_type": "gpu",
+        "accelerator_model": "H20",
+        "accelerator_count": "2",
+        "device_ids": "0,1"
+      }
+    }
+  }
+}

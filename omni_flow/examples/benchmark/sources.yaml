@@ -1,0 +1,812 @@
+schema_version: 1
+catalog: omni-flow-external-benchmark-sources
+data_root:
+  environment: OMNI_FLOW_BENCHMARK_DATA_ROOT
+  local_default: benchmark_data
+
+# This file is metadata only. Dataset payloads must remain under data_root and
+# must never be added to this repository. Every mutable upstream is pinned to a
+# content revision; unknown upstream licenses are deliberately not guessed.
+sources:
+  realworldqa:
+    data_subdir: RealWorldQA
+    required_globs: [data/test-*.parquet]
+    size_class: medium
+    estimated_download_bytes: 678331175
+    license:
+      name: CC-BY-ND-4.0
+      url: https://creativecommons.org/licenses/by-nd/4.0/
+      review_required: false
+    evaluation: {status: ready, plugin: realworldqa, method: rule_accuracy}
+    download:
+      type: huggingface_snapshot
+      repo_id: xai-org/RealworldQA
+      revision: 17e7f75e092e47169732462ea3cdfebe911105dd
+      allow_patterns: [.gitattributes, README.md, data/test-*.parquet]
+
+  mathvision:
+    data_subdir: MathVision
+    required_globs: [data/testmini-*.parquet]
+    size_class: medium
+    estimated_download_bytes: 297824803
+    license:
+      name: MIT
+      url: https://huggingface.co/datasets/MathLLMs/MathVision/blob/2837ddb3f13abaf6b3997c12d80753e5470bd46a/README.md
+      review_required: false
+    evaluation: {status: ready, plugin: mathvision, method: rule_accuracy}
+    download:
+      type: huggingface_snapshot
+      repo_id: MathLLMs/MathVision
+      revision: 2837ddb3f13abaf6b3997c12d80753e5470bd46a
+      allow_patterns: [.gitattributes, README.md, eval.yaml, data/test*.parquet]
+
+  mmmu:
+    data_subdir: MMMU
+    required_globs: ['*/validation-*.parquet']
+    size_class: large
+    estimated_download_bytes: 9665819083
+    license:
+      name: Apache-2.0
+      url: https://www.apache.org/licenses/LICENSE-2.0
+      review_required: false
+    evaluation: {status: ready, plugin: mmmu, method: rule_accuracy}
+    download:
+      type: huggingface_snapshot
+      repo_id: MMMU/MMMU
+      revision: 98e6ac0cb9b7b2cd2c991b85a50762edc4aedc68
+      allow_patterns: [.gitattributes, README.md, '*/validation-*.parquet']
+
+  mmbench_dev_en:
+    data_subdir: MMBench-Dev-EN
+    required_globs: [MMBench_DEV_EN.tsv]
+    size_class: medium
+    estimated_download_bytes: 37182964
+    license:
+      name: Apache-2.0
+      url: https://github.com/open-compass/MMBench/blob/8eaac9ae42e22eaf42863b218455acd51268ba1c/LICENSE
+      review_required: false
+    evaluation:
+      status: planned
+      plugin: null
+      method: circular_multiple_choice_accuracy
+      note: The official 1,164-question English dev split is pinned by SHA256; the CircularEval request adapter and deterministic answer extractor are pending.
+    download:
+      type: direct_files
+      revision: 8eaac9ae42e22eaf42863b218455acd51268ba1c
+      allowed_hosts: [opencompass.oss-cn-shanghai.aliyuncs.com, raw.githubusercontent.com]
+      files:
+        - {path: MMBench_DEV_EN.tsv, url: https://opencompass.oss-cn-shanghai.aliyuncs.com/utils/VLMEval/MMBench_DEV_EN.tsv, sha256: 64baa14c5ec650302f428212a0b3efc5c88fbf9236d0d6fdea45c555f0b02d7a, bytes: 37156625}
+        - {path: README.md, url: https://raw.githubusercontent.com/open-compass/MMBench/8eaac9ae42e22eaf42863b218455acd51268ba1c/README.md, sha256: 4c76050bda93e1e4bcd9ae5eadda50d827c6e9b309b6e9ff11475cbe832517ff, bytes: 14982}
+        - {path: LICENSE, url: https://raw.githubusercontent.com/open-compass/MMBench/8eaac9ae42e22eaf42863b218455acd51268ba1c/LICENSE, sha256: c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4, bytes: 11357}
+
+  odinw13:
+    data_subdir: ODinW-13
+    required_globs: [data/test-*.parquet]
+    size_class: medium
+    estimated_download_bytes: 214297376
+    license:
+      name: upstream-not-specified
+      url: https://huggingface.co/datasets/kcz358/ODinW-13/tree/0a74ce5b8e35c7dfa790d948f5d403f13aa600ee
+      review_required: true
+    evaluation: {status: ready, plugin: odinw13, method: macro_coco_map}
+    download:
+      type: huggingface_snapshot
+      repo_id: kcz358/ODinW-13
+      revision: 0a74ce5b8e35c7dfa790d948f5d403f13aa600ee
+      allow_patterns: [.gitattributes, README.md, data/test-*.parquet]
+
+  videomme:
+    data_subdir: VideoMME
+    required_globs: [videomme/test-*.parquet, videos_chunked_*.zip]
+    size_class: xlarge
+    estimated_download_bytes: 389400873343
+    license:
+      name: upstream-not-specified
+      url: https://huggingface.co/datasets/lmms-lab/Video-MME/tree/ead1408f75b618502df9a1d8e0950166bf0a2a0b
+      review_required: true
+    evaluation: {status: ready, plugin: videomme, method: rule_accuracy}
+    download:
+      type: huggingface_snapshot
+      repo_id: lmms-lab/Video-MME
+      revision: ead1408f75b618502df9a1d8e0950166bf0a2a0b
+      allow_patterns:
+        - .gitattributes
+        - README.md
+        - videomme/test-*.parquet
+        - subtitle.zip
+        - videos_chunked_*.zip
+
+  gsm8k:
+    data_subdir: GSM8K
+    required_globs: [main/test-*.parquet, main/train-*.parquet]
+    size_class: small
+    estimated_download_bytes: 11758552
+    license:
+      name: MIT
+      url: https://huggingface.co/datasets/openai/gsm8k/blob/740312add88f781978c0658806c59bc2815b9866/README.md
+      review_required: false
+    evaluation: {status: ready, plugin: gsm8k, method: rule_accuracy}
+    download:
+      type: huggingface_snapshot
+      repo_id: openai/gsm8k
+      revision: 740312add88f781978c0658806c59bc2815b9866
+      allow_patterns: [.gitattributes, README.md, eval.yaml, main/test-*.parquet, main/train-*.parquet]
+
+  longbench_v2:
+    data_subdir: LongBench-v2
+    required_globs: [data.json]
+    # 503 multiple-choice cases with contexts from 8K to 2M words.  The
+    # pinned payload is large because the source documents are embedded.
+    size_class: large
+    estimated_download_bytes: 465490535
+    license:
+      name: Apache-2.0
+      url: https://huggingface.co/datasets/zai-org/LongBench-v2/blob/2b48e494f2c7a2f0af81aae178e05c7e1dde0fe9/README.md
+      review_required: false
+    evaluation:
+      status: planned
+      plugin: null
+      method: multiple_choice_accuracy
+      note: A deterministic long-context request adapter and explicit context-length buckets are pending.
+    download:
+      type: huggingface_snapshot
+      repo_id: zai-org/LongBench-v2
+      revision: 2b48e494f2c7a2f0af81aae178e05c7e1dde0fe9
+      allow_patterns: [.gitattributes, README.md, data.json]
+
+  longwriter:
+    data_subdir: LongWriter
+    required_globs:
+      - evaluation/longbench_write.jsonl
+      - evaluation/longwrite_ruler.jsonl
+      - evaluation/judge.txt
+      - evaluation/eval_length.py
+      - evaluation/eval_quality.py
+    # 120 long-form quality prompts plus 48 deterministic length-ruler cases.
+    size_class: small
+    estimated_download_bytes: 77890
+    license:
+      name: Apache-2.0
+      url: https://github.com/THUDM/LongWriter/blob/447539b356a8b09760b51eca876e19b6fc1f2dd7/LICENSE.txt
+      review_required: false
+    evaluation:
+      status: planned
+      plugin: null
+      method: length_ruler_and_six_dimension_judge
+      note: Output-length scoring is deterministic; quality needs a pinned local judge and immutable prompt/retry policy.
+    download:
+      type: direct_files
+      revision: 447539b356a8b09760b51eca876e19b6fc1f2dd7
+      allowed_hosts: [raw.githubusercontent.com]
+      files:
+        - {path: evaluation/longbench_write.jsonl, url: https://raw.githubusercontent.com/THUDM/LongWriter/447539b356a8b09760b51eca876e19b6fc1f2dd7/evaluation/longbench_write.jsonl, sha256: 1f6e99497cc24d65894d65e014062f398ba946ebdd254b7f8b339e48d3ab5779, bytes: 54155}
+        - {path: evaluation/longwrite_ruler.jsonl, url: https://raw.githubusercontent.com/THUDM/LongWriter/447539b356a8b09760b51eca876e19b6fc1f2dd7/evaluation/longwrite_ruler.jsonl, sha256: a1d4ebf0df0fa1600567691d11c9a52de3037c4a372970ed2e8f52f2889e0a62, bytes: 5718}
+        - {path: evaluation/judge.txt, url: https://raw.githubusercontent.com/THUDM/LongWriter/447539b356a8b09760b51eca876e19b6fc1f2dd7/evaluation/judge.txt, sha256: 2c423ce88a0eb6a61482f427997a3c03c4bc11fe861102895dcac45926ae1d57, bytes: 1884}
+        - {path: evaluation/eval_length.py, url: https://raw.githubusercontent.com/THUDM/LongWriter/447539b356a8b09760b51eca876e19b6fc1f2dd7/evaluation/eval_length.py, sha256: 36b26116ff80ab1e1153503bbd764fb54c906dc93daeb83ffe1d3213ff9c4126, bytes: 1003}
+        - {path: evaluation/eval_quality.py, url: https://raw.githubusercontent.com/THUDM/LongWriter/447539b356a8b09760b51eca876e19b6fc1f2dd7/evaluation/eval_quality.py, sha256: 1a7daeb460ab0b00ff30e2322369a8a1f12fe4d3fbc5f3f058592a3efc0addaa, bytes: 3787}
+        - {path: LICENSE, url: https://raw.githubusercontent.com/THUDM/LongWriter/447539b356a8b09760b51eca876e19b6fc1f2dd7/LICENSE.txt, sha256: 0a33876aae9be9193b4ecafc254fecf2baa995108778fb89c96c87b30fe02ca7, bytes: 11343}
+
+  t2i_compbench:
+    data_subdir: T2I-CompBench
+    required_globs:
+      - prompts/color_val.txt
+      - prompts/shape_val.txt
+      - prompts/texture_val.txt
+      - prompts/spatial_val.txt
+      - prompts/non_spatial_val.txt
+      - prompts/complex_val.txt
+      - prompts/3d_spatial_val.txt
+    size_class: small
+    estimated_download_bytes: 113494
+    license:
+      name: MIT
+      url: https://github.com/Karine-Huang/T2I-CompBench/blob/1b7094991a57f3c22abdd4f6e8ba6c1a15517073/License.txt
+      review_required: false
+    evaluation:
+      status: planned
+      plugin: null
+      method: compositional_text_to_image
+      note: The official validation prompts are pinned; the category-specific detector/VQA metrics and generation adapter are pending.
+    download:
+      type: direct_files
+      revision: 1b7094991a57f3c22abdd4f6e8ba6c1a15517073
+      allowed_hosts: [raw.githubusercontent.com]
+      files:
+        - {path: LICENSE, url: https://raw.githubusercontent.com/Karine-Huang/T2I-CompBench/1b7094991a57f3c22abdd4f6e8ba6c1a15517073/License.txt, sha256: 905b2fb8de6611b855171c41985efc7a36698016c083f1b39485a6f9e9d4ae00, bytes: 1079}
+        - {path: NOTICE.md, url: https://raw.githubusercontent.com/Karine-Huang/T2I-CompBench/1b7094991a57f3c22abdd4f6e8ba6c1a15517073/NOTICE.md, sha256: c3c88515e710f6e3ba2d329d0c988e00d2e03e2dec5d9754ed8e6fe9af16b2a8, bytes: 840}
+        - {path: prompts/color_val.txt, url: https://raw.githubusercontent.com/Karine-Huang/T2I-CompBench/1b7094991a57f3c22abdd4f6e8ba6c1a15517073/examples/dataset/color_val.txt, sha256: 1634259756dbc77d13093d907d414480080ec9790a8c97ad09efaea7b2534f2d, bytes: 11871}
+        - {path: prompts/shape_val.txt, url: https://raw.githubusercontent.com/Karine-Huang/T2I-CompBench/1b7094991a57f3c22abdd4f6e8ba6c1a15517073/examples/dataset/shape_val.txt, sha256: 37e1a276906c7ea9516cbd7ac8501be896006c0c17ca7344f260562834455bae, bytes: 15935}
+        - {path: prompts/texture_val.txt, url: https://raw.githubusercontent.com/Karine-Huang/T2I-CompBench/1b7094991a57f3c22abdd4f6e8ba6c1a15517073/examples/dataset/texture_val.txt, sha256: fbb5363515b4a28009e360afaaaf389d2dd2289e50dbb0c6ef4ea0c7fe4f3d4f, bytes: 14211}
+        - {path: prompts/spatial_val.txt, url: https://raw.githubusercontent.com/Karine-Huang/T2I-CompBench/1b7094991a57f3c22abdd4f6e8ba6c1a15517073/examples/dataset/spatial_val.txt, sha256: 8707a1d7e42ce3002d95363cf55f74bd043c843ae27108f5125aaaa7840ca988, bytes: 9213}
+        - {path: prompts/non_spatial_val.txt, url: https://raw.githubusercontent.com/Karine-Huang/T2I-CompBench/1b7094991a57f3c22abdd4f6e8ba6c1a15517073/examples/dataset/non_spatial_val.txt, sha256: 04c56cc9ac441dc9ea6c5157652058bd1635b5308526dd31bb29a1caab9a758d, bytes: 17750}
+        - {path: prompts/complex_val.txt, url: https://raw.githubusercontent.com/Karine-Huang/T2I-CompBench/1b7094991a57f3c22abdd4f6e8ba6c1a15517073/examples/dataset/complex_val.txt, sha256: 1b808018b8d9916db3d47d5aa2ef18377a3549a56901a474156f799824cdf3b4, bytes: 22724}
+        - {path: prompts/3d_spatial_val.txt, url: https://raw.githubusercontent.com/Karine-Huang/T2I-CompBench/1b7094991a57f3c22abdd4f6e8ba6c1a15517073/examples/dataset/3d_spatial_val.txt, sha256: c9953597315f36a5fcb41291bb19bdc6ab5f64a0fa760d691b4854a73f5d1fe9, bytes: 7851}
+
+  parti_prompts:
+    data_subdir: PartiPrompts
+    required_globs: [PartiPrompts.tsv]
+    size_class: small
+    estimated_download_bytes: 134465
+    license:
+      name: Apache-2.0
+      url: https://github.com/google-research/parti/blob/5a657978134374ce28973948331b319adef164bd/LICENSE
+      review_required: false
+    evaluation:
+      status: planned
+      plugin: null
+      method: category_and_challenge_stratified_text_to_image_judge
+      note: The official 1,632-prompt catalog is pinned; generation and an immutable independent image-quality judge are still required before gating.
+    download:
+      type: direct_files
+      revision: 5a657978134374ce28973948331b319adef164bd
+      allowed_hosts: [raw.githubusercontent.com]
+      files:
+        - {path: PartiPrompts.tsv, url: https://raw.githubusercontent.com/google-research/parti/5a657978134374ce28973948331b319adef164bd/PartiPrompts.tsv, sha256: fab29e41bb512a169b56acab4cf2a41dcb675e285df2efcde6640c7dd3c440eb, bytes: 123107}
+        - {path: LICENSE, url: https://raw.githubusercontent.com/google-research/parti/5a657978134374ce28973948331b319adef164bd/LICENSE, sha256: cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30, bytes: 11358}
+
+  vbench_prompts:
+    data_subdir: VBench-Prompts
+    required_globs: [VBench_full_info.json]
+    size_class: small
+    estimated_download_bytes: 239474
+    license:
+      name: Apache-2.0
+      url: https://github.com/Vchitect/VBench/blob/45e79ec14e69a2187202c675d2dbce1a71843d53/LICENSE
+      review_required: false
+    evaluation:
+      status: planned
+      plugin: null
+      method: sixteen_dimension_video_quality
+      note: The standard prompt suite is pinned; heavyweight metric models and an Omni Flow T2V adapter are pending.
+    download:
+      type: direct_files
+      revision: 45e79ec14e69a2187202c675d2dbce1a71843d53
+      allowed_hosts: [raw.githubusercontent.com]
+      files:
+        - {path: VBench_full_info.json, url: https://raw.githubusercontent.com/Vchitect/VBench/45e79ec14e69a2187202c675d2dbce1a71843d53/vbench/VBench_full_info.json, sha256: 5dd2de80ee43cda750b2b72ea7023657c0b90d3702041c7e4608c65dbe50dccd, bytes: 228118}
+        - {path: LICENSE, url: https://raw.githubusercontent.com/Vchitect/VBench/45e79ec14e69a2187202c675d2dbce1a71843d53/LICENSE, sha256: 43070e2d4e532684de521b885f385d0841030efa2b1a20bafb76133a5e1379c1, bytes: 11356}
+
+  daily_omni:
+    data_subdir: Daily-Omni
+    required_globs: [qa.json, Videos.tar]
+    # Official train split: 684 videos and 1,197 multiple-choice QA pairs.
+    size_class: large
+    estimated_download_bytes: 3911000000
+    license:
+      name: CC-BY-NC-SA-4.0
+      url: https://huggingface.co/datasets/liarliar/Daily-Omni/blob/bf5a6ee4c829510b7a14869e3104efeafc330b07/README.md
+      review_required: true
+    evaluation:
+      status: planned
+      plugin: null
+      method: multiple_choice_accuracy
+      note: The official train split is the full benchmark; the Omni Flow adapter and deterministic media extraction are pending.
+    download:
+      type: huggingface_snapshot
+      repo_id: liarliar/Daily-Omni
+      revision: bf5a6ee4c829510b7a14869e3104efeafc330b07
+      allow_patterns: [.gitattributes, README.md, qa.json, Videos.tar]
+
+  cosmos_humaneval_v1:
+    data_subdir: Cosmos-HumanEval-v1
+    required_globs:
+      - hue-v1p2-i2v-public.json
+      - hue-v1p2-t2v-public.json
+    # Prompt/question bank only: 100 I2V + 97 T2V cases and 3,259 actual
+    # question_<n> fields in the pinned JSON files; no media payloads.
+    size_class: small
+    estimated_download_bytes: 1100000
+    license:
+      name: OpenMDW-1.1
+      url: https://openmdw.ai/
+      # The custom license permits evaluation but restricts model training.
+      review_required: true
+    evaluation:
+      status: planned
+      plugin: null
+      method: ontology_question_accuracy
+      note: A pinned video-frame/VLM judge and an explicit Unclear policy are required before this source can gate accuracy.
+    download:
+      type: huggingface_snapshot
+      repo_id: nvidia/Cosmos-HumanEval-v1
+      revision: 53dbe4a9db82012f9c1925e77a73c881500b0a13
+      allow_patterns:
+        - .gitattributes
+        - README.md
+        - hue-v1p2-i2v-public.json
+        - hue-v1p2-t2v-public.json
+
+  gedit_bench:
+    data_subdir: GEdit-Bench
+    required_globs: [data-*.arrow, dataset_info.json, state.json]
+    # The Hub dataset server reports 1,212 rows; pinned state.json records an
+    # unsplit save_to_disk fullset (_split: null).
+    size_class: large
+    estimated_download_bytes: 4090000000
+    license:
+      name: MIT
+      url: https://huggingface.co/datasets/stepfun-ai/GEdit-Bench/blob/50766778e2a737474c7e9bdf84cdce82c3ea3f4f/README.md
+      review_required: false
+    evaluation:
+      status: planned
+      plugin: null
+      method: viescore
+      note: The upstream payload is an unsplit fullset; an image-edit adapter and pinned VIEScore judge are pending.
+    download:
+      type: huggingface_snapshot
+      repo_id: stepfun-ai/GEdit-Bench
+      revision: 50766778e2a737474c7e9bdf84cdce82c3ea3f4f
+      allow_patterns:
+        - .gitattributes
+        - README.md
+        - data-*.arrow
+        - dataset_info.json
+        - state.json
+
+  gebench:
+    data_subdir: GEBench
+    required_globs:
+      - 01_single_step/**/*
+      # Keep the upstream directory spelling; the immutable snapshot uses "mutli".
+      - 02_mutli_step/**/*
+      - 03_trajectory_text_fictionalapp/*/trajectories_25.json
+      - 04_trajectory_text_realapp/*/trajectories_25.json
+      - 05_grounding_data/**/*
+    # Full benchmark payload with task partitions type1 through type5.
+    size_class: medium
+    estimated_download_bytes: 97700000
+    license:
+      name: Apache-2.0
+      url: https://huggingface.co/datasets/stepfun-ai/GEBench/blob/063ea6ff286b8916fed97b45d8a43dfb4364f116/README.md
+      review_required: false
+    evaluation:
+      status: planned
+      plugin: null
+      method: goal_logic_consistency_ui_quality
+      note: The source has five task partitions rather than a named split; the generation adapter and pinned VL judge are pending.
+    download:
+      type: huggingface_snapshot
+      repo_id: stepfun-ai/GEBench
+      revision: 063ea6ff286b8916fed97b45d8a43dfb4364f116
+      allow_patterns:
+        - .gitattributes
+        - .gitignore
+        - README.md
+        - 01_single_step/**
+        - 02_mutli_step/**
+        - 03_trajectory_text_fictionalapp/**
+        - 04_trajectory_text_realapp/**
+        - 05_grounding_data/**
+        - asset/**
+
+  librispeech_asr:
+    data_subdir: LibriSpeech-ASR
+    required_globs: [clean/test/*.parquet]
+    # Only test-clean (~350 MB) is selected, while the full pinned snapshot is
+    # ~218 GB. Keep the explicit large-data confirmation for audio payloads.
+    size_class: large
+    estimated_download_bytes: 350465843
+    license:
+      name: CC-BY-4.0
+      url: https://creativecommons.org/licenses/by/4.0/
+      review_required: false
+    evaluation:
+      status: ready
+      plugin: librispeech_asr
+      method: fixed_subset_corpus_wer_and_cer
+      note: The tracked speaker-balanced fixed100 selection pins row, transcript, audio, and shard digests; both normalized corpus WER and CER are emitted for blocking CI gates.
+    download:
+      type: huggingface_snapshot
+      repo_id: openslr/librispeech_asr
+      revision: 71cacbfb7e2354c4226d01e70d77d5fca3d04ba1
+      allow_patterns: [.gitattributes, README.md, clean/test/*.parquet]
+
+  seed_tts_eval:
+    data_subdir: Seed-TTS-Eval
+    required_globs: [seedtts_testset.tar, README.md]
+    # Official archive: 1,000 English Common Voice and 2,000 Mandarin
+    # DiDiSpeech-2 samples, including zero-shot TTS and VC metadata/audio.
+    size_class: large
+    estimated_download_bytes: 1239585364
+    license:
+      name: upstream-not-specified
+      url: https://github.com/BytedanceSpeech/seed-tts-eval/tree/752f4297f090c46bb1a55a1f7439e5944ddefe8d
+      review_required: true
+    evaluation:
+      status: planned
+      plugin: null
+      method: bilingual_wer_cer_and_speaker_similarity
+      note: The official archive and repository README are content-pinned, but the dataset has no explicit redistribution license; license review plus fixed ASR and WavLM evaluator revisions are required before accuracy gating.
+    download:
+      type: direct_files
+      revision: 752f4297f090c46bb1a55a1f7439e5944ddefe8d
+      allowed_hosts: [drive.usercontent.google.com, raw.githubusercontent.com]
+      files:
+        - path: seedtts_testset.tar
+          url: https://drive.usercontent.google.com/download?id=1GlSjVfSHkW3-leKKBlfrjuuTGqQ_xaLP&export=download&confirm=t
+          sha256: 65b49df7a5f4714042f9849fa216326f0d77dfe37496878b9b2240a0d2a2f4f9
+          bytes: 1239582720
+        - path: README.md
+          url: https://raw.githubusercontent.com/BytedanceSpeech/seed-tts-eval/752f4297f090c46bb1a55a1f7439e5944ddefe8d/README.md
+          sha256: 358d7f01d2059239bb702f56e6438b05c0782176ca0ece96dc7b2fe05a491360
+          bytes: 2644
+
+  geneval2:
+    data_subdir: GenEval2
+    required_globs: [geneval2_data.jsonl]
+    size_class: small
+    estimated_download_bytes: 424600
+    license:
+      name: CC-BY-NC-4.0
+      url: https://creativecommons.org/licenses/by-nc/4.0/
+      review_required: true
+    evaluation:
+      status: planned
+      plugin: null
+      method: soft_tifa_vqa
+      note: Generated images require the pinned Soft-TIFA/VQA judge before gating.
+    download:
+      type: direct_files
+      revision: a6e82d2289e8d418f27f0adee77908b07060eea3
+      allowed_hosts: [raw.githubusercontent.com]
+      files:
+        - path: geneval2_data.jsonl
+          url: https://raw.githubusercontent.com/facebookresearch/GenEval2/a6e82d2289e8d418f27f0adee77908b07060eea3/geneval2_data.jsonl
+          sha256: 09233adbc9f877fba205f1a20efa4a8640e7e62a91dfd55893562bed8a928e43
+          bytes: 423220
+        - path: LICENSE
+          url: https://raw.githubusercontent.com/facebookresearch/GenEval2/a6e82d2289e8d418f27f0adee77908b07060eea3/LICENSE
+          sha256: ee6c684e7f3c319ffed9964a27e334a469d7f01b32abf5530de067a488901f68
+          bytes: 1380
+
+  bagel_benchmark_prompts:
+    data_subdir: BAGEL-Benchmark-Prompts
+    required_globs: [GenEval.jsonl, WISE.json, KRIS.json]
+    size_class: small
+    estimated_download_bytes: 920000
+    license:
+      name: Apache-2.0
+      url: https://github.com/ByteDance-Seed/Bagel/blob/a2fa77dd8caeefc41e6607ae0ec17408d3f4ee9f/LICENSE
+      review_required: false
+    evaluation:
+      status: planned
+      plugin: null
+      method: geneval_detector_plus_wise_and_kris_judges
+      note: The exact upstream prompt banks are pinned; their heavyweight detector and immutable judge services are still required before accuracy gating.
+    download:
+      type: direct_files
+      revision: a2fa77dd8caeefc41e6607ae0ec17408d3f4ee9f
+      allowed_hosts: [raw.githubusercontent.com]
+      files:
+        - {path: GenEval.jsonl, url: https://raw.githubusercontent.com/ByteDance-Seed/Bagel/a2fa77dd8caeefc41e6607ae0ec17408d3f4ee9f/eval/gen/geneval/prompts/evaluation_metadata.jsonl, sha256: 5c48e0813e812e3c373fa5c8ed07a8f0a483be30272b4427b0559c8048e67c13, bytes: 85209}
+        - {path: WISE.json, url: https://raw.githubusercontent.com/ByteDance-Seed/Bagel/a2fa77dd8caeefc41e6607ae0ec17408d3f4ee9f/eval/gen/wise/final_data.json, sha256: 98ea1074aca08e160d1633cfea5eac856120b6f064671340ad5c657d775b3b87, bytes: 429628}
+        - {path: KRIS.json, url: https://raw.githubusercontent.com/ByteDance-Seed/Bagel/a2fa77dd8caeefc41e6607ae0ec17408d3f4ee9f/eval/gen/kris/final_data.json, sha256: ce608b8af49cccc79ddb83ff847c178c079427fc92109e4046828e5dcb2d6134, bytes: 386921}
+        - {path: LICENSE, url: https://raw.githubusercontent.com/ByteDance-Seed/Bagel/a2fa77dd8caeefc41e6607ae0ec17408d3f4ee9f/LICENSE, sha256: 43070e2d4e532684de521b885f385d0841030efa2b1a20bafb76133a5e1379c1, bytes: 11356}
+
+  lance_benchmark_prompts:
+    data_subdir: Lance-Benchmark-Prompts
+    required_globs: [GenEVAL.jsonl, DPG.jsonl, GEdit_en.json, VBench_recaption.jsonl]
+    size_class: small
+    estimated_download_bytes: 1700000
+    license:
+      name: Apache-2.0
+      url: https://github.com/bytedance/Lance/blob/4baeee086648996f6ab12e673cbe461b0b149997/LICENSE
+      review_required: false
+    evaluation:
+      status: planned
+      plugin: null
+      method: geneval_dpg_gedit_vbench
+      note: The exact upstream prompt banks are pinned; generation adapters and the official metric models remain required before accuracy gating.
+    download:
+      type: direct_files
+      revision: 4baeee086648996f6ab12e673cbe461b0b149997
+      allowed_hosts: [raw.githubusercontent.com]
+      files:
+        - {path: GenEVAL.jsonl, url: https://raw.githubusercontent.com/bytedance/Lance/4baeee086648996f6ab12e673cbe461b0b149997/benchmarks/image_gen/GenEVAL/GenEVAL.jsonl, sha256: 2b455ba7255c5289da8586f3547acc1da6590a022ea817122c2898718dfa703f, bytes: 128882}
+        - {path: DPG.jsonl, url: https://raw.githubusercontent.com/bytedance/Lance/4baeee086648996f6ab12e673cbe461b0b149997/benchmarks/image_gen/DPG/DPG.jsonl, sha256: da4fb02b04b51ee42053a570bfc621def56be977e358c638b018c531dad2eee3, bytes: 473513}
+        - {path: GEdit_en.json, url: https://raw.githubusercontent.com/bytedance/Lance/4baeee086648996f6ab12e673cbe461b0b149997/benchmarks/image_gen/GEdit/GEdit_en.json, sha256: 5b33a3198106095374e7ab4e0c1c63e8107f4dc7cded4370c3d24c6de5c40e2e, bytes: 410684}
+        - {path: VBench_recaption.jsonl, url: https://raw.githubusercontent.com/bytedance/Lance/4baeee086648996f6ab12e673cbe461b0b149997/benchmarks/video_gen/Vbench/Vbench_recaption.jsonl, sha256: a40ce0fc8a765d925e2dfe5a6205d19e8b1b158ca1a968918a4ec2f882450747, bytes: 659743}
+        - {path: LICENSE, url: https://raw.githubusercontent.com/bytedance/Lance/4baeee086648996f6ab12e673cbe461b0b149997/LICENSE, sha256: c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4, bytes: 11357}
+
+  mmlu_pro:
+    data_subdir: MMLU-Pro
+    required_globs: [data/test-*.parquet, data/validation-*.parquet]
+    size_class: small
+    estimated_download_bytes: 4207360
+    license:
+      name: MIT
+      url: https://huggingface.co/datasets/TIGER-Lab/MMLU-Pro/blob/b189ec765aa7ed75c8acfea42df31fdae71f97be/README.md
+      review_required: false
+    evaluation:
+      status: ready
+      plugin: mmlu_pro
+      method: category_stratified_multiple_choice_accuracy
+      note: The plugin uses a deterministic category-round-robin ordering; CI fixes the first 100 sample IDs for the merge gate.
+    download:
+      type: huggingface_snapshot
+      repo_id: TIGER-Lab/MMLU-Pro
+      revision: b189ec765aa7ed75c8acfea42df31fdae71f97be
+      allow_patterns: [.gitattributes, README.md, eval.yaml, data/test-*.parquet, data/validation-*.parquet]
+
+  omnibench:
+    data_subdir: OmniBench
+    required_globs: [data/train-*.parquet]
+    size_class: large
+    estimated_download_bytes: 1263576959
+    license:
+      name: upstream-not-specified
+      url: https://huggingface.co/datasets/m-a-p/OmniBench/tree/84dc3923e0f64b3c5926b32d2b08066cf67b3d15
+      review_required: true
+    evaluation:
+      status: planned
+      plugin: null
+      method: multimodal_multiple_choice_accuracy
+      note: License review and an exact audio/image/video request adapter are required before accuracy gating.
+    download:
+      type: huggingface_snapshot
+      repo_id: m-a-p/OmniBench
+      revision: 84dc3923e0f64b3c5926b32d2b08066cf67b3d15
+      allow_patterns: [.gitattributes, README.md, data/train-*.parquet]
+
+  voicebench:
+    data_subdir: VoiceBench
+    required_globs:
+      - commoneval/test-*.parquet
+      - wildvoice/test-*.parquet
+      - openbookqa/test-*.parquet
+      - mmsu/*-*.parquet
+      - ifeval/test-*.parquet
+    size_class: large
+    estimated_download_bytes: 4386739640
+    license:
+      name: Apache-2.0
+      url: https://huggingface.co/datasets/hlt-lab/voicebench/blob/b02edcef1330480be3a11bd6f7434ac32f05ad08/README.md
+      review_required: false
+    evaluation:
+      status: ready
+      plugin: voicebench
+      method: mmsu_audio_multiple_choice_accuracy
+      note: The adapter deterministically selects a category-balanced 100-row prefix from the pinned MMSU audio shards; other VoiceBench tasks remain auxiliary.
+    download:
+      type: huggingface_snapshot
+      repo_id: hlt-lab/voicebench
+      revision: b02edcef1330480be3a11bd6f7434ac32f05ad08
+      allow_patterns:
+        - .gitattributes
+        - README.md
+        - commoneval/*.parquet
+        - wildvoice/*.parquet
+        - openbookqa/*.parquet
+        - mmsu/*.parquet
+        - ifeval/*.parquet
+
+  full_duplex_bench:
+    data_subdir: FullDuplexBench
+    required_globs:
+      - v1.0/candor_pause_handling.zip
+      - v1.0/candor_turn_taking.zip
+      - v1.0/icc_backchannel.zip
+      - v1.0/synthetic_pause_handling.zip
+      - v1.0/synthetic_user_interruption.zip
+      - v1.5/background_speech.zip
+      - v1.5/talking_to_other.zip
+      - v1.5/user_backchannel.zip
+      - v1.5/user_interruption.zip
+    size_class: large
+    estimated_download_bytes: 2151258393
+    license:
+      name: mixed-CC-BY-NC-4.0-and-MIT
+      url: https://github.com/DanielLin94144/Full-Duplex-Bench/blob/3e799c45a045256f47d5f1c9cda90157e2d2ec9e/v1_v1.5/dataset/README.md
+      review_required: true
+    evaluation:
+      status: planned
+      plugin: null
+      method: official_full_duplex_turn_taking_metrics
+      note: The pinned Google Drive payload contains all v1.0 and v1.5 archives. The v1.5 user_backchannel archive contains 98 complete samples although the upstream README says 99; ASR alignment and official task evaluators remain to be wired into CI.
+    download:
+      type: google_drive_files
+      revision: 3e799c45a045256f47d5f1c9cda90157e2d2ec9e
+      folder_id: 1DtoxMVO9_Y_nDs2peZtx3pw-U2qYgpd3
+      extract: zip
+      files:
+        - {path: v1.0/candor_pause_handling.zip, file_id: 1uls3atEz7bZ1IkVq3Rw0yQyLAjjVkklc, sha256: 7e994d4792a668fee89480d6cd06c606ddce157041c2b1b60ed2e63bf2628969, bytes: 67089249}
+        - {path: v1.0/candor_turn_taking.zip, file_id: 1sb9mwOqDCK9BEpMb6fDVYOJU1vd5RFlb, sha256: a0764ebb98584d07876a194167be48a4f9aa7d309f454c822fe63e4599207ee2, bytes: 37850555}
+        - {path: v1.0/icc_backchannel.zip, file_id: 1HttNZbi0bYHe7a-CO_9vg_z7hMM8a5h0, sha256: e4ce7903fbc18c0abc49a262d07df2fbd2fd17dc8bf7ad39f1f591fcd6d8b26f, bytes: 112509001}
+        - {path: v1.0/synthetic_pause_handling.zip, file_id: 1iV0X6z3Z9SrmJvxJ2Hkij3nb8iuWbJyv, sha256: 593859a99fe27455caeb6e5de0cce8d392cf48aa4a62f9c05e66d67ab8d34797, bytes: 107106287}
+        - {path: v1.0/synthetic_user_interruption.zip, file_id: 1I36wGbPtZObjqI_1h11Rb2s1ulerb65a, sha256: 279d258e16c5b09a4ed1abd19ecf0c992935968a55d732d151218b82c35480de, bytes: 152934381}
+        - {path: v1.5/background_speech.zip, file_id: 1W63k1BlQ0QCgvYCb_8YJNqFfUhBwI97W, sha256: 4dd2c23b3e03fe01ae36e2572bff1bc2679469f419741fc259f99fbc32d0a1d1, bytes: 24649756}
+        - {path: v1.5/talking_to_other.zip, file_id: 1Jh6ER4AUmqGgEZBTV0pcbDaMMQIWA7Kt, sha256: 2029a0687190a3bc9a9ec65ec620f484d831cb9dcdacb025a46e16a39cf62bc1, bytes: 28699879}
+        - {path: v1.5/user_backchannel.zip, file_id: 1EGwCd9CdGuh8jeqwPENzbBs5FSEgnYL3, sha256: abe3f1765b542e1b3c47b90f2d18a24d5203e392a78f2b7c90474fac06a69bb9, bytes: 23179469}
+        - {path: v1.5/user_interruption.zip, file_id: 1wqYcYS4-30W2YMc3TfeMeoiaW9PLf4yT, sha256: 0560418f1d02e9d73a6136b24efac803daa63a2056d3f0d539a901fe9a70912e, bytes: 151353771}
+
+  fleurs_en_zh:
+    data_subdir: FLEURS-en-zh
+    required_globs:
+      - data/en_us/test.tsv
+      - data/en_us/audio/test.tar.gz
+      - data/cmn_hans_cn/test.tsv
+      - data/cmn_hans_cn/audio/test.tar.gz
+    size_class: large
+    estimated_download_bytes: 816442787
+    license:
+      name: CC-BY-4.0
+      url: https://huggingface.co/datasets/google/fleurs/blob/70bb2e84b976b7e960aa89f1c648e09c59f894dd/README.md
+      review_required: false
+    evaluation:
+      status: ready
+      plugin: fleurs_en_zh
+      method: bilingual_corpus_wer_and_cer
+      note: The plugin deterministically selects 50 English and 50 Mandarin test utterances with speaker-balanced ordering and scores English WER plus Mandarin CER.
+    download:
+      type: huggingface_snapshot
+      repo_id: google/fleurs
+      revision: 70bb2e84b976b7e960aa89f1c648e09c59f894dd
+      allow_patterns:
+        - .gitattributes
+        - README.md
+        - data/en_us/test.tsv
+        - data/en_us/audio/test.tar.gz
+        - data/cmn_hans_cn/test.tsv
+        - data/cmn_hans_cn/audio/test.tar.gz
+
+  audiobench_subset:
+    data_subdir: AudioBench-subset
+    required_globs:
+      - audiocaps_qa_test/*.parquet
+      - clotho_aqa_test/*.parquet
+      - iemocap_emotion_test/*.parquet
+      - mmau_mini/*.parquet
+      - librispeech_test_other/*.parquet
+    size_class: medium
+    estimated_download_bytes: 295844241
+    license:
+      name: upstream-not-specified
+      url: https://huggingface.co/datasets/zxl/audiobench_datasets/tree/9d8461c286e74dedf18e615b9e6dec04baddc6be
+      review_required: true
+    evaluation:
+      status: planned
+      plugin: null
+      method: audio_understanding_and_asr_macro_score
+      note: License review and task-specific QA, emotion, and ASR adapters are required before gating.
+    download:
+      type: huggingface_snapshot
+      repo_id: zxl/audiobench_datasets
+      revision: 9d8461c286e74dedf18e615b9e6dec04baddc6be
+      allow_patterns:
+        - .gitattributes
+        - README.md
+        - audiocaps_qa_test/*.parquet
+        - clotho_aqa_test/*.parquet
+        - iemocap_emotion_test/*.parquet
+        - mmau_mini/*.parquet
+        - librispeech_test_other/*.parquet
+
+  omnimm:
+    data_subdir: OmniMMI
+    required_globs:
+      - action_prediction.json
+      - dynamic_state_grounding.json
+      - multiturn_dependency_reasoning.json
+      - proactive_alerting.json
+      - proactive_turntaking.json
+      - speaker_identification.json
+      - clips/*.mp4
+    size_class: xlarge
+    estimated_download_bytes: 193081704941
+    license:
+      name: MIT
+      url: https://huggingface.co/datasets/bigai-nlco/OmniMMI/blob/607c2196834fd931ef43256fae0763570a9c55ce/README.md
+      review_required: false
+    evaluation:
+      status: planned
+      plugin: null
+      method: interactive_multimodal_accuracy
+      note: A stateful multi-turn audio-video adapter and the official task scorers are pending.
+    download:
+      type: huggingface_snapshot
+      repo_id: bigai-nlco/OmniMMI
+      revision: 607c2196834fd931ef43256fae0763570a9c55ce
+      allow_patterns:
+        - .gitattributes
+        - README.md
+        - action_prediction.json
+        - dynamic_state_grounding.json
+        - multiturn_dependency_reasoning.json
+        - proactive_alerting.json
+        - proactive_turntaking.json
+        - speaker_identification.json
+        - clips/*.mp4
+
+  libero:
+    data_subdir: LIBERO
+    required_globs: [data/*/*.parquet, meta/info.json, meta/tasks.parquet]
+    size_class: xlarge
+    estimated_download_bytes: 34926157548
+    license:
+      name: Apache-2.0
+      url: https://huggingface.co/datasets/HuggingFaceVLA/libero/blob/86958911c0f959db2bbbdb107eb3e17c5f9c798e/README.md
+      review_required: false
+    evaluation:
+      status: planned
+      plugin: null
+      method: action_parity_and_rollout_success_rate
+      note: Offline action parity can use the pinned trajectories; rollout success additionally requires a pinned LIBERO simulator image and policy adapter.
+    download:
+      type: huggingface_snapshot
+      repo_id: HuggingFaceVLA/libero
+      revision: 86958911c0f959db2bbbdb107eb3e17c5f9c798e
+      allow_patterns: [.gitattributes, README.md, data/**/*.parquet, meta/**]
+
+  vlabench:
+    data_subdir: VLABench
+    required_globs:
+      - CommenSence/**/instruction.txt
+      - Complex/**/instruction.txt
+      - M&T/**/instruction.txt
+      - PhysicsLaw/**/instruction.txt
+      - Semantic/**/instruction.txt
+      - Spatial/**/instruction.txt
+    size_class: large
+    estimated_download_bytes: 6436180548
+    license:
+      name: upstream-not-specified
+      url: https://huggingface.co/datasets/VLABench/vlm_evaluation_v1.0/tree/b432f0c69ec0731935ff49a916d460936a000624
+      review_required: true
+    evaluation:
+      status: planned
+      plugin: null
+      method: operation_sequence_and_rollout_success
+      note: License review, an Omni Flow action adapter, and a pinned simulator are required before gating.
+    download:
+      type: huggingface_snapshot
+      repo_id: VLABench/vlm_evaluation_v1.0
+      revision: b432f0c69ec0731935ff49a916d460936a000624
+      allow_patterns:
+        - .gitattributes
+        - README.md
+        - CommenSence/**
+        - Complex/**
+        - M&T/**
+        - PhysicsLaw/**
+        - Semantic/**
+        - Spatial/**
+
+  pie_bench_pp:
+    data_subdir: PIE-Bench-PP
+    required_globs: ['*/V1-*.parquet']
+    size_class: medium
+    estimated_download_bytes: 71602940
+    license:
+      name: CC-BY-SA-4.0
+      url: https://huggingface.co/datasets/UB-CVML-Group/PIE_Bench_pp/blob/734a53b065f9e7140489558c5d0633b241c58b24/README.md
+      review_required: false
+    evaluation:
+      status: planned
+      plugin: null
+      method: instruction_following_and_content_preservation
+      note: The ten edit categories are pinned; an image-edit request adapter and conditioning-aware VL judge are pending.
+    download:
+      type: huggingface_snapshot
+      repo_id: UB-CVML-Group/PIE_Bench_pp
+      revision: 734a53b065f9e7140489558c5d0633b241c58b24
+      allow_patterns: [.gitattributes, README.md, '*/V1-*.parquet']
+
+  tokenbench_240p:
+    data_subdir: TokenBench-240p
+    required_globs: ['*.mp4']
+    size_class: medium
+    estimated_download_bytes: 239377107
+    license:
+      name: upstream-not-specified
+      url: https://huggingface.co/datasets/qyoo/tokenbench_240p/tree/746e37305f71aaabc21922d4af137b31808d561f
+      review_required: true
+    evaluation:
+      status: planned
+      plugin: null
+      method: long_video_token_efficiency_and_accuracy
+      note: This community media mirror requires license review and pinned TokenBench annotations before it can gate accuracy.
+    download:
+      type: huggingface_snapshot
+      repo_id: qyoo/tokenbench_240p
+      revision: 746e37305f71aaabc21922d4af137b31808d561f
+      allow_patterns: [.gitattributes, README.md, '*.mp4']

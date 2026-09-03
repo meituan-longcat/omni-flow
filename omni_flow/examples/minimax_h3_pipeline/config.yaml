@@ -1,0 +1,28 @@
+request_parser:
+  backend_params:
+    max_total_tokens: 70000
+
+context:
+  backend_params:
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    variant: fl2va
+    device: cuda:0
+    max_total_tokens: 70000
+
+diffusion:
+  backend_params:
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    variant: fl2va
+    device: cuda:0
+    shared_weights: true
+    # Counts physical current packed rows after output/branch expansion. H3 is
+    # distilled (one branch), and cached history is not part of this budget.
+    max_total_tokens: 70000
+    max_model_batch_rows: 1
+
+muxer:
+  backend_params:
+    output_dir: ${OMNI_FLOW_MOT_OUTPUT_DIR}
+
+entry:
+  max_running_requests: 2

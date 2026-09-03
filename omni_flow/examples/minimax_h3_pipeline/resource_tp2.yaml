@@ -1,0 +1,37 @@
+resources:
+  ray:
+    worker_ready_timeout_seconds: 3600
+  resource_groups:
+    - name: minimax_h3_group
+      min_group_count: 1
+      accelerator_kind: GPU
+      memory_manager:
+        cpu_capacity_gb: 16
+        # A decoded 256x448 H3 chunk needs one ~140.44-MiB contiguous transport
+        # output.  Keep registrations bounded while allowing that real tensor.
+        transfer_engine_chunk_size_limit_gb: 0.25
+        global_params_cpu_radio: 0.0
+        global_params_ssd_radio: 0.0
+        global_params_model_path: "${OMNI_FLOW_MODEL_ROOT}"
+      roles:
+        - name: request_parser
+          role_class: omni_flow.examples.minimax_h3_pipeline.role_impl.roles.H3RequestParserRole
+          resource: {replicas: 1, cpu: 1}
+        # Context owns Qwen and both VAEs on cuda:0 of the TP bundle.
+        - name: context
+          role_class: omni_flow.examples.minimax_h3_pipeline.role_impl.roles.H3ContextRole
+          resource: {replicas: 1, accelerator: 1, nodes: 1, layer: 1}
+        # The base placement layer exposes both physical H20s to one actor.
+        # Its long-lived rank workers bind cuda:0 and cuda:1 respectively.
+        - name: diffusion
+          role_class: omni_flow.examples.minimax_h3_pipeline.role_impl.roles.H3DiffusionRole
+          resource: {replicas: 1, accelerator: 2, nodes: 1, layer: 0}
+          ray_actor_options:
+            env_vars:
+              PYTORCH_CUDA_ALLOC_CONF: expandable_segments:True
+        - name: muxer
+          role_class: omni_flow.examples.minimax_h3_pipeline.role_impl.roles.H3MuxRole
+          resource: {replicas: 1, cpu: 4}
+        - name: entry
+          role_class: omni_flow.examples.minimax_h3_pipeline.entry.Entry
+          resource: {replicas: 1, cpu: 2}

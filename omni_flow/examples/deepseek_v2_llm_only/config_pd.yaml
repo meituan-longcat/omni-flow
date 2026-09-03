@@ -1,0 +1,51 @@
+timeline:
+  enabled: ${OMNI_FLOW_TIMELINE_ENABLED}
+  request_trace:
+    enabled: ${OMNI_FLOW_REQUEST_TIMELINE_ENABLED}
+    max_traces: 256
+    max_spans_per_trace: 16384
+
+llm:
+  backend_params:
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    json_model_override_args:
+      omni_architectures: ${OMNI_FLOW_ARCHITECTURES}
+    nnodes: 1
+    tensor_parallel_size: ${OMNI_FLOW_DECODE_TP}
+    dp_size: 1
+    ep_size: 1
+    trust_remote_code:
+    max_total_tokens: 49152
+    max_prefill_tokens: 999999
+    dist_init_addr: "127.0.0.1:4000"
+    chunked_prefill_size: 4096
+    page_size: 64
+    mem_fraction_static: 0.75
+    max_running_requests: 32
+    # Decode may join an in-flight CPU-L2 preload for long MMLU prefixes. The
+    # default 10s budget is shorter than this deployment's 30s offload and 60s
+    # remote-copy contracts, causing a healthy transfer to surface as a
+    # PageAllocationMissError. Keep one bounded end-to-end budget aligned with
+    # the slowest configured transfer operation.
+    kv_allocation_timeout: 60
+    schedule_conservativeness: 5
+    attention_backend: triton
+    decode_log_interval: 20
+    watchdog_timeout: 9999999
+    disable-piecewise-cuda-graph:
+    cuda_graph_max_bs: 16
+    request_cache_config:
+      request_cache_name_dtype_dim: []
+      request_cache_input_names: []
+      request_cache_output_names: []
+      request_cache_server_output_names: []
+      request_cache_feedback_names: []
+
+llm_prefill:
+  __extends__: llm
+  backend_params:
+    tensor_parallel_size: ${OMNI_FLOW_PREFILL_TP}
+    dist_init_addr: "127.0.0.1:4001"
+
+entry:
+  max_running_requests: 32

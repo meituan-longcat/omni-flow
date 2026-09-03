@@ -1,0 +1,146 @@
+schema_version: 1
+policy:
+  # Published full-suite values are not floors for deterministic CI subsets.
+  # They remain parity targets until the exact upstream prompt/sampling and
+  # evaluator protocol is reproduced end to end.
+  published_accuracy_values_are_reference_only: true
+  # Different runtimes/topologies cannot share a promoted regression baseline.
+  # These values document upstream parity targets; the first protected
+  # OmniFlow run remains the baseline used by compare mode.
+  performance_values_are_reference_only: true
+  promoted_baseline_source: omniflow_protected_run
+
+sources:
+  bagel:
+    repository: https://github.com/ByteDance-Seed/Bagel
+    revision: a2fa77dd8caeefc41e6607ae0ec17408d3f4ee9f
+  hunyuan_image3:
+    repository: https://github.com/Tencent-Hunyuan/HunyuanImage-3.0
+    revision: d280425cf453a153e5846c725af58de39c10b09f
+  lance:
+    repository: https://github.com/bytedance/Lance
+    revision: 4baeee086648996f6ab12e673cbe461b0b149997
+  vllm_omni:
+    repository: https://github.com/vllm-project/vllm-omni
+    revision: c588208cc6132b08f5066420468e047ca581fbdc
+  qwen3_omni:
+    repository: https://github.com/QwenLM/Qwen3-Omni
+    revision: e4235853125589c789f06a2dd83e9f4126df5e9d
+  minicpm_v:
+    repository: https://github.com/OpenBMB/MiniCPM-V
+    revision: 785d0e05e5405e97d6de3ae474e2700aa774ee08
+  personaplex:
+    repository: https://github.com/NVIDIA/personaplex
+    revision: 3428dfd95309a7f3c84fd93259ded0f810d1ff91
+  full_duplex_bench:
+    repository: https://github.com/DanielLin94144/Full-Duplex-Bench
+    revision: 3e799c45a045256f47d5f1c9cda90157e2d2ec9e
+
+models:
+  qwen3_omni:
+    model: Qwen/Qwen3-Omni-30B-A3B-Instruct
+    source_file: Qwen3-Omni/README.md
+    source_sha256: 013dbbd14768e7767a05d6a5da8dffecd0b8f36938eedaa6a5000c26484f4603
+    published_accuracy:
+      voicebench_mmsu: {score: 68.1, unit: percent, protocol: full_upstream_suite}
+      mmmu_val: {score: 69.1, unit: percent, protocol: full_upstream_suite}
+      mathvision_full: {score: 56.3, unit: percent, protocol: full_upstream_suite}
+      video_mme_without_subtitles: {score: 70.5, unit: percent, protocol: full_upstream_suite}
+    upstream_evaluation_protocol:
+      decoding: greedy
+      system_prompt: none
+      multimodal_order: media_before_text
+      video_fps: 2
+    vllm_omni_performance:
+      source_file: recipes/Qwen/Qwen3-Omni.md
+      source_sha256: c0dcd13587de96e5886245d376189ccd8f5009e2d605de3e540062a4ccee01c1
+      published_values: false
+      workloads:
+        - {name: random_text, prompts: 40, concurrency: 4, input_tokens: 2500, output_tokens: 900, output_modalities: [text]}
+        - {name: random_mm, prompts: 40, concurrency: 4, input_tokens: 2500, output_tokens: 900, multimodal_items_per_request: 2, modality_limits: {image: 1, video: 1, audio: 1}, output_modalities: [text]}
+
+  minicpmo_4_5:
+    model: openbmb/MiniCPM-o-4_5
+    source_file: MiniCPM-V/README.md
+    source_sha256: 3c498294454863eba4282c78fff5aa4204829885a5a6eb46cf80f3edbd4fd65b
+    published_accuracy:
+      opencompass_average: {score: 77.6, unit: percent, benchmarks: 8}
+      mmmu_instruct: {score: 67.6, unit: percent, protocol: full_upstream_suite}
+      video_mme_without_subtitles: {score: 70.4, unit: percent, protocol: full_upstream_suite}
+      daily_omni: {score: 80.2, unit: percent, protocol: upstream_model_card}
+      voicebench_alpacaeval: {score: 4.8, unit: judge_score, protocol: upstream_model_card}
+    published_inference_efficiency:
+      hardware: unspecified_in_model_card
+      bf16: {decoding_tokens_s: 154.3, ttft_s: 0.6, gpu_memory_gb: 19.0}
+      int4: {decoding_tokens_s: 212.3, ttft_s: 0.6, gpu_memory_gb: 11.0}
+    vllm_omni_performance:
+      source_file: recipes/OpenBMB/MiniCPM-o-4_5.md
+      source_sha256: 1fb8fde2c28b0fda9722881e3fee16606594250c6155318f3281f4a3e4e3969e
+      hardware: two_gpus_type_unspecified
+      workload: {dataset: Daily-Omni, samples: 1197, concurrency: 10, enable_thinking: false, use_tts_template: true}
+      three_stage_batching:
+        accuracy_pct: 64.83
+        throughput_requests_s: 1.97
+        e2el_mean_s: 5.07
+        serving_ttft_mean_s: 1.28
+        audio_ttfirst_packet_mean_s: 3.24
+        audio_rtf_mean: 2.11
+        stage0_tpot_mean_ms: 40.08
+        stage0_tpot_median_ms: 7.43
+        stage0_itl_mean_ms: 40.11
+        stage0_itl_median_ms: 7.53
+
+  personaplex:
+    model: nvidia/personaplex-7b-v1
+    source_file: personaplex/README.md
+    source_sha256: 4e8d2598c511473ddfe325409cca15bf8adddc3844e60a52b2607bbaddf7b3a2
+    published_accuracy:
+      full_duplex_bench:
+        scores_published_in_local_source: false
+        categories: [user_interruption, pause_handling, backchannel, smooth_turn_taking]
+    vllm_omni_performance:
+      source_file: recipes/NVIDIA/PersonaPlex.md
+      source_sha256: d564adbcd1c69a9d487e09df0e1131c88d8f77316c30df30a48ac905a28bc99a
+      hardware: 1x_141GB_Hopper_H20_class
+      batch_size: 4
+      realtime_budget_ms_per_tick: 80
+      eager_latency_ms_per_tick: {minimum: 70, maximum: 74}
+      cadence_hz: 12.5
+
+  bagel:
+    published_accuracy:
+      understanding: {MME: 2388, MMBench: 85.0, MMMU: 55.3, MM-Vet: 67.2, MathVista: 73.1}
+      text_to_image: {GenEval: 0.82, WISE: 0.52, GenEval_CoT: 0.88, WISE_CoT: 0.70}
+      image_editing: {GEdit_SC: 7.36, GEdit_PQ: 6.83, GEdit_O: 6.52, KRIS: 56.21, RISE: 6.1}
+    vllm_omni_performance:
+      hardware: H100
+      source_file: tests/dfx/perf/tests/test_bagel_vllm_omni.json
+      source_sha256: a57b2881a23944d1c430f4b8bc71731c19f1525eb628e61a5ba51daf98ee43ba
+      workloads:
+        - {topology: single_stage, task: t2i, width: 512, height: 512, steps: 20, prompts: 20, concurrency: 1, throughput_qps: 0.495, latency_mean_s: 2.0238, peak_memory_mb: 29393.4286}
+        - {topology: single_stage, task: i2i, width: 512, height: 512, steps: 20, prompts: 20, concurrency: 1, throughput_qps: 0.3451, latency_mean_s: 2.9031, peak_memory_mb: 30480.2857}
+        - {topology: multi_stage, task: t2i, width: 512, height: 512, steps: 20, prompts: 20, concurrency: 1, throughput_qps: 0.5048, latency_mean_s: 1.987, peak_memory_mb: 29380.0}
+        - {topology: multi_stage, task: i2i, width: 512, height: 512, steps: 20, prompts: 20, concurrency: 1, throughput_qps: 0.149, latency_mean_s: 6.7157, peak_memory_mb: 30574.0}
+
+  hunyuan_image3:
+    published_accuracy:
+      text_to_image: {protocol: SSAE, key_points: 3500, categories: 12, public_dataset: false}
+      image_editing: {protocol: GSB, cases_minimum: 1000, public_dataset: false}
+    vllm_omni_performance:
+      hardware: H200
+      workloads:
+        - {topology: dit_tp4, task: t2i, width: 1024, height: 1024, steps: 8, prompts: 10, concurrency: 1, throughput_qps: 0.213, latency_mean_s: 4.6953, latency_p99_s: 4.8601, peak_memory_mb: 56912.0}
+        - {topology: dit_tp2_sp2, task: t2i, width: 1024, height: 1024, steps: 8, prompts: 10, concurrency: 1, throughput_qps: 0.20, latency_p99_s: 5.1025, peak_memory_mb: 97402}
+        - {topology: dit_tp2_cfgp2, task: t2i, width: 1024, height: 1024, steps: 8, prompts: 10, concurrency: 1, throughput_qps: 0.21, latency_p99_s: 4.7469, peak_memory_mb: 101100}
+        - {topology: ar_tp2_dit_tp2, task: ti2i, steps: 8, prompts: 96, concurrency: 16, throughput_qps: 0.1874, latency_mean_s: 79.0385, latency_p99_s: 101.852, peak_memory_mb: 70000}
+
+  lance:
+    published_accuracy:
+      text_to_image: {DPG: 84.67, GenEval: 0.90}
+      image_editing: {GEdit_O: 7.30}
+      text_to_video: {VBench: 85.11}
+    upstream_workloads:
+      common: {seed: 42, steps: 30, timestep_shift: 3.5, cfg_text_scale: 4.0}
+      image: {width: 768, height: 768}
+      video: {resolution: video_480p}
+      performance_numbers_published: false
