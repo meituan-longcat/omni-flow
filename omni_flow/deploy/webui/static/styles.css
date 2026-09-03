@@ -58,19 +58,25 @@
 
 /* Compact realtime workspace and phone-only navigation. */
 .conversation-mobile-head,.mobile-chat-toolbar,.conversation-backdrop{display:none}
-#pane-realtime{overflow:hidden;padding-top:8px}
-.realtime-layout{width:100%;min-height:0;grid-template-columns:minmax(280px,.82fr) minmax(360px,1.18fr);grid-template-rows:minmax(0,1fr);gap:12px;overflow:hidden}
-.realtime-live-panel,.realtime-turn-panel{min-height:0;padding:12px}
+#pane-realtime{width:100%;max-width:100%;min-width:0;overflow:hidden;padding-top:8px}
+.realtime-layout{width:100%;max-width:100%;max-height:100%;min-width:0;min-height:0;grid-template-columns:minmax(280px,.82fr) minmax(360px,1.18fr);grid-template-rows:minmax(0,1fr);gap:12px;overflow:hidden}
+.realtime-live-panel,.realtime-turn-panel{width:100%;max-width:100%;max-height:100%;min-width:0;min-height:0;padding:12px;overflow:hidden}
 .realtime-panel-head{align-items:center;margin-bottom:10px}
 .realtime-modality-summary{display:flex;min-width:0;align-items:center;gap:6px;flex-wrap:nowrap}
-.realtime-stage{width:100%;min-height:190px;max-height:none;aspect-ratio:auto;flex:1 1 auto}
+.realtime-stage{width:100%;max-width:100%;min-width:0;min-height:190px;max-height:none;aspect-ratio:auto;flex:1 1 auto}
 .realtime-video-preview{object-fit:contain;background:#101319}
 .realtime-stage{display:grid;grid-template-rows:minmax(0,1fr) auto;align-items:stretch;justify-content:stretch}
-.realtime-stage .realtime-audio-visual{grid-row:2;z-index:1;width:100%;max-width:none;flex-direction:row;gap:10px;padding:9px 12px;border-radius:0;background:#fff;backdrop-filter:none}
-.realtime-stage .realtime-meter-track{width:auto;min-width:80px;flex:1}
-.realtime-stage #realtime-level-label{flex:0 0 auto;white-space:nowrap}
+.realtime-video-viewport{display:none;position:relative;grid-row:1;min-width:0;min-height:0;overflow:hidden;contain:size layout paint}
+.realtime-stage.has-video .realtime-video-viewport{display:block}
+.realtime-video-viewport .realtime-video-preview{position:absolute;inset:0;width:100%;height:100%;min-width:0;min-height:0}
+.realtime-camera-switch{position:absolute;z-index:4;top:10px;right:10px;display:grid;width:42px;height:42px;padding:0;place-items:center;border:1px solid #ffffff70;border-radius:50%;background:#1118;color:#fff;box-shadow:0 2px 10px #0005;backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);cursor:pointer}
+.realtime-camera-switch:hover:not(:disabled),.realtime-camera-switch:focus-visible{background:#111b;border-color:#fffb;outline:none}
+.realtime-camera-switch:disabled{opacity:.4;cursor:not-allowed}
+.realtime-camera-switch svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.realtime-stage .realtime-audio-visual{grid-row:2;z-index:1;width:100%;max-width:100%;min-width:0;flex-direction:row;gap:10px;padding:9px 12px;overflow:hidden;border-radius:0;background:#fff;backdrop-filter:none}
+.realtime-stage .realtime-meter-track{width:auto;min-width:0;flex:1 1 0}
+.realtime-stage #realtime-level-label{min-width:max-content;flex:0 0 auto;white-space:nowrap}
 .realtime-stage.has-video{background:#101319}
-.realtime-stage.has-video .realtime-video-preview{position:relative;inset:auto;grid-row:1;min-width:0;min-height:0}
 .realtime-controls{width:100%;margin-top:10px;flex-wrap:nowrap;justify-content:space-between;overflow:visible}
 .realtime-config-controls{display:flex;min-width:0;flex:1 1 auto;align-items:center;justify-content:flex-start;gap:8px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none}
 .realtime-config-controls::-webkit-scrollbar{display:none}
@@ -100,7 +106,7 @@
 
 @media(max-width:600px){
   html,body{min-width:320px}
-  .app{height:100dvh;padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));border:0;border-radius:0}
+  .app{height:var(--mobile-viewport-height,100dvh);max-height:var(--mobile-viewport-height,100dvh);padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));border:0;border-radius:0}
   .topbar{gap:6px;margin-bottom:3px;padding-bottom:7px}
   .topbar-primary{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;overflow:visible}
   .topbar-primary .brand{display:none}
@@ -132,24 +138,26 @@
   .text{padding:8px 10px;font-size:.88rem;line-height:1.55}
 
   #pane-realtime{padding-top:4px}
-  .realtime-layout{grid-template-rows:minmax(0,3.2fr) minmax(84px,.8fr);gap:7px}
-  .realtime-live-panel{display:grid;grid-template-rows:auto minmax(0,1fr) auto auto}
+  .realtime-layout{display:flex;height:100%;min-height:0;flex-direction:column;gap:7px}
+  .realtime-live-panel{display:grid;min-height:0;flex:1 1 auto;grid-template-rows:auto minmax(0,1fr) auto auto;overflow:hidden}
+  .realtime-turn-panel{min-height:72px;flex:0 1 clamp(72px,22%,160px);overflow:hidden}
   .realtime-live-panel,.realtime-turn-panel{padding:8px;border-radius:9px;box-shadow:none}
-  .realtime-panel-head{gap:7px;margin-bottom:7px}
-  .realtime-modality-summary{gap:4px}
+  .realtime-panel-head{display:grid;width:auto;min-width:0;grid-template-columns:minmax(0,1fr) max-content;align-items:start;gap:7px;margin-bottom:7px}
+  .realtime-modality-summary{min-width:0;max-width:100%;gap:4px;flex-wrap:wrap}
   .realtime-eyebrow{font-size:.54rem}
   .realtime-capability-row{gap:3px}
-  .realtime-capability{padding:2px 5px;font-size:.52rem}
-  .realtime-status{padding:3px 6px;font-size:.54rem}
+  .realtime-capability{min-width:0;max-width:100%;padding:2px 5px;font-size:.52rem;white-space:normal;overflow-wrap:anywhere}
+  .realtime-status{min-width:max-content;justify-self:end;padding:3px 6px;font-size:.54rem}
   .realtime-status::before{width:6px;height:6px}
-  .realtime-stage{width:auto;height:100%;max-width:100%;min-height:0;aspect-ratio:9/16;justify-self:center;align-self:stretch;border-radius:8px}
-  .realtime-video-preview{object-fit:cover;object-position:center center;background:#101319}
-  .realtime-audio-visual{width:min(230px,76%);gap:4px;padding:6px 10px;font-size:.55rem}
+  .realtime-stage{width:auto;height:100%;max-width:none;max-height:100%;min-width:0;min-height:0;aspect-ratio:auto;justify-self:stretch;align-self:stretch;border-radius:8px}
+  .realtime-video-preview{display:block;max-width:100%;max-height:100%;object-fit:contain;object-position:center center;background:#101319}
+  .realtime-audio-visual{display:grid;width:100%;max-width:100%;grid-template-columns:minmax(0,1fr) max-content;gap:4px;padding:6px 10px;font-size:.55rem}
   .realtime-meter-track{height:8px;padding:2px}
-  .realtime-controls{gap:7px;margin-top:6px;padding-bottom:2px}
+  .realtime-controls{width:auto;min-width:0;gap:7px;margin-top:6px;padding-bottom:2px}
   .realtime-config-controls{gap:5px}
   .realtime-session-button{min-width:68px;height:30px;padding-inline:10px}
-  .realtime-camera-button,.realtime-camera-switch{height:28px;padding:0 8px;font-size:.61rem;white-space:nowrap}
+  .realtime-camera-button{min-height:36px;padding:0 10px;font-size:.63rem;white-space:nowrap}
+  .realtime-camera-switch{top:8px;right:8px;width:40px;height:40px}
   .realtime-vad-profile{height:28px;padding-left:6px;font-size:.57rem}
   .realtime-vad-profile select{max-width:104px;height:22px}
   .realtime-turn-panel .realtime-panel-head{min-height:20px;margin-bottom:2px}
@@ -164,6 +172,14 @@
   .realtime-empty{min-height:72px;font-size:.6rem}
 }
 
-@media(max-width:600px) and (max-height:650px){
-  .realtime-layout{grid-template-rows:minmax(0,3fr) minmax(78px,1fr)}
+@media(orientation:landscape) and (pointer:coarse) and (max-height:600px){
+  #pane-realtime{min-height:0;overflow:hidden}
+  .realtime-layout{display:grid;height:100%;grid-template-columns:minmax(0,1.3fr) minmax(240px,.7fr);grid-template-rows:minmax(0,1fr);gap:7px}
+  .realtime-live-panel,.realtime-turn-panel{min-height:0;padding:7px}
+  .realtime-live-panel{overflow:hidden}
+  .realtime-turn-panel{overflow:hidden}
+  .realtime-stage{min-height:0}
+  .realtime-video-preview{object-fit:contain}
+  .realtime-controls{margin-top:5px}
+  .realtime-turn-panel{display:flex}
 }

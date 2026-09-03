@@ -212,30 +212,33 @@ def test_qwen_realtime_contract_uses_denoised_server_vad_and_extensible_policy()
     assert public["vad"]["client_barge_in"] == {
         "enabled": True,
         "confirmation": "server_vad",
-        "energy_threshold": 0.045,
-        "echo_energy_ratio": 0.65,
+        "energy_threshold": 0.05,
+        "echo_energy_ratio": 0.7,
         "min_speech_ms": 256,
         "mobile": {
-            "energy_threshold": 0.06,
-            "echo_energy_ratio": 0.8,
+            "energy_threshold": 0.065,
+            "echo_energy_ratio": 0.85,
             "min_speech_ms": 320,
         },
     }
     assert public["audio_processing"]["denoise"]["mobile"] == {
-        "high_pass_hz": 140,
-        "min_noise_floor": 0.012,
-        "max_noise_floor": 0.04,
-        "noise_floor_ratio": 2.4,
-        "playback_echo_ratio": 0.25,
-        "playback_echo_max_threshold": 0.035,
+        "input_gain": 1.4,
+        "high_pass_hz": 100,
+        "min_noise_floor": 0.006,
+        "max_noise_floor": 0.018,
+        "noise_floor_ratio": 1.8,
+        "playback_echo_ratio": 0.3,
+        "playback_echo_max_threshold": 0.04,
         "playback_min_energy": 0.008,
         "playback_release_ms": 600,
-        "attenuation": 0.5,
+        "attenuation": 0.65,
     }
-    assert public["audio_processing"]["denoise"]["playback_echo_ratio"] == 0.2
+    assert public["audio_processing"]["denoise"]["input_gain"] == 1.1
+    assert public["audio_processing"]["denoise"]["noise_floor_ratio"] == 2.0
+    assert public["audio_processing"]["denoise"]["playback_echo_ratio"] == 0.25
     assert (
         public["audio_processing"]["denoise"]["playback_echo_max_threshold"]
-        == 0.03
+        == 0.035
     )
     assert public["audio_processing"]["denoise"]["attenuation"] == 0.5
     assert "provider" not in public["vad"]
@@ -256,16 +259,16 @@ def test_qwen_realtime_contract_uses_denoised_server_vad_and_extensible_policy()
         runtime["vad"], client_profile="mobile", requested_profile="auto"
     )
     assert mobile_profile == "noise_resistant"
-    assert mobile_options["threshold"] == 0.72
-    assert mobile_options["negative_threshold"] == 0.52
+    assert mobile_options["threshold"] == 0.75
+    assert mobile_options["negative_threshold"] == 0.55
     assert mobile_options["min_speech_ms"] == 256
     assert mobile_options["min_silence_ms"] == 1280
     desktop_options, desktop_profile = resolve_server_vad_options(
         runtime["vad"], client_profile="desktop", requested_profile="auto"
     )
     assert desktop_profile == "standard"
-    assert desktop_options["threshold"] == 0.62
-    assert desktop_options["negative_threshold"] == 0.42
+    assert desktop_options["threshold"] == 0.65
+    assert desktop_options["negative_threshold"] == 0.45
     assert desktop_options["min_speech_ms"] == 192
     assert desktop_options["min_silence_ms"] == 960
     assert runtime["video"]["provider"] == "sampled_frames"
@@ -590,6 +593,7 @@ def test_qwen_residual_echo_gate_is_capped_and_soft():
         playback_echo_max_threshold: 0.03,
         playback_min_energy: 0.01,
         attenuation: 0.5,
+        input_gain: 1.4,
       }, 16000);
       const tone = (amplitude) => Float32Array.from(
         { length: 2048 },
@@ -599,6 +603,7 @@ def test_qwen_residual_echo_gate_is_capped_and_soft():
       if (!residual.gated || residual.gain !== 0.5) process.exit(20);
       const speech = denoiser.process(tone(0.1), 1.0);
       if (speech.gated || speech.gain !== 1) process.exit(21);
+      if (speech.energy < 0.09) process.exit(22);
     """
     subprocess.run(
         [node, "--input-type=module", "-e", script, str(module)],

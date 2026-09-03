@@ -63,7 +63,7 @@ class Qwen3OmniEntry(EntryImpl):
             auto_start_outer_http=False,
             **kwargs,
         )
-        host, port = self.resolve_entry_bind("0.0.0.0", 8184)
+        host, port = self.resolve_entry_bind("0.0.0.0", 8181)
         self.outer_http_server = HttpServer(host=host, port=port)
         self.mount_webui_http(self.outer_http_server)
         self.outer_http_server.register_route(

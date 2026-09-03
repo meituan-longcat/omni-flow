@@ -3,7 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-: "${OMNI_FLOW_QWEN3_OMNI_URL:=http://127.0.0.1:8184/v1/chat/completions}"
+: "${OMNI_FLOW_QWEN3_OMNI_URL:=http://127.0.0.1:8181/v1/chat/completions}"
 : "${OMNI_FLOW_QWEN3_OMNI_SESSION_ID:=qwen3-omni-test-$(date +%s)-$$}"
 : "${OMNI_FLOW_QWEN3_OMNI_VOICE:=Ethan}"
 : "${OMNI_FLOW_QWEN3_OMNI_MAX_NEW_TOKENS:=64}"

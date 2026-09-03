@@ -4,23 +4,8 @@
 
 export function encodeRealtimeVideoFrame(video, canvas, config = {}) {
   if (!video?.videoWidth || !video?.videoHeight) return null;
-  let sourceX = 0;
-  let sourceY = 0;
-  let sourceWidth = video.videoWidth;
-  let sourceHeight = video.videoHeight;
-  if (config.portrait_crop === true) {
-    const portraitAspect = 9 / 16;
-    const sourceAspect = sourceWidth / sourceHeight;
-    if (sourceAspect > portraitAspect) {
-      const croppedWidth = sourceHeight * portraitAspect;
-      sourceX = (sourceWidth - croppedWidth) / 2;
-      sourceWidth = croppedWidth;
-    } else if (sourceAspect < portraitAspect) {
-      const croppedHeight = sourceWidth / portraitAspect;
-      sourceY = (sourceHeight - croppedHeight) / 2;
-      sourceHeight = croppedHeight;
-    }
-  }
+  const sourceWidth = video.videoWidth;
+  const sourceHeight = video.videoHeight;
   const maxEdge = Math.max(160, Number(config.max_edge || 960));
   const scale = Math.min(
     1,
@@ -32,8 +17,8 @@ export function encodeRealtimeVideoFrame(video, canvas, config = {}) {
   if (!context) return null;
   context.drawImage(
     video,
-    sourceX,
-    sourceY,
+    0,
+    0,
     sourceWidth,
     sourceHeight,
     0,

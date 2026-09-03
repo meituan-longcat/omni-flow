@@ -36,8 +36,8 @@ fi
 : "${LOG_FILE:=${SCRIPT_DIR}/omni_flow.log}"
 export OMNI_FLOW_DAEMON_LOG_FILE="${LOG_FILE}"
 echo "Qwen3-Omni model: ${OMNI_FLOW_MODEL_ROOT}"
-echo "Realtime API: ws://${OMNI_FLOW_ENTRY_HOST:-0.0.0.0}:${OMNI_FLOW_ENTRY_PORT:-8184}/v1/realtime"
-echo "WebUI: OMNI_BACKEND_URL=http://127.0.0.1:${OMNI_FLOW_ENTRY_PORT:-8184} bash omni_flow/deploy/webui/start.sh"
+echo "Realtime API: ws://${OMNI_FLOW_ENTRY_HOST:-0.0.0.0}:${OMNI_FLOW_ENTRY_PORT:-8181}/v1/realtime"
+echo "WebUI: OMNI_BACKEND_URL=http://127.0.0.1:${OMNI_FLOW_ENTRY_PORT:-8181} bash omni_flow/deploy/webui/start.sh"
 echo "Log: ${LOG_FILE}"
 exec bash omni_flow/deploy/launch/start.sh \
   --graph-config "${SCRIPT_DIR}/graph.py" \

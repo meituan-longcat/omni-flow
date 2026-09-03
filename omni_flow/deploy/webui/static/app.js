@@ -1,8 +1,8 @@
 import { installRequestTimeline } from "./request_timeline.js?v=20260804-profile-request-timeline";
 import { installFunctionTrace } from "./function_trace.js?v=20260805-perfetto-retry-60";
 
-import { encodeRealtimeVideoFrame } from "./realtime_media.js?v=20260828-mobile-portrait-crop-v8";
-import { RealtimeAudioDenoiser } from "./realtime_audio.js";
+import { encodeRealtimeVideoFrame } from "./realtime_media.js?v=20260903-mobile-media-fix-v18";
+import { RealtimeAudioDenoiser } from "./realtime_audio.js?v=20260903-mobile-media-fix-v18";
 import {
   PcmWavRecorder,
   RealtimeBargeInGate,
@@ -218,7 +218,31 @@ function asBoolean(value) {
 }
 
 function isPhoneLayout() {
-  return Boolean(window.matchMedia?.("(max-width: 600px) and (pointer: coarse)").matches);
+  if (navigator.userAgentData?.mobile === true) return true;
+  const coarsePointer = Boolean(window.matchMedia?.("(pointer: coarse)").matches);
+  const narrowViewport = Boolean(window.matchMedia?.("(max-width: 600px)").matches);
+  const screenWidth = Number(window.screen?.width || 0);
+  const screenHeight = Number(window.screen?.height || 0);
+  const shortScreenEdge = Math.min(screenWidth, screenHeight);
+  // Keep the mobile capture profile while a phone rotates to landscape. The
+  // viewport alone becomes wider than 600px on many modern phones.
+  return coarsePointer && (narrowViewport || (shortScreenEdge > 0 && shortScreenEdge <= 600));
+}
+
+let viewportSyncFrame = null;
+
+function syncMobileViewportHeight() {
+  if (viewportSyncFrame !== null) cancelAnimationFrame(viewportSyncFrame);
+  viewportSyncFrame = requestAnimationFrame(() => {
+    viewportSyncFrame = null;
+    const viewportHeight = Number(window.visualViewport?.height || window.innerHeight || 0);
+    if (viewportHeight > 0) {
+      document.documentElement.style.setProperty(
+        "--mobile-viewport-height",
+        `${Math.round(viewportHeight)}px`,
+      );
+    }
+  });
 }
 
 function normalizePayloadKey(key) {
@@ -309,7 +333,7 @@ const state = {
   realtimeTransitionQueue: Promise.resolve(),
   realtimeQueue: Promise.resolve(),
   realtimeVideoRequested: false,
-  realtimeCameraFacing: isPhoneLayout() ? "environment" : "user",
+  realtimeCameraFacing: "user",
   realtimeVideoRecorder: null,
   realtimePlaybackQueue: Promise.resolve(),
   realtimeAudioElement: null,
@@ -351,19 +375,21 @@ function realtimeVideoSupported(model = selectedModel()) {
 
 function realtimeAudioConstraints() {
   const supported = navigator.mediaDevices?.getSupportedConstraints?.() || {};
-  const strongDenoise = selectedModel()?.realtime?.audio_processing?.denoise?.enabled === true;
+  const processing = selectedModel()?.realtime?.audio_processing || {};
   const constraints = {
     echoCancellation: true,
     noiseSuppression: true,
-    // AGC raises stationary room noise and residual speaker leakage until it
-    // can cross server VAD thresholds. Speech normalization belongs downstream.
-    autoGainControl: strongDenoise ? false : !isPhoneLayout(),
+    // Mobile microphones vary widely in level. Keep browser AGC enabled and
+    // apply only a modest bounded software gain downstream.
+    autoGainControl: true,
     channelCount: { ideal: 1 },
   };
-  if ((strongDenoise || isPhoneLayout()) && supported.voiceIsolation) {
+  // Voice Isolation can suppress quiet or off-axis speech on phones. Models
+  // must explicitly opt in instead of enabling it for every mobile device.
+  if (processing.voice_isolation === true && supported.voiceIsolation) {
     constraints.voiceIsolation = true;
   }
-  if (strongDenoise && supported.suppressLocalAudioPlayback) {
+  if (processing.suppress_local_audio_playback === true && supported.suppressLocalAudioPlayback) {
     constraints.suppressLocalAudioPlayback = true;
   }
   return constraints;
@@ -378,14 +404,14 @@ function realtimeDeviceProfileOptions(config = {}) {
 }
 
 function realtimeCameraConstraints(facingMode = state.realtimeCameraFacing) {
-  const portrait = isPhoneLayout();
-  const constraints = {
-    width: { ideal: portrait ? 720 : 960 },
-    height: { ideal: portrait ? 1280 : 540 },
+  return {
+    // Ask for a normal camera mode and preserve the sensor's delivered aspect
+    // ratio. Forcing 9:16 makes several Android rear cameras digitally crop.
+    width: { ideal: 1280 },
+    height: { ideal: 720 },
+    frameRate: { ideal: 24, max: 30 },
     facingMode: { ideal: facingMode },
   };
-  if (portrait) constraints.aspectRatio = { ideal: 9 / 16 };
-  return constraints;
 }
 
 async function openFacingCamera(facingMode, releaseCurrent = () => {}) {
@@ -419,7 +445,7 @@ function setRealtimePreviewStream(stream, videoConfig = selectedModel()?.realtim
   if (["user", "environment"].includes(actualFacing)) state.realtimeCameraFacing = actualFacing;
   els.realtimeVideoPreview.srcObject = stream;
   const mirror = state.realtimeCameraFacing === "user" && videoConfig.mirror_preview !== false;
-  els.realtimeVideoPreview.style.transform = mirror ? "scaleX(-1)" : "";
+  els.realtimeVideoPreview.style.transform = track && mirror ? "scaleX(-1)" : "";
   els.realtimeVideoPreview.classList.toggle("hidden", !track);
   els.realtimeStage.classList.toggle("has-video", Boolean(track));
 }
@@ -2006,12 +2032,16 @@ function updateRealtimeControl() {
   els.btnRealtimeCamera.disabled = !controlsEnabled || !videoSupported;
   els.btnRealtimeCamera.setAttribute("aria-pressed", String(state.realtimeVideoRequested));
   els.btnRealtimeCamera.textContent = state.realtimeVideoRequested ? "Disable video" : "Enable video";
-  els.btnRealtimeCameraSwitch.classList.toggle("hidden", !videoSupported || !state.realtimeVideoRequested);
-  els.btnRealtimeCameraSwitch.disabled = !controlsEnabled || !videoSupported;
+  // Keep lens switching on top of the live preview so it does not consume the
+  // narrow mobile control row or look like a camera-mode label.
+  els.btnRealtimeCameraSwitch.classList.toggle(
+    "hidden",
+    !videoSupported || !state.realtimeVideoRequested,
+  );
+  els.btnRealtimeCameraSwitch.disabled = !controlsEnabled || !videoSupported || !state.realtimeVideoRequested;
   const cameraSwitchLabel = state.realtimeCameraFacing === "environment"
     ? "Switch to front camera"
     : "Switch to rear camera";
-  els.btnRealtimeCameraSwitch.textContent = "Flip";
   els.btnRealtimeCameraSwitch.title = cameraSwitchLabel;
   els.btnRealtimeCameraSwitch.setAttribute("aria-label", cameraSwitchLabel);
 
@@ -3909,10 +3939,7 @@ class NativePcmDuplex {
     this.videoTimer = window.setInterval(() => {
       if (this.stopping || this.websocket?.readyState !== WebSocket.OPEN) return;
       const video = els.realtimeVideoPreview;
-      const encoded = encodeRealtimeVideoFrame(video, canvas, {
-        ...this.config.video,
-        portrait_crop: isPhoneLayout(),
-      });
+      const encoded = encodeRealtimeVideoFrame(video, canvas, this.config.video);
       if (encoded) this.websocket.send(JSON.stringify({
         type: "input_video_frame.append",
         format: "jpeg",
@@ -3927,10 +3954,7 @@ class NativePcmDuplex {
     const currentTracks = this.stream.getVideoTracks();
     if (enabled) {
       if (currentTracks.some((track) => track.readyState === "live")) return;
-      const camera = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: realtimeCameraConstraints(),
-      });
+      const camera = await openFacingCamera(state.realtimeCameraFacing);
       const track = camera.getVideoTracks()[0];
       if (!track || this.stopping) {
         camera.getTracks().forEach((item) => item.stop());
@@ -3947,8 +3971,7 @@ class NativePcmDuplex {
       this.stream.removeTrack(track);
       track.stop();
     }
-    els.realtimeVideoPreview.srcObject = null;
-    els.realtimeVideoPreview.classList.add("hidden");
+    setRealtimePreviewStream(null);
     // Drop frames sampled before Disable video. This changes only the visual
     // input buffer; the realtime socket, audio turn and model KV stay alive.
     if (this.websocket?.readyState === WebSocket.OPEN) {
@@ -4256,8 +4279,7 @@ async function applyRealtimeState(enabled) {
   const previousVad = state.realtimeVad;
   state.realtimeVad = null;
   if (previousVad) await previousVad.stop();
-  els.realtimeVideoPreview.srcObject = null;
-  els.realtimeVideoPreview.classList.add("hidden");
+  setRealtimePreviewStream(null);
 
   if (!enabled) {
     stopRealtimePlayback();
@@ -4386,10 +4408,7 @@ async function toggleRealtimeVideo() {
     await state.realtimeDuplex.setVideoEnabled(enabled);
   } else if (state.realtime) {
     if (enabled) {
-      const camera = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: realtimeCameraConstraints(),
-      });
+      const camera = await openFacingCamera(state.realtimeCameraFacing);
       setRealtimePreviewStream(camera);
       state.realtimeVideoRecorder = new VadVideoRecorder(camera);
     } else {
@@ -4398,8 +4417,7 @@ async function toggleRealtimeVideo() {
       if (recorder) await recorder.stop();
       const camera = els.realtimeVideoPreview.srcObject;
       camera?.getTracks?.().forEach((track) => track.stop());
-      els.realtimeVideoPreview.srcObject = null;
-      els.realtimeVideoPreview.classList.add("hidden");
+      setRealtimePreviewStream(null);
     }
   }
   state.realtimeVideoRequested = enabled;
@@ -4490,6 +4508,11 @@ async function clearRealtimeTurns() {
 }
 
 function bindEvents() {
+  syncMobileViewportHeight();
+  window.addEventListener("resize", syncMobileViewportHeight, { passive: true });
+  window.addEventListener("orientationchange", syncMobileViewportHeight, { passive: true });
+  window.visualViewport?.addEventListener("resize", syncMobileViewportHeight, { passive: true });
+
   els.btnEntryConnect.addEventListener("click", () => {
     if (state.entryConnected) {
       disconnectEntry();

@@ -258,8 +258,8 @@ entry:
         onnx: true
         # Match MiniCPM's speaker-safe desktop profile. Short playback leakage
         # and stationary noise must not be accepted as a user utterance.
-        threshold: 0.62
-        negative_threshold: 0.42
+        threshold: 0.65
+        negative_threshold: 0.45
         min_speech_ms: 192
         # Avoid splitting a natural mid-sentence pause into a second turn
         # while the first half has already started model generation.
@@ -270,8 +270,8 @@ entry:
         # Phone auto resolves here. Require sustained high-confidence speech
         # before noise or handling sounds can interrupt model playback.
         noise_resistant:
-          threshold: 0.72
-          negative_threshold: 0.52
+          threshold: 0.75
+          negative_threshold: 0.55
           min_speech_ms: 256
           min_silence_ms: 1280
       # Auto/standard/noise-resistant presets are resolved by the shared

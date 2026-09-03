@@ -37,6 +37,10 @@ export class RealtimeAudioDenoiser {
       1,
       Math.max(0, finiteNumber(config.attenuation, 0.03)),
     );
+    this.inputGain = Math.min(
+      3,
+      Math.max(0.5, finiteNumber(config.input_gain, 1)),
+    );
     this.noiseFloor = this.minNoiseFloor;
     this.gain = 1;
     this.previousInput = 0;
@@ -80,8 +84,9 @@ export class RealtimeAudioDenoiser {
         : sample;
       this.previousInput = sample;
       this.previousOutput = filtered;
-      output[index] = filtered;
-      energySquared += filtered * filtered;
+      const amplified = Math.max(-1, Math.min(1, filtered * this.inputGain));
+      output[index] = amplified;
+      energySquared += amplified * amplified;
     }
 
     const frameEnergy = Math.sqrt(energySquared / input.length);

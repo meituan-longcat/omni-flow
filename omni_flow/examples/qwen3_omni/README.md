@@ -244,7 +244,7 @@ can be overridden with `OMNI_FLOW_QWEN3_OMNI_*` environment variables.
 Equivalent single request:
 
 ```bash
-curl http://127.0.0.1:8184/v1/chat/completions \
+curl http://127.0.0.1:8181/v1/chat/completions \
   -H 'Content-Type: application/json' \
   -d '{
     "model": "Qwen/Qwen3-Omni-30B-A3B-Instruct",

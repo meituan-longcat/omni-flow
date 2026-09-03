@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -423,20 +425,26 @@ def test_realtime_capture_applies_playback_aware_denoising():
     denoiser = (static_dir / "realtime_audio.js").read_text(encoding="utf-8")
     html = (static_dir / "index.html").read_text(encoding="utf-8")
 
-    assert 'import { RealtimeAudioDenoiser } from "./realtime_audio.js"' in source
-    assert "autoGainControl: strongDenoise ? false : !isPhoneLayout()" in source
+    assert 'import { RealtimeAudioDenoiser } from "./realtime_audio.js?v=' in source
+    assert "autoGainControl: true" in source
     assert "supported.voiceIsolation" in source
     assert "supported.suppressLocalAudioPlayback" in source
+    assert "processing.voice_isolation === true" in source
+    assert "processing.suppress_local_audio_playback === true" in source
     assert "new RealtimeAudioDenoiser(" in source
     assert "realtimeDeviceProfileOptions(config.audio_processing?.denoise)" in source
     assert "realtimeDeviceProfileOptions(config.vad?.client_barge_in)" in source
     assert "this.denoiser.process(resampled, playbackEnergy)" in source
     assert "function realtimeCameraConstraints(facingMode = state.realtimeCameraFacing)" in source
-    assert "constraints.aspectRatio = { ideal: 9 / 16 }" in source
+    assert "aspectRatio" not in source.split("function realtimeCameraConstraints", 1)[1].split("async function openFacingCamera", 1)[0]
+    assert "width: { ideal: 1280 }" in source
+    assert "height: { ideal: 720 }" in source
     assert "const base = realtimeCameraConstraints(facingMode)" in source
     assert 'state.realtime ? "Stop" : "Start"' in source
-    assert 'els.btnRealtimeCameraSwitch.textContent = "Flip"' in source
+    assert '!videoSupported || !state.realtimeVideoRequested' in source
     assert 'setAttribute("aria-label", cameraSwitchLabel)' in source
+    assert 'class="realtime-camera-switch hidden"' in html
+    assert '<svg viewBox="0 0 24 24" aria-hidden="true">' in html
     assert "export class RealtimeAudioDenoiser" in denoiser
     assert "referenceEnergy * this.playbackEchoRatio" in denoiser
     assert "this.playbackEchoMaxThreshold" in denoiser
@@ -445,6 +453,7 @@ def test_realtime_capture_applies_playback_aware_denoising():
 
     styles = (static_dir / "styles.css").read_text(encoding="utf-8")
     mobile = styles.split("@media(max-width:600px){", 1)[1]
+    assert ".realtime-camera-switch{position:absolute;z-index:4;top:10px;right:10px;display:grid;width:42px;height:42px" in styles
     assert 'class="realtime-config-controls"' in html
     assert '<span class="realtime-eyebrow">INPUT</span>' in html
     assert '<span class="realtime-eyebrow">OUTPUT</span>' in html
@@ -459,18 +468,69 @@ def test_realtime_capture_applies_playback_aware_denoising():
     assert ".realtime-session-button{min-width:84px;margin-left:auto" in styles
     assert ".realtime-controls .btn{white-space:nowrap}" in styles
     assert ".realtime-config-controls{gap:5px}" in mobile
-    assert ".realtime-video-preview{object-fit:cover;object-position:center center;background:#101319}" in mobile
+    assert ".realtime-video-preview{display:block;max-width:100%;max-height:100%;object-fit:contain;object-position:center center;background:#101319}" in mobile
     assert ".realtime-stage{display:grid;grid-template-rows:minmax(0,1fr) auto" in styles
     assert ".realtime-stage .realtime-audio-visual{grid-row:2" in styles
     assert 'els.realtimeStage.classList.toggle("has-video", Boolean(track))' in source
-    assert ".realtime-layout{grid-template-rows:minmax(0,3.2fr) minmax(84px,.8fr)" in mobile
-    assert ".realtime-live-panel{display:grid;grid-template-rows:auto minmax(0,1fr) auto auto}" in mobile
-    assert ".realtime-stage{width:auto;height:100%;max-width:100%;min-height:0;aspect-ratio:9/16;justify-self:center;align-self:stretch" in mobile
+    assert 'class="realtime-video-viewport"' in html
+    assert ".realtime-video-viewport{display:none;position:relative;grid-row:1;min-width:0;min-height:0;overflow:hidden;contain:size layout paint}" in styles
+    assert ".realtime-stage.has-video .realtime-video-viewport{display:block}" in styles
+    assert ".realtime-video-viewport .realtime-video-preview{position:absolute;inset:0;width:100%;height:100%;min-width:0;min-height:0}" in styles
+    assert ".realtime-stage .realtime-meter-track{width:auto;min-width:0;flex:1 1 0}" in styles
+    assert ".realtime-stage #realtime-level-label{min-width:max-content;flex:0 0 auto;white-space:nowrap}" in styles
+    assert ".realtime-audio-visual{display:grid;width:100%;max-width:100%;grid-template-columns:minmax(0,1fr) max-content" in mobile
+    assert ".realtime-panel-head{display:grid;width:auto;min-width:0;grid-template-columns:minmax(0,1fr) max-content" in mobile
+    assert ".realtime-modality-summary{min-width:0;max-width:100%;gap:4px;flex-wrap:wrap}" in mobile
+    assert ".realtime-capability{min-width:0;max-width:100%" in mobile
+    assert ".realtime-status{min-width:max-content;justify-self:end" in mobile
+    assert ".realtime-layout{display:flex;height:100%;min-height:0;flex-direction:column" in mobile
+    assert ".realtime-live-panel{display:grid;min-height:0;flex:1 1 auto;grid-template-rows:auto minmax(0,1fr) auto auto;overflow:hidden}" in mobile
+    assert ".realtime-turn-panel{min-height:72px;flex:0 1 clamp(72px,22%,160px);overflow:hidden}" in mobile
+    assert ".realtime-stage{width:auto;height:100%;max-width:none;max-height:100%;min-width:0;min-height:0;aspect-ratio:auto;justify-self:stretch;align-self:stretch" in mobile
+    assert ".realtime-controls{width:auto;min-width:0;gap:7px" in mobile
+    assert "--mobile-viewport-height" in source
+    assert "window.visualViewport?.height" in source
+    assert 'window.visualViewport?.addEventListener("resize", syncMobileViewportHeight' in source
     assert ":has(.realtime-video-preview:not(.hidden))" not in mobile
     media = (static_dir / "realtime_media.js").read_text(encoding="utf-8")
-    assert "config.portrait_crop === true" in media
-    assert "sourceX = (sourceWidth - croppedWidth) / 2" in media
-    assert "portrait_crop: isPhoneLayout()" in source
+    assert "portrait_crop" not in media
+    assert "portrait_crop: isPhoneLayout()" not in source
+    assert "const sourceWidth = video.videoWidth" in media
+
+
+def test_realtime_video_encoder_preserves_camera_aspect_ratio():
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node.js is required for the browser media test")
+    module = Path(__file__).parent / "static/realtime_media.js"
+    script = r"""
+      import { readFile } from "node:fs/promises";
+      import process from "node:process";
+      const source = await readFile(process.argv[1], "utf8");
+      const encoded = Buffer.from(source).toString("base64");
+      const { encodeRealtimeVideoFrame } = await import(`data:text/javascript;base64,${encoded}`);
+      const calls = [];
+      const context = { drawImage: (...args) => calls.push(args) };
+      const canvas = {
+        width: 0,
+        height: 0,
+        getContext: () => context,
+        toDataURL: () => "data:image/jpeg;base64,frame",
+      };
+      const video = { videoWidth: 1920, videoHeight: 1080 };
+      const result = encodeRealtimeVideoFrame(video, canvas, { max_edge: 960 });
+      if (result !== "frame") process.exit(10);
+      if (canvas.width !== 960 || canvas.height !== 540) process.exit(11);
+      const draw = calls[0];
+      if (!draw || draw[1] !== 0 || draw[2] !== 0) process.exit(12);
+      if (draw[3] !== 1920 || draw[4] !== 1080) process.exit(13);
+    """
+    subprocess.run(
+        [node, "--input-type=module", "-e", script, str(module)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
 
 
 def test_realtime_proxy_recovers_one_accidental_query_encoding_layer(

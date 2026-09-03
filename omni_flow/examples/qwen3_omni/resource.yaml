@@ -71,4 +71,4 @@ resources:
           ray_actor_options:
             env_vars:
               OMNI_FLOW_ENTRY_HOST: "0.0.0.0"
-              OMNI_FLOW_ENTRY_PORT: "8184"
+              OMNI_FLOW_ENTRY_PORT: "8181"
