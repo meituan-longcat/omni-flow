@@ -1,0 +1,9 @@
+{
+  "schema_version": "1.0",
+  "cases": [
+    {"id": "official-agibot-supermarket-seed-100", "media": "assets/example_action_fd_agibotworld_first_frame.png", "prompt": "pick up items in the supermarket", "action_file": "assets/example_action_fd_agibotworld_action_chunks.json", "action_chunk_index": 0},
+    {"id": "official-agibot-supermarket-seed-101", "media": "assets/example_action_fd_agibotworld_first_frame.png", "prompt": "continue the supermarket pickup task", "action_file": "assets/example_action_fd_agibotworld_action_chunks.json", "action_chunk_index": 0},
+    {"id": "official-agibot-supermarket-seed-102", "media": "assets/example_action_fd_agibotworld_first_frame.png", "prompt": "move toward and pick up the supermarket item", "action_file": "assets/example_action_fd_agibotworld_action_chunks.json", "action_chunk_index": 0},
+    {"id": "official-agibot-supermarket-seed-103", "media": "assets/example_action_fd_agibotworld_first_frame.png", "prompt": "predict the next state of the supermarket pickup", "action_file": "assets/example_action_fd_agibotworld_action_chunks.json", "action_chunk_index": 0}
+  ]
+}

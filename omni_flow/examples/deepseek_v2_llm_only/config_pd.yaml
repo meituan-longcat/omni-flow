@@ -6,46 +6,56 @@ timeline:
     max_spans_per_trace: 16384
 
 llm:
+  max_running_requests: auto
+  preprocess:
+    threads: 4
+    template_mode: rust
   backend_params:
     model_path: ${OMNI_FLOW_MODEL_ROOT}
     json_model_override_args:
       omni_architectures: ${OMNI_FLOW_ARCHITECTURES}
-    nnodes: 1
     tensor_parallel_size: ${OMNI_FLOW_DECODE_TP}
+    pp_size: ${OMNI_FLOW_DECODE_PP}
+    dcp_size: ${OMNI_FLOW_DECODE_CP}
+    attn_dp_size: ${OMNI_FLOW_DECODE_ATTN_DP}
     dp_size: 1
     ep_size: 1
     trust_remote_code:
-    max_total_tokens: 49152
+
     max_prefill_tokens: 999999
-    dist_init_addr: "127.0.0.1:4000"
-    chunked_prefill_size: 4096
-    page_size: 64
+    chunked_prefill_size: 8192
+    page_size: ${OMNI_FLOW_DECODE_PAGE_SIZE}
     mem_fraction_static: 0.75
-    max_running_requests: 32
-    # Decode may join an in-flight CPU-L2 preload for long MMLU prefixes. The
-    # default 10s budget is shorter than this deployment's 30s offload and 60s
-    # remote-copy contracts, causing a healthy transfer to surface as a
-    # PageAllocationMissError. Keep one bounded end-to-end budget aligned with
-    # the slowest configured transfer operation.
-    kv_allocation_timeout: 60
+    # Bound resident KV on two-GPU hosts; native CPU cache tiers scale with it.
+    # This still covers the lifecycle probe's approximately 80K-token request.
+    max_total_tokens: 131072
+    max_running_requests: 64
     schedule_conservativeness: 5
-    attention_backend: triton
+    attention_backend: ${OMNI_FLOW_DECODE_ATTENTION_BACKEND}
     decode_log_interval: 20
-    watchdog_timeout: 9999999
     disable-piecewise-cuda-graph:
-    cuda_graph_max_bs: 16
+    # Cover the configured 64-request execution capacity.
+    cuda_graph_max_bs: 64
     request_cache_config:
       request_cache_name_dtype_dim: []
       request_cache_input_names: []
       request_cache_output_names: []
       request_cache_server_output_names: []
-      request_cache_feedback_names: []
 
 llm_prefill:
+  max_running_requests: auto
   __extends__: llm
   backend_params:
     tensor_parallel_size: ${OMNI_FLOW_PREFILL_TP}
-    dist_init_addr: "127.0.0.1:4001"
+    pp_size: ${OMNI_FLOW_PREFILL_PP}
+    dcp_size: 1
+    page_size: ${OMNI_FLOW_PREFILL_PAGE_SIZE}
+    attention_backend: ${OMNI_FLOW_PREFILL_ATTENTION_BACKEND}
+    max_running_requests: ${OMNI_FLOW_PREFILL_ENGINE_MAX_REQUESTS}
+    attn_cp_size: ${OMNI_FLOW_PREFILL_CP}
+    enable_prefill_cp: ${OMNI_FLOW_PREFILL_ENABLE_CP}
+    cp_strategy: ${OMNI_FLOW_PREFILL_CP_STRATEGY}
+    attn_dp_size: ${OMNI_FLOW_PREFILL_ATTN_DP}
 
 entry:
-  max_running_requests: 32
+  max_running_requests: 64

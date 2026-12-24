@@ -9,6 +9,7 @@ import torch
 import torch.nn as nn
 
 from .parallel import TensorParallelContext
+from .backend import tensor_parallel_context
 from .weights import load_named_weights
 
 
@@ -22,7 +23,7 @@ class ParallelModule(nn.Module):
 
     def __init__(self, *, context: Optional[TensorParallelContext] = None) -> None:
         super().__init__()
-        self.tp_context = context or TensorParallelContext()
+        self.tp_context = tensor_parallel_context(context)
 
     def load_weights(
         self,

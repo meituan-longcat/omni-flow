@@ -1,12 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
 """Common request and rolling-history contracts for diffusion world models."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Mapping, Sequence
+from typing import TYPE_CHECKING, Any, Mapping, Sequence
 
-import torch
+if TYPE_CHECKING:
+    import torch
 
 
 class WorldModelMode(str, Enum):
@@ -52,8 +54,23 @@ def action_tensor(
     max_dim: int,
     expected_length: int | None = None,
     pad: bool = True,
-) -> tuple[torch.Tensor, int]:
+) -> tuple["torch.Tensor", int]:
     """Validate one finite ``[T,D]`` action chunk and optionally right-pad D."""
+
+    # The history/mode contracts are control-plane safe; tensor execution is
+    # imported only when an action payload is normalized.
+    import torch
+
+    if isinstance(max_dim, bool) or not isinstance(max_dim, int) or max_dim <= 0:
+        raise ValueError("max_dim must be a positive integer")
+    if expected_length is not None and (
+        isinstance(expected_length, bool)
+        or not isinstance(expected_length, int)
+        or expected_length <= 0
+    ):
+        raise ValueError("expected_length must be a positive integer")
+    if not isinstance(pad, bool):
+        raise ValueError("pad must be a boolean")
 
     tensor = (
         value.detach().float()
@@ -92,6 +109,32 @@ class WorldModelHistoryWindow:
     frame_timestamps_ms: tuple[int, ...] = ()
     attributes: Mapping[str, Any] = field(default_factory=dict)
 
+    def __post_init__(self) -> None:
+        for name in ("turn", "frame_count", "action_count"):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                raise ValueError(f"{name} must be a non-negative integer")
+        for name in ("max_frames", "max_actions"):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+                raise ValueError(f"{name} must be a positive integer")
+        if self.frame_count > self.max_frames or self.action_count > self.max_actions:
+            raise ValueError("world-model history count exceeds its window")
+        timestamps = tuple(self.frame_timestamps_ms)
+        if len(timestamps) > self.max_frames or any(
+            isinstance(item, bool) or not isinstance(item, int) or item < 0
+            for item in timestamps
+        ):
+            raise ValueError("frame_timestamps_ms is invalid")
+        if len(timestamps) > self.frame_count:
+            raise ValueError("timestamps cannot exceed frame_count")
+        if not isinstance(self.attributes, Mapping) or not all(
+            isinstance(key, str) for key in self.attributes
+        ):
+            raise ValueError("attributes must be a string-keyed mapping")
+        object.__setattr__(self, "frame_timestamps_ms", timestamps)
+        object.__setattr__(self, "attributes", dict(self.attributes))
+
     def append(
         self,
         *,
@@ -99,15 +142,27 @@ class WorldModelHistoryWindow:
         action_count: int = 0,
         attributes: Mapping[str, Any] | None = None,
     ) -> "WorldModelHistoryWindow":
+        if (
+            isinstance(action_count, bool)
+            or not isinstance(action_count, int)
+            or action_count < 0
+        ):
+            raise ValueError("action_count must be a non-negative integer")
+        raw_timestamps = tuple(frame_timestamps_ms)
+        if any(
+            isinstance(item, bool) or not isinstance(item, int) or item < 0
+            for item in raw_timestamps
+        ):
+            raise ValueError("frame_timestamps_ms must contain non-negative integers")
         timestamps = (
-            self.frame_timestamps_ms + tuple(int(item) for item in frame_timestamps_ms)
+            self.frame_timestamps_ms + raw_timestamps
         )[-self.max_frames :]
         merged = dict(self.attributes)
         merged.update(dict(attributes or {}))
         return WorldModelHistoryWindow(
             turn=self.turn + 1,
             frame_count=min(
-                self.max_frames, self.frame_count + len(frame_timestamps_ms)
+                self.max_frames, self.frame_count + len(raw_timestamps)
             ),
             action_count=min(self.max_actions, self.action_count + int(action_count)),
             max_frames=self.max_frames,
@@ -117,9 +172,9 @@ class WorldModelHistoryWindow:
         )
 
 
-__all__ = [
+__all__ = (
     "WorldModelHistoryWindow",
     "WorldModelMode",
     "action_tensor",
     "normalize_world_model_mode",
-]
+)

@@ -1,0 +1,78 @@
+{
+  "baseline_key": "cosmos3--gpu--edge_local--accuracy--diffusion_v2_official_i2v_ab",
+  "dimensions": {
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "accuracy",
+    "model": "cosmos3",
+    "model_revision": "9eff1178c4e6dcbed1e27c8113109a6cd6d3706e;nano=411f42a8fdfb8c5b2583cb8786e0938f49796eaa",
+    "platform": "gpu",
+    "run_ids": [
+      "official_i2v_c4_distinct"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "diffusion_v2_official_i2v_ab",
+    "topology": "edge_local",
+    "variant": "edge_local",
+    "workload_profile": "release"
+  },
+  "git_sha": "d1afed87c1dd23dfe1e8b46ea7bce5e92c9747f6",
+  "kind": "accuracy",
+  "metadata": {
+    "authorization": "如果缺失基线的，按照当前环境执行结果补齐基线",
+    "git_sha_role": "baseline import revision; source execution revision is unverified unless recorded",
+    "independent_regression_validated": false,
+    "initialization": "user_authorized_current_environment_missing_baseline",
+    "protected_master_eligible": false,
+    "source_files": {
+      "0": {
+        "original_path": "artifacts/ci/cbh-cosmos-i2v-retry-20260912/models/cosmos3/cosmos3-edge_local-7f93d48ac3/cbh-cosmos-i2v-retry-20260912.cosmos3-edge_local-7f93d48ac3/summary.json",
+        "path": "artifacts/ci/cbh-completion-20260912/baseline-evidence/cbh-cosmos-i2v-retry-20260912/cosmos3--gpu--edge_local--accuracy--diffusion_v2_official_i2v_ab/000-summary.json",
+        "sha256": "9a8f182d418a651a438b4548000b791ec748c157653f6a6b6cebc5c63d4cdee4"
+      },
+      "1": {
+        "original_path": "artifacts/ci/cbh-cosmos-i2v-retry-20260912/models/cosmos3/cosmos3-edge_local-7f93d48ac3/cbh-cosmos-i2v-retry-20260912.cosmos3-edge_local-7f93d48ac3/plan.json",
+        "path": "artifacts/ci/cbh-completion-20260912/baseline-evidence/cbh-cosmos-i2v-retry-20260912/cosmos3--gpu--edge_local--accuracy--diffusion_v2_official_i2v_ab/001-plan.json",
+        "sha256": "b27b866e7ae79c9f21a657c4706bec9f55057e89a84605ed6cea5133279ad8e0"
+      },
+      "2": {
+        "original_path": "artifacts/ci/cbh-cosmos-i2v-retry-20260912/models/cosmos3/cosmos3-edge_local-7f93d48ac3/cbh-cosmos-i2v-retry-20260912.cosmos3-edge_local-7f93d48ac3/cases/cosmos3/edge_local/quality/diffusion_v2_official_i2v_ab/official_i2v_c4_distinct/iteration-001/case/metrics/evaluations.json",
+        "path": "artifacts/ci/cbh-completion-20260912/baseline-evidence/cbh-cosmos-i2v-retry-20260912/cosmos3--gpu--edge_local--accuracy--diffusion_v2_official_i2v_ab/002-evaluations.json",
+        "sha256": "c187086e1c572cc2f00dc9936ed11e216da3944f156944fd370d3b854f4c7500"
+      }
+    },
+    "source_git_sha": null,
+    "source_run_id": "cbh-cosmos-i2v-retry-20260912.cosmos3-edge_local-7f93d48ac3"
+  },
+  "metric_policies": {
+    "cosmos3_official_i2v_ab": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "score"
+    }
+  },
+  "metrics": {
+    "cosmos3_official_i2v_ab": {
+      "count": 1,
+      "score": 0.5
+    }
+  },
+  "schema_version": "2.0"
+}

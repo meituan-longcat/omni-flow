@@ -20,7 +20,7 @@
 # --chunked-prefill-size 调大到覆盖整个 prompt（或用不触发 chunk 的长度）。
 
 set -u
-URL="http://127.0.0.1:8181/request"
+URL="http://127.0.0.1:8181/v1/chat/completions"
 SESSION_ID="long-prefill-$(date +%s)"
 REPEAT="${1:-200}"
 
@@ -36,9 +36,7 @@ LONG_MESSAGE="${LONG_MESSAGE}Summarize the passage above in one sentence."
 echo "REPEAT=${REPEAT}  approx_chars=${#LONG_MESSAGE}  (~$(( ${#LONG_MESSAGE} / 4 )) tokens)"
 
 # Round 0：长 prefill，只出 1 个 token（专注 prefill 阶段）。
-curl -sS -X POST "$URL" \
-  -H "Content-Type: application/json" \
-  -d @- <<EOF | head -c 400
+python3 omni_flow/examples/tools/openai_chat_client.py --url "$URL" <<EOF | head -c 400
 {
   "name": "send_request",
   "meta": { "session_id": "$SESSION_ID" },

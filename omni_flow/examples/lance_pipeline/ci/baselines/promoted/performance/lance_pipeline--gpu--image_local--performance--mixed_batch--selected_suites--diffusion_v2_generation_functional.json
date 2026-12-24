@@ -1,0 +1,137 @@
+{
+  "baseline_key": "lance_pipeline--gpu--image_local--performance--mixed_batch--selected_suites--diffusion_v2_generation_functional",
+  "dimensions": {
+    "batch_parallel_runs": 1,
+    "batch_scope": [
+      "selected_suites",
+      "diffusion_v2_generation_functional"
+    ],
+    "batch_suites": [
+      "diffusion_v2_generation_functional"
+    ],
+    "batch_workload": [
+      {
+        "declared_samples": 4,
+        "iteration": 1,
+        "run": "text_to_image_c4_distinct",
+        "suite": "diffusion_v2_generation_functional"
+      }
+    ],
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "lance_pipeline",
+    "model_revision": "7395315758865e6f56ab87ad06a88c7ac172f056",
+    "platform": "gpu",
+    "run_ids": [
+      "all_benchmarks"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "mixed_batch",
+    "topology": "image_local",
+    "variant": "image_local",
+    "workload_profile": "standard"
+  },
+  "git_sha": "d1afed87c1dd23dfe1e8b46ea7bce5e92c9747f6",
+  "kind": "performance",
+  "metadata": {
+    "git_sha_role": "import revision; execution SHA is unverified unless recorded separately",
+    "independent_regression_validated": false,
+    "initialization": "user_authorized_current_measurements",
+    "protected_master_eligible": false,
+    "source_files": {
+      "aggregate": {
+        "path": "artifacts/ci/visual-lance-functional-20260912/models/lance_pipeline/lance_pipeline-9526ee7d29/visual-lance-functional-20260912.lance_pipeline-9526ee7d29/aggregate/mixed_batch/image_local.json",
+        "sha256": "04a95bb8446ade08a502cf847c956ac4458bcd490da9d7e613608b810ae55af4"
+      },
+      "evaluation_0": {
+        "path": "artifacts/ci/visual-lance-functional-20260912/models/lance_pipeline/lance_pipeline-9526ee7d29/visual-lance-functional-20260912.lance_pipeline-9526ee7d29/cases/lance_pipeline/image_local/smoke/diffusion_v2_generation_functional/text_to_image_c4_distinct/iteration-001/case/metrics/evaluations.json",
+        "sha256": "b2c9f8a302dade6bf4696a16eb42727dae837803b09b1c282ffb67da025ccd34"
+      },
+      "plan": {
+        "path": "artifacts/ci/visual-lance-functional-20260912/models/lance_pipeline/lance_pipeline-9526ee7d29/visual-lance-functional-20260912.lance_pipeline-9526ee7d29/plan.json",
+        "sha256": "1714d1cdce07339efc39cb3027f2011075fa0dc07d8cf9944411d195e1c0cdbd"
+      },
+      "schedule": {
+        "path": "artifacts/ci/visual-lance-functional-20260912/models/lance_pipeline/lance_pipeline-9526ee7d29/visual-lance-functional-20260912.lance_pipeline-9526ee7d29/execution/schedule.json",
+        "sha256": "6806ef28356eb7d06ec510fbac215ce6919886a67a5e91f44086db70dd74d11b"
+      },
+      "summary": {
+        "path": "artifacts/ci/visual-lance-functional-20260912/models/lance_pipeline/lance_pipeline-9526ee7d29/visual-lance-functional-20260912.lance_pipeline-9526ee7d29/summary.json",
+        "sha256": "33e0ad9eb6e8e926f1752f6bc0c63cd7b80eafadb73084d091f80debbebff1dd"
+      }
+    },
+    "source_git_sha": null,
+    "source_run_id": "visual-lance-functional-20260912.lance_pipeline-9526ee7d29",
+    "source_run_verdict": "passed",
+    "source_worktree_cleanliness": "unverified"
+  },
+  "metric_policies": {
+    "mixed_batch_duration_ms": {
+      "direction": "lower",
+      "required": true,
+      "statistic": "p50"
+    },
+    "mixed_batch_throughput_requests_s": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "p50"
+    },
+    "success_rate": {
+      "direction": "neutral",
+      "minimum": 1.0,
+      "required": true,
+      "statistic": "value"
+    }
+  },
+  "metrics": {
+    "mixed_batch_duration_ms": {
+      "count": 1,
+      "max": 24168.775103986263,
+      "mean": 24168.775103986263,
+      "min": 24168.775103986263,
+      "p50": 24168.775103986263,
+      "p95": 24168.775103986263,
+      "p99": 24168.775103986263,
+      "value": 24168.775103986263
+    },
+    "mixed_batch_throughput_requests_s": {
+      "count": 1,
+      "max": 0.1655028019744477,
+      "mean": 0.1655028019744477,
+      "min": 0.1655028019744477,
+      "p50": 0.1655028019744477,
+      "p95": 0.1655028019744477,
+      "p99": 0.1655028019744477,
+      "value": 0.1655028019744477
+    },
+    "success_rate": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    }
+  },
+  "schema_version": "2.0"
+}

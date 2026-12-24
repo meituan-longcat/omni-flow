@@ -1,6 +1,6 @@
-# DeepSeek-V2 LLM Only CPU 绑核配置指南
+# 自动 CPU 绑核（CPU Affinity）配置指南
 
-本文说明 DeepSeek-V2 LLM Only 示例的自动 CPU affinity 实现。启动器会在每个 Ray 物理节点上检测有效 cpuset、物理核、SMT sibling、CPU NUMA 节点以及 NVIDIA GPU NUMA 节点，再按照 `resource.yaml` 中声明的百分比生成互不重叠的 CPU-list。迁移到 CPU 数量、NUMA 拓扑或容器 cpuset 不同的机器时，不再需要复制固定 CPU 编号。
+本文说明通用的自动 CPU affinity 实现（适用于所有模型与 GPU/NPU 加速卡部署）。启动器会在每个物理节点上检测有效 cpuset、物理核、SMT sibling、CPU NUMA 节点以及加速卡 NUMA 节点（NVIDIA GPU 通过 `nvidia-smi` / sysfs，Ascend NPU 通过 `npu-smi` / sysfs），再按照 `resource.yaml` 中声明的权重生成 CPU-list。基础分配优先避免重叠，随后按 `reuse_factor` 扩大可用集合。迁移到 CPU 数量、NUMA 拓扑或容器 cpuset 不同的机器时，不再需要复制固定 CPU 编号。
 
 ## 1. 配置入口
 
@@ -12,6 +12,7 @@
 cpu_affinity:
   enabled: true
   reserve_percent: 16.6666667
+  reuse_factor: 2
   percentages:
     llm: 53.3333333
     memory_manager: 33.3333333
@@ -21,14 +22,25 @@ cpu_affinity:
 
 配置语义：
 
-- `enabled`：是否启用自动规划；默认关闭，DeepSeek 示例显式开启。
+- `enabled`：是否启用自动规划；默认开启。显式设置 `false` 可关闭。
 - `reserve_percent`：从节点有效物理核中为 Ray、Redis、日志和系统线程预留的比例，取值范围为 `[0, 100)`。
-- `percentages`：对扣除预留核后的物理核进行模块级划分，所有值之和必须为 `100`。
-- `set_omp_num_threads`：自动将模块实际获得的物理核数写入 `OMP_NUM_THREADS`、`MKL_NUM_THREADS`、`OPENBLAS_NUM_THREADS` 和 `NUMEXPR_NUM_THREADS`；默认开启。
+- `reuse_factor`：每个非预留物理核最多分给几个 Role/MM，默认 `2`；设为 `1` 恢复隔离优先。极少核不足以满足每个进程的最低需求时，最低需求优先，实际复用次数可能超过该值。
+- `percentages`：可选。填写时必须列出本组全部 Role 和 Memory Manager，合计为 `100`。省略时，GPU Role 的初始权重为 `max(resource.cpu, 4 × max(resource.accelerator, 1))`，CPU Role 为 `max(resource.cpu, 1)`，Memory Manager 为本节点每张 GPU `2`；这些是分配权重，不是性能保证。
+- `set_omp_num_threads`：默认开启。启用自动绑核时，`OMP_NUM_THREADS` 默认等于分到的物理核数。
 
-`percentages` 必须逐一包含资源组内的所有 Role；如果配置了 Memory Manager，还必须包含固定键 `memory_manager`。不得遗漏模块或添加不存在的模块。单 LLM 示例的比例等价于原有 `LLM:MM:Entry = 8:5:2`。
+线程变量分别读取各自的配置，启动环境中的非空值优先于角色配置。MKL、OpenBLAS 和 NumExpr 的线程数由各自的显式设置传入。等待策略默认 `PASSIVE`。关闭自动绑核或自动线程数时，角色仍使用显式线程数；未指定时由运行环境决定。
 
-同一模块在同一物理节点存在多个 replica/actor 时，该模块的百分比会在这些 actor 之间平均分配。由于最终分配单位是物理核，百分比换算结果采用确定性的整数配额算法：先取整数部分，再按余数补齐；可用物理核足够时，每个非零模块至少获得一个物理核。
+通过 SSH 手动创建外部 Ray 集群时，可用 `env -u SSH_CLIENT -u SSH2_CLIENT ray start ...` 启动节点，避免 Bash 在创建 worker 时重新读取 SSH 登录环境中的线程设置。launch 自建的 Ray 集群会自动处理。
+
+显式配置 `percentages` 时必须逐一包含资源组内的所有 Role；如果配置了 Memory Manager，还必须包含固定键 `memory_manager`。单 LLM 示例的比例等价于原有 `LLM:MM:Entry = 8:5:2`。
+
+同一模块在同一物理节点存在多个 replica/actor 时，该模块的百分比会在这些 actor 之间平均分配。由于最终分配单位是物理核，百分比换算结果采用确定性的整数配额算法：先取整数部分，再将余量分给当前获核最少的模块；可用物理核足够时，每个非零模块至少获得一个物理核。
+
+Memory Manager 会访问本节点资源组的全部 GPU。它优先取得 CPU 核，并按各 GPU 所在 NUMA 节点的 GPU 数量分配；至少需要每张 GPU 对应一个物理核。不同进程可按 `reuse_factor` 复用核，但单个进程仍需为其 GPU 取得足够的本地物理核。
+
+普通 GPU Role 如果在一个 actor 中使用多张卡，也按这些卡的 NUMA 分布取得 CPU 核，至少每张卡对应一个物理核。缺少 GPU NUMA 信息或本地核不足时启动报错；跨节点 Role 按各节点上的 GPU 子集分别计算。NUMA 限制留下的空闲核会优先补给当前获核最少且可使用该 NUMA 节点的进程。
+
+启动器先按权重分配基础核，再在非预留核内扩展各进程的可用集合，优先选择复用次数较少的核。共处一个物理节点的资源组采用其中最小的 `reuse_factor`。复用扩大了进程可运行的 CPU 范围；多个进程同时满载时仍可能争用共享核。自动线程数按最终 CPU 集合设置，目标并发下应测量争用与延迟。
 
 单机 PD 示例使用独立的模块百分比：
 
@@ -67,12 +79,11 @@ CPU-list 使用 Linux 格式：
 优先级为：
 
 ```text
-显式非空 OMNI_FLOW_CPU_AFFINITY
-    > resource.yaml 百分比自动规划
-    > 不绑核
+resource.yaml 自动规划（默认）
+    或 enabled: false 后使用显式 OMNI_FLOW_CPU_AFFINITY
 ```
 
-对于 LLM 和 Entry，示例环境变量经 `resource.yaml` 映射为 Actor 的 `OMNI_FLOW_CPU_AFFINITY`；对于 MM，`memory_manager.cpu_affinity` 最终映射为 MM 子进程的 `OMNI_FLOW_CPU_AFFINITY`。显式值非空时自动规划不会覆盖它。显式值为空且自动规划开启时，使用自动生成的 CPU-list；只有自动规划关闭且显式值为空时才不绑核。
+自动规划开启时，显式非空的 Role 或 MM CPU-list 会报错，避免覆盖导致核重叠。需要手工 CPU-list 时先将本组 `enabled` 设为 `false`。同一物理节点上若还有本次启动的其他组，所有共处的组必须一致开启自动规划。自动规划按本次启动的全部资源组实例统一分核；其他独立启动的服务不在规划范围内。
 
 `OMNI_FLOW_CPU_AFFINITY` 仍是 Role 和 MM 最终应用 affinity 的统一执行接口。自动百分比功能只是根据节点拓扑生成该变量，Role 初始化和 MM 子进程启动时仍通过该变量调用 Linux `sched_setaffinity`。
 
@@ -85,7 +96,7 @@ cpu_affinity:
 
 ### 1.3 与 SGLang affinity 的关系
 
-自动规划参考了 `SGLANG_SET_CPU_AFFINITY` 按 GPU 划分 CPU 的思路，但增加了 cgroup cpuset、真实 SMT sibling、NUMA、模块百分比和多 Role 隔离。自动规划为 GPU Role 生效时，启动器默认注入 `SGLANG_SET_CPU_AFFINITY=0`，避免 SGLang 基于连续宿主机 CPU ID 的算法覆盖 OmniFlow 生成的非连续 cpuset/NUMA 感知结果。若用户在 Role 环境变量中显式设置 `SGLANG_SET_CPU_AFFINITY`，则保留用户配置。
+SGLang 的 `SGLANG_SET_CPU_AFFINITY` 现在默认开启。OmniFlow 先给 Role 及其子进程设置 CPU-list；SGLang 的 scheduler 再只在继承的 CPU-list 内，按物理核把 TP rank 分到不同 CPU 子集。物理核少于本地 rank 时才在这些 rank 间复用核。可显式设置 `SGLANG_SET_CPU_AFFINITY=0` 关闭 SGLang 内部的二次分配。
 
 ## 2. 配置前采集机器拓扑
 
@@ -174,9 +185,9 @@ cat "/sys/bus/pci/devices/0000:${GPU_PCI#00000000:}/numa_node"
 
 1. **先满足 cpuset 限制**：不得使用当前容器不可见的 CPU。
 2. **优先 GPU 本地 NUMA**：LLM、MM 尽量与 GPU 位于同一 NUMA 节点。
-3. **组件之间不重叠**：LLM、MM、Entry 使用互不重叠的 CPU 集合。
+3. **基础分配优先隔离**：LLM、MM、Entry 先取得独立的核，再按复用倍数扩展集合。
 4. **LLM 获得最多物理核**：通常分配可用物理核的 50%～75%。
-5. **MM 保留独立核**：建议 2～5 个物理核；当前 MM 的 `omp_num_threads` 为 1，但其 RPC、ZMQ 和后台线程仍需要 CPU。
+5. **MM 保留独立核**：建议 2～5 个物理核；本例显式设置 MM 的 `omp_num_threads` 为 1，但其 RPC、ZMQ 和后台线程仍需要 CPU。
 6. **Entry 保留独立核**：通常 1～2 个物理核足够；高并发或复杂预处理场景可增加。
 7. **保留系统余量**：不要占满整个 cpuset，建议为 Ray、Redis、日志及系统线程保留至少 1～2 个物理核。
 8. **成对处理超线程**：如果启用 SMT，优先把同一物理核的两个逻辑 CPU 分给同一组件，避免两个组件争抢同一物理核资源。
@@ -261,7 +272,7 @@ bash omni_flow/examples/deepseek_v2_llm_only/start.sh
 
 - 每个 GPU Role 优先从其 GPU 所在 NUMA 节点取核。
 - GPU Role 和 MM 优先分配，CPU-only Role 使用剩余核。
-- 同一节点的模块和 actor 使用互不重叠的物理核。
+- 同一节点的模块和 actor 在基础分配时优先使用不同物理核，扩展后的集合可重叠。
 - 同一模块在该节点有多个 actor 时，模块百分比在 actor 间平均分配。
 - 一个跨节点 Role 在每个节点分别按该节点有效 cpuset 和 NUMA 拓扑规划。
 
@@ -284,7 +295,7 @@ OMNI_FLOW_LLM_OMP_NUM_THREADS='4' \
 bash omni_flow/examples/deepseek_v2_llm_only/start.sh
 ```
 
-如果无法为各组件提供互不重叠的核心，建议先禁用绑核建立基线，再逐步只绑定 LLM 或 LLM+MM，避免过度限制导致性能下降。
+如果组件争用导致性能下降，可将 `reuse_factor` 调为 `1` 建立隔离基线，再逐步提高并比较延迟与吞吐。
 
 ## 5. 推荐配置流程
 
@@ -415,9 +426,9 @@ LLM 推理中部分 CPU 工作负载能从 SMT 获益，部分则会因共享执
 - [ ] CPU ID 全部位于容器/作业有效 cpuset 内。
 - [ ] 已用 `lscpu -e` 确认物理核和超线程 sibling，而非根据编号猜测。
 - [ ] LLM/MM 尽量与 GPU 位于同一 NUMA 节点。
-- [ ] LLM、MM、Entry 不共享物理核或 sibling。
+- [ ] 检查 LLM、MM、Entry 的核复用次数符合 `reuse_factor`；最低核需求超出容量时检查超额复用。
 - [ ] 给 Ray、Redis 和系统线程保留了 CPU。
-- [ ] `OMNI_FLOW_LLM_OMP_NUM_THREADS` 初始值按物理核数设置。
+- [ ] 已核对 `OMP_NUM_THREADS` 的实际值与角色可用的逻辑 CPU 数或显式配置。
 - [ ] 未设置 `OMP_PROC_BIND` 和 `OMP_PLACES`。
 - [ ] 日志中的 `requested` 与 `effective` affinity 一致。
 - [ ] 已检查 SGLang 子进程和所有线程的 affinity。

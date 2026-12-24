@@ -1,0 +1,121 @@
+{
+  "active": [
+    {
+      "git_sha": "8cff73bec",
+      "key": "longcat_next--gpu--local--accuracy--image_quality",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/longcat_next--gpu--local--accuracy--image_quality.json",
+      "sha256": "58e1526f27167ff85e79aea8c39988aa871c0d3f66d3d638f390ad7578943428"
+    },
+    {
+      "git_sha": "d1afed87c1dd23dfe1e8b46ea7bce5e92c9747f6",
+      "key": "longcat_next--gpu--decoder_graph_local--performance--mixed_batch--all_suites",
+      "kind": "performance",
+      "path": "promoted/performance/longcat_next--gpu--decoder_graph_local--performance--mixed_batch--all_suites.json",
+      "sha256": "ab05e33261507ccb6ddeb1f776a4d449b0e9229dd84b41bfd814dbc684cb4239"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "longcat_next--gpu--local--performance--image_quality--voicebench_mmsu",
+      "kind": "performance",
+      "path": "promoted/performance/longcat_next--gpu--local--performance--image_quality--voicebench_mmsu.json",
+      "sha256": "0dcf2e2cb95e250b947c929d141bd00a3b4743e6155683867e952fc74e18db6f"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "longcat_next--gpu--local--performance--media_generation_perf--image_generation_load",
+      "kind": "performance",
+      "path": "promoted/performance/longcat_next--gpu--local--performance--media_generation_perf--image_generation_load.json",
+      "sha256": "15b7868ac541feba141ce1ec30a3601578c049c09a07f09825e88f81cee50f12"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "longcat_next--gpu--local--performance--media_generation_perf--voice_clone_tts_load",
+      "kind": "performance",
+      "path": "promoted/performance/longcat_next--gpu--local--performance--media_generation_perf--voice_clone_tts_load.json",
+      "sha256": "f8dc3cf83f99221ddb4685f267aa5b73bb74e74134a8e447ff9b23e57cdead2f"
+    },
+    {
+      "git_sha": "1071d9fdfa7d8b3690172485ef2ccb2ab701f7b5",
+      "key": "longcat_next--gpu--local--performance--mixed_batch--all_benchmarks",
+      "kind": "performance",
+      "path": "promoted/performance/longcat_next--gpu--local--performance--mixed_batch--all_benchmarks.json",
+      "sha256": "ad74ab25df6b5a041b90455a559686f11476bfcecc04d474fc6c9f30a9e7fca0"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "longcat_next--gpu--local--performance--mixed_batch--selected_suites--combined_perf--image_quality--media_generation_perf",
+      "kind": "performance",
+      "path": "promoted/performance/longcat_next--gpu--local--performance--mixed_batch--selected_suites--combined_perf--image_quality--media_generation_perf.json",
+      "sha256": "7d681640883a1e177bda59d9310cfeb68959be13462ace684b70f1537d8c0e79"
+    },
+    {
+      "git_sha": "8cff73bec",
+      "key": "longcat_next--gpu--local--performance--mixed_batch--selected_suites--image_quality",
+      "kind": "performance",
+      "path": "promoted/performance/longcat_next--gpu--local--performance--mixed_batch--selected_suites--image_quality.json",
+      "sha256": "0895802875a64ac3c28ab9378e21d4048c66cdfcac5200b3fa924204baecf72a"
+    },
+    {
+      "git_sha": "d0263e2b2",
+      "key": "longcat_next--gpu--local--performance--mixed_batch--selected_suites--media_generation_functional--understanding_smoke",
+      "kind": "performance",
+      "path": "promoted/performance/longcat_next--gpu--local--performance--mixed_batch--selected_suites--media_generation_functional--understanding_smoke.json",
+      "sha256": "a87b2d0342362115ad87da1c83bc3bb20186b185e159a84aaa9ab77a137bed04"
+    },
+    {
+      "catalog_reconciliation": {
+        "payload_change_commit": "f435d5222f64c254ab1db3aec5665197a943ecdd",
+        "previous_sha256": "ca0061961346a36848e4bb13cbe75a3d3687f863a790d9db978bc4c72e3e45c8",
+        "reason": "Catalog digest was not updated with the historical metric-removal commit. Existing baseline payload is unchanged."
+      },
+      "git_sha": "9b9ea526b37ad763a7b0407db7e42d4245e51b76-dirty-content-hash",
+      "key": "longcat_next--gpu--local--quick--performance--media_generation_perf--image_generation_load",
+      "kind": "performance",
+      "path": "promoted/performance/longcat_next--gpu--local--quick--performance--media_generation_perf--image_generation_load.json",
+      "sha256": "0d07b71bf7c4be0b459bae977979f6a4219d46aabc5b70653488b15a4d209c07"
+    },
+    {
+      "catalog_reconciliation": {
+        "payload_change_commit": "f435d5222f64c254ab1db3aec5665197a943ecdd",
+        "previous_sha256": "8eadbabf593c97cf38e6271dd3041295b062b73b04601c297ec7bd6e45f972b3",
+        "reason": "Catalog digest was not updated with the historical metric-removal commit. Existing baseline payload is unchanged."
+      },
+      "git_sha": "9b9ea526b37ad763a7b0407db7e42d4245e51b76-dirty-content-hash",
+      "key": "longcat_next--gpu--local--quick--performance--media_generation_perf--voice_clone_tts_load",
+      "kind": "performance",
+      "path": "promoted/performance/longcat_next--gpu--local--quick--performance--media_generation_perf--voice_clone_tts_load.json",
+      "sha256": "efe360679a3dd85a6df0a0f6b62755c8461b1be3163a5bece287ad3ec9e16c59"
+    }
+  ],
+  "example": "longcat_next",
+  "planned": [],
+  "provisional": [
+    {
+      "artifact_root": "artifacts/ci/longcat-next-real-1",
+      "dirty_or_unverified_source": {
+        "code": "source_cleanliness_not_attested",
+        "detail": "The run summary records a commit but does not attest that its worktree was clean; the ignored local artifact cannot seed active/promoted baselines."
+      },
+      "files": {
+        "aggregate": {
+          "path": "aggregate/image_quality/accuracy.json",
+          "sha256": "307df108853644b0bf531dad0da10c1e65b31cea7182542783b6fed980c9bb50"
+        },
+        "evaluation": {
+          "path": "cases/longcat_next/local/quality/image_quality/plaque_language/iteration-001/case/metrics/evaluations.json",
+          "sha256": "45cef252c50e36322adfe5c3a317f15eb585758262951554625b6c1033616dcd"
+        },
+        "summary": {
+          "path": "summary.json",
+          "sha256": "ed68e6dfdb8f7e0e74497cded4d5803f9761a135bfabd139497f465a280bcbe9"
+        }
+      },
+      "kind": "accuracy",
+      "run_id": "longcat-next-real-1",
+      "source_git_sha": "eb74e606f7da5940381f069f8dfa756a307fbaed",
+      "suite": "image_quality"
+    }
+  ],
+  "schema_version": "1.0"
+}

@@ -3,25 +3,38 @@
 from __future__ import annotations
 
 import asyncio
-import base64
 import binascii
+from contextlib import contextmanager
+import tempfile
 import io
+import math
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping
 import urllib.request
 from urllib.parse import unquote, urlsplit
 
+from omni_flow.compute_flow.encoder.media_io import b64decode_bytes
 from omni_flow.compute_flow.encoder.vision_encoder.image_io import load_image
-from omni_flow.data_flow.media_blob import (
-    is_media_uri,
-    materialize_media_file,
-    media_metadata,
-)
+from omni_flow.data_flow.client.media import is_media_uri
+
+
+@contextmanager
+def _decoder_file(source):
+    """Numerical decoder scratch only; this helper has no MM capability."""
+    if is_media_uri(source):
+        raise ValueError("media URI requires native request materialization before video decoding")
+    if isinstance(source, (bytes, bytearray, memoryview)):
+        with tempfile.NamedTemporaryFile() as temporary:
+            temporary.write(source)
+            temporary.flush()
+            yield temporary.name
+    else:
+        yield source
 
 
 _VIDEO_SOURCE_FIELDS = ("video", "video_url", "url", "path", "data", "bytes")
-_QWEN_MEDIA_OPTION_ALIASES = {
+_MEDIA_SAMPLING_OPTION_ALIASES = {
     "min_pixels": "min_pixels",
     "max_pixels": "max_pixels",
     "resized_height": "resized_height",
@@ -33,6 +46,7 @@ _QWEN_MEDIA_OPTION_ALIASES = {
     "max_frames": "max_frames",
     "total_pixels": "total_pixels",
 }
+_QWEN_MEDIA_OPTION_ALIASES = _MEDIA_SAMPLING_OPTION_ALIASES
 
 
 def _mapping_source(payload: Mapping[str, Any]) -> Any:
@@ -43,11 +57,11 @@ def _mapping_source(payload: Mapping[str, Any]) -> Any:
     raise ValueError("video payload dict contains no supported source field")
 
 
-def qwen_media_options(options: Mapping[str, Any]) -> dict[str, Any]:
-    """Normalize graph/request options to SGLang's Qwen option names."""
+def normalize_media_sampling_options(options: Mapping[str, Any]) -> dict[str, Any]:
+    """Normalize standard image/video spatial and temporal sampling options."""
 
     normalized: dict[str, Any] = {}
-    for key, normalized_key in _QWEN_MEDIA_OPTION_ALIASES.items():
+    for key, normalized_key in _MEDIA_SAMPLING_OPTION_ALIASES.items():
         value = options.get(key)
         if isinstance(value, (list, tuple)) and len(value) == 1:
             value = value[0]
@@ -63,33 +77,49 @@ def qwen_media_options(options: Mapping[str, Any]) -> dict[str, Any]:
     return normalized
 
 
-def _qwen_video_source_and_options(
+qwen_media_options = normalize_media_sampling_options
+
+
+def extract_video_source_and_options(
     payload: Any, options: Mapping[str, Any]
 ) -> tuple[Any, dict[str, Any]]:
-    normalized = qwen_media_options(options)
+    """Resolve nested source options before callers apply sampling defaults."""
+    normalized = normalize_media_sampling_options(options)
     while isinstance(payload, Mapping):
-        normalized.update(qwen_media_options(payload))
+        normalized.update(normalize_media_sampling_options(payload))
         payload = _mapping_source(payload)
     return payload, normalized
 
 
+qwen_video_source_and_options = extract_video_source_and_options
+
+
 @dataclass(frozen=True)
-class SGLangQwenVideoPreprocessor:
-    """Use SGLang's bounded decoder and Qwen-specific sampling semantics."""
+class VideoSamplingPreprocessor:
+    """Bounded video decoder and spatial/temporal frame sampler for vision encoders."""
 
     decoder_type: Any
     preprocess: Any
     backend: str
 
     @classmethod
-    def create(cls) -> "SGLangQwenVideoPreprocessor":
+    def create(cls) -> "VideoSamplingPreprocessor":
         from sglang.srt.multimodal.processors.qwen_vl import preprocess_video
         from sglang.srt.utils.video_decoder import _BACKEND, VideoDecoderWrapper
 
         return cls(VideoDecoderWrapper, preprocess_video, _BACKEND)
 
     def decode(self, source: Any, options: Mapping[str, Any]):
-        with self.decoder_type(source, device="cpu") as decoder:
+        if isinstance(source, str) and source[:5].lower() == "data:":
+            source = _data_uri_bytes(source)
+        if isinstance(source, str) and is_media_uri(source):
+            raise ValueError("media URI requires native request materialization before video decoding")
+        # File-backed decoders need a seekable source. Passing an inline URI
+        # through FFmpeg's data protocol can fail while indexing large clips.
+        with (
+            _decoder_file(source) as filename,
+            self.decoder_type(filename, device="cpu") as decoder,
+        ):
             # SGLang declares this helper async to fit its server pipeline, but
             # its decode/sample/resize implementation is synchronous CPU work.
             return asyncio.run(
@@ -104,21 +134,30 @@ class SGLangQwenVideoPreprocessor:
         *,
         device: Any = None,
     ) -> Mapping[str, Any]:
-        """Decode once, then preserve source timing in the HF Qwen processor."""
+        """Decode once, then preserve source timing in the multimodal processor."""
 
-        source, video_options = _qwen_video_source_and_options(payload, options)
-        with materialize_media_file(source) as filename:
-            video, metadata = self.decode(filename, video_options)
-            processor_args = dict(
-                text=[getattr(processor, "video_token", "<|video_pad|>")],
-                videos=[video],
-                video_metadata=[metadata],
-                do_sample_frames=False,
-                return_tensors="pt",
-            )
-            if device is not None:
-                processor_args["device"] = device
-            return processor(**processor_args)
+        source, video_options = extract_video_source_and_options(payload, options)
+        video, metadata = self.decode(source, video_options)
+        duration = float(metadata["duration"])
+        if not math.isfinite(duration) or duration <= 0 or len(video) == 0:
+            raise ValueError("decoded video must have positive duration and frame count")
+        processor_args = dict(
+            text=[getattr(processor, "video_token", "<|video_pad|>")],
+            videos=[video],
+            video_metadata=[metadata],
+            do_sample_frames=False,
+            # Some processors derive temporal positions from fps rather than
+            # video_metadata. Use the decoded cadence after sampling/capping;
+            # source timestamps remain available without sampling a second time.
+            fps=len(video) / duration,
+            return_tensors="pt",
+        )
+        if device is not None:
+            processor_args["device"] = device
+        return processor(**processor_args)
+
+
+SGLangQwenVideoPreprocessor = VideoSamplingPreprocessor
 
 
 def _data_uri_bytes(source: str) -> bytes:
@@ -133,7 +172,7 @@ def _data_uri_bytes(source: str) -> bytes:
     if "base64" not in parameters:
         raise ValueError("inline video data URI must use base64 encoding")
     try:
-        raw = base64.b64decode(encoded, validate=True)
+        raw = b64decode_bytes(encoded, validate=True)
     except (binascii.Error, ValueError) as exc:
         raise ValueError("inline video data URI contains invalid base64") from exc
     if not raw:
@@ -315,21 +354,11 @@ def load_video_frames(
     if not isinstance(payload, str):
         raise TypeError(f"unsupported video payload type: {type(payload)!r}")
 
-    source = payload.strip()
+    source = payload if is_media_uri(payload) else payload.strip()
     if not source:
         raise ValueError("video payload is empty")
     if is_media_uri(source):
-        metadata = media_metadata(source)
-        if metadata.get("kind") != "video":
-            raise ValueError("OmniFlow media URI does not refer to a video")
-        with materialize_media_file(source) as filename:
-            return _decode_with_pyav(
-                _checked_local_path(Path(filename)),
-                fps=fps,
-                max_frames=max_frames,
-                min_frames=min_frames,
-                frame_factor=frame_factor,
-            )
+        raise ValueError("media URI requires native request materialization before video decoding")
     if source.lower().startswith("data:"):
         return _decode_with_pyav(
             io.BytesIO(_data_uri_bytes(source)),

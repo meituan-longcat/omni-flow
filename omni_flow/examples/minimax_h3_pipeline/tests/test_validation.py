@@ -22,7 +22,7 @@ from omni_flow.examples.minimax_h3_pipeline.validate_e2e import (
 
 class _IdentityMemoryManager:
     @staticmethod
-    def get_real_tensor(value, **_kwargs):
+    async def get_real_tensor_async(value, **_kwargs):
         return value
 
 
@@ -83,15 +83,7 @@ def test_semantic_chunk_request_uses_current_extend_admission() -> None:
     chunk_tokens = H3ShapePlan.build(4, 256, 448).current_tokens(text_tokens=0)
     full_tokens = H3ShapePlan.build(8, 256, 448).current_tokens(text_tokens=0)
     assert chunk_tokens < full_tokens
-    role = H3RequestParserRole.__new__(H3RequestParserRole)
-    role.memory_manager = _IdentityMemoryManager()
-    role.max_total_tokens = chunk_tokens
-    frame = next(
-        role.parse_request(
-            SimpleNamespace(gc_id="request", session_id="session"),
-            {"input_request": request},
-        )
-    )
+    frame = _native_request(request, max_total_tokens=chunk_tokens)
     generation = json.loads(frame["generation_params"])
     assert generation["stream"]["max_chunks"] == 2
 
@@ -105,7 +97,7 @@ def test_semantic_chunk_request_uses_current_extend_admission() -> None:
 def test_diffusion_role_emits_each_committed_semantic_chunk() -> None:
     import torch
 
-    from omni_flow.compute_flow.diffusion_v2.runtime.abort import (
+    from omni_flow.compute_flow.diffusion.runtime.abort import (
         RequestAbortRegistry,
     )
 
@@ -221,7 +213,7 @@ def test_condition_cache_hit_recomputes_current_request_admission() -> None:
         H3ContextRole,
         _request_key,
     )
-    from omni_flow.compute_flow.diffusion_v2.runtime.abort import (
+    from omni_flow.compute_flow.diffusion.runtime.abort import (
         RequestAbortRegistry,
     )
 
@@ -336,26 +328,12 @@ def test_single_visual_reference_survives_graph_batch_unwrapping(tmp_path) -> No
 
     image_path = tmp_path / "first.png"
     Image.new("RGB", (448, 256), "red").save(image_path)
-    role = H3RequestParserRole.__new__(H3RequestParserRole)
-    role.memory_manager = _IdentityMemoryManager()
-    role.max_total_tokens = 70_000
-    frame = next(
-        role.parse_request(
-            SimpleNamespace(gc_id="request", session_id="session"),
-            {
-                "input_request": {
-                    "task": "fl2va",
-                    "prompt": "test",
-                    "conditions": [
-                        {"type": "image", "uri": str(image_path), "frame_index": 0}
-                    ],
-                    "target": {"duration_seconds": 4, "height": 256, "width": 448},
-                    "num_inference_steps": 2,
-                    "seed": 0,
-                }
-            },
-        )
-    )
+    frame = _native_request({
+        "task": "fl2va", "prompt": "test",
+        "conditions": [{"type": "image", "uri": str(image_path), "frame_index": 0}],
+        "target": {"duration_seconds": 4, "height": 256, "width": 448},
+        "num_inference_steps": 2, "seed": 0,
+    })
     envelope = json.loads(frame["reference_plan"])
     assert envelope == {
         "items": [{"type": "image", "uri": str(image_path), "frame_index": 0}]
@@ -369,28 +347,10 @@ def test_request_parser_rejects_target_that_cannot_fit_before_conditioning() -> 
         H3RequestParserRole,
     )
 
-    role = H3RequestParserRole.__new__(H3RequestParserRole)
-    role.memory_manager = _IdentityMemoryManager()
-    role.max_total_tokens = 70_000
     with pytest.raises(ValueError, match="before conditioning"):
-        next(
-            role.parse_request(
-                SimpleNamespace(gc_id="request", session_id="session"),
-                {
-                    "input_request": {
-                        "task": "t2va",
-                        "prompt": "test",
-                        "target": {
-                            "duration_seconds": 15,
-                            "height": 768,
-                            "width": 1344,
-                        },
-                        "num_inference_steps": 2,
-                        "seed": 0,
-                    }
-                },
-            )
-        )
+        _native_request({"task": "t2va", "prompt": "test",
+            "target": {"duration_seconds": 15, "height": 768, "width": 1344},
+            "num_inference_steps": 2, "seed": 0})
 
 
 def test_mp4_inspector_validates_joint_media_contract(tmp_path) -> None:
@@ -595,3 +555,19 @@ def test_checked_ref2va_dialogue_prompt_is_valid_context_ir() -> None:
         )
         == prompt.strip()
     )
+
+
+def _first_async(iterator):
+    import asyncio
+    async def run():
+        try:
+            return await anext(iterator)
+        finally:
+            await iterator.aclose()
+    return asyncio.run(run())
+
+
+def _native_request(payload, *, max_total_tokens=70_000):
+    from omni_flow.control_flow.tests.native_request_harness import native_request
+    return native_request("minimax_h3.parse_request", {"max_total_tokens":max_total_tokens}, payload,
+        ["hash_id", "task_route", "prompt", "reference_plan", "generation_params", "output_contract"])

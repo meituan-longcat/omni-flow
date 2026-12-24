@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import threading
 
+import pytest
 import torch
 
 from omni_flow.compute_flow.decoder.audio_decoder import (
@@ -40,6 +41,139 @@ class _Token2Wav:
             }
         )
         return torch.tensor([[float(len(tokens))]])
+
+
+def _initializing_hook():
+    class Runtime:
+        def __init__(self):
+            self.cache = "outside-prompt"
+            self.stream_cache = "outside-stream"
+            self.hift_cache_dict = "outside-hift"
+            self.scratch = torch.zeros(1, 3)
+            self.calls = []
+            self.fail = False
+
+        def set_stream_cache(self, path):
+            self.calls.append(path)
+            value = 1 if path == "default.wav" else 2
+            self.cache = (torch.full((1, 2), value),)
+            self.scratch.fill_(value)
+            if self.fail:
+                raise RuntimeError("prompt initialization failed")
+            return {"estimator_att_cache": self.scratch}, {"mel": torch.zeros(1, 2, 0)}
+
+    hook = object.__new__(MiniCPMO45AudioDecoderHook)
+    hook.token2wav = Runtime()
+    hook._runtime_lock = threading.RLock()
+    hook._default_conditioning = None
+    hook.default_prompt = "default.wav"
+    hook.prompt_sample_rate = 16000
+    hook.max_prompt_seconds = 10
+    hook.pre_lookahead = 3
+    hook.silence_token_id = 4218
+    return hook
+
+
+def test_initial_decoder_caches_are_owned_and_default_conditioning_is_reused(monkeypatch):
+    from pathlib import Path
+    from omni_flow.examples.minicpmo_4_5.role_impl import decoder as module
+
+    monkeypatch.setattr(module, "load_audio", lambda *args, **kwargs: torch.zeros(160))
+    monkeypatch.setattr(module.sf, "write", lambda *args, **kwargs: None)
+    hook = _initializing_hook()
+    first = hook.create_state({})
+    custom = hook.create_state({"reference_audio": "custom.wav"})
+    try:
+        # The vendor returns a view into one shared scratch buffer. A later
+        # initialization must not overwrite an earlier request's initial state.
+        assert first.stream_cache["estimator_att_cache"].eq(1).all()
+        hook.token2wav.scratch.fill_(99)
+        assert custom.stream_cache["estimator_att_cache"].eq(2).all()
+        second = hook.create_state({})
+        first.stream_cache["estimator_att_cache"].fill_(7)
+        first.prompt_cache[0].fill_(7)
+        first.token_buffer.append(5)
+        third = hook.create_state({})
+        for state in [second, third]:
+            assert state.stream_cache["estimator_att_cache"].eq(1).all()
+            assert state.prompt_cache[0].eq(1).all()
+            assert state.token_buffer == [4218] * 3
+        assert len(hook.token2wav.calls) == 2
+        assert hook.token2wav.cache == "outside-prompt"
+        assert hook.token2wav.stream_cache == "outside-stream"
+        assert hook.token2wav.hift_cache_dict == "outside-hift"
+    finally:
+        directory = Path(custom.temporary_dir.name)
+        hook.abort(custom)
+        assert not directory.exists()
+
+
+def test_failed_default_initialization_restores_runtime_without_caching():
+    hook = _initializing_hook()
+    hook.token2wav.fail = True
+    with pytest.raises(RuntimeError, match="prompt initialization failed"):
+        hook.create_state({})
+    assert hook._default_conditioning is None
+    assert hook.token2wav.cache == "outside-prompt"
+    assert hook.token2wav.stream_cache == "outside-stream"
+    assert hook.token2wav.hift_cache_dict == "outside-hift"
+    hook.token2wav.fail = False
+    state = hook.create_state({})
+    assert state.stream_cache["estimator_att_cache"].eq(1).all()
+    assert len(hook.token2wav.calls) == 2
+
+
+def test_failed_reference_initialization_removes_temporary_audio(monkeypatch):
+    from pathlib import Path
+    from omni_flow.examples.minicpmo_4_5.role_impl import decoder as module
+
+    written = []
+    monkeypatch.setattr(module, "load_audio", lambda *args, **kwargs: torch.zeros(160))
+    monkeypatch.setattr(module.sf, "write", lambda path, *args, **kwargs: written.append(Path(path)))
+    hook = _initializing_hook()
+    hook.token2wav.fail = True
+    with pytest.raises(RuntimeError, match="prompt initialization failed"):
+        hook.create_state({"reference_audio": "custom.wav"})
+    assert len(written) == 1
+    assert not written[0].parent.exists()
+    assert hook.token2wav.cache == "outside-prompt"
+
+
+@pytest.mark.parametrize("failure_point", ["load", "write"])
+def test_reference_preparation_failure_cleans_temp_even_with_retained_traceback(
+    monkeypatch, failure_point,
+):
+    from pathlib import Path
+    from omni_flow.examples.minicpmo_4_5.role_impl import decoder as module
+
+    directories = []
+    temporary_directory = module.tempfile.TemporaryDirectory
+
+    def create_directory(**kwargs):
+        directory = temporary_directory(**kwargs)
+        directories.append(directory)
+        return directory
+
+    def fail(*args, **kwargs):
+        raise OSError("reference preparation failed")
+
+    monkeypatch.setattr(module.tempfile, "TemporaryDirectory", create_directory)
+    monkeypatch.setattr(module, "load_audio", fail if failure_point == "load"
+                        else lambda *args, **kwargs: torch.zeros(160))
+    monkeypatch.setattr(module.sf, "write", fail)
+    hook = _initializing_hook()
+    try:
+        # Scheduler futures retain exceptions and their local variables. Cleanup
+        # must not depend on garbage collection of the TemporaryDirectory.
+        with pytest.raises(OSError, match="reference preparation failed") as error:
+            hook.create_state({"reference_audio": "custom.wav"})
+        assert error.value.__traceback__ is not None
+        assert len(directories) == 1
+        assert not Path(directories[0].name).exists()
+        assert not hook.token2wav.calls
+    finally:
+        for directory in directories:
+            directory.cleanup()
 
 
 def _chunk(sequence_no: int, codes, *, final: bool) -> CodecChunk:
@@ -130,6 +264,14 @@ def test_cache_merge_split_round_trip_preserves_request_rows():
     for actual, expected in zip(outputs, inputs):
         for name in expected:
             assert torch.equal(actual[name], expected[name])
+    # Splitting must keep live requests independent of both the batch scratch
+    # and their neighbours even without a redundant clone after torch.cat.
+    snapshots = {name: value.clone() for name, value in merged.items()}
+    for value in outputs[0].values():
+        value.fill_(-1)
+    for name, value in merged.items():
+        assert torch.equal(value, snapshots[name])
+        assert torch.equal(outputs[1][name], inputs[1][name])
 
 
 def test_decode_batch_invokes_one_window_forward_for_two_requests():
@@ -179,6 +321,8 @@ def test_batched_token2wav_calls_flow_and_hift_once_for_two_cache_rows():
         def forward_chunk(self, *, x, mu, t, spks, cond, cnn_cache, att_cache):
             del mu, spks, cond, cnn_cache, att_cache
             self.calls.append(t.clone())
+            self.cnn_cache_buffer.fill_(7)
+            self.att_cache_buffer.fill_(11)
             return (
                 torch.zeros_like(x),
                 self.cnn_cache_buffer,
@@ -284,12 +428,23 @@ def test_batched_token2wav_calls_flow_and_hift_once_for_two_cache_rows():
 
     # StepAudio2's upstream solver creates only two scalar timesteps (B=1).
     # The installed batch solver must provide one timestep per CFG row.
+    scratch = (flow.decoder.cnn_cache_buffer, flow.decoder.att_cache_buffer,
+               flow.decoder.estimator.cnn_cache_buffer, flow.decoder.estimator.att_cache_buffer)
     with hook._batch_flow_buffers(2):
-        flow.decoder.solve_euler_chunk(
+        _, cnn, att = flow.decoder.solve_euler_chunk(
             x=torch.zeros(2, 80, 1),
             t_span=torch.tensor([0.0, 1.0]),
             mu=torch.zeros(2, 80, 1),
             spks=torch.zeros(2, 2),
             cond=torch.zeros(2, 80, 1),
         )
+        # Only one actual Euler step and one actual frame are returned; every
+        # element must be initialized by forward, including all four CFG rows.
+        assert cnn.shape == (1, 1, 4, 3, 1)
+        assert att.shape == (1, 1, 4, 1, 1, 2)
+        assert cnn.eq(7).all() and att.eq(11).all()
+    assert all(a is b for a, b in zip(scratch, (
+        flow.decoder.cnn_cache_buffer, flow.decoder.att_cache_buffer,
+        flow.decoder.estimator.cnn_cache_buffer, flow.decoder.estimator.att_cache_buffer,
+    )))
     assert flow.decoder.estimator.calls[-1].shape == (4,)

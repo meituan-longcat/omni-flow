@@ -173,6 +173,9 @@ class AudioEncoderHook(EncoderHookBase, ABC):
     """
 
     model_family: str = "unknown"
+    # Stateless hooks can prepare independent requests during admission.
+    # Hooks that inspect or advance stream state must prepare in batch order.
+    prepare_in_admission: bool = True
 
     def compile_specs(self) -> Sequence[AudioEncoderCompileSpec]:
         """Declare tensor-only regions eligible for startup compilation."""
@@ -204,3 +207,16 @@ class AudioEncoderHook(EncoderHookBase, ABC):
         """Tensor-only forward used during CUDA Graph capture/replay."""
 
         raise NotImplementedError
+
+    async def align_async(self, inputs: Mapping[str, Any], *, resource_context) -> Mapping[str, Any]:
+        """Optionally align model-specific inputs into graph-visible outputs.
+
+        Hooks whose graphs do not use alignment need not override this method.
+        resource_context borrows (memory_manager, native_request) from the
+        graph call; hooks must not create or end a second request lifetime.
+        """
+
+        del inputs
+        raise NotImplementedError(
+            f"audio hook {type(self).__name__} does not support alignment"
+        )

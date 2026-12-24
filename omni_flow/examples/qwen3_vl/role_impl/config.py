@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any, Tuple
 
+DEEPSTACK_EMBEDS_KEY = "input_deepstack_embeds"
+
 
 def decoder_hidden_and_deepstack_size(config: Any) -> Tuple[int, int]:
     """Return decoder width and packed deepstack width for a Qwen3-VL config."""

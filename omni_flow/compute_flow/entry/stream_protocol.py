@@ -16,6 +16,7 @@ from typing import Any
 
 
 FRAME_KINDS = frozenset({"ack", "wait", "finish", "error"})
+SYSTEM_FINISH = "__system_finish__"
 
 
 class StreamProtocolError(RuntimeError):
@@ -235,7 +236,7 @@ def parse_frame(raw: bytes | str, *, line_number: int) -> dict[str, Any]:
 
 
 def validate_frames(frames: Sequence[object]) -> None:
-    """Require one final ``finish`` frame and reject server errors."""
+    """Require one physical SYSTEM_FINISH, allow earlier business finishes."""
 
     if not frames:
         raise StreamProtocolError("empty OmniFlow NDJSON stream")
@@ -249,15 +250,21 @@ def validate_frames(frames: Sequence[object]) -> None:
                 f"server error frame {index}: "
                 f"{frame.get('data') or 'backend failed'}"
             )
-    finish_indexes = [
-        index for index, frame in enumerate(validated) if frame["kind"] == "finish"
-    ]
-    if len(finish_indexes) != 1:
+    terminal_indexes = []
+    for index, frame in enumerate(validated):
+        data = frame.get("data")
+        if isinstance(data, Mapping) and SYSTEM_FINISH in data:
+            if frame["kind"] != "finish" or data[SYSTEM_FINISH] != []:
+                raise StreamProtocolError("invalid physical SYSTEM_FINISH marker")
+            terminal_indexes.append(index)
+    if len(terminal_indexes) != 1:
         raise StreamProtocolError(
-            f"expected exactly one finish frame, got {len(finish_indexes)}"
+            "expected exactly one finish frame with the physical "
+            f"SYSTEM_FINISH marker, got {len(terminal_indexes)}"
         )
-    if finish_indexes[0] != len(validated) - 1:
-        raise StreamProtocolError("finish frame must terminate the stream")
+    if terminal_indexes[0] != len(validated) - 1:
+        raise StreamProtocolError("physical finish frame must terminate the stream")
+
 
 
 def parse_stream(lines: Iterable[bytes | str]) -> list[dict[str, Any]]:

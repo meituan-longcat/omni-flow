@@ -40,7 +40,7 @@ def test_sentinels_preserve_cross_modality_order_and_reference_audio():
         {
             "role": "system",
             "content": [
-                {"type": "audio_url", "audio_url": {"url": "ref.wav"}},
+                {"type": "audio_url", "audio_url": {"url": "ref.wav", "id": "reference:v1"}},
                 {"type": "text", "text": "voice"},
             ],
         },
@@ -61,7 +61,7 @@ def test_sentinels_preserve_cross_modality_order_and_reference_audio():
         "video",
         "audio",
     ]
-    assert layout.reference_audio == "ref.wav"
+    assert layout.reference_audio == {"url": "ref.wav", "id": "reference:v1"}
     assert len(layout.offsets) == 4
     assert all(layout.input_ids[offset] == 128244 for offset in layout.offsets)
     assert layout.input_ids[-1] != 128244
@@ -148,3 +148,15 @@ def test_invalid_modality_fails_fast():
 def test_message_parser_rejects_missing_media_payload():
     with pytest.raises(ValueError, match="missing its payload"):
         messages_with_sentinels([{"role": "user", "content": [{"type": "image_url"}]}])
+
+
+def test_tool_history_survives_media_sentinel_conversion():
+    call = {"id": "call_1", "type": "function", "function": {"name": "lookup", "arguments": {"city": "北京"}}}
+    messages = [
+        {"role": "assistant", "content": None, "tool_calls": [call]},
+        {"role": "tool", "tool_call_id": "call_1", "name": "lookup", "content": "sunny"},
+    ]
+    rendered, media = messages_with_sentinels(messages)
+    assert not media
+    assert rendered[0]["tool_calls"] == [call]
+    assert rendered[1] == messages[1]

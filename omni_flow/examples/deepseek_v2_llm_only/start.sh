@@ -17,10 +17,12 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
 cd "${PROJECT_ROOT}"
 
-: "${OMNI_FLOW_MODEL_ROOT:?set OMNI_FLOW_MODEL_ROOT to the DeepSeek-V2 checkpoint directory}"
-export OMNI_FLOW_MODEL_ROOT
+export OMNI_FLOW_PYTHON_BIN="${OMNI_FLOW_PYTHON_BIN:-${OMNI_CI_PYTHON:-}}"
+export OMNI_FLOW_MODEL_ROOT="${OMNI_FLOW_MODEL_ROOT:-/mnt/hdfs/zw04mlnn01/checkpoint/llm_platform/model/DeepSeek-V2-Lite}"
 
 RESOURCE_CONFIG="${RESOURCE_CONFIG:-omni_flow/examples/deepseek_v2_llm_only/resource.yaml}"
+_PROJ_ROOT="${PROJECT_ROOT}"
+source "${PROJECT_ROOT}/omni_flow/deploy/llm_runtime_paths.sh" || exit 1
 
 # ==============================================================================
 # 1. 激活 Python 环境（所有子命令都需要，放在最前面）
@@ -31,7 +33,7 @@ if [ "${OMNI_FLOW_USE_FLUENTLLM:-0}" = "1" ]; then
     GRAPH_CONFIG="${GRAPH_CONFIG:-omni_flow/examples/deepseek_v2_llm_only/graph.py}"
     CONFIG_PATH="${CONFIG_PATH:-omni_flow/examples/deepseek_v2_llm_only/config_fluentllm.yaml}"
 else
-    echo "==== 使用 SGLang 环境 ===="
+    echo "==== 使用 ${OMNI_FLOW_LLM_ENGINE:-sglang} 环境 ===="
     GRAPH_CONFIG="${GRAPH_CONFIG:-omni_flow/examples/deepseek_v2_llm_only/graph_simple.py}"
     CONFIG_PATH="${CONFIG_PATH:-omni_flow/examples/deepseek_v2_llm_only/config_simple.yaml}"
 fi

@@ -1,31 +1,35 @@
-import json
+"""The prefix producer declares handoff fields to shared native generate.
 
-import torch
+Native export/grant lifetime is exercised in test_native_sequence_generate and
+native resource integration; this adapter must declare the consumer's fields.
+"""
+from copy import deepcopy
+from types import SimpleNamespace
 
-from omni_flow.examples.smolvla.role_impl.llm import (
-    _snapshot_diffusion_handoff,
-)
+from omni_flow.examples.smolvla.role_impl import llm
 
 
-def test_diffusion_handoff_does_not_alias_temporary_graph_inputs():
-    hashes = torch.tensor([11, 22, 33], dtype=torch.int64)
-    valid = torch.tensor([True, False, True], dtype=torch.bool)
-    params = {
-        "joined_hash_ids": hashes,
-        "smolvla_prefix_pad_mask": valid,
-        "prefill_len": 3,
-        "decode_context": "context",
-        "action_seed": 7,
-        "diffusion_params": '{"num_steps":2}',
+def test_diffusion_handoff_declares_native_completion_contract(monkeypatch):
+    captured = {}
+
+    def initialize(self, **kwargs):
+        captured.update(kwargs)
+        self.server_args = SimpleNamespace(model_path="checkpoint")
+
+    monkeypatch.setattr(llm.SglangBackend, "__init__", initialize)
+    monkeypatch.setattr(llm, "load_smolvla_checkpoint", lambda path: object())
+    monkeypatch.setattr(llm, "GPT2BPETokenizer", lambda *args, **kwargs: object())
+    config = {"backend_params": {"vlm_model_path": "assets"}}
+    original = deepcopy(config)
+    llm.SmolVLALlmBackend("llm", "graph", config)
+    declared = captured["config"]
+    assert declared["completion_page_ids_output_field"] == "prefix_page_ids"
+    assert declared["completion_metadata_output_fields"] == {
+        "/omni_flow/prefix_valid_mask": "prefix_valid_mask",
     }
-
-    handoff = _snapshot_diffusion_handoff(
-        params,
-        prefix_hash_ids=(11, 22, 33),
-    )
-    hashes.fill_(99)
-    valid.logical_not_()
-
-    assert json.loads(handoff["prefix_hash_ids"]) == [11, 22, 33]
-    assert json.loads(handoff["prefix_valid_mask"]) == [True, False, True]
-    assert handoff["kv_prefix_len"] == 3
+    assert declared["completion_input_exports"] == {
+        name: {"sources": [name]}
+        for name in ("decode_context", "action_seed", "diffusion_params")
+    }
+    assert config == original
+    assert "_generate_with_inputs" not in vars(llm.SmolVLALlmBackend)

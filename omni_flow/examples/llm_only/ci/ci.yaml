@@ -1,0 +1,748 @@
+schema_version: '1.0'
+name: llm_only
+profiles:
+  quick_enabled: false
+  quick: &id001
+    concurrency: 2
+    text_requests: 4
+    audio_requests: 1
+    image_requests: 1
+    video_requests: 1
+    diffusion_steps: 1
+    image_height: 256
+    image_width: 256
+    video_height: 256
+    video_width: 256
+    video_frames: 1
+  release: *id001
+runtime:
+  model_revision: ${LLM_ONLY_CI_MODEL_REVISION:-unconfigured}
+  model_ready_checks:
+  - ${OMNI_FLOW_MODEL_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/mllminfer-hub/omni-flow/models/google/gemma-4-E4B-it}/config.json
+endpoint:
+  url: http://127.0.0.1:8181/v1/chat/completions
+datasets:
+  mmlu_pro:
+    uri: ${OMNI_FLOW_BENCHMARK_DATA_ROOT}/MMLU-Pro/data/test-00000-of-00001.parquet
+    format: parquet
+    split: test
+    revision: b189ec765aa7ed75c8acfea42df31fdae71f97be
+    checksum: sha256:0e24a191921c2f453518a537a8b2117bd137e7714d4ef1565e9ba06c1ecb9ad8
+    limit: ${LLM_ONLY_CI_MMLU_PRO_LIMIT:-16}
+deployments:
+  gemma4_http_single:
+    identity_files:
+    - omni_flow/examples/llm_only/graph.py
+    - omni_flow/examples/llm_only/configs/gemma4_e4b_it.yaml
+    - omni_flow/examples/llm_only/resource.yaml
+    - omni_flow/examples/llm_only/entry.py
+    - omni_flow/examples/llm_only/start.sh
+    ready_timeout_s: 900
+    nodes:
+    - id: service
+      start: bash omni_flow/examples/llm_only/start.sh --foreground
+      stop: 'true'
+      ready: curl --fail --silent http://127.0.0.1:8181/health >/dev/null
+      background: true
+      service_ports:
+      - 8181
+      env:
+        OMNI_FLOW_LLM_PROFILE: gemma4_e4b_it
+        OMNI_FLOW_SKIP_STALE_CLEANUP: '1'
+      resources:
+        accelerator_type: gpu
+        accelerator_count: 1
+        shared_memory_gb: 8
+  gemma4_http_pd_1p1d:
+    identity_files:
+    - omni_flow/examples/llm_only/graph_pd.py
+    - omni_flow/examples/llm_only/configs/gemma4_e4b_it_pd.yaml
+    - omni_flow/examples/llm_only/resource_pd.yaml
+    - omni_flow/examples/llm_only/entry.py
+    - omni_flow/examples/llm_only/start_pd.sh
+    ready_timeout_s: 900
+    nodes:
+    - id: service
+      start: bash omni_flow/examples/llm_only/start_pd.sh --foreground
+      stop: 'true'
+      ready: curl --fail --silent http://127.0.0.1:8181/health >/dev/null
+      background: true
+      service_ports:
+      - 8181
+      env:
+        OMNI_FLOW_LLM_PROFILE: gemma4_e4b_it
+        OMNI_FLOW_SKIP_STALE_CLEANUP: '1'
+      resources:
+        accelerator_type: gpu
+        accelerator_count: 2
+        shared_memory_gb: 8
+  deepseek_http_pd_1p1d:
+    identity_files:
+    - omni_flow/examples/llm_only/graph_pd.py
+    - omni_flow/examples/llm_only/configs/deepseek_v2_pd.yaml
+    - omni_flow/examples/llm_only/resource_pd.yaml
+    - omni_flow/examples/llm_only/entry.py
+    - omni_flow/examples/llm_only/start_pd.sh
+    ready_timeout_s: 900
+    nodes:
+    - id: service
+      start: bash omni_flow/examples/llm_only/start_pd.sh --foreground
+      stop: 'true'
+      ready: curl --fail --silent http://127.0.0.1:8181/health >/dev/null
+      background: true
+      service_ports:
+      - 8181
+      env:
+        OMNI_FLOW_LLM_PROFILE: deepseek_v2
+        OMNI_FLOW_SKIP_STALE_CLEANUP: '1'
+      resources:
+        accelerator_type: gpu
+        accelerator_count: 2
+        shared_memory_gb: 8
+  qwen4_http_pd_1p1d:
+    identity_files:
+    - omni_flow/examples/llm_only/graph_pd.py
+    - omni_flow/examples/llm_only/configs/qwen4_pd.yaml
+    - omni_flow/examples/llm_only/resource_pd.yaml
+    - omni_flow/examples/llm_only/entry.py
+    - omni_flow/examples/llm_only/start_pd.sh
+    ready_timeout_s: 1200
+    nodes:
+    - id: service
+      start: bash omni_flow/examples/llm_only/start_pd.sh --foreground
+      stop: 'true'
+      ready: curl --fail --silent http://127.0.0.1:8181/health >/dev/null
+      background: true
+      service_ports:
+      - 8181
+      env:
+        OMNI_FLOW_LLM_PROFILE: qwen4
+        OMNI_FLOW_SKIP_STALE_CLEANUP: '1'
+      resources:
+        accelerator_type: gpu
+        accelerator_count: 2
+        shared_memory_gb: 8
+  gemma4_dcp2_http_pd_1p2d:
+    identity_files:
+    - omni_flow/examples/llm_only/graph_pd.py
+    - omni_flow/examples/llm_only/configs/gemma4_e4b_it_dcp2_pd.yaml
+    - omni_flow/examples/llm_only/resource_pd_1p2d.yaml
+    - omni_flow/examples/llm_only/entry.py
+    - omni_flow/examples/llm_only/start_pd.sh
+    ready_timeout_s: 900
+    nodes:
+    - id: service
+      start: bash omni_flow/examples/llm_only/start_pd.sh --foreground
+      stop: 'true'
+      ready: curl --fail --silent http://127.0.0.1:8181/health >/dev/null
+      background: true
+      service_ports:
+      - 8181
+      env:
+        OMNI_FLOW_LLM_PROFILE: gemma4_e4b_it_dcp2
+        OMNI_FLOW_ENABLE_STAGED_PRELOAD: '1'
+        OMNI_FLOW_SKIP_STALE_CLEANUP: '1'
+      resources:
+        accelerator_type: gpu
+        accelerator_count: 3
+        shared_memory_gb: 8
+  deepseek_http_pd_1p1d_3tier:
+    identity_files:
+    - omni_flow/examples/llm_only/graph_pd.py
+    - omni_flow/examples/llm_only/configs/deepseek_v2_3tier_pd.yaml
+    - omni_flow/examples/llm_only/resource_pd_3tier.yaml
+    - omni_flow/examples/llm_only/entry.py
+    - omni_flow/examples/llm_only/start_pd.sh
+    ready_timeout_s: 900
+    nodes:
+    - id: service
+      start: bash omni_flow/examples/llm_only/start_pd.sh --foreground
+      stop: 'true'
+      ready: curl --fail --silent http://127.0.0.1:8181/health >/dev/null
+      background: true
+      service_ports:
+      - 8181
+      env:
+        OMNI_FLOW_LLM_PROFILE: deepseek_v2_3tier
+        OMNI_FLOW_ENABLE_STAGED_PRELOAD: '1'
+        OMNI_FLOW_REDIS_GPAGE_BUCKETS: '65536'
+        OMNI_FLOW_REDIS_MACRO_PAGE_TOKENS: '8192'
+        OMNI_FLOW_SSD_TIER_PATH: /tmp/omni-flow-ci-ds-sglang-ssd-tier
+        OMNI_FLOW_SKIP_STALE_CLEANUP: '1'
+      resources:
+        accelerator_type: gpu
+        accelerator_count: 2
+        shared_memory_gb: 8
+  qwen3_4b_http_pd_1p1d_npu:
+    identity_files:
+    - omni_flow/examples/llm_only/graph_pd.py
+    - omni_flow/examples/llm_only/configs/qwen3_pd.yaml
+    - omni_flow/examples/llm_only/resource_pd.yaml
+    - omni_flow/examples/llm_only/entry.py
+    - omni_flow/examples/llm_only/start_pd.sh
+    ready_timeout_s: 1800
+    nodes:
+    - id: service
+      start: bash omni_flow/examples/llm_only/start_pd.sh --foreground
+      stop: 'true'
+      ready: curl --fail --silent http://127.0.0.1:8181/health >/dev/null
+      background: true
+      service_ports:
+      - 8181
+      env:
+        OMNI_FLOW_LLM_PROFILE: qwen3_4b
+        OMNI_FLOW_CONFIG_PATH: omni_flow/examples/llm_only/configs/qwen3_pd.yaml
+        OMNI_FLOW_ACCELERATOR_KIND: NPU
+        OMNI_FLOW_ENABLE_NPU_DEVICE_POOLS: '1'
+        OMNI_FLOW_MODEL_ROOT: ${LLM_ONLY_CI_QWEN3_4B_MODEL_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-efficient-llm/models/Qwen/Qwen3-4B}
+        OMNI_FLOW_SKIP_STALE_CLEANUP: '1'
+      resources:
+        accelerator_type: npu
+        accelerator_count: 2
+        shared_memory_gb: 8
+  qwen3_8b_http_single_npu:
+    identity_files:
+    - omni_flow/examples/llm_only/graph.py
+    - omni_flow/examples/llm_only/configs/qwen3.yaml
+    - omni_flow/examples/llm_only/resource.yaml
+    - omni_flow/examples/llm_only/entry.py
+    - omni_flow/examples/llm_only/start.sh
+    ready_timeout_s: 1800
+    nodes:
+    - id: service
+      start: bash omni_flow/examples/llm_only/start.sh --foreground
+      stop: 'true'
+      ready: curl --fail --silent http://127.0.0.1:8181/health >/dev/null
+      background: true
+      service_ports:
+      - 8181
+      env:
+        OMNI_FLOW_LLM_PROFILE: qwen3_8b
+        OMNI_FLOW_CONFIG_PATH: omni_flow/examples/llm_only/configs/qwen3.yaml
+        OMNI_FLOW_ACCELERATOR_KIND: NPU
+        OMNI_FLOW_ENABLE_NPU_DEVICE_POOLS: '1'
+        OMNI_FLOW_MODEL_ROOT: ${LLM_ONLY_CI_QWEN3_8B_MODEL_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-efficient-llm/models/Qwen/Qwen3-8B}
+        OMNI_FLOW_SKIP_STALE_CLEANUP: '1'
+      resources:
+        accelerator_type: npu
+        accelerator_count: 1
+        shared_memory_gb: 8
+  qwen3_8b_http_pd_1p1d_npu:
+    identity_files:
+    - omni_flow/examples/llm_only/graph_pd.py
+    - omni_flow/examples/llm_only/configs/qwen3_pd.yaml
+    - omni_flow/examples/llm_only/resource_pd.yaml
+    - omni_flow/examples/llm_only/entry.py
+    - omni_flow/examples/llm_only/start_pd.sh
+    ready_timeout_s: 1800
+    nodes:
+    - id: service
+      start: bash omni_flow/examples/llm_only/start_pd.sh --foreground
+      stop: 'true'
+      ready: curl --fail --silent http://127.0.0.1:8181/health >/dev/null
+      background: true
+      service_ports:
+      - 8181
+      env:
+        OMNI_FLOW_LLM_PROFILE: qwen3_8b
+        OMNI_FLOW_CONFIG_PATH: omni_flow/examples/llm_only/configs/qwen3_pd.yaml
+        OMNI_FLOW_ACCELERATOR_KIND: NPU
+        OMNI_FLOW_ENABLE_NPU_DEVICE_POOLS: '1'
+        OMNI_FLOW_MODEL_ROOT: ${LLM_ONLY_CI_QWEN3_8B_MODEL_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-efficient-llm/models/Qwen/Qwen3-8B}
+        OMNI_FLOW_SKIP_STALE_CLEANUP: '1'
+      resources:
+        accelerator_type: npu
+        accelerator_count: 2
+        shared_memory_gb: 8
+  remote_pd_2node_3tier_layerwise:
+    strategy: distributed
+    managed_redis: false
+    ready_timeout_s: 1800
+    identity_files:
+    - omni_flow/ci/pd/run_dist_tiered_stress.sh
+    - omni_flow/ci/pd/tiered_stress.py
+    - omni_flow/examples/deepseek_v2_llm_only/graph_pd_simple.py
+    - omni_flow/examples/deepseek_v2_llm_only/config_pd.yaml
+    - omni_flow/examples/deepseek_v2_llm_only/resource_pd.yaml
+    - omni_flow/examples/llm_only/graph_pd.py
+    nodes:
+    - id: remote_decode
+      role: decode
+      lifecycle: resource_only
+      resources:
+        accelerator_type: gpu
+        accelerator_count: 2
+        labels:
+          pd_role: decode
+        exclusive: true
+        distinct_machines: true
+    - id: orchestrator
+      role: prefill_orchestrator
+      depends_on:
+      - remote_decode
+      start: 'true'
+      stop: 'true'
+      ready: 'true'
+      background: false
+      env: &id002
+        OMNI_PD_PREFILL_HOST: ${nodes.orchestrator.data_ip}
+        OMNI_PD_DECODE_HOST: ${nodes.remote_decode.data_ip}
+        OMNI_PD_DECODE_SSH: ${nodes.remote_decode.ssh_target}
+        OMNI_FLOW_MODEL_ROOT: ${LLM_ONLY_CI_DEEPSEEK_MODEL_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/mllminfer-hub/omni-flow/models/deepseek-ai/DeepSeek-V2-Lite-Chat}
+        OMNI_FLOW_SKIP_STALE_CLEANUP: '1'
+      resources:
+        accelerator_type: gpu
+        accelerator_count: 2
+        labels:
+          pd_role: prefill
+        exclusive: true
+        distinct_machines: true
+execution:
+  schedule: ordered
+  max_parallel_runs: 1
+  max_service_concurrency: 8
+coverage:
+  tasks:
+  - id: text_generation
+    support_status: supported
+    allow_accuracy_performance_run_reuse: true
+    input_signature:
+      modalities:
+      - text
+      cardinality:
+        text:
+          minimum: 1
+          maximum: 1
+    output_modalities:
+    - text
+    output_cardinality:
+      text: 1
+    tiers:
+      functional:
+        status: planned
+        candidate_runs:
+        - gemma4_swa_smoke/text_graph
+        - gemma4_swa_pd_smoke/text_graph
+        - deepseek_dense_pd_smoke/text_graph
+        - qwen4_linear_pd_smoke/text_graph
+        - gemma4_swa_dcp2_pd_smoke/text_graph
+        - deepseek_3tier_layerwise_stress/tiered_offload_upload
+        - remote_pd_3tier_layerwise_pp2_to_tp2/tiered_offload_upload
+        - remote_pd_3tier_layerwise_dpa2_to_cp2/tiered_offload_upload
+        - remote_pd_3tier_layerwise_cp2_to_dpa2/tiered_offload_upload
+        - qwen3_4b_pd_smoke_npu/text_graph
+        - qwen3_8b_smoke_npu/text_graph
+        - qwen3_8b_pd_smoke_npu/text_graph
+        reason: Unified LLM-only HTTP fixtures verify Data Flow + SGLang across SWA
+          (Gemma 4 E4B-it), Dense (DeepSeek-V2, Qwen3-4B/8B), Linear (Qwen3.6), and
+          Ascend NPU, pending CI catalog provenance registration.
+        blocked_by: missing_provenance
+      accuracy:
+        status: covered
+        runs:
+        - qwen3_8b_smoke_npu/mmlu_pro_accuracy
+        - qwen3_8b_pd_smoke_npu/mmlu_pro_accuracy
+        evidence: dataset
+        data_sources:
+        - dataset:mmlu_pro
+      performance:
+        status: covered
+        runs:
+        - qwen3_8b_smoke_npu/mmlu_pro_accuracy
+        - qwen3_8b_pd_smoke_npu/mmlu_pro_accuracy
+        evidence: dataset
+        data_sources:
+        - dataset:mmlu_pro
+suites:
+- id: gemma4_swa_smoke
+  trigger: pr
+  level: smoke
+  deployment: gemma4_http_single
+  runs:
+  - id: text_graph
+    command: ${OMNI_CI_PYTHON:-python3} omni_flow/examples/llm_only/ci/tools/check_http.py
+      --model gemma-4-e4b-it --output "$OMNI_CI_OUTPUT_DIR/gemma4_http"
+    case_type: functional
+    input_modalities:
+    - text
+    input_cardinality:
+      text: 1
+    input_transport: raw
+    output_modalities:
+    - text
+    output_cardinality:
+      text: 1
+    timeout_s: 1200
+- id: remote_pd_3tier_layerwise_pp2_to_tp2
+  trigger: nightly
+  level: stability
+  deployment: remote_pd_2node_3tier_layerwise
+  runs:
+  - id: tiered_offload_upload
+    node: orchestrator
+    command: OMNI_PD_RUN_ROOT="$OMNI_CI_DEPLOYMENT_ARTIFACT_DIR/dist_3tier_pp2_to_tp2"
+      OMNI_PD_OUTPUT_JSON="$OMNI_CI_OUTPUT_DIR/dist_3tier_pp2_to_tp2.json" bash omni_flow/ci/pd/run_dist_tiered_stress.sh
+      pp2_to_tp2 "${LLM_ONLY_CI_DIST_TIERED_DURATION_S:-180}" 1
+    env: *id002
+    case_type: functional
+    input_modalities:
+    - text
+    input_cardinality:
+      text: 1
+    input_transport: raw
+    output_modalities:
+    - text
+    output_cardinality:
+      text: 1
+    timeout_s: 2400
+- id: remote_pd_3tier_layerwise_dpa2_to_cp2
+  trigger: nightly
+  level: stability
+  deployment: remote_pd_2node_3tier_layerwise
+  runs:
+  - id: tiered_offload_upload
+    node: orchestrator
+    command: OMNI_PD_RUN_ROOT="$OMNI_CI_DEPLOYMENT_ARTIFACT_DIR/dist_3tier_dpa2_to_cp2"
+      OMNI_PD_OUTPUT_JSON="$OMNI_CI_OUTPUT_DIR/dist_3tier_dpa2_to_cp2.json" bash omni_flow/ci/pd/run_dist_tiered_stress.sh
+      dpa2_to_cp2 "${LLM_ONLY_CI_DIST_TIERED_DURATION_S:-180}" 2
+    env: *id002
+    case_type: functional
+    input_modalities:
+    - text
+    input_cardinality:
+      text: 1
+    input_transport: raw
+    output_modalities:
+    - text
+    output_cardinality:
+      text: 1
+    timeout_s: 2400
+- id: remote_pd_3tier_layerwise_cp2_to_dpa2
+  trigger: nightly
+  level: stability
+  deployment: remote_pd_2node_3tier_layerwise
+  runs:
+  - id: tiered_offload_upload
+    node: orchestrator
+    command: OMNI_PD_RUN_ROOT="$OMNI_CI_DEPLOYMENT_ARTIFACT_DIR/dist_3tier_cp2_to_dpa2"
+      OMNI_PD_OUTPUT_JSON="$OMNI_CI_OUTPUT_DIR/dist_3tier_cp2_to_dpa2.json" bash omni_flow/ci/pd/run_dist_tiered_stress.sh
+      cp2_to_dpa2 "${LLM_ONLY_CI_DIST_TIERED_DURATION_S:-180}" 3
+    env: *id002
+    case_type: functional
+    input_modalities:
+    - text
+    input_cardinality:
+      text: 1
+    input_transport: raw
+    output_modalities:
+    - text
+    output_cardinality:
+      text: 1
+    timeout_s: 2400
+- id: deepseek_3tier_layerwise_stress
+  trigger: nightly
+  level: stability
+  deployment: deepseek_http_pd_1p1d_3tier
+  runs:
+  - id: tiered_offload_upload
+    command: ${OMNI_CI_PYTHON:-python3} -m omni_flow.ci.pd.tiered_stress --tag deepseek_sglang_3tier
+      --url http://127.0.0.1:8181 --model deepseek-v2-lite-chat --ssd-path /tmp/omni-flow-ci-ds-sglang-ssd-tier
+      --duration-s 300 --short-workers 4 --long-workers 3 --short-words 320 --long-words
+      5600 --max-tokens 32 --cancel-interval-s 15 --require-ssd-activity --output
+      "$OMNI_CI_OUTPUT_DIR/deepseek_3tier_stress.json"
+    case_type: functional
+    input_modalities:
+    - text
+    input_cardinality:
+      text: 1
+    input_transport: raw
+    output_modalities:
+    - text
+    output_cardinality:
+      text: 1
+    timeout_s: 1800
+- id: qwen3_4b_pd_smoke_npu
+  trigger: weekly
+  level: smoke
+  deployment: qwen3_4b_http_pd_1p1d_npu
+  runs:
+  - id: text_graph
+    command: ${OMNI_CI_PYTHON:-python3} omni_flow/examples/llm_only/ci/tools/check_http.py
+      --disable-thinking --output "$OMNI_CI_OUTPUT_DIR/qwen3_4b_pd_http_npu"
+    case_type: functional
+    input_modalities:
+    - text
+    input_cardinality:
+      text: 1
+    input_transport: raw
+    output_modalities:
+    - text
+    output_cardinality:
+      text: 1
+    timeout_s: 1800
+- id: qwen3_8b_smoke_npu
+  trigger: weekly
+  level: smoke
+  deployment: qwen3_8b_http_single_npu
+  runs:
+  - id: text_graph
+    command: ${OMNI_CI_PYTHON:-python3} omni_flow/examples/llm_only/ci/tools/check_http.py
+      --disable-thinking --output "$OMNI_CI_OUTPUT_DIR/qwen3_8b_http_npu"
+    case_type: functional
+    input_modalities:
+    - text
+    input_cardinality:
+      text: 1
+    input_transport: raw
+    output_modalities:
+    - text
+    output_cardinality:
+      text: 1
+    timeout_s: 1800
+  - id: mmlu_pro_accuracy
+    dataset: mmlu_pro
+    profile_preserve_release_workload: true
+    command: ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/runner.py --backend
+      openai --dataset mmlu_pro --data-root "${OMNI_FLOW_BENCHMARK_DATA_ROOT}" --url
+      "${LLM_ONLY_CI_ENDPOINT:-http://127.0.0.1:8181/v1/chat/completions}" --chat-template-kwargs-json
+      '{"enable_thinking":false}' --limit "${LLM_ONLY_CI_MMLU_PRO_LIMIT:-16}" --concurrency
+      8 --max-new-tokens 1024 --prewarmup 4 --output "$OMNI_CI_OUTPUT_DIR/qwen3_8b_mmlu_pro_npu.jsonl"
+      --summary "$OMNI_CI_OUTPUT_DIR/qwen3_8b_mmlu_pro_npu_summary.json"
+    case_type: accuracy
+    input_modalities:
+    - text
+    input_cardinality:
+      text: 1
+    input_transport: raw
+    output_modalities:
+    - text
+    output_cardinality:
+      text: 1
+    output_evidence_metrics:
+      text: output_throughput_tokens_s
+    timeout_s: 1800
+    assertions:
+      text_nonempty: true
+      evaluators:
+      - id: mmlu_pro_accuracy
+        kind: direct_score
+        metric: numeric
+        result_path: outputs/qwen3_8b_mmlu_pro_npu_summary.json
+        blocking: true
+        tolerance:
+          absolute_floor: ${LLM_ONLY_CI_QWEN3_8B_MMLU_PRO_FLOOR:-0.40}
+          max_absolute_drop_pp: ${LLM_ONLY_CI_QWEN3_8B_MAX_ACCURACY_DROP_PP:-13.0}
+          max_relative_regression: ${LLM_ONLY_CI_QWEN3_8B_MAX_ACCURACY_REGRESSION:-0.25}
+    performance:
+      baseline: omni_flow/examples/llm_only/ci/baselines/promoted/performance/{baseline_key}.json
+      missing_baseline: record
+      result_path: ${OMNI_CI_OUTPUT_DIR}/qwen3_8b_mmlu_pro_npu_summary.json
+      timing_identity: rust-client-send-to-drain-v1
+      blocking: true
+      warmup:
+        minimum_successes: 4
+        expected_successes: 4
+        expected_concurrency: 1
+        success_path: warmup_success_count
+        failure_path: warmup_failure_count
+      field_map:
+        request_throughput_rps: request_throughput_rps
+        output_throughput_tokens_s: output_token_throughput_tps
+        request_duration_ms: e2e_ms
+        ttft_ms: ttft_ms
+        tpot_ms: tpot_ms
+      metrics:
+        output_token_throughput_tps:
+          path: output_token_throughput_tps
+          direction: higher
+          max_regression_ratio: 0.2
+          unit: tokens/s
+        success_rate:
+          path: success_rate
+          minimum: 1.0
+        completion_rate:
+          path: completion_rate
+          minimum: 1.0
+        parse_rate:
+          path: parse_rate
+          minimum: 0.75
+      max_regression_ratio: ${LLM_ONLY_CI_PERF_DEFAULT_REGRESSION:-0.15}
+      max_throughput_drop_ratio: ${LLM_ONLY_CI_MAX_THROUGHPUT_DROP:-0.15}
+      max_p50_increase_ratio: ${LLM_ONLY_CI_MAX_P50_INCREASE:-0.10}
+      max_p95_increase_ratio: ${LLM_ONLY_CI_MAX_P95_INCREASE:-0.15}
+      max_p99_increase_ratio: ${LLM_ONLY_CI_MAX_P99_INCREASE:-0.20}
+      absolute_slack:
+        request_duration_ms: 100.0
+        ttft_ms: 50.0
+        tpot_ms: 2.0
+- id: qwen3_8b_pd_smoke_npu
+  trigger: weekly
+  level: smoke
+  deployment: qwen3_8b_http_pd_1p1d_npu
+  runs:
+  - id: text_graph
+    command: ${OMNI_CI_PYTHON:-python3} omni_flow/examples/llm_only/ci/tools/check_http.py
+      --disable-thinking --output "$OMNI_CI_OUTPUT_DIR/qwen3_8b_pd_http_npu"
+    case_type: functional
+    input_modalities:
+    - text
+    input_cardinality:
+      text: 1
+    input_transport: raw
+    output_modalities:
+    - text
+    output_cardinality:
+      text: 1
+    timeout_s: 1800
+  - id: mmlu_pro_accuracy
+    dataset: mmlu_pro
+    profile_preserve_release_workload: true
+    command: ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/runner.py --backend
+      openai --dataset mmlu_pro --data-root "${OMNI_FLOW_BENCHMARK_DATA_ROOT}" --url
+      "${LLM_ONLY_CI_ENDPOINT:-http://127.0.0.1:8181/v1/chat/completions}" --chat-template-kwargs-json
+      '{"enable_thinking":false}' --limit "${LLM_ONLY_CI_MMLU_PRO_LIMIT:-16}" --concurrency
+      8 --max-new-tokens 1024 --prewarmup 4 --output "$OMNI_CI_OUTPUT_DIR/qwen3_8b_pd_mmlu_pro_npu.jsonl"
+      --summary "$OMNI_CI_OUTPUT_DIR/qwen3_8b_pd_mmlu_pro_npu_summary.json"
+    case_type: accuracy
+    input_modalities:
+    - text
+    input_cardinality:
+      text: 1
+    input_transport: raw
+    output_modalities:
+    - text
+    output_cardinality:
+      text: 1
+    output_evidence_metrics:
+      text: output_throughput_tokens_s
+    timeout_s: 1800
+    assertions:
+      text_nonempty: true
+      evaluators:
+      - id: mmlu_pro_accuracy
+        kind: direct_score
+        metric: numeric
+        result_path: outputs/qwen3_8b_pd_mmlu_pro_npu_summary.json
+        blocking: true
+        tolerance:
+          absolute_floor: ${LLM_ONLY_CI_QWEN3_8B_MMLU_PRO_FLOOR:-0.40}
+          max_absolute_drop_pp: ${LLM_ONLY_CI_QWEN3_8B_MAX_ACCURACY_DROP_PP:-13.0}
+          max_relative_regression: ${LLM_ONLY_CI_QWEN3_8B_MAX_ACCURACY_REGRESSION:-0.25}
+    performance:
+      baseline: omni_flow/examples/llm_only/ci/baselines/promoted/performance/{baseline_key}.json
+      missing_baseline: record
+      result_path: ${OMNI_CI_OUTPUT_DIR}/qwen3_8b_pd_mmlu_pro_npu_summary.json
+      timing_identity: rust-client-send-to-drain-v1
+      blocking: true
+      warmup:
+        minimum_successes: 4
+        expected_successes: 4
+        expected_concurrency: 1
+        success_path: warmup_success_count
+        failure_path: warmup_failure_count
+      field_map:
+        request_throughput_rps: request_throughput_rps
+        output_throughput_tokens_s: output_token_throughput_tps
+        request_duration_ms: e2e_ms
+        ttft_ms: ttft_ms
+        tpot_ms: tpot_ms
+      metrics:
+        output_token_throughput_tps:
+          path: output_token_throughput_tps
+          direction: higher
+          max_regression_ratio: 0.2
+          unit: tokens/s
+        success_rate:
+          path: success_rate
+          minimum: 1.0
+        completion_rate:
+          path: completion_rate
+          minimum: 1.0
+        parse_rate:
+          path: parse_rate
+          minimum: 0.75
+      max_regression_ratio: ${LLM_ONLY_CI_PERF_DEFAULT_REGRESSION:-0.15}
+      max_throughput_drop_ratio: ${LLM_ONLY_CI_MAX_THROUGHPUT_DROP:-0.15}
+      max_p50_increase_ratio: ${LLM_ONLY_CI_MAX_P50_INCREASE:-0.10}
+      max_p95_increase_ratio: ${LLM_ONLY_CI_MAX_P95_INCREASE:-0.15}
+      max_p99_increase_ratio: ${LLM_ONLY_CI_MAX_P99_INCREASE:-0.20}
+      absolute_slack:
+        request_duration_ms: 100.0
+        ttft_ms: 50.0
+        tpot_ms: 2.0
+- id: gemma4_swa_dcp2_pd_smoke
+  trigger: pr
+  level: smoke
+  deployment: gemma4_dcp2_http_pd_1p2d
+  runs:
+  - id: text_graph
+    command: ${OMNI_CI_PYTHON:-python3} omni_flow/examples/llm_only/ci/tools/check_http.py
+      --model gemma-4-e4b-it --output "$OMNI_CI_OUTPUT_DIR/gemma4_dcp2_pd_http"
+    case_type: functional
+    input_modalities:
+    - text
+    input_cardinality:
+      text: 1
+    input_transport: raw
+    output_modalities:
+    - text
+    output_cardinality:
+      text: 1
+    timeout_s: 1200
+- id: gemma4_swa_pd_smoke
+  trigger: pr
+  level: smoke
+  deployment: gemma4_http_pd_1p1d
+  runs:
+  - id: text_graph
+    command: ${OMNI_CI_PYTHON:-python3} omni_flow/examples/llm_only/ci/tools/check_http.py
+      --model gemma-4-e4b-it --output "$OMNI_CI_OUTPUT_DIR/gemma4_pd_http"
+    case_type: functional
+    input_modalities:
+    - text
+    input_cardinality:
+      text: 1
+    input_transport: raw
+    output_modalities:
+    - text
+    output_cardinality:
+      text: 1
+    timeout_s: 1200
+- id: deepseek_dense_pd_smoke
+  trigger: pr
+  level: smoke
+  deployment: deepseek_http_pd_1p1d
+  runs:
+  - id: text_graph
+    command: ${OMNI_CI_PYTHON:-python3} omni_flow/examples/llm_only/ci/tools/check_http.py
+      --model deepseek-v2-lite-chat --output "$OMNI_CI_OUTPUT_DIR/deepseek_pd_http"
+    case_type: functional
+    input_modalities:
+    - text
+    input_cardinality:
+      text: 1
+    input_transport: raw
+    output_modalities:
+    - text
+    output_cardinality:
+      text: 1
+    timeout_s: 1200
+- id: qwen4_linear_pd_smoke
+  trigger: pr
+  level: smoke
+  deployment: qwen4_http_pd_1p1d
+  runs:
+  - id: text_graph
+    command: ${OMNI_CI_PYTHON:-python3} omni_flow/examples/llm_only/ci/tools/check_http.py
+      --model qwen4-35b-a3b --disable-thinking --output "$OMNI_CI_OUTPUT_DIR/qwen4_pd_http"
+    case_type: functional
+    input_modalities:
+    - text
+    input_cardinality:
+      text: 1
+    input_transport: raw
+    output_modalities:
+    - text
+    output_cardinality:
+      text: 1
+    timeout_s: 1200

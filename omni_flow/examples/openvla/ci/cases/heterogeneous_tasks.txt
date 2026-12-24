@@ -1,0 +1,16 @@
+Move the blue object to the left side of the table.
+Push the green object toward the upper right corner.
+Pick up the orange object and place it in the center tray.
+Slide the purple object toward the near edge of the workspace.
+Move the red cylinder behind the blue block.
+Push the yellow cube toward the far left corner.
+Lift the silver object and place it beside the green tray.
+Slide the white object toward the center of the workspace.
+Move the small black block to the front right area.
+Push the cyan object away from the robot arm.
+Pick up the brown object and place it near the purple marker.
+Slide the pink object toward the upper edge of the table.
+Move the large green block next to the orange object.
+Push the blue cylinder into the middle tray.
+Lift the yellow object and place it at the near left corner.
+Slide the red cube toward the far edge of the workspace.

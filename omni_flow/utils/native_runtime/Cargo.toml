@@ -1,0 +1,40 @@
+[package]
+name = "omni-native-runtime"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+
+[features]
+default = []
+# Optional startup-bound libtorch/Gloo bridge; default runtime has no libtorch dependency.
+torch-collective = ["python", "io"]
+io = ["dep:tokio", "dep:libc", "dep:base64"]
+# Isolated completion workers for adapters whose callbacks may block/reenter.
+callbacks = []
+zmq = ["io", "dep:zmq", "dep:zmq-sys"]
+python = ["callbacks", "dep:pyo3"]
+protocols = ["dep:serde", "dep:serde_json"]
+text-codec = ["dep:serde_json", "dep:tokenizers"]
+sentencepiece = ["text-codec", "io", "dep:sentencepiece", "dep:sha2"]
+
+[dependencies]
+base64 = { workspace = true, optional = true }
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "time", "sync", "io-util"], optional = true }
+libc = { workspace = true, optional = true }
+pyo3 = { workspace = true, optional = true }
+parking_lot = { workspace = true }
+serde = { workspace = true, features = ["derive"], optional = true }
+serde_json = { workspace = true, optional = true }
+tokenizers = { workspace = true, default-features = false, features = ["onig"], optional = true }
+sentencepiece = { version = "=0.14.0", features = ["static"], optional = true }
+sha2 = { workspace = true, optional = true }
+
+zmq = { workspace = true, optional = true }
+zmq-sys = { version = "0.12", optional = true }
+
+[build-dependencies]
+pkg-config = { workspace = true }
+
+[[example]]
+name = "sentencepiece_fixture"
+required-features = ["sentencepiece"]

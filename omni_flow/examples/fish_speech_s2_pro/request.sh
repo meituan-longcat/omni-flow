@@ -14,30 +14,65 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TEXT="${1:-${OMNI_FLOW_TTS_TEXT:-你好，欢迎使用 OmniFlow 语音合成服务。}}"
 OUTPUT="${2:-${OMNI_FLOW_TTS_OUTPUT:-${SCRIPT_DIR}/fish_speech_test.wav}}"
 RESULT_JSON="${3:-${OMNI_FLOW_TTS_RESULT_JSON:-}}"
-TEXT_CATALOG="${OMNI_FLOW_TTS_TEXT_CATALOG:-}"
-if [[ -n "${TEXT_CATALOG}" ]]; then
-  REQUEST_ID="${OMNI_STRESS_REQUEST_ID:-0}"
-  if [[ ! "${REQUEST_ID}" =~ ^[0-9]+$ ]]; then
-    echo "OMNI_STRESS_REQUEST_ID must be a non-negative integer" >&2
+SAMPLE_MANIFEST="${OMNI_FLOW_TTS_SAMPLE_MANIFEST:-}"
+SAMPLE_JSON=""
+if [[ -n "${SAMPLE_MANIFEST}" ]]; then
+  if [[ ! -f "${SAMPLE_MANIFEST}" ]]; then
+    echo "TTS sample manifest is missing: ${SAMPLE_MANIFEST}" >&2
     exit 2
   fi
-  if [[ ! -f "${TEXT_CATALOG}" ]]; then
-    echo "TTS text catalog is missing: ${TEXT_CATALOG}" >&2
+  REQUEST_ID="${OMNI_STRESS_REQUEST_ID:-0}"
+  SAMPLE_JSON="$("${PYTHON:-python3}" - "${SAMPLE_MANIFEST}" "${REQUEST_ID}" <<'PY'
+import json
+import pathlib
+import sys
+
+payload = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+samples = payload.get("samples")
+if not isinstance(samples, list) or not samples:
+    raise SystemExit("TTS sample manifest is empty")
+index = int(sys.argv[2])
+if index < 0:
+    raise SystemExit("OMNI_STRESS_REQUEST_ID must be non-negative")
+sample = samples[index % len(samples)]
+
+
+def valid_utf8(value):
+    if isinstance(value, str):
+        return "".join(
+            "\ufffd" if 0xD800 <= ord(character) <= 0xDFFF else character
+            for character in value
+        )
+    if isinstance(value, list):
+        return [valid_utf8(item) for item in value]
+    if isinstance(value, dict):
+        return {key: valid_utf8(item) for key, item in value.items()}
+    return value
+
+
+print(json.dumps(valid_utf8(sample), ensure_ascii=True, separators=(",", ":")))
+PY
+)"
+fi
+TEXT_CATALOG="${OMNI_FLOW_TTS_TEXT_CATALOG:-}"
+if [[ -z "${SAMPLE_MANIFEST}" && -n "${TEXT_CATALOG}" ]]; then
+  REQUEST_ID="${OMNI_STRESS_REQUEST_ID:-0}"
+  if [[ ! "${REQUEST_ID}" =~ ^[0-9]+$ ]] || [[ ! -f "${TEXT_CATALOG}" ]]; then
+    echo "invalid TTS text catalog or request ID" >&2
     exit 2
   fi
   TEXT_COUNT="$(awk 'NF {count++} END {print count+0}' "${TEXT_CATALOG}")"
-  if [[ "${TEXT_COUNT}" -lt 1 ]]; then
-    echo "TTS text catalog is empty: ${TEXT_CATALOG}" >&2
-    exit 2
-  fi
+  [[ "${TEXT_COUNT}" -gt 0 ]] || { echo "TTS text catalog is empty" >&2; exit 2; }
   TEXT_INDEX="$((REQUEST_ID % TEXT_COUNT + 1))"
   TEXT="$(awk -v target="${TEXT_INDEX}" 'NF {seen++; if (seen == target) {print; exit}}' "${TEXT_CATALOG}")"
 fi
 
-"${PYTHON:-python3}" - "${TEXT}" "${OUTPUT}" "${RESULT_JSON}" <<'PY'
+"${PYTHON:-python3}" - "${TEXT}" "${OUTPUT}" "${RESULT_JSON}" "${SAMPLE_JSON}" <<'PY'
 from __future__ import annotations
 
 import json
+import hashlib
+import math
 import os
 import pathlib
 import sys
@@ -45,6 +80,7 @@ import time
 import urllib.error
 import urllib.request
 import wave
+from array import array
 from typing import Any
 
 
@@ -105,9 +141,19 @@ def wav_metadata(path: pathlib.Path) -> dict[str, int | float]:
         sample_width = reader.getsampwidth()
         sample_rate = reader.getframerate()
         frames = reader.getnframes()
+        pcm = reader.readframes(frames)
     if channels <= 0 or sample_width <= 0 or sample_rate <= 0 or frames <= 0:
         raise ValueError("TTS response contains no decodable WAV audio")
     audio_bytes = frames * channels * sample_width
+    typecode = {1: "B", 2: "h", 4: "i"}.get(sample_width)
+    if typecode is None:
+        raise ValueError(f"unsupported PCM sample width: {sample_width}")
+    samples = array(typecode)
+    samples.frombytes(pcm)
+    if sys.byteorder == "big" and sample_width > 1:
+        samples.byteswap()
+    peak = float((1 << (sample_width * 8 - 1)) - 1)
+    normalized = [abs(float(value - 128 if sample_width == 1 else value)) / peak for value in samples]
     return {
         "sample_rate_hz": sample_rate,
         "channels": channels,
@@ -115,6 +161,9 @@ def wav_metadata(path: pathlib.Path) -> dict[str, int | float]:
         "frames": frames,
         "audio_bytes": audio_bytes,
         "audio_duration_s": frames / sample_rate,
+        "zero_ratio": sum(value == 0 for value in normalized) / len(normalized),
+        "silence_ratio": sum(value <= 0.01 for value in normalized) / len(normalized),
+        "clipping_ratio": sum(value >= 0.999 for value in normalized) / len(normalized),
     }
 
 
@@ -177,6 +226,7 @@ def synthesize(text: str, output: pathlib.Path, stream: bool) -> dict[str, Any]:
     started = time.perf_counter()
     first_audio_at: float | None = None
     chunks = 0
+    chunk_times: list[float] = []
     try:
         try:
             direct_opener = urllib.request.build_opener(
@@ -235,6 +285,7 @@ def synthesize(text: str, output: pathlib.Path, stream: bool) -> dict[str, Any]:
                             break
                         if first_audio_at is None:
                             first_audio_at = time.perf_counter()
+                        chunk_times.append(time.perf_counter())
                         audio_bytes += len(audio)
                         chunks += 1
                         pending += audio
@@ -280,7 +331,18 @@ def synthesize(text: str, output: pathlib.Path, stream: bool) -> dict[str, Any]:
         "audio_file_bytes": output.stat().st_size,
         "audio_chunks": chunks,
         "audio_rtf": (e2e_ms / 1000) / duration_s,
+        "inter_chunk_gap_ms": (
+            max((right - left) * 1000 for left, right in zip(chunk_times, chunk_times[1:]))
+            if len(chunk_times) > 1 else 0.0
+        ),
+        "inter_chunk_jitter_ms": 0.0,
     }
+    gaps = [(right - left) * 1000 for left, right in zip(chunk_times, chunk_times[1:])]
+    if gaps:
+        gap_mean = sum(gaps) / len(gaps)
+        metrics["inter_chunk_jitter_ms"] = math.sqrt(
+            sum((value - gap_mean) ** 2 for value in gaps) / len(gaps)
+        )
     if first_audio_at is not None:
         metrics["ttfa_ms"] = (first_audio_at - started) * 1000
     return {
@@ -296,7 +358,10 @@ def synthesize(text: str, output: pathlib.Path, stream: bool) -> dict[str, Any]:
 
 
 def main() -> int:
-    text, raw_output, raw_result = sys.argv[1:]
+    text, raw_output, raw_result, raw_sample = sys.argv[1:]
+    sample = json.loads(raw_sample) if raw_sample else None
+    if sample is not None:
+        text = str(sample["text"])
     output = pathlib.Path(raw_output).expanduser().absolute()
     result_path = (
         pathlib.Path(raw_result).expanduser().absolute() if raw_result else None
@@ -315,6 +380,9 @@ def main() -> int:
         "input_chars": len(text),
         "metrics": {},
         "errors": [],
+        "sample_id": sample.get("sample_id") if sample else None,
+        "language": sample.get("language") if sample else None,
+        "model_revision": os.environ.get("OMNI_FLOW_TTS_MODEL_REVISION", "unconfigured"),
     }
     request_started: float | None = None
     try:
@@ -345,6 +413,26 @@ def main() -> int:
         except Exception as exception:
             print(f"Failed to write result JSON: {exception}", file=sys.stderr)
             return 1
+    if sample is not None:
+        artifact_dir = output.parent
+        prompt = str(sample["text"]).strip()
+        reference = str(sample.get("reference", prompt)).strip()
+        if not prompt or not reference:
+            print("TTS sample prompt/reference cannot be empty", file=sys.stderr)
+            return 1
+        (artifact_dir / "prompt.txt").write_text(prompt + "\n", encoding="utf-8")
+        (artifact_dir / "reference.txt").write_text(reference + "\n", encoding="utf-8")
+        metadata = {
+            **sample,
+            "audio_path": output.name,
+            "audio_sha256": hashlib.sha256(output.read_bytes()).hexdigest(),
+            "audio_size_bytes": output.stat().st_size,
+            "streaming": stream,
+            "model_family": MODEL_FAMILY,
+            "model_revision": report["model_revision"],
+            "request_metrics": report["metrics"],
+        }
+        atomic_write_json(artifact_dir / "metadata.json", metadata)
     metrics = report["metrics"]
     timing = f"e2e={metrics['e2e_ms']:.1f}ms"
     if "ttfa_ms" in metrics:

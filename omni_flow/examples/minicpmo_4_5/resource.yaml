@@ -12,14 +12,11 @@ resources:
         # Thinker and Talker own separate layer-0 bundles. Give both physical
         # GPUs an external KV/prefix pool; a zero second entry would force the
         # Talker cache into /dev/shm even though it runs on GPU 1.
-        hbm_capacity_gb: [4, 4]
         cpu_capacity_gb: 8
         # Keep one contiguous pool allocation; split only Mooncake
         # registrations and transfers whose span is greater than 4 GiB.
-        transfer_engine_chunk_size_limit_gb: 4
         # KV transfers can take longer than the framework's 10 ms default
         # when the release suite drives audio and multimodal cases together.
-        offload_timeout_s: 30
         # This is a single-node profile, so an L2 copy is not required for
         # failover or cross-node residency.  A ratio of 2 would mirror the
         # roughly 11 GiB Thinker/Talker L1 layout into roughly 22 GiB of

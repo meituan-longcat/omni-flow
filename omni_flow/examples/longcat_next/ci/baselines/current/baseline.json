@@ -1,0 +1,899 @@
+{
+  "accuracy": {
+    "complete": true,
+    "kind": "absolute_and_judge_scores",
+    "scores": [
+      {
+        "artifact": "models/longcat_next/longcat_next-0e0a0db61e/four-model-release-longcat-next-20260902-r3.longcat_next-0e0a0db61e/cases/longcat_next/decoder_graph_local/stability/audio_decoder_cuda_graph_stability/eager_graph_equivalence/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 1,
+        "blocking": true,
+        "error": null,
+        "kind": "direct_score",
+        "metric": "decoder_graph_min_cosine",
+        "model": "longcat_next",
+        "passed": true,
+        "run_id": "eager_graph_equivalence",
+        "run_instance_id": "audio_decoder_cuda_graph_stability.eager_graph_equivalence.001",
+        "score": 1.0,
+        "source": "evaluator",
+        "stage_id": "model.longcat_next.audio_decoder_cuda_graph_stability.0e0a0db61e",
+        "suite": "audio_decoder_cuda_graph_stability",
+        "threshold": null
+      },
+      {
+        "artifact": "models/longcat_next/longcat_next-local-1dbd278692/four-model-release-longcat-next-20260902-r3.longcat_next-local-1dbd278692/cases/longcat_next/local/perf/image_quality/plaque_language/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 3,
+        "blocking": true,
+        "error": null,
+        "kind": "direct_score",
+        "metric": "language_direct_score",
+        "model": "longcat_next",
+        "passed": true,
+        "run_id": "plaque_language",
+        "run_instance_id": "image_quality.plaque_language.001",
+        "score": 1.0,
+        "source": "evaluator",
+        "stage_id": "model.longcat_next.image_quality.a42c5cea62",
+        "suite": "image_quality",
+        "threshold": null
+      },
+      {
+        "artifact": "models/longcat_next/longcat_next-local-1dbd278692/four-model-release-longcat-next-20260902-r3.longcat_next-local-1dbd278692/cases/longcat_next/local/perf/image_quality/voicebench_mmsu/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 4,
+        "blocking": true,
+        "error": null,
+        "kind": "direct_score",
+        "metric": "voicebench_mmsu_accuracy",
+        "model": "longcat_next",
+        "passed": true,
+        "run_id": "voicebench_mmsu",
+        "run_instance_id": "image_quality.voicebench_mmsu.001",
+        "score": 0.5625,
+        "source": "evaluator",
+        "stage_id": "model.longcat_next.image_quality.a42c5cea62",
+        "suite": "image_quality",
+        "threshold": null
+      },
+      {
+        "artifact": "models/longcat_next/longcat_next-local-1dbd278692/four-model-release-longcat-next-20260902-r3.longcat_next-local-1dbd278692/cases/longcat_next/local/perf/media_generation_functional/image_generation/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 6,
+        "blocking": true,
+        "error": null,
+        "kind": "vision_judge",
+        "metric": "image_generation_functional_judge",
+        "model": "longcat_next",
+        "passed": true,
+        "run_id": "image_generation",
+        "run_instance_id": "media_generation_functional.image_generation.001",
+        "score": 1.0,
+        "source": "evaluator",
+        "stage_id": "model.longcat_next.media_generation_functional.45f3143ef1",
+        "suite": "media_generation_functional",
+        "threshold": null
+      },
+      {
+        "artifact": "models/longcat_next/longcat_next-local-1dbd278692/four-model-release-longcat-next-20260902-r3.longcat_next-local-1dbd278692/cases/longcat_next/local/perf/media_generation_functional/voice_clone_tts/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 7,
+        "blocking": true,
+        "error": null,
+        "kind": "asr_judge",
+        "metric": "voice_clone_functional_asr_judge",
+        "model": "longcat_next",
+        "passed": true,
+        "run_id": "voice_clone_tts",
+        "run_instance_id": "media_generation_functional.voice_clone_tts.001",
+        "score": 1.0,
+        "source": "evaluator",
+        "stage_id": "model.longcat_next.media_generation_functional.45f3143ef1",
+        "suite": "media_generation_functional",
+        "threshold": null
+      },
+      {
+        "artifact": "models/longcat_next/longcat_next-local-1dbd278692/four-model-release-longcat-next-20260902-r3.longcat_next-local-1dbd278692/cases/longcat_next/local/perf/media_generation_perf/voice_clone_tts_load/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 8,
+        "blocking": true,
+        "error": null,
+        "kind": "asr_pairwise_judge",
+        "metric": "voice_clone_perf_asr_pairwise",
+        "model": "longcat_next",
+        "passed": true,
+        "run_id": "voice_clone_tts_load",
+        "run_instance_id": "media_generation_perf.voice_clone_tts_load.001",
+        "score": 0.40625,
+        "source": "evaluator",
+        "stage_id": "model.longcat_next.media_generation_perf.34a0d5a8de",
+        "suite": "media_generation_perf",
+        "threshold": null
+      },
+      {
+        "artifact": "models/longcat_next/longcat_next-local-1dbd278692/four-model-release-longcat-next-20260902-r3.longcat_next-local-1dbd278692/cases/longcat_next/local/perf/media_generation_perf/image_generation_load/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 9,
+        "blocking": true,
+        "error": null,
+        "kind": "vision_pairwise_judge",
+        "metric": "image_generation_perf_pairwise_judge",
+        "model": "longcat_next",
+        "passed": true,
+        "run_id": "image_generation_load",
+        "run_instance_id": "media_generation_perf.image_generation_load.001",
+        "score": 0.640625,
+        "source": "evaluator",
+        "stage_id": "model.longcat_next.media_generation_perf.34a0d5a8de",
+        "suite": "media_generation_perf",
+        "threshold": null
+      }
+    ]
+  },
+  "audio_ab_accuracy": {
+    "applicable": true,
+    "asr_reference_revision": "7278e1e70fe206f11671096ffdd38061171dd6e5",
+    "candidate_loss_rate": 0.0,
+    "client_concurrency": 8,
+    "complete": true,
+    "decision_counts": {
+      "baseline": 0,
+      "candidate": 0,
+      "equal": 16,
+      "inconsistent": 0
+    },
+    "distinct_prompt_count": 16,
+    "engine_active_limit": null,
+    "generation_requests": 16,
+    "manifest": {
+      "path": "omni_flow/examples/longcat_next/ci/baselines/pairwise/voice_clone_tts/baseline/artifacts.json",
+      "sha256": "75bf72352535406b6821e7617cddee0c3f7cbe440553854b311fc53cd98187db",
+      "size_bytes": 15657
+    },
+    "order_consistency_rate": 1.0,
+    "position_bias": 0.0,
+    "self_compare": {
+      "path": "omni_flow/examples/longcat_next/ci/baselines/pairwise/voice_clone_tts/baseline/self_compare.json",
+      "sha256": "fbc12697f230535c2566ab78dcad01e0c54aaa82f72e565478af5552ae064534",
+      "size_bytes": 65946
+    }
+  },
+  "completeness": {
+    "benchmark_count": 11,
+    "performance_metric_count": 19,
+    "quality_score_count": 7,
+    "unexecuted_benchmark_count": 0
+  },
+  "hardware": {
+    "accelerator_count": 2,
+    "accelerator_model": "NVIDIA H20-3e",
+    "platform": "gpu",
+    "topology": "local"
+  },
+  "kind": "complete_current_model_baseline",
+  "model": "longcat_next",
+  "model_revision": "mm_lite-20260320-125433-index-7a68be6ac4e85fb9c0bf0993646d878828641369e2fff258452c352a3919ca72",
+  "performance": {
+    "complete": true,
+    "kind": "all_aggregate_metrics",
+    "metrics": [
+      {
+        "artifact": "models/longcat_next/longcat_next-local-1dbd278692/four-model-release-longcat-next-20260902-r3.longcat_next-local-1dbd278692/aggregate/combined_perf/performance.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          2
+        ],
+        "blocking_regressed": false,
+        "metric": "output_throughput_tokens_s",
+        "model": "longcat_next",
+        "regressed": false,
+        "run_id": "image_audio_text",
+        "stage_id": "model.longcat_next.combined_perf.30a2c226fc",
+        "statistics": {
+          "count": 16,
+          "max": 91.29054464825519,
+          "mean": 49.5104328820312,
+          "min": 8.533896034717841,
+          "p50": 48.34945544947986,
+          "p95": 91.20555109982288,
+          "p99": 91.27354593856873,
+          "total": 792.1669261124993,
+          "unit": "tokens/s"
+        },
+        "suite": "combined_perf"
+      },
+      {
+        "artifact": "models/longcat_next/longcat_next-local-1dbd278692/four-model-release-longcat-next-20260902-r3.longcat_next-local-1dbd278692/aggregate/combined_perf/performance.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          2
+        ],
+        "blocking_regressed": false,
+        "metric": "output_tokens",
+        "model": "longcat_next",
+        "regressed": false,
+        "run_id": "image_audio_text",
+        "stage_id": "model.longcat_next.combined_perf.30a2c226fc",
+        "statistics": {
+          "count": 16,
+          "max": 256.0,
+          "mean": 245.9375,
+          "min": 215.0,
+          "p50": 256.0,
+          "p95": 256.0,
+          "p99": 256.0,
+          "total": 3935.0,
+          "unit": "tokens"
+        },
+        "suite": "combined_perf"
+      },
+      {
+        "artifact": "models/longcat_next/longcat_next-local-1dbd278692/four-model-release-longcat-next-20260902-r3.longcat_next-local-1dbd278692/aggregate/combined_perf/performance.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          2
+        ],
+        "blocking_regressed": false,
+        "metric": "request_duration_ms",
+        "model": "longcat_next",
+        "regressed": false,
+        "run_id": "image_audio_text",
+        "stage_id": "model.longcat_next.combined_perf.30a2c226fc",
+        "statistics": {
+          "count": 16,
+          "max": 31360.40096729994,
+          "mean": 16359.010070562363,
+          "min": 3771.896854043007,
+          "p50": 10031.169477850199,
+          "p95": 31325.708862394094,
+          "p99": 31353.46254631877
+        },
+        "suite": "combined_perf"
+      },
+      {
+        "artifact": "models/longcat_next/longcat_next-local-1dbd278692/four-model-release-longcat-next-20260902-r3.longcat_next-local-1dbd278692/aggregate/combined_perf/performance.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          2
+        ],
+        "blocking_regressed": false,
+        "metric": "request_throughput_rps",
+        "model": "longcat_next",
+        "regressed": false,
+        "run_id": "image_audio_text",
+        "stage_id": "model.longcat_next.combined_perf.30a2c226fc",
+        "statistics": {
+          "count": 1,
+          "max": 0.4454259382416119,
+          "mean": 0.4454259382416119,
+          "min": 0.4454259382416119,
+          "p50": 0.4454259382416119,
+          "p95": 0.4454259382416119,
+          "p99": 0.4454259382416119,
+          "value": 0.4454259382416119
+        },
+        "suite": "combined_perf"
+      },
+      {
+        "artifact": "models/longcat_next/longcat_next-local-1dbd278692/four-model-release-longcat-next-20260902-r3.longcat_next-local-1dbd278692/aggregate/combined_perf/performance.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          2
+        ],
+        "blocking_regressed": false,
+        "metric": "tpot_ms",
+        "model": "longcat_next",
+        "regressed": false,
+        "run_id": "image_audio_text",
+        "stage_id": "model.longcat_next.combined_perf.30a2c226fc",
+        "statistics": {
+          "count": 16,
+          "max": 117.17977298197346,
+          "mean": 60.50759210660262,
+          "min": 10.954036958077374,
+          "p50": 39.70894266233266,
+          "p95": 116.86255304868055,
+          "p99": 117.11632899531487,
+          "total": 968.121473705642,
+          "unit": "ms/token"
+        },
+        "suite": "combined_perf"
+      },
+      {
+        "artifact": "models/longcat_next/longcat_next-local-1dbd278692/four-model-release-longcat-next-20260902-r3.longcat_next-local-1dbd278692/aggregate/combined_perf/performance.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          2
+        ],
+        "blocking_regressed": false,
+        "metric": "ttft_ms",
+        "model": "longcat_next",
+        "regressed": false,
+        "run_id": "image_audio_text",
+        "stage_id": "model.longcat_next.combined_perf.30a2c226fc",
+        "statistics": {
+          "count": 16,
+          "max": 1809.0624660253525,
+          "mean": 1593.430383130908,
+          "min": 833.7806016206741,
+          "p50": 1642.7837759256363,
+          "p95": 1776.1716321110725,
+          "p99": 1802.4842992424965,
+          "total": 25494.88613009453,
+          "unit": "ms"
+        },
+        "suite": "combined_perf"
+      },
+      {
+        "artifact": "models/longcat_next/longcat_next-local-1dbd278692/four-model-release-longcat-next-20260902-r3.longcat_next-local-1dbd278692/aggregate/media_generation_perf/performance/image_generation_load.json",
+        "baseline_key": "longcat_next--gpu--local--performance--media_generation_perf--image_generation_load",
+        "benchmark_orders": [
+          9
+        ],
+        "blocking_regressed": false,
+        "metric": "generated_media_bytes",
+        "model": "longcat_next",
+        "regressed": false,
+        "run_id": "image_generation_load",
+        "stage_id": "model.longcat_next.media_generation_perf.34a0d5a8de",
+        "statistics": {
+          "count": 16,
+          "max": 458647.0,
+          "mean": 384606.3125,
+          "min": 328492.0,
+          "p50": 374453.0,
+          "p95": 453002.5,
+          "p99": 457518.1,
+          "total": 6153701.0,
+          "unit": "bytes"
+        },
+        "suite": "media_generation_perf"
+      },
+      {
+        "artifact": "models/longcat_next/longcat_next-local-1dbd278692/four-model-release-longcat-next-20260902-r3.longcat_next-local-1dbd278692/aggregate/media_generation_perf/performance/image_generation_load.json",
+        "baseline_key": "longcat_next--gpu--local--performance--media_generation_perf--image_generation_load",
+        "benchmark_orders": [
+          9
+        ],
+        "blocking_regressed": false,
+        "metric": "output_tokens",
+        "model": "longcat_next",
+        "regressed": false,
+        "run_id": "image_generation_load",
+        "stage_id": "model.longcat_next.media_generation_perf.34a0d5a8de",
+        "statistics": {
+          "count": 16,
+          "max": 342.0,
+          "mean": 342.0,
+          "min": 342.0,
+          "p50": 342.0,
+          "p95": 342.0,
+          "p99": 342.0,
+          "total": 5472.0,
+          "unit": "tokens"
+        },
+        "suite": "media_generation_perf"
+      },
+      {
+        "artifact": "models/longcat_next/longcat_next-local-1dbd278692/four-model-release-longcat-next-20260902-r3.longcat_next-local-1dbd278692/aggregate/media_generation_perf/performance/image_generation_load.json",
+        "baseline_key": "longcat_next--gpu--local--performance--media_generation_perf--image_generation_load",
+        "benchmark_orders": [
+          9
+        ],
+        "blocking_regressed": false,
+        "metric": "request_duration_ms",
+        "model": "longcat_next",
+        "regressed": false,
+        "run_id": "image_generation_load",
+        "stage_id": "model.longcat_next.media_generation_perf.34a0d5a8de",
+        "statistics": {
+          "count": 16,
+          "max": 162145.98594605923,
+          "mean": 119654.04241345823,
+          "min": 65259.29015874863,
+          "p50": 128245.19489333034,
+          "p95": 151256.70060701668,
+          "p99": 159968.12887825072
+        },
+        "suite": "media_generation_perf"
+      },
+      {
+        "artifact": "models/longcat_next/longcat_next-local-1dbd278692/four-model-release-longcat-next-20260902-r3.longcat_next-local-1dbd278692/aggregate/media_generation_perf/performance/image_generation_load.json",
+        "baseline_key": "longcat_next--gpu--local--performance--media_generation_perf--image_generation_load",
+        "benchmark_orders": [
+          9
+        ],
+        "blocking_regressed": false,
+        "metric": "request_throughput_rps",
+        "model": "longcat_next",
+        "regressed": false,
+        "run_id": "image_generation_load",
+        "stage_id": "model.longcat_next.media_generation_perf.34a0d5a8de",
+        "statistics": {
+          "count": 1,
+          "max": 0.05468605670305482,
+          "mean": 0.05468605670305482,
+          "min": 0.05468605670305482,
+          "p50": 0.05468605670305482,
+          "p95": 0.05468605670305482,
+          "p99": 0.05468605670305482,
+          "value": 0.05468605670305482
+        },
+        "suite": "media_generation_perf"
+      },
+      {
+        "artifact": "models/longcat_next/longcat_next-local-1dbd278692/four-model-release-longcat-next-20260902-r3.longcat_next-local-1dbd278692/aggregate/media_generation_perf/performance/image_generation_load.json",
+        "baseline_key": "longcat_next--gpu--local--performance--media_generation_perf--image_generation_load",
+        "benchmark_orders": [
+          9
+        ],
+        "blocking_regressed": false,
+        "metric": "tpot_ms",
+        "model": "longcat_next",
+        "regressed": false,
+        "run_id": "image_generation_load",
+        "stage_id": "model.longcat_next.media_generation_perf.34a0d5a8de",
+        "statistics": {
+          "count": 16,
+          "max": 267.0670513533427,
+          "mean": 173.38086576050807,
+          "min": 104.02101370071736,
+          "p50": 159.58794845470234,
+          "p95": 266.3512645491407,
+          "p99": 266.9238939925023,
+          "total": 2774.093852168129,
+          "unit": "ms/token"
+        },
+        "suite": "media_generation_perf"
+      },
+      {
+        "artifact": "models/longcat_next/longcat_next-local-1dbd278692/four-model-release-longcat-next-20260902-r3.longcat_next-local-1dbd278692/aggregate/media_generation_perf/performance/image_generation_load.json",
+        "baseline_key": "longcat_next--gpu--local--performance--media_generation_perf--image_generation_load",
+        "benchmark_orders": [
+          9
+        ],
+        "blocking_regressed": false,
+        "metric": "ttft_ms",
+        "model": "longcat_next",
+        "regressed": false,
+        "run_id": "image_generation_load",
+        "stage_id": "model.longcat_next.media_generation_perf.34a0d5a8de",
+        "statistics": {
+          "count": 16,
+          "max": 20961.297392845154,
+          "mean": 4273.725900333375,
+          "min": 1419.1908314824104,
+          "p50": 2297.7674901485443,
+          "p95": 14000.965680927038,
+          "p99": 19569.231050461527,
+          "total": 68379.614405334,
+          "unit": "ms"
+        },
+        "suite": "media_generation_perf"
+      },
+      {
+        "artifact": "models/longcat_next/longcat_next-local-1dbd278692/four-model-release-longcat-next-20260902-r3.longcat_next-local-1dbd278692/aggregate/media_generation_perf/performance/voice_clone_tts_load.json",
+        "baseline_key": "longcat_next--gpu--local--performance--media_generation_perf--voice_clone_tts_load",
+        "benchmark_orders": [
+          8
+        ],
+        "blocking_regressed": false,
+        "metric": "audio_rtf",
+        "model": "longcat_next",
+        "regressed": true,
+        "run_id": "voice_clone_tts_load",
+        "stage_id": "model.longcat_next.media_generation_perf.34a0d5a8de",
+        "statistics": {
+          "count": 16,
+          "max": 12.43754112892538,
+          "mean": 5.73596213650273,
+          "min": 3.8551510331752072,
+          "p50": 4.906543656135735,
+          "p95": 10.874444665720318,
+          "p99": 12.124921836284367,
+          "total": 91.77539418404368,
+          "unit": "ratio"
+        },
+        "suite": "media_generation_perf"
+      },
+      {
+        "artifact": "models/longcat_next/longcat_next-local-1dbd278692/four-model-release-longcat-next-20260902-r3.longcat_next-local-1dbd278692/aggregate/media_generation_perf/performance/voice_clone_tts_load.json",
+        "baseline_key": "longcat_next--gpu--local--performance--media_generation_perf--voice_clone_tts_load",
+        "benchmark_orders": [
+          8
+        ],
+        "blocking_regressed": false,
+        "metric": "generated_audio_duration_s",
+        "model": "longcat_next",
+        "regressed": true,
+        "run_id": "voice_clone_tts_load",
+        "stage_id": "model.longcat_next.media_generation_perf.34a0d5a8de",
+        "statistics": {
+          "count": 16,
+          "max": 34.77,
+          "mean": 26.655,
+          "min": 10.22,
+          "p50": 29.43,
+          "p95": 33.6525,
+          "p99": 34.5465,
+          "total": 426.48,
+          "unit": "s"
+        },
+        "suite": "media_generation_perf"
+      },
+      {
+        "artifact": "models/longcat_next/longcat_next-local-1dbd278692/four-model-release-longcat-next-20260902-r3.longcat_next-local-1dbd278692/aggregate/media_generation_perf/performance/voice_clone_tts_load.json",
+        "baseline_key": "longcat_next--gpu--local--performance--media_generation_perf--voice_clone_tts_load",
+        "benchmark_orders": [
+          8
+        ],
+        "blocking_regressed": false,
+        "metric": "output_tokens",
+        "model": "longcat_next",
+        "regressed": true,
+        "run_id": "voice_clone_tts_load",
+        "stage_id": "model.longcat_next.media_generation_perf.34a0d5a8de",
+        "statistics": {
+          "count": 16,
+          "max": 453.0,
+          "mean": 345.3125,
+          "min": 131.0,
+          "p50": 379.0,
+          "p95": 440.25,
+          "p99": 450.45,
+          "total": 5525.0,
+          "unit": "tokens"
+        },
+        "suite": "media_generation_perf"
+      },
+      {
+        "artifact": "models/longcat_next/longcat_next-local-1dbd278692/four-model-release-longcat-next-20260902-r3.longcat_next-local-1dbd278692/aggregate/media_generation_perf/performance/voice_clone_tts_load.json",
+        "baseline_key": "longcat_next--gpu--local--performance--media_generation_perf--voice_clone_tts_load",
+        "benchmark_orders": [
+          8
+        ],
+        "blocking_regressed": false,
+        "metric": "request_duration_ms",
+        "model": "longcat_next",
+        "regressed": true,
+        "run_id": "voice_clone_tts_load",
+        "stage_id": "model.longcat_next.media_generation_perf.34a0d5a8de",
+        "statistics": {
+          "count": 16,
+          "max": 164206.09057694674,
+          "mean": 135752.15643877164,
+          "min": 89645.56314051151,
+          "p50": 135138.1400898099,
+          "p95": 154852.39507816732,
+          "p99": 162335.35147719085
+        },
+        "suite": "media_generation_perf"
+      },
+      {
+        "artifact": "models/longcat_next/longcat_next-local-1dbd278692/four-model-release-longcat-next-20260902-r3.longcat_next-local-1dbd278692/aggregate/media_generation_perf/performance/voice_clone_tts_load.json",
+        "baseline_key": "longcat_next--gpu--local--performance--media_generation_perf--voice_clone_tts_load",
+        "benchmark_orders": [
+          8
+        ],
+        "blocking_regressed": false,
+        "metric": "request_throughput_rps",
+        "model": "longcat_next",
+        "regressed": true,
+        "run_id": "voice_clone_tts_load",
+        "stage_id": "model.longcat_next.media_generation_perf.34a0d5a8de",
+        "statistics": {
+          "count": 1,
+          "max": 0.05471324010130662,
+          "mean": 0.05471324010130662,
+          "min": 0.05471324010130662,
+          "p50": 0.05471324010130662,
+          "p95": 0.05471324010130662,
+          "p99": 0.05471324010130662,
+          "value": 0.05471324010130662
+        },
+        "suite": "media_generation_perf"
+      },
+      {
+        "artifact": "models/longcat_next/longcat_next-local-1dbd278692/four-model-release-longcat-next-20260902-r3.longcat_next-local-1dbd278692/aggregate/media_generation_perf/performance/voice_clone_tts_load.json",
+        "baseline_key": "longcat_next--gpu--local--performance--media_generation_perf--voice_clone_tts_load",
+        "benchmark_orders": [
+          8
+        ],
+        "blocking_regressed": false,
+        "metric": "tpot_ms",
+        "model": "longcat_next",
+        "regressed": true,
+        "run_id": "voice_clone_tts_load",
+        "stage_id": "model.longcat_next.media_generation_perf.34a0d5a8de",
+        "statistics": {
+          "count": 16,
+          "max": 325.595481226044,
+          "mean": 245.63956478724833,
+          "min": 173.1246278836177,
+          "p50": 252.5374848343676,
+          "p95": 300.68213980943204,
+          "p99": 320.6128129427216,
+          "total": 3930.2330365959733,
+          "unit": "ms/token"
+        },
+        "suite": "media_generation_perf"
+      },
+      {
+        "artifact": "models/longcat_next/longcat_next-local-1dbd278692/four-model-release-longcat-next-20260902-r3.longcat_next-local-1dbd278692/aggregate/media_generation_perf/performance/voice_clone_tts_load.json",
+        "baseline_key": "longcat_next--gpu--local--performance--media_generation_perf--voice_clone_tts_load",
+        "benchmark_orders": [
+          8
+        ],
+        "blocking_regressed": false,
+        "metric": "ttft_ms",
+        "model": "longcat_next",
+        "regressed": true,
+        "run_id": "voice_clone_tts_load",
+        "stage_id": "model.longcat_next.media_generation_perf.34a0d5a8de",
+        "statistics": {
+          "count": 16,
+          "max": 57824.012868106365,
+          "mean": 37355.36633245647,
+          "min": 25315.032325685024,
+          "p50": 39163.93782943487,
+          "p95": 53206.40365220606,
+          "p99": 56900.491024926305,
+          "total": 597685.8613193035,
+          "unit": "ms"
+        },
+        "suite": "media_generation_perf"
+      }
+    ],
+    "source": "examples_summary"
+  },
+  "promotion_eligible": false,
+  "promotion_note": "Complete current reference captured from a dirty reviewed worktree; a clean protected run must promote it before blocking master CI.",
+  "schema_version": "1.0",
+  "source": {
+    "accuracy": {
+      "examples_summary": {
+        "path": "artifacts/ci/four-model-release-longcat-next-20260902-r3/examples-summary.json",
+        "sha256": "af937254c5c388ddc1dbc57b0c94cb65eec4408f2372e18da18003ee0aeba92a",
+        "size_bytes": 91870
+      },
+      "git_sha": "3d75a18a0bde1281ee055c1edab22900309be9c5",
+      "pipeline_verdict": "passed",
+      "run_id": "four-model-release-longcat-next-20260902-r3",
+      "summary": {
+        "path": "artifacts/ci/four-model-release-longcat-next-20260902-r3/summary.json",
+        "sha256": "e82b4bb256d41211dabcd1d6de7ac218d1c74162bef7193ceb1abe6e62febe6c",
+        "size_bytes": 1763671
+      },
+      "workload_profile": "release"
+    },
+    "audio_ab": {
+      "examples_summary": {
+        "path": "artifacts/ci/four-model-release-longcat-next-20260902-r3/examples-summary.json",
+        "sha256": "af937254c5c388ddc1dbc57b0c94cb65eec4408f2372e18da18003ee0aeba92a",
+        "size_bytes": 91870
+      },
+      "git_sha": "3d75a18a0bde1281ee055c1edab22900309be9c5",
+      "pipeline_verdict": "passed",
+      "run_id": "four-model-release-longcat-next-20260902-r3",
+      "summary": {
+        "path": "artifacts/ci/four-model-release-longcat-next-20260902-r3/summary.json",
+        "sha256": "e82b4bb256d41211dabcd1d6de7ac218d1c74162bef7193ceb1abe6e62febe6c",
+        "size_bytes": 1763671
+      },
+      "workload_profile": "release"
+    },
+    "performance": {
+      "examples_summary": {
+        "path": "artifacts/ci/four-model-release-longcat-next-20260902-r3/examples-summary.json",
+        "sha256": "af937254c5c388ddc1dbc57b0c94cb65eec4408f2372e18da18003ee0aeba92a",
+        "size_bytes": 91870
+      },
+      "git_sha": "3d75a18a0bde1281ee055c1edab22900309be9c5",
+      "pipeline_verdict": "passed",
+      "run_id": "four-model-release-longcat-next-20260902-r3",
+      "summary": {
+        "path": "artifacts/ci/four-model-release-longcat-next-20260902-r3/summary.json",
+        "sha256": "e82b4bb256d41211dabcd1d6de7ac218d1c74162bef7193ceb1abe6e62febe6c",
+        "size_bytes": 1763671
+      },
+      "workload_profile": "release"
+    },
+    "phased": true
+  },
+  "status": "provisional_dirty_reference",
+  "workload_profile": "release",
+  "workloads": [
+    {
+      "artifact": "models/longcat_next/longcat_next-0e0a0db61e/four-model-release-longcat-next-20260902-r3.longcat_next-0e0a0db61e/cases/longcat_next/decoder_graph_local/stability/audio_decoder_cuda_graph_stability/eager_graph_equivalence/iteration-001/case/case.json",
+      "case_type": "functional",
+      "dataset": null,
+      "duration_ms": 24165.99988937378,
+      "execution_order": 1,
+      "iteration": 1,
+      "level": "stability",
+      "model": "longcat_next",
+      "run_id": "eager_graph_equivalence",
+      "run_instance_id": "audio_decoder_cuda_graph_stability.eager_graph_equivalence.001",
+      "stage_attempt_order": 1,
+      "stage_id": "model.longcat_next.audio_decoder_cuda_graph_stability.0e0a0db61e",
+      "suite": "audio_decoder_cuda_graph_stability",
+      "synthetic": false,
+      "variant": "decoder_graph_local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/longcat_next/longcat_next-local-1dbd278692/four-model-release-longcat-next-20260902-r3.longcat_next-local-1dbd278692/cases/longcat_next/local/perf/combined_perf/image_audio_text/iteration-001/case/case.json",
+      "case_type": "performance",
+      "dataset": null,
+      "duration_ms": 103320.74546813965,
+      "execution_order": 2,
+      "iteration": 1,
+      "level": "perf",
+      "model": "longcat_next",
+      "run_id": "image_audio_text",
+      "run_instance_id": "combined_perf.image_audio_text.001",
+      "stage_attempt_order": 2,
+      "stage_id": "model.longcat_next.combined_perf.30a2c226fc",
+      "suite": "combined_perf",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/longcat_next/longcat_next-local-1dbd278692/four-model-release-longcat-next-20260902-r3.longcat_next-local-1dbd278692/cases/longcat_next/local/perf/image_quality/plaque_language/iteration-001/case/case.json",
+      "case_type": "functional",
+      "dataset": null,
+      "duration_ms": 14791.690826416016,
+      "execution_order": 3,
+      "iteration": 1,
+      "level": "perf",
+      "model": "longcat_next",
+      "run_id": "plaque_language",
+      "run_instance_id": "image_quality.plaque_language.001",
+      "stage_attempt_order": 3,
+      "stage_id": "model.longcat_next.image_quality.a42c5cea62",
+      "suite": "image_quality",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/longcat_next/longcat_next-local-1dbd278692/four-model-release-longcat-next-20260902-r3.longcat_next-local-1dbd278692/cases/longcat_next/local/perf/image_quality/voicebench_mmsu/iteration-001/case/case.json",
+      "case_type": "accuracy",
+      "dataset": "voicebench",
+      "duration_ms": 19211.141109466553,
+      "execution_order": 4,
+      "iteration": 1,
+      "level": "perf",
+      "model": "longcat_next",
+      "run_id": "voicebench_mmsu",
+      "run_instance_id": "image_quality.voicebench_mmsu.001",
+      "stage_attempt_order": 3,
+      "stage_id": "model.longcat_next.image_quality.a42c5cea62",
+      "suite": "image_quality",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/longcat_next/longcat_next-local-1dbd278692/four-model-release-longcat-next-20260902-r3.longcat_next-local-1dbd278692/cases/longcat_next/local/perf/image_quality/combined_chain/iteration-001/case/case.json",
+      "case_type": "functional",
+      "dataset": null,
+      "duration_ms": 67738.40951919556,
+      "execution_order": 5,
+      "iteration": 1,
+      "level": "perf",
+      "model": "longcat_next",
+      "run_id": "combined_chain",
+      "run_instance_id": "image_quality.combined_chain.001",
+      "stage_attempt_order": 3,
+      "stage_id": "model.longcat_next.image_quality.a42c5cea62",
+      "suite": "image_quality",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/longcat_next/longcat_next-local-1dbd278692/four-model-release-longcat-next-20260902-r3.longcat_next-local-1dbd278692/cases/longcat_next/local/perf/media_generation_functional/image_generation/iteration-001/case/case.json",
+      "case_type": "functional",
+      "dataset": null,
+      "duration_ms": 67839.47253227234,
+      "execution_order": 6,
+      "iteration": 1,
+      "level": "perf",
+      "model": "longcat_next",
+      "run_id": "image_generation",
+      "run_instance_id": "media_generation_functional.image_generation.001",
+      "stage_attempt_order": 4,
+      "stage_id": "model.longcat_next.media_generation_functional.45f3143ef1",
+      "suite": "media_generation_functional",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/longcat_next/longcat_next-local-1dbd278692/four-model-release-longcat-next-20260902-r3.longcat_next-local-1dbd278692/cases/longcat_next/local/perf/media_generation_functional/voice_clone_tts/iteration-001/case/case.json",
+      "case_type": "functional",
+      "dataset": null,
+      "duration_ms": 18690.88125228882,
+      "execution_order": 7,
+      "iteration": 1,
+      "level": "perf",
+      "model": "longcat_next",
+      "run_id": "voice_clone_tts",
+      "run_instance_id": "media_generation_functional.voice_clone_tts.001",
+      "stage_attempt_order": 4,
+      "stage_id": "model.longcat_next.media_generation_functional.45f3143ef1",
+      "suite": "media_generation_functional",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/longcat_next/longcat_next-local-1dbd278692/four-model-release-longcat-next-20260902-r3.longcat_next-local-1dbd278692/cases/longcat_next/local/perf/media_generation_perf/voice_clone_tts_load/iteration-001/case/case.json",
+      "case_type": "performance",
+      "dataset": null,
+      "duration_ms": 354221.4415073395,
+      "execution_order": 8,
+      "iteration": 1,
+      "level": "perf",
+      "model": "longcat_next",
+      "run_id": "voice_clone_tts_load",
+      "run_instance_id": "media_generation_perf.voice_clone_tts_load.001",
+      "stage_attempt_order": 5,
+      "stage_id": "model.longcat_next.media_generation_perf.34a0d5a8de",
+      "suite": "media_generation_perf",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/longcat_next/longcat_next-local-1dbd278692/four-model-release-longcat-next-20260902-r3.longcat_next-local-1dbd278692/cases/longcat_next/local/perf/media_generation_perf/image_generation_load/iteration-001/case/case.json",
+      "case_type": "performance",
+      "dataset": null,
+      "duration_ms": 357222.20730781555,
+      "execution_order": 9,
+      "iteration": 1,
+      "level": "perf",
+      "model": "longcat_next",
+      "run_id": "image_generation_load",
+      "run_instance_id": "media_generation_perf.image_generation_load.001",
+      "stage_attempt_order": 5,
+      "stage_id": "model.longcat_next.media_generation_perf.34a0d5a8de",
+      "suite": "media_generation_perf",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/longcat_next/longcat_next-local-1dbd278692/four-model-release-longcat-next-20260902-r3.longcat_next-local-1dbd278692/cases/longcat_next/local/perf/understanding_smoke/audio_understanding/iteration-001/case/case.json",
+      "case_type": "functional",
+      "dataset": null,
+      "duration_ms": 15950.483083724976,
+      "execution_order": 10,
+      "iteration": 1,
+      "level": "perf",
+      "model": "longcat_next",
+      "run_id": "audio_understanding",
+      "run_instance_id": "understanding_smoke.audio_understanding.001",
+      "stage_attempt_order": 6,
+      "stage_id": "model.longcat_next.understanding_smoke.318566f29a",
+      "suite": "understanding_smoke",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/longcat_next/longcat_next-local-1dbd278692/four-model-release-longcat-next-20260902-r3.longcat_next-local-1dbd278692/cases/longcat_next/local/perf/understanding_smoke/text_chat/iteration-001/case/case.json",
+      "case_type": "functional",
+      "dataset": null,
+      "duration_ms": 17040.256023406982,
+      "execution_order": 11,
+      "iteration": 1,
+      "level": "perf",
+      "model": "longcat_next",
+      "run_id": "text_chat",
+      "run_instance_id": "understanding_smoke.text_chat.001",
+      "stage_attempt_order": 6,
+      "stage_id": "model.longcat_next.understanding_smoke.318566f29a",
+      "suite": "understanding_smoke",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    }
+  ]
+}

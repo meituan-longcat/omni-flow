@@ -5,8 +5,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from omni_flow.compute_flow.diffusion_v2.models.adapter import ModelManifest
-from omni_flow.compute_flow.diffusion_v2.registry import DiffusionRegistry
+from omni_flow.compute_flow.diffusion.models.adapter import ModelManifest
+from omni_flow.compute_flow.diffusion.registry import DiffusionRegistry
 from .adapter import MiniMaxH3Adapter
 
 

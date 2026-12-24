@@ -3,9 +3,20 @@
 
 from __future__ import annotations
 
+
+import sys
+from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+
 import argparse
 import json
-import urllib.request
+
+from omni_flow.examples.tools.openai_chat_client import graph_envelope_to_chat
+
+
+from omni_flow.utils.client.sync_http import open_response
 
 
 def build_abort_payload(session_id: str) -> dict[str, object]:
@@ -19,7 +30,7 @@ def build_abort_payload(session_id: str) -> dict[str, object]:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--url", default="http://127.0.0.1:8181/request")
+    parser.add_argument("--url", default="http://127.0.0.1:8181/v1/chat/completions")
     parser.add_argument("--session-id", required=True)
     parser.add_argument(
         "--require-match",
@@ -27,13 +38,8 @@ def main() -> int:
         help="fail when the session has no active graph call",
     )
     args = parser.parse_args()
-    request = urllib.request.Request(
-        args.url,
-        data=json.dumps(build_abort_payload(args.session_id)).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    with urllib.request.urlopen(request, timeout=60) as response:
+    request = (args.url, graph_envelope_to_chat(build_abort_payload(args.session_id), args.url))
+    with open_response(*request, timeout=60, framing="json") as response:
         value = json.loads(response.read())
     if not isinstance(value, dict) or value.get("ok") is not True:
         raise RuntimeError(f"abort control failed: {value!r}")

@@ -1,0 +1,16 @@
+Move the blue square to the left side of the workspace.
+Push the green object toward the top right corner.
+Lift the orange block and place it near the center.
+Slide the purple object toward the lower edge.
+Rotate the yellow piece clockwise near the center.
+Pull the red cylinder toward the front left corner.
+Move the white object behind the blue square.
+Place the black block along the right edge.
+Push the cyan object toward the upper boundary.
+Lift the gray piece and set it beside the orange block.
+Slide the pink object toward the lower right corner.
+Move the brown cube to the middle of the workspace.
+Place the teal object near the back left corner.
+Push the silver piece away from the center.
+Lift the magenta block and move it toward the front edge.
+Slide the lime object next to the purple object.

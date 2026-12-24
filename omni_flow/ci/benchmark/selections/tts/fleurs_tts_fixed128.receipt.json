@@ -1,0 +1,13 @@
+{
+  "contract_version": 1,
+  "generator_sha256": "a3300316a1d9d3be7e9071319a54d4e2a8b48326522f6e99ae0088a9a5b551a0",
+  "language_counts": {
+    "en": 64,
+    "zh": 64
+  },
+  "sample_count": 128,
+  "selection_id": "fleurs-tts-fixed128-v1",
+  "selection_sha256": "84056b4d732acaf5f6059711bcf589cd24b4737fa45a9136616b8a3e4efb20e1",
+  "source_receipt_sha256": "463967fb07178d4eb08266b3a9834332d48cb79422320e99e9f54b6255ca43e2",
+  "source_revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd"
+}

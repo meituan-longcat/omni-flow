@@ -622,3 +622,37 @@ def test_pipeline_run_lock_uses_private_uid_namespace(
         assert lock_dir.stat().st_mode & 0o777 == 0o700
     finally:
         pipeline._release_pipeline_run_lock(first)
+
+
+def test_static_environment_remaps_source_packages_without_importing_original(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    source = tmp_path / 'source'
+    snapshot = tmp_path / 'snapshot'
+    external = tmp_path / 'external'
+    for root, value in ((source, 'mutable'), (snapshot, 'frozen')):
+        package = root / 'nested/python'
+        package.mkdir(parents=True)
+        (package / 'isolated_probe.py').write_text(f'VALUE = {value!r}\n')
+    external.mkdir()
+    (external / 'external_probe.py').write_text('VALUE = "external"\n')
+    monkeypatch.setenv('PYTHONPATH', os.pathsep.join((
+        str(source / 'nested/python'), str(external), str(source))))
+    with monkeypatch.context() as patch:
+        patch.setattr(static_module, '_find_redis', lambda binary: 'unused-redis')
+        patch.setattr(static_module, '_wait_port', lambda *args: None)
+        patch.setattr(static_module.subprocess, 'Popen', lambda *args, **kwargs: object())
+        environment, _, _ = static_module._environment(
+            snapshot, source, 'source-path-test', None, str(tmp_path))
+    paths = environment['PYTHONPATH'].split(os.pathsep)
+    assert str(source / 'nested/python') not in paths
+    assert str(snapshot / 'nested/python') in paths
+    assert str(external) in paths
+    assert paths.count(str(snapshot)) == 1
+    result = subprocess.run(
+        [sys.executable, '-c',
+         'import isolated_probe, external_probe; '
+         'assert isolated_probe.VALUE == "frozen"; '
+         'assert external_probe.VALUE == "external"'],
+        cwd=tmp_path, env=environment, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr

@@ -22,6 +22,11 @@
 # ==============================================================================
 
 omni_flow_cleanup_stale() {
+    # CI owns the processes it starts; other runs may share this Unix user.
+    if [[ "${OMNI_FLOW_SKIP_STALE_CLEANUP:-0}" == "1" ]]; then
+        return 0
+    fi
+
     # 项目根：优先用参数，其次按本脚本位置推导（launch/ 上溯三级到仓库根）
     local project_root="${1:-}"
     if [[ -z "${project_root}" ]]; then
@@ -30,9 +35,9 @@ omni_flow_cleanup_stale() {
 
     echo "==== 清理旧进程 ===="
 
-    pgrep -u "$(id -u)" -f "omni_flow.data_flow.memory_manager" \
+    pgrep -u "$(id -u)" -f "(^|/)omni-data-flow-v2([[:space:]]|$)" \
         | grep -v "^$$"'$' | xargs -r kill -9 || true
-    pgrep -u "$(id -u)" -f "omni_flow.control_flow.roles.role" \
+    pgrep -u "$(id -u)" -f "omni_flow.control_flow.sdk.role" \
         | grep -v "^$$"'$' | xargs -r kill -9 || true
     # 注意：之前是 `pkill -f sglang` 全字面匹配，会误杀 ray 集群——
     # 因为 ray 装在 sglangenv venv 里，gcs_server/raylet/dashboard_agent/各 worker 进程

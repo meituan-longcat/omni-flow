@@ -14,14 +14,9 @@
 # 即便配置了，对 task=understand 路径也无副作用——纯文本回复不会出现 ratio token。
 
 llm:
+  max_running_requests: auto
   backend_params:
     model_path: ${OMNI_FLOW_MODEL_ROOT}
-    # auto_dit reuses the AR prefix published by auto_llm.  Under the release
-    # fan-in workload that decode-side allocation can legitimately queue
-    # behind another KV-cache offload.  Match the MemoryManager's bounded
-    # offload SLA instead of inheriting SglangBackend's latency-oriented 10s
-    # default, which rejects a healthy request while the offload lane is busy.
-    kv_allocation_timeout: 300
     json_model_override_args:
       architectures: ["${OMNI_FLOW_ARCHITECTURES}"]
       omni_architectures: ${OMNI_FLOW_ARCHITECTURES}
@@ -43,32 +38,33 @@ llm:
     # scheduler 在任意 token 处切成多个 prefill；否则前半段高层 KV 看不到右上下文。
     # scheduler 必须把每个 joint_full block 保持为不可分割的 prefill 单元。
     chunked_prefill_size: 8192
-    # HF 和 OmniFlow 精度基线均使用相同的 VAE spatial tiling。
+    # HF、vLLM-Omni 与 OmniFlow 均使用全帧无 tiling VAE 编码/解码。
     # KV pool 从 ~287k token 略降，ti2t(prefill≈5k)远用不到，无功能影响。
     # The diffusion backbone is loaded concurrently on the same TP ranks.
     # Profile against the co-resident process set; the four KV participants
     # still negotiate the minimum page count before allocating the shared pool.
-    mem_fraction_static: 0.90
-    # Size the shared pool for the declared heterogeneous C4 workload. A large
-    # TI2I request can consume about 47k physical tokens across its CFG rows;
-    # 98,304 tokens admitted only two such requests and forced the remaining
-    # sessions into allocator wait. 262,144 tokens is 4,096 pages at page_size
-    # 64 and retains headroom above the observed four-request peak.
-    max_total_tokens: 262144
+    # Co-located runtime reserves add: AR keeps 7%, DiT keeps 13% of
+    # the physical device memory. Validate their overlap under
+    # the declared workload; these are not two independent device budgets.
+    mem_fraction_static: 0.93
+    # Both engines attach the same physical KV pool and must declare the
+    # same token share. A share of 1 does not allocate a second copy.
+    kv_pool_token_share: 1.0
+    # KV capacity is profiled from free memory after colocated weights load.
     # 与 diffusion.llm_backbone_params.page_size 保持一致：MM 端 KV pool
     # 复用要求 (name, sub, slice, device, page_size, page_count) 全部匹配，
     # page_size 不一致会触发 reuse=False 分支的 page_count mismatch warning，
     # llm 已 alloc 的 LevelStorage 被 clear 重建，KV cache 实际上不能跨 role
     # 共享。同步设为 64 后 page_count 还得在 sglang profile 阶段对齐，但至少
     # page_size 不再阻塞复用。
-    page_size: 64
+    page_size: 128
     enable_metrics:
     served_model_name: ${OMNI_FLOW_MODEL_NAME}
     host: 0.0.0.0
     schedule_conservativeness: 5
-    # Mixed CI admission is capped at C8. The scheduler still serializes or
+    # Leave request-count headroom above the C8 workload. The scheduler serializes or
     # batches physical model work according to its token and memory budgets.
-    max_running_requests: 8
+    max_running_requests: 16
     # H20 C4 A/B: physical batch=2/3 was numerically valid but model time
     # scaled almost linearly and throughput regressed by 2.9%. Keep the
     # reusable ragged path available for other accelerators, but off here.
@@ -76,7 +72,6 @@ llm:
     log_level: info
     attention_backend: triton
     decode_log_interval: 50
-    watchdog_timeout: 9999999
     # disable_overlap_schedule:
     cuda_graph_max_bs: 4
     # C4 full-row diffusion retains up to four dense custom masks.  The decode
@@ -85,8 +80,11 @@ llm:
     # activation headroom on rank 0.
     disable_cuda_graph: true
     disable_piecewise_cuda_graph:
+    # Keep concurrent decode/prefill batch-invariant so greedy AR CoT does not
+    # drift across batch sizes on sparse MoE router boundaries.
+    enable_deterministic_inference: true
     load_balance_method: round_robin
-    # auto 模式触发：参 omni_flow/compute_flow/llm/sglang_backend.py:158-194
+    # auto 模式触发：参 omni_flow/compute_flow/llm/llm_backend.py
     # 引用 HF modeling_hunyuan_image_3.py:3301。LLM 输出图像 ratio token 时
     # 视为"接下来要生图"，abort 后 entry 接力派发 generate 链路。
     # task=understand 路径不走该分支（纯文本回复不会触发 ratio token）。
@@ -95,14 +93,15 @@ llm:
         - { start: 128044, end: 128076, field: to_diffusion }
         - { start: 130103, end: 130106, field: to_diffusion }
     request_cache_config:
+      request_cache_sparse_input_names: [input_embs]
       request_cache_name_dtype_dim:
-        - "history_input_embs,bfloat16,4096"
-      request_cache_input_names: ["history_input_embs"]
-      request_cache_output_names: ["history_input_embs"]
+        - "input_embs,bfloat16,4096"
+      request_cache_input_names: ["input_embs"]
+      request_cache_output_names: ["input_embs"]
       request_cache_server_output_names: []
-      request_cache_feedback_names: ["history_input_embs"]
 
 vision:
+  max_running_requests: auto
   dynamic_batching:
     encode:
       max_batch_size: 8
@@ -124,9 +123,10 @@ vision:
     trust_remote_code: true
 
 diffusion:
+  max_running_requests: auto
   # 取自 image_generate/config.yaml（LLM-backbone path）。diffusion 自己起的
-  # sglang Engine 加载第二份 HunyuanImage-3 权重，与上面 llm 块的 Engine 互不
-  # 共享 KV pool / 进程。
+  # sglang Engine 保持独立进程；权重和 KV 的物理共享由图中的
+  # GlobalParameter 绑定决定，不按 Engine 数量重复计算容量。
   model_class: omni_flow.examples.hunyuan_image3_pipeline.role_impl.modeling.hunyuan_image3.HunyuanImage3ForCausalLM
 
   backend_params:
@@ -161,20 +161,22 @@ diffusion:
     disable_custom_all_reduce: true
     trust_remote_code: true
     # Each logical diffusion request expands to two CFG branches. Limit DiT
-    # admission to eight logical requests (16 physical branches) so the
-    # 4,096-page KV pool stays within the validated capacity.
-    max_running_requests: 8
+    # admission supports sixteen logical requests (32 physical branches). Physical
+    # KV capacity is negotiated at startup and enforces its own backpressure.
+    max_running_requests: 16
     # Match vLLM-Omni's Hunyuan CFG execution: cond/uncond are two physical
     # rows in one DiT forward, sharing TP2/EP2 collectives and model dispatch.
     # Source-image TI2I keeps its exact branch-local payload path for now.
     cfg_physical_batching: true
     chunked_prefill_size: -1
-    page_size: 64
+    page_size: 128
     attention_backend: triton
     cache_acceleration:
       backend: cache_dit
       feature_dtype: bfloat16
-      max_bytes: 1073741824
+      # Eight 1024x1024 CFG states need 1,074,003,968 bytes, just over 1 GiB.
+      # Leave capacity for mixed branch layouts; this is separate from MM Tmp.
+      max_bytes: 2147483648
       max_cached_states: 16
       cache_dit:
         profile: dbcache
@@ -185,8 +187,8 @@ diffusion:
         max_continuous_skips: 2
     # NB: enable_request_cache / enable_omni_kv_cache 由 DiffusionSglangBackend
     # 按图里 global param 绑定派生并强制覆盖，YAML 手写会被忽略（勿在此设置）。
-    # 与 LLM 使用同一个 C4 显式上限；MM 端由四个参与者协商并复用同一 KV pool。
-    max_total_tokens: 262144
+    # MM 端由四个参与者协商自动容量并复用同一 KV pool。
+
     # The official three-image composition case can reach 19.4k immutable
     # conditioning/recaption tokens and then append a 4.1k generated-image
     # row.  The checkpoint advertises 22,800, which is 696 tokens short of
@@ -194,23 +196,22 @@ diffusion:
     # compact block grids and has no learned absolute-position table, so only
     # the SGLang req-to-token mapping needs the larger bounded capacity.
     context_length: 32768
-    # mem_fraction_static 仍要够大让 profile 公式不返回负值；diffusion 与 llm
-    # 同卡 co-locate，profile 时机由 kv_pool_barrier 同步到一致。
-    # The post-barrier profile still applies this fraction to the pre-load free
-    # memory.  At 0.75 the two co-located backbones leave ~31 GiB free but the
-    # historical reserve is ~33 GiB, yielding a negative KV proposal despite
-    # the explicit bounded pool. 0.80 admits the validated pool while retaining
-    # the measured activation headroom for vision/VAE.
-    mem_fraction_static: 0.80
+    # KV capacity is profiled from free memory after colocated weights load.
+    # This runtime reserve adds to the AR reserve; it is not a separate
+    # allowance to consume 87% of the device. Keep the shared pool weight
+    # identical on both owners, independently of available GPU memory.
+    mem_fraction_static: 0.87
+    kv_pool_token_share: 1.0
     # The diffusion role is a shared-weight follower.  Do not configure
     # cpu_offload_gb here: constructor-time offload attempts to copy meta
     # tensors before the CUDA-IPC follower bind and shared+offload has no
     # verified residency/lease protocol yet.
 
 vae_encoder:
+  max_running_requests: auto
   dynamic_batching:
     encode:
-      max_batch_size: 4
+      max_batch_size: 1
       max_wait_ms: 10
       max_concurrent_batches: 1
   backend_params:
@@ -219,7 +220,8 @@ vae_encoder:
     output_name: vae_latents
     spatial_output_name: vae_spatial_shapes
     dtype: bfloat16
-    vae_enable_tiling: true
+    vae_enable_tiling: false
+    release_cuda_cache_after_encode: true
     vae_encode_fp16: true
     latent_sample_mode: sample
     # 静态同分辨率 batch 已接入统一 CUDA Graph runner；VAE tiling 捕获显存
@@ -230,6 +232,7 @@ vae_encoder:
     cuda_graph_verify_replay: true
 
 vae:
+  max_running_requests: auto
   dynamic_batching:
     decode:
       # Decoder batching scaled linearly in the C4 trace. Keep one request per
@@ -259,9 +262,9 @@ vae:
     log_level: info
 
 entry:
-  # The CI dispatcher and graph entry use the same C8 admission limit. Model
+  # Entry admits sixteen requests, above the C8 CI workload. Model
   # schedulers own any additional queueing required by token and HBM budgets.
-  max_running_requests: 8
+  max_running_requests: 16
   attachments:
     enabled: true
     capacity_gb: 2

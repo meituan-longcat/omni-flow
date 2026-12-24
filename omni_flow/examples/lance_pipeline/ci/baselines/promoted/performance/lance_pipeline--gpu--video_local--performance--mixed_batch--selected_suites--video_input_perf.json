@@ -1,0 +1,169 @@
+{
+  "baseline_key": "lance_pipeline--gpu--video_local--performance--mixed_batch--selected_suites--video_input_perf",
+  "dimensions": {
+    "batch_parallel_runs": 1,
+    "batch_scope": [
+      "selected_suites",
+      "video_input_perf"
+    ],
+    "batch_suites": [
+      "video_input_perf"
+    ],
+    "batch_workload": [
+      {
+        "declared_samples": 4,
+        "iteration": 1,
+        "run": "synthetic_video_load",
+        "suite": "video_input_perf"
+      }
+    ],
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.9",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "lance_pipeline",
+    "model_revision": "unconfigured",
+    "platform": "gpu",
+    "run_ids": [
+      "all_benchmarks"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "mixed_batch",
+    "timing_identity": {
+      "synthetic_video_load": "rust-client-send-to-drain-v1"
+    },
+    "topology": "video_local",
+    "variant": "video_local",
+    "workload_profile": "release"
+  },
+  "git_sha": "754b1456accf8e1ef8518f31dfca1bb42691ec5c",
+  "kind": "performance",
+  "metadata": {
+    "git_sha_role": "baseline import repository revision; execution source SHA is unverified unless recorded above",
+    "initialization": "user_authorized_current_measurements",
+    "legacy_key": "lance_pipeline--gpu--video_local--performance--mixed_batch--all_benchmarks",
+    "protected_master_eligible": false,
+    "source_files": {
+      "aggregate": {
+        "path": "artifacts/ci/other9-lance_pipeline-understanding-20260910-r4/models/lance_pipeline/lance_pipeline-dd4c63b683/other9-lance_pipeline-understanding-20260910-r4.lance_pipeline-dd4c63b683/aggregate/mixed_batch/video_local.json",
+        "sha256": "af54db2f93bebf1c331f3aff4e381a93c76eabd02b8ead62dc04a1866ec6258f"
+      },
+      "plan": {
+        "path": "artifacts/ci/other9-lance_pipeline-understanding-20260910-r4/models/lance_pipeline/lance_pipeline-dd4c63b683/other9-lance_pipeline-understanding-20260910-r4.lance_pipeline-dd4c63b683/plan.json",
+        "sha256": "d7896528bb9fa2813801d8fc43efd39e9e8b279c01a5ca115b65150a4a872467"
+      },
+      "schedule": {
+        "path": "artifacts/ci/other9-lance_pipeline-understanding-20260910-r4/models/lance_pipeline/lance_pipeline-dd4c63b683/other9-lance_pipeline-understanding-20260910-r4.lance_pipeline-dd4c63b683/execution/schedule.json",
+        "sha256": "505db9f24b37b339cae4421600d46c8701ec39b8b2a8d530687bda58306d2c9b"
+      },
+      "summary": {
+        "path": "artifacts/ci/other9-lance_pipeline-understanding-20260910-r4/models/lance_pipeline/lance_pipeline-dd4c63b683/other9-lance_pipeline-understanding-20260910-r4.lance_pipeline-dd4c63b683/summary.json",
+        "sha256": "2d24b5d83ce4179435efe558baa3da33130fd2bc03ae72ca4fe74f4bdbfd6287"
+      }
+    },
+    "source_git_sha": null,
+    "source_run_id": "v2-lance-vid-inp"
+  },
+  "metric_policies": {
+    "mixed_batch_duration_ms": {
+      "direction": "lower",
+      "required": true,
+      "statistic": "p50"
+    },
+    "mixed_batch_output_throughput_tokens_s": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "value"
+    },
+    "mixed_batch_throughput_requests_s": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "p50"
+    },
+    "success_rate": {
+      "direction": "neutral",
+      "minimum": 1.0,
+      "required": true,
+      "statistic": "value"
+    }
+  },
+  "metrics": {
+    "mixed_batch_duration_ms": {
+      "count": 1,
+      "max": 8327.165305614471,
+      "mean": 8327.165305614471,
+      "min": 8327.165305614471,
+      "p50": 8327.165305614471,
+      "p95": 8327.165305614471,
+      "p99": 8327.165305614471,
+      "value": 8327.165305614471
+    },
+    "mixed_batch_output_throughput_tokens_s": {
+      "count": 1,
+      "max": 62.56630928759433,
+      "mean": 62.56630928759433,
+      "min": 62.56630928759433,
+      "p50": 62.56630928759433,
+      "p95": 62.56630928759433,
+      "p99": 62.56630928759433,
+      "value": 62.56630928759433
+    },
+    "mixed_batch_output_token_requests": {
+      "count": 1,
+      "max": 4.0,
+      "mean": 4.0,
+      "min": 4.0,
+      "p50": 4.0,
+      "p95": 4.0,
+      "p99": 4.0,
+      "value": 4.0
+    },
+    "mixed_batch_output_tokens": {
+      "count": 1,
+      "max": 521.0,
+      "mean": 521.0,
+      "min": 521.0,
+      "p50": 521.0,
+      "p95": 521.0,
+      "p99": 521.0,
+      "value": 521.0
+    },
+    "mixed_batch_throughput_requests_s": {
+      "count": 1,
+      "max": 0.48035554155542676,
+      "mean": 0.48035554155542676,
+      "min": 0.48035554155542676,
+      "p50": 0.48035554155542676,
+      "p95": 0.48035554155542676,
+      "p99": 0.48035554155542676,
+      "value": 0.48035554155542676
+    },
+    "success_rate": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    }
+  },
+  "schema_version": "2.0"
+}

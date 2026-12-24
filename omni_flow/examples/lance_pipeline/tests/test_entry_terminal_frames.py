@@ -12,11 +12,11 @@ from pathlib import Path
 
 import pytest
 
-from omni_flow.control_flow.execution import ControlFlowEngine
-from omni_flow.control_flow.graph.compiler import compile_graph
-from omni_flow.control_flow.graph.graph_parser import GraphParser
-from omni_flow.control_flow.protocol import RequestKey, ResultKind, SYSTEM_FINISH
-from omni_flow.control_flow.roles.models import result_from_envelope
+from omni_flow.control_flow.sdk.execution import ControlFlowEngine
+from omni_flow.control_flow.sdk.graph import compile_graph
+from omni_flow.control_flow.sdk.graph import GraphParser
+from omni_flow.control_flow.sdk.protocol import RequestKey, ResultKind, SYSTEM_FINISH
+from omni_flow.control_flow.sdk.role_results import result_from_envelope
 from omni_flow.examples.lance_pipeline.entry import Entry
 
 
@@ -25,7 +25,7 @@ ROOT = Path(__file__).parents[1]
 
 class _IdentityMemoryManager:
     @staticmethod
-    def get_real_tensor(value):
+    async def get_real_tensor_async(value):
         return value
 
 
@@ -89,12 +89,18 @@ def _offline_forwards(response_path: str):
         }
 
     return {
-        "llm.interface.parse_request": parse_request,
-        "llm.interface.join_input": lambda _inputs: {
-            "prefill_len": 1,
+        "entry.interface.parse_request": parse_request,
+        "llm.interface.generate": lambda _inputs: {
+            "kv_prefix_len": 1,
+            "input_start_len": 0,
+            "joined_input_ids": [1],
+            "joined_hash_ids": [1],
+            "joined_emb": [[0.0]],
+            "lance_modality_codes": [0],
+            "lance_forward_position_ids": [[0, 0, 0]],
             "only_prefill": True,
+            "history_extra_metadata": {},
         },
-        "llm.interface.generate": lambda _inputs: {"kv_prefix_len": 1},
         "diffusion.interface.generate_image": lambda _inputs: {
             "latent_handle": "offline-handle",
             "latents_summary": '{"shape":[1,1,1,48]}',
@@ -151,39 +157,30 @@ def test_real_media_graph_finishes_once_with_decoder_payload(
     monkeypatch, graph_name, request_name, response_path
 ):
     async def scenario():
+        from omni_flow.control_flow import native
         results = await _run_real_graph(graph_name, response_path)
         entry = Entry.__new__(Entry)
-        entry.memory_manager = _IdentityMemoryManager()
-        entry._function_trace_capture_lock = threading.Lock()
-        entry._function_trace_capture_id = ""
-
-        async def graph_call(name, _session_id, _input_params, *, on_result, **_kwargs):
-            assert name == request_name
-
-            async def consume():
-                for result in results:
-                    assert await on_result(result) is True
-
-            # The production facade may consume results in a child task;
-            # exercise the request-local callback closure across that boundary.
-            await asyncio.create_task(consume())
-
-        entry.graph_call_with_cancel = graph_call
-        response = await entry._handle_http_request(_Request(request_name))
-
-        frames = _decoded_frames(response)
+        state = native().GraphHttpState(request_name, entry.graph_http_terminal_policy(request_name))
+        frames = []
+        # The real native graph completed above. Feed its typed result kinds to
+        # the same native state used by HTTP; no replacement Python HTTP loop.
+        for result in results:
+            values, finish = entry.graph_result_payload(result)
+            if values:
+                frame = state.wait(entry.graph_http_wait_payload(values), "")
+                if frame is not None:
+                    frames.append(frame)
+            if finish or result.is_system_finish:
+                frame = state.finish(finish, result.is_system_finish)
+                if frame is not None:
+                    frames.append(frame)
+        terminal = state.commit_finish()  # _run_real_graph joined physical drain
+        if terminal is not None:
+            frames.append(terminal)
         assert [frame["kind"] for frame in frames] == ["wait", "finish"]
-        assert frames[0]["data"] == {
-            "latents_summary": '{"shape":[1,1,1,48]}',
-            "response_json": response_path,
-        }
-        assert frames[-1]["data"] == frames[0]["data"]
-        assert SYSTEM_FINISH not in frames[-1]["data"]
+        assert frames[0]["data"] == {"latents_summary": '{"shape":[1,1,1,48]}', "response_json": response_path}
+        assert frames[-1]["data"] == {**frames[0]["data"], SYSTEM_FINISH: []}
         assert sum(frame["kind"] == "finish" for frame in frames) == 1
-        assert response.eof is True
-
-    entry_module = importlib.import_module("omni_flow.compute_flow.entry.entry")
-    monkeypatch.setattr(entry_module.web, "StreamResponse", _StreamResponse)
     asyncio.run(scenario())
 
 

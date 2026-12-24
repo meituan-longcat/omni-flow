@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import torch
 
 from omni_flow.compute_flow.llm.modeling_base import MULTIMODAL_FILL_MASK_KEY
-from omni_flow.compute_flow.utils.gen_page_ids import HISTORY_INPUT_EMBS_KEY
+from omni_flow.data_flow.client.sequence.identity import SEQUENCE_INPUT_EMBS_KEY
 from omni_flow.examples.fish_speech_s2_pro.role_impl.modeling import (
     _FISH_CONTROL_SPECS,
     S2ProSGLangTextModel,
@@ -19,8 +19,8 @@ def test_fish_tts_decode_overwrites_controls_and_keeps_generic_fields():
     }
     feedback = torch.full((4, 3), 9.0)
     mask = torch.ones((4, 1), dtype=torch.bool)
-    buffers[HISTORY_INPUT_EMBS_KEY] = feedback
-    buffers["history_input_ids"] = torch.tensor(
+    buffers[SEQUENCE_INPUT_EMBS_KEY] = feedback
+    buffers["sequence_input_ids"] = torch.tensor(
         [[0], [99], [99], [0]], dtype=torch.int32
     )
     buffers[MULTIMODAL_FILL_MASK_KEY] = mask

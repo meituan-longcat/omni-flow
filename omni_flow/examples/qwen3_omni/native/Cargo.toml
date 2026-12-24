@@ -1,0 +1,22 @@
+[package]
+name = "omni-flow-qwen3-omni-input"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "omni_qwen3_omni_input_native"
+path = "lib.rs"
+crate-type = ["rlib", "cdylib"]
+
+[features]
+python = ["dep:pyo3", "omni-native-runtime/python"]
+
+[dependencies]
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+omni-native-runtime = { workspace = true }
+pyo3 = { workspace = true, features = ["extension-module"], optional = true }
+omni-flow-llm-engine = { workspace = true }
+blake2 = { workspace = true }
+omni-flow-data-flow-v2 = { workspace = true }

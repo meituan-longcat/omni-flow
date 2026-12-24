@@ -57,14 +57,12 @@ export OMNI_FLOW_LOG_DIR="${OMNI_FLOW_LOG_DIR:-${HOME}/.omni-flow/log}"
 # launcher 的 worker-ready 等待超时（hdfs FUSE 顺序读 158G 权重 ~15min）已挪进
 # resource.yaml 的 resources.ray.worker_ready_timeout_seconds，不再走环境变量。
 
-# Hunyuan 模型路径由调用者显式提供。
-: "${OMNI_FLOW_HUNYUAN3_MODEL_ROOT:?set OMNI_FLOW_HUNYUAN3_MODEL_ROOT to the HunyuanImage-3 checkpoint directory}"
-export OMNI_FLOW_HUNYUAN3_MODEL_ROOT
+# Hunyuan 模型路径（默认本地权重 /tmp/hunyuan-image3-local，外部可覆盖）
+export OMNI_FLOW_HUNYUAN3_MODEL_ROOT="${OMNI_FLOW_HUNYUAN3_MODEL_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/HunyuanImage-3-Instruct}"
 # config.yaml/resource.yaml use the generic name while model roles use the
 # Hunyuan-specific name.  Keep them authoritative and identical so preflight,
 # memory-pool namespace, and the actual loaded checkpoint cannot diverge.
 export OMNI_FLOW_MODEL_ROOT="${OMNI_FLOW_HUNYUAN3_MODEL_ROOT}"
-export OMNI_FLOW_IB_DEVICE="${OMNI_FLOW_IB_DEVICE:-mlx5_0}"
 
 # 关掉 sglang 的 TP "显存不均衡" 检查（init_torch_distributed 里
 # pre_model_load_memory < local_gpu_memory*0.9 就 raise）。本 e2e 是 llm /

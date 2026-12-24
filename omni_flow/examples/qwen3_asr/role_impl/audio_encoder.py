@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from omni_flow.compute_flow.utils.resource_program import resource_program
+from omni_flow.utils.native_runtime.calls import paired_adapter_call
+
 import json
 from pathlib import Path
 from typing import Any, List, Mapping, Sequence
@@ -17,6 +20,8 @@ from omni_flow.compute_flow.encoder.audio_encoder.base import (
 )
 from omni_flow.compute_flow.encoder.audio_encoder.registry import register_audio_encoder_hook
 from omni_flow.compute_flow.encoder.audio_encoder.compile import AudioEncoderCompileSpec
+from omni_flow.compute_flow.encoder.output import declare_output
+
 
 
 def qwen3_asr_audio_token_lengths(input_lengths: Any) -> torch.Tensor:
@@ -105,6 +110,7 @@ class Qwen3ASRAudioEncoderHook(AudioEncoderHook):
     """Variable-length Qwen3-ASR tower using its required mask path."""
 
     model_family = "qwen3-asr"
+    media_payload_type = "bytes"
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
@@ -130,7 +136,7 @@ class Qwen3ASRAudioEncoderHook(AudioEncoderHook):
             ) from exc
         audio_config = Qwen3OmniMoeAudioEncoderConfig(**raw_audio_config)
         attention_backend = str(self.config.get("attention_backend", "sdpa"))
-        tp_context = TensorParallelContext.from_torch_distributed()
+        tp_context = self.model_parallel_context
 
         def build_audio_tower() -> Qwen3ASRAudioEncoder:
             return Qwen3ASRAudioEncoder(
@@ -152,6 +158,31 @@ class Qwen3ASRAudioEncoderHook(AudioEncoderHook):
         )
         self.sample_rate = int(getattr(self.feature_extractor, "sampling_rate", 16000))
         self.audio_config = audio_config
+        self.forced_aligner = None
+        aligner_config = self.config.get("forced_aligner") or {}
+        if not isinstance(aligner_config, Mapping):
+            raise TypeError("forced_aligner must be a mapping")
+        if aligner_config.get("enabled", False):
+            from .ctc import Qwen3ForcedAligner
+
+            model_path = aligner_config.get("model_path")
+            if not isinstance(model_path, str) or not model_path.strip():
+                raise ValueError("forced_aligner.model_path must name its independent checkpoint")
+            self.forced_aligner = Qwen3ForcedAligner.from_pretrained(
+                model_path, device=self.device, dtype=self.dtype,
+                attention_backend=str(aligner_config.get("attention_backend", "sdpa")),
+                max_audio_seconds=float(aligner_config.get("max_audio_seconds", 300)),
+                korean_dict_path=aligner_config.get("korean_dict_path"),
+                sglang_params=aligner_config.get("sglang_params"),
+            )
+
+        else:
+            # With the optional aligner enabled, its private SGLang runtime
+            # arrives at this barrier after both audio towers and its model
+            # have loaded. Without it, the audio role must still signal its
+            # resident weights before the ASR engine profiles remaining HBM.
+            from omni_flow.compute_flow.utils.kv_pool_barrier import wait
+            wait()
 
     def compile_specs(self):
         parameter = next(self.audio_tower.parameters())
@@ -170,6 +201,10 @@ class Qwen3ASRAudioEncoderHook(AudioEncoderHook):
                 example_args=(hidden, (tokens,)),
                 install=self.audio_tower.install_packed_transformer,
                 compatible_with_device_graph=False,
+                # This numerical region issues collectives when TP is enabled.
+                # Cross-rank capture/teardown needs its own coordinated contract.
+                tensor_graph_safe=not self.model_parallel_context.enabled,
+                install_tensor_graph=self.audio_tower.install_packed_transformer,
             ),
         )
 
@@ -184,7 +219,10 @@ class Qwen3ASRAudioEncoderHook(AudioEncoderHook):
             return_attention_mask=True,
             return_tensors="pt",
             padding="longest",
-            truncation=True,
+            # WhisperFeatureExtractor defaults to a 30-second window, but
+            # this tower packs variable-length audio. Keep the full waveform
+            # so long requests (including TTS judge inputs) retain their tail.
+            truncation=False,
         )
         features = extracted.input_features[0]
         mask = getattr(extracted, "attention_mask", None)
@@ -193,7 +231,13 @@ class Qwen3ASRAudioEncoderHook(AudioEncoderHook):
             if mask is None
             else mask[0]
         )
-        return {"input_features": features, "attention_mask": mask}
+        return {
+            "input_features": features,
+            "attention_mask": mask,
+            # The independent aligner must encode the same complete waveform;
+            # ASR tower embeddings cannot be substituted for its own features.
+            "alignment_audio": torch.as_tensor(audio, dtype=torch.float32).contiguous(),
+        }
 
     def collate(self, prepared: Sequence[dict[str, torch.Tensor]]) -> AudioEncoderBatch:
         features, _ = pad_last_dim([item["input_features"] for item in prepared])
@@ -211,6 +255,7 @@ class Qwen3ASRAudioEncoderHook(AudioEncoderHook):
                 "feature_lens": lengths.to(self.device),
             },
             lengths=lengths,
+            metadata={"alignment_audio": [item["alignment_audio"] for item in prepared]},
         )
 
     def forward(self, batch: AudioEncoderBatch) -> torch.Tensor:
@@ -235,15 +280,59 @@ class Qwen3ASRAudioEncoderHook(AudioEncoderHook):
             )
         results: List[AudioEncoderResult] = []
         offset = 0
-        for length in token_lengths:
+        for index, length in enumerate(token_lengths):
             end = offset + int(length)
             results.append(
                 AudioEncoderResult(
-                    embedding=output[offset:end], token_count=int(length)
+                    embedding=declare_output(
+                        output[offset:end], device=output.device
+                    ),
+                    token_count=int(length),
+                    auxiliary={"alignment_audio": batch.metadata["alignment_audio"][index]},
                 )
             )
             offset = end
         return results
+
+    @resource_program
+    def _align(self, inputs: Mapping[str, Any], *, resource_context) -> Mapping[str, Any]:
+        """Run the optional example-owned NAR aligner after final ASR text."""
+
+        from .ctc_request import encode_timestamps, unwrap_single
+
+        requested = unwrap_single(inputs.get("return_timestamps"))
+        if isinstance(requested, torch.Tensor) and requested.numel() == 1:
+            requested = requested.item()
+        if not isinstance(requested, bool):
+            raise TypeError("return_timestamps must be a boolean")
+        if not requested:
+            return {"timestamps": None}
+        if self.forced_aligner is None:
+            raise ValueError(
+                "return_timestamps requires audio_encoder.backend_params."
+                "forced_aligner.enabled=true and a ForcedAligner model_path"
+            )
+        audio = unwrap_single(inputs.get("alignment_audio"))
+        text = unwrap_single(inputs.get("full_output_text"))
+        language = unwrap_single(inputs.get("alignment_language"))
+        if not isinstance(audio, torch.Tensor) or audio.ndim != 1:
+            raise ValueError("Qwen3 alignment requires exactly one mono waveform")
+        if not isinstance(text, str) or not isinstance(language, str):
+            raise ValueError("Qwen3 alignment requires final text and its language")
+        aligned = yield paired_adapter_call(self.forced_aligner, "align", audio, text, language, resource_context=resource_context)
+        # Official results use seconds; OmniFlow's ASR timestamp API uses ms.
+        # Do not invent a confidence score or evenly-spaced fallback.
+        timestamps = [
+            {
+                "content": item["text"],
+                "start_time": round(item["start_time"] * 1000),
+                "end_time": round(item["end_time"] * 1000),
+            }
+            for item in aligned
+        ]
+        return {"timestamps": encode_timestamps(timestamps)}
+
+    align_async = _align.asynchronous
 
 
 __all__ = [

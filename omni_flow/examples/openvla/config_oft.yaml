@@ -1,4 +1,5 @@
 llm:
+  max_running_requests: auto
   backend_params:
     model_path: ${OMNI_FLOW_MODEL_ROOT}
     assets_path: ${OMNI_FLOW_OPENVLA_ASSETS}
@@ -12,21 +13,22 @@ llm:
     skip_tokenizer_init: true
     attention_backend: triton
     chunked_prefill_size: -1
-    page_size: 64
-    max_total_tokens: 4096
+    page_size: 128
+
     max_running_requests: 8
     mem_fraction_static: 0.55
     disable_cuda_graph: true
     disable_radix_cache: true
     enable_return_hidden_states: true
     request_cache_config:
+      request_cache_sparse_input_names: [input_embs]
       request_cache_name_dtype_dim: []
       request_cache_input_names: []
       request_cache_output_names: []
       request_cache_server_output_names: []
-      request_cache_feedback_names: []
 
 vision_encoder:
+  max_running_requests: auto
   dynamic_batching:
     encode: {max_batch_size: 8, max_wait_ms: 5, max_concurrent_batches: 1}
   backend_params:
@@ -39,6 +41,7 @@ vision_encoder:
     enable_cuda_graph: false
 
 action_decoder:
+  max_running_requests: auto
   dynamic_batching:
     decode: {max_batch_size: 8, max_wait_ms: 5, max_concurrent_batches: 1}
   backend_params:

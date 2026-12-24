@@ -20,6 +20,29 @@ from omni_flow.utils import logging
 logger = logging.getLogger(__name__)
 
 
+def load_image_decoder_config(config_path: str):
+    """Read the decoder's config sections without instantiating the encoder.
+
+    The checkpoint's remote full-model config also constructs a CLIP config
+    for a custom vision encoder. Transformers 5.6 validates that unrelated
+    config before the decoder can read its own parameters.
+    """
+    from transformers import PretrainedConfig
+
+    raw, _ = PretrainedConfig.get_config_dict(config_path)
+    quantizer = PretrainedConfig(**raw["visual_quantizer_config"])
+    quantizer.feature_decoder_config = PretrainedConfig(
+        **raw["visual_quantizer_config"]["feature_decoder_config"]
+    )
+    decoder_raw = raw["visual_decoder_config"]
+    decoder = PretrainedConfig(**decoder_raw)
+    for name in ("image_decoder_config", "transformer_config", "vae_config", "scheduler_config"):
+        setattr(decoder, name, PretrainedConfig(**decoder_raw.get(name, {})))
+    return PretrainedConfig(
+        visual_quantizer_config=quantizer, visual_decoder_config=decoder,
+    )
+
+
 class LongcatNextImageDecoderRole(ImageDecoderRole):
     """Decode LongCat VQ tokens through its visual decoder and refiner VAE.
 
@@ -34,8 +57,6 @@ class LongcatNextImageDecoderRole(ImageDecoderRole):
     default_output_dir = ""
 
     def _initialize_decoder(self) -> None:
-        from transformers import AutoConfig
-
         from omni_flow.examples.longcat_next.decoder.omni_gen2_new.image_refiner import (
             ImageRefinerContainer,
             RefinerImageProcessor,
@@ -70,9 +91,7 @@ class LongcatNextImageDecoderRole(ImageDecoderRole):
             )
         )
 
-        self.hf_config = AutoConfig.from_pretrained(
-            config_path, trust_remote_code=True
-        )
+        self.hf_config = load_image_decoder_config(config_path)
 
         def prepare(module):
             module.to(device=self.device, dtype=self.dtype).eval()

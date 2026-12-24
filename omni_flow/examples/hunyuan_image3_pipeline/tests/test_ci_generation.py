@@ -8,11 +8,13 @@ import pytest
 import torch
 from PIL import Image
 
+from omni_flow.ci.baseline import validate_baseline_catalog
+from omni_flow.ci.metrics import validate_promotion_metrics
 from omni_flow.ci.manifest import load_manifest
 from omni_flow.ci.planner import build_execution_plan
 from omni_flow.ci.workload_profile import apply_workload_profile
 from omni_flow.compute_flow.entry.stream_protocol import StreamProtocolError
-from omni_flow.compute_flow.utils.sglang_custom_mask import (
+from omni_flow.compute_flow.utils.attention_masks import (
     materialize_compact_attention_mask,
 )
 from omni_flow.examples.hunyuan_image3_pipeline.e2e import request_client as ci_request
@@ -34,13 +36,21 @@ MANIFEST = ROOT / "ci/ci.yaml"
 
 
 class _Response:
-    def __init__(self, frames):
+    elapsed_ms = 10.0
+    first_output_ms = 3.0
+
+    def __init__(self, frames, *, done=True):
         self.frames = [
-            (json.dumps(frame, ensure_ascii=False) + "\n").encode("utf-8")
+            ("data: " + json.dumps(frame, ensure_ascii=False) + "\n\n").encode("utf-8")
             for frame in frames
         ]
+        if done:
+            self.frames.append(b"data: [DONE]\n\n")
 
     def __enter__(self):
+        return self
+
+    def __iter__(self):
         return iter(self.frames)
 
     def __exit__(self, *_args):
@@ -51,11 +61,11 @@ def test_ci_client_copies_and_decodes_generated_image(tmp_path, monkeypatch):
     source = tmp_path / "service.png"
     Image.new("RGB", (12, 10), "red").save(source)
     monkeypatch.setattr(
-        ci_request.urllib.request,
-        "urlopen",
-        lambda _request: _Response([
-            {"kind": "wait", "data": {"latents_summary": {"step": 1}}},
-            {"kind": "finish", "data": {"image_path": str(source)}},
+        ci_request,
+        "open_response",
+        lambda *_request, **kwargs: _Response([
+            {"choices": [{"delta": {"content": [
+                {"type": "image_url", "image_url": {"url": str(source)}}]}}]},
         ]),
     )
     destination = tmp_path / "case/edited.png"
@@ -74,9 +84,9 @@ def test_ci_client_copies_and_decodes_generated_image(tmp_path, monkeypatch):
 
 def test_ci_client_rejects_false_success_without_media(monkeypatch):
     monkeypatch.setattr(
-        ci_request.urllib.request,
-        "urlopen",
-        lambda _request: _Response([{"kind": "finish", "data": {}}]),
+        ci_request,
+        "open_response",
+        lambda *_request, **kwargs: _Response([]),
     )
     with pytest.raises(RuntimeError, match="without an image path"):
         ci_request.send(
@@ -87,16 +97,13 @@ def test_ci_client_rejects_false_success_without_media(monkeypatch):
         )
 
 
-def test_ci_client_rejects_non_object_protocol_data(monkeypatch):
+def test_ci_client_rejects_stream_without_done(monkeypatch):
     monkeypatch.setattr(
-        ci_request.urllib.request,
-        "urlopen",
-        lambda _request: _Response([
-            {"kind": "wait", "data": []},
-            {"kind": "finish", "data": {}},
-        ]),
+        ci_request,
+        "open_response",
+        lambda *_request, **kwargs: _Response([{ "choices": [{"delta": {"content": "partial"}}]}], done=False),
     )
-    with pytest.raises(StreamProtocolError, match="wait frame data must be an object"):
+    with pytest.raises(ValueError, match=r"without \[DONE\]"):
         ci_request.send(
             url="http://unused/request", payload={},
             expect_image=False, output_image=None,
@@ -190,10 +197,10 @@ def test_generation_and_multi_image_edit_candidates_have_warmup_contracts():
     assert '--limit "128"' in gsm8k.command
     assert '--limit "128"' in realworldqa.command
     assert '--limit "12"' in t2i.command
-    assert "--omniflow-task generate" in t2i.command
+    assert "--task generate" in t2i.command
     assert "--steps 50" in t2i.command
     assert "--limit 12" in image_edit.command
-    assert "--omniflow-task auto_split" in image_edit.command
+    assert "--task auto_split" in image_edit.command
     assert "--steps 50" in image_edit.command
 
     assert manifest.execution.max_service_concurrency == 8
@@ -261,9 +268,9 @@ def test_generation_and_multi_image_edit_candidates_have_warmup_contracts():
             assert run.performance is None
 
     identity_files = set(manifest.deployments["local"].identity_files)
-    assert "omni_flow/examples/benchmark/runner.py" in identity_files
-    assert "omni_flow/examples/benchmark/gsm8k/benchmark.py" in identity_files
-    assert "omni_flow/examples/benchmark/realworldqa/benchmark.py" in identity_files
+    assert "omni_flow/ci/benchmark/runner.py" in identity_files
+    assert "omni_flow/ci/benchmark/gsm8k/benchmark.py" in identity_files
+    assert "omni_flow/ci/benchmark/realworldqa/benchmark.py" in identity_files
 
     heterogeneous = tasks["diffusion_v2_heterogeneous_generation_c4"]
     assert heterogeneous.input_signature.cardinality["image"].minimum == 0
@@ -291,11 +298,31 @@ def test_generation_and_multi_image_edit_candidates_have_warmup_contracts():
                 assert "--require-file" in run.command
 
 
-def test_ci_baseline_catalog_keeps_unprotected_data_provisional():
+def test_ci_baseline_catalog_preserves_identity_and_provenance():
     baseline_root = ROOT / "ci/baselines"
     catalog = json.loads((baseline_root / "index.json").read_text())
-    assert catalog["active"] == []
-    assert not list((baseline_root / "promoted").rglob("*.json"))
+    validate_baseline_catalog(baseline_root, catalog)
+    for entry in catalog["active"]:
+        payload = json.loads((baseline_root / entry["path"]).read_text())
+        assert (payload["baseline_key"], payload["kind"], payload["git_sha"]) == (
+            entry["key"], entry["kind"], entry["git_sha"],
+        )
+        if payload.get("metric_policies"):
+            validate_promotion_metrics(payload["metrics"], payload["metric_policies"])
+        metadata = payload["metadata"]
+        if "protected_master_eligible" in metadata and not metadata["protected_master_eligible"]:
+            # Existing user-authorized workspace captures are not evidence of
+            # protected-master or independent regression validation.
+            assert metadata["protected_master_eligible"] is False
+            assert metadata.get("independent_regression_validated", False) is False
+            assert metadata.get("authorization") or metadata.get("initialization", "").startswith("user_authorized_")
+            assert metadata.get("replacement_reason") or metadata.get("reason")
+            assert metadata["source_run_id"]
+            sources = set(metadata["source_files"])
+            # Initial captures and later scope-alignment imports retain
+            # different receipts; both must include a plan and run results.
+            assert {"plan", "current-plan"} & sources
+            assert {"model_summary", "summary", "current-summary"} & sources
     assert {item["workload_profile"] for item in catalog["provisional"]} == {
         "quick",
         "release",
@@ -409,12 +436,13 @@ def test_all_generation_runs_keep_cache_dit_enabled():
     assert '"disable_cache_acceleration"' not in request_script
 
 
-def test_c4_kv_capacity_covers_official_full_row_ti2i_peak():
+def test_kv_capacity_is_profiled_for_both_shared_pool_participants():
     config = (ROOT / "e2e/config.yaml").read_text(encoding="utf-8")
     resource = (ROOT / "e2e/resource.yaml").read_text(encoding="utf-8")
-    assert config.count("max_total_tokens: 262144") == 2
+    assert "max_total_tokens:" not in config
+    assert config.count("mem_fraction_static:") == 2
     assert "disable_cuda_graph: true" in config
-    assert "hbm_capacity_gb: [10, 10]" in resource
+    assert "hbm_capacity_gb:" not in resource
     assert "global_params_cpu_radio: 1.0" in resource
 
 
@@ -590,3 +618,22 @@ def test_joint_full_mask_matches_causal_plus_same_block_without_dense_temporarie
         ctx,
     )
     assert torch.equal(replay.block_ids, compact.block_ids)
+
+
+@pytest.mark.parametrize("task,model", [
+    ("understand", "hunyuan-image3-understand"),
+    ("generate", "hunyuan-image3-generate"),
+    ("auto_split", "hunyuan-image3-auto"),
+])
+def test_request_binds_public_task_without_model_discovery(monkeypatch, task, model):
+    from omni_flow.examples.tools import openai_chat_client
+    def unexpected_discovery(*args, **kwargs):
+        raise AssertionError("request must bind its public model mode")
+    monkeypatch.setattr(openai_chat_client, "discover_model", unexpected_discovery)
+    payload = {"name": "send_request", "meta": {"session_id": "binding-test"},
+               "input_params": {"task": task, "messages": [{"role": "user", "content": "draw"}],
+                                "diffusion_params": {"num_inference_steps": 8}}}
+    result = ci_request.chat_payload(payload, "http://127.0.0.1:1/v1/chat/completions")
+    assert result["model"] == model
+    assert result["messages"] == payload["input_params"]["messages"]
+    assert result["diffusion_params"] == {"num_inference_steps": 8}

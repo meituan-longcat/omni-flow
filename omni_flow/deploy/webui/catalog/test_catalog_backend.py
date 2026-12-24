@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-import aiohttp
+from omni_flow.utils.client import http as native_http
 from fastapi.testclient import TestClient
 
 from omni_flow.deploy.webui import server
@@ -291,13 +291,13 @@ def test_entry_catalog_backend_discards_stale_models_after_config_probe_failure(
 
     class Session:
         async def __aenter__(self):
-            raise aiohttp.ClientConnectionError("connection refused")
+            raise native_http.ClientError("connection refused")
 
         async def __aexit__(self, *args):
             return None
 
     monkeypatch.setattr(
-        "omni_flow.deploy.webui.catalog.entry_backend.aiohttp.ClientSession",
+        "omni_flow.deploy.webui.catalog.entry_backend.native_http.ClientSession",
         lambda **_: Session(),
     )
 
@@ -771,14 +771,8 @@ def test_api_interrupt_routes_to_session_bound_service(monkeypatch):
         body = b'{"id":"chatcmpl-1","object":"chat.completion","choices":[]}'
         return 200, body, "application/json"
 
-    async def fake_request_interrupt(target_url: str, body: Dict[str, Any]):
-        captured["interrupt_target_url"] = target_url
-        captured["interrupt_body"] = body
-        return 200, ["{\"ok\":true}"]
-
     monkeypatch.setattr(server, "catalog_backend", backend)
     monkeypatch.setattr(server, "_request_openai_completion", fake_request_openai_completion)
-    monkeypatch.setattr(server, "_request_interrupt", fake_request_interrupt)
     server._SESSION_SERVICE_BINDINGS.clear()
 
     client = TestClient(server.app)
@@ -797,21 +791,13 @@ def test_api_interrupt_routes_to_session_bound_service(monkeypatch):
     assert interrupt_resp.status_code == 200
     assert interrupt_resp.json()["ok"] is True
     assert interrupt_resp.json()["service_id"] == "svc-main"
-    assert captured["interrupt_target_url"] == "http://127.0.0.1:19001/request"
-    assert captured["interrupt_body"]["meta"]["session_id"] == "sess-42"
+    assert "interrupt_target_url" not in captured
 
 
 def test_api_interrupt_routes_by_model_when_no_session_binding(monkeypatch):
     backend = _RouteCatalogBackend()
-    captured: Dict[str, Any] = {}
-
-    async def fake_request_interrupt(target_url: str, body: Dict[str, Any]):
-        captured["interrupt_target_url"] = target_url
-        captured["interrupt_body"] = body
-        return 200, ["{\"ok\":true}"]
 
     monkeypatch.setattr(server, "catalog_backend", backend)
-    monkeypatch.setattr(server, "_request_interrupt", fake_request_interrupt)
     server._SESSION_SERVICE_BINDINGS.clear()
 
     client = TestClient(server.app)
@@ -822,7 +808,6 @@ def test_api_interrupt_routes_by_model_when_no_session_binding(monkeypatch):
 
     assert interrupt_resp.status_code == 200
     assert interrupt_resp.json()["ok"] is True
-    assert captured["interrupt_target_url"] == "http://127.0.0.1:19001/request"
 
 
 def test_api_interrupt_rejects_forbidden_route_fields(monkeypatch):

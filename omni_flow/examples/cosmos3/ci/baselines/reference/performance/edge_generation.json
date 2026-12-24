@@ -1,0 +1,949 @@
+{
+  "artifacts_dir": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-2d2a7807a2/cosmos3-release-20260902-r4-mixedres.cosmos3-2d2a7807a2/cases/cosmos3/edge_generator/perf/diffusion_v2_edge_multitask_perf/edge_heterogeneous_generation_c4/iteration-001/case/outputs/performance.requests/run-1788318293330644704-2417505",
+  "attempt_throughput_rps": 0.09229339950036299,
+  "command": [
+    "/usr/local/bin/python3",
+    "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/omni_flow/examples/cosmos3/ci/tools/heterogeneous_task_command.py",
+    "--cases",
+    "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/omni_flow/examples/cosmos3/ci/cases/diffusion_v2_generation_cases.json",
+    "--model-root",
+    "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/nvidia/Cosmos3-Edge",
+    "--variant",
+    "edge",
+    "--workload",
+    "generation",
+    "--steps",
+    "20",
+    "--frames",
+    "61",
+    "--height",
+    "384",
+    "--width",
+    "672",
+    "--max-new-tokens",
+    "64",
+    "--action-horizon",
+    "16",
+    "--seed-offset",
+    "100"
+  ],
+  "concurrency": 4,
+  "contract_version": 1,
+  "count": 4,
+  "failure_count": 0,
+  "generated_media_bytes": {
+    "count": 4,
+    "max": 595191.0,
+    "mean": 450416.0,
+    "min": 324152.0,
+    "p50": 441160.5,
+    "p95": 576690.2999999999,
+    "p99": 591490.86,
+    "total": 1801664.0
+  },
+  "measured_failure_count": 0,
+  "measurement_policy": {
+    "measured_concurrency": 4,
+    "measured_request_count": 4,
+    "warmup_excluded_from_samples": true,
+    "warmup_excluded_from_wall_time": true
+  },
+  "metric_coverage": {
+    "generated_media_bytes": {
+      "complete": true,
+      "expected_count": 4,
+      "missing_request_ids": [],
+      "observed_count": 4
+    }
+  },
+  "metric_coverage_errors": [],
+  "metric_coverage_policy": "complete_required",
+  "passed": true,
+  "protocol": "ndjson",
+  "request_duration_ms": {
+    "count": 4,
+    "max": 43327.37488672137,
+    "mean": 36880.02155441791,
+    "min": 26552.090426906943,
+    "p50": 38820.31045202166,
+    "p95": 42839.023976027966,
+    "p99": 43229.70470458269
+  },
+  "request_throughput_rps": 0.09229339950036299,
+  "requests": 4,
+  "results": [
+    {
+      "command": [
+        "/usr/local/bin/python3",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/omni_flow/examples/cosmos3/ci/tools/heterogeneous_task_command.py",
+        "--cases",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/omni_flow/examples/cosmos3/ci/cases/diffusion_v2_generation_cases.json",
+        "--model-root",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/nvidia/Cosmos3-Edge",
+        "--variant",
+        "edge",
+        "--workload",
+        "generation",
+        "--steps",
+        "20",
+        "--frames",
+        "61",
+        "--height",
+        "384",
+        "--width",
+        "672",
+        "--max-new-tokens",
+        "64",
+        "--action-horizon",
+        "16",
+        "--seed-offset",
+        "100"
+      ],
+      "duration_ms": 37568.91875527799,
+      "errors": [],
+      "metrics": {
+        "generated_media_bytes": 410468.0
+      },
+      "ok": true,
+      "phase": "measured",
+      "protocol_validation": {
+        "applicable": true,
+        "frame_count": 9,
+        "frames": [
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 7,
+                "state": "active"
+              }
+            },
+            "index": 0,
+            "kind": "wait",
+            "line_number": 1,
+            "received_at_ms": 37510.84704697132
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 7,
+                "state": "active"
+              }
+            },
+            "index": 1,
+            "kind": "wait",
+            "line_number": 2,
+            "received_at_ms": 37510.84935851395
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 7,
+                "state": "active"
+              }
+            },
+            "index": 2,
+            "kind": "wait",
+            "line_number": 3,
+            "received_at_ms": 37510.84986515343
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 7,
+                "state": "active"
+              }
+            },
+            "index": 3,
+            "kind": "wait",
+            "line_number": 4,
+            "received_at_ms": 37510.85043884814
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 7,
+                "state": "active"
+              }
+            },
+            "index": 4,
+            "kind": "wait",
+            "line_number": 5,
+            "received_at_ms": 37510.85111498833
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 7,
+                "state": "active"
+              }
+            },
+            "index": 5,
+            "kind": "wait",
+            "line_number": 6,
+            "received_at_ms": 37510.851657018065
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 7,
+                "state": "active"
+              }
+            },
+            "index": 6,
+            "kind": "wait",
+            "line_number": 7,
+            "received_at_ms": 37510.85190847516
+          },
+          {
+            "data": {
+              "video_response": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-2d2a7807a2/cosmos3-release-20260902-r4-mixedres.cosmos3-2d2a7807a2/service_outputs/f243b28da1304852ac43425dc577f1aa_2efedbc3.mp4"
+            },
+            "index": 7,
+            "kind": "wait",
+            "line_number": 8,
+            "received_at_ms": 37510.85284166038
+          },
+          {
+            "data": {
+              "video_response": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-2d2a7807a2/cosmos3-release-20260902-r4-mixedres.cosmos3-2d2a7807a2/service_outputs/f243b28da1304852ac43425dc577f1aa_2efedbc3.mp4"
+            },
+            "index": 8,
+            "kind": "finish",
+            "line_number": 9,
+            "received_at_ms": 37510.85361093283
+          }
+        ],
+        "mode": "ndjson",
+        "passed": true
+      },
+      "quality_expectations": [],
+      "request_dir": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-2d2a7807a2/cosmos3-release-20260902-r4-mixedres.cosmos3-2d2a7807a2/cases/cosmos3/edge_generator/perf/diffusion_v2_edge_multitask_perf/edge_heterogeneous_generation_c4/iteration-001/case/outputs/performance.requests/run-1788318293330644704-2417505/request-000000",
+      "request_id": 0,
+      "required_files": [
+        {
+          "bytes": 124,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-2d2a7807a2/cosmos3-release-20260902-r4-mixedres.cosmos3-2d2a7807a2/cases/cosmos3/edge_generator/perf/diffusion_v2_edge_multitask_perf/edge_heterogeneous_generation_c4/iteration-001/case/outputs/performance.requests/run-1788318293330644704-2417505/request-000000/result.json"
+        },
+        {
+          "bytes": 80,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-2d2a7807a2/cosmos3-release-20260902-r4-mixedres.cosmos3-2d2a7807a2/cases/cosmos3/edge_generator/perf/diffusion_v2_edge_multitask_perf/edge_heterogeneous_generation_c4/iteration-001/case/outputs/performance.requests/run-1788318293330644704-2417505/request-000000/prompt.txt"
+        },
+        {
+          "bytes": 21,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-2d2a7807a2/cosmos3-release-20260902-r4-mixedres.cosmos3-2d2a7807a2/cases/cosmos3/edge_generator/perf/diffusion_v2_edge_multitask_perf/edge_heterogeneous_generation_c4/iteration-001/case/outputs/performance.requests/run-1788318293330644704-2417505/request-000000/task.txt"
+        },
+        {
+          "bytes": 410468,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-2d2a7807a2/cosmos3-release-20260902-r4-mixedres.cosmos3-2d2a7807a2/cases/cosmos3/edge_generator/perf/diffusion_v2_edge_multitask_perf/edge_heterogeneous_generation_c4/iteration-001/case/outputs/performance.requests/run-1788318293330644704-2417505/request-000000/generated.mp4"
+        }
+      ],
+      "return_code": 0,
+      "stderr_bytes": 0,
+      "stdout_bytes": 1130,
+      "timed_out": false
+    },
+    {
+      "command": [
+        "/usr/local/bin/python3",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/omni_flow/examples/cosmos3/ci/tools/heterogeneous_task_command.py",
+        "--cases",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/omni_flow/examples/cosmos3/ci/cases/diffusion_v2_generation_cases.json",
+        "--model-root",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/nvidia/Cosmos3-Edge",
+        "--variant",
+        "edge",
+        "--workload",
+        "generation",
+        "--steps",
+        "20",
+        "--frames",
+        "61",
+        "--height",
+        "384",
+        "--width",
+        "672",
+        "--max-new-tokens",
+        "64",
+        "--action-horizon",
+        "16",
+        "--seed-offset",
+        "100"
+      ],
+      "duration_ms": 26552.090426906943,
+      "errors": [],
+      "metrics": {
+        "generated_media_bytes": 471853.0
+      },
+      "ok": true,
+      "phase": "measured",
+      "protocol_validation": {
+        "applicable": true,
+        "frame_count": 6,
+        "frames": [
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 6,
+                "state": "active"
+              }
+            },
+            "index": 0,
+            "kind": "wait",
+            "line_number": 1,
+            "received_at_ms": 26520.21722868085
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 6,
+                "state": "active"
+              }
+            },
+            "index": 1,
+            "kind": "wait",
+            "line_number": 2,
+            "received_at_ms": 26520.22000402212
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 6,
+                "state": "active"
+              }
+            },
+            "index": 2,
+            "kind": "wait",
+            "line_number": 3,
+            "received_at_ms": 26520.22060006857
+          },
+          {
+            "data": {
+              "video_response": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-2d2a7807a2/cosmos3-release-20260902-r4-mixedres.cosmos3-2d2a7807a2/service_outputs/bf3f59b27a3c4d61a357e227cf569f9d_fc1ad590.mp4"
+            },
+            "index": 3,
+            "kind": "wait",
+            "line_number": 4,
+            "received_at_ms": 26520.221907645464
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 6,
+                "state": "active"
+              }
+            },
+            "index": 4,
+            "kind": "wait",
+            "line_number": 5,
+            "received_at_ms": 26520.222708582878
+          },
+          {
+            "data": {
+              "video_response": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-2d2a7807a2/cosmos3-release-20260902-r4-mixedres.cosmos3-2d2a7807a2/service_outputs/bf3f59b27a3c4d61a357e227cf569f9d_fc1ad590.mp4"
+            },
+            "index": 5,
+            "kind": "finish",
+            "line_number": 6,
+            "received_at_ms": 26520.22367157042
+          }
+        ],
+        "mode": "ndjson",
+        "passed": true
+      },
+      "quality_expectations": [],
+      "request_dir": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-2d2a7807a2/cosmos3-release-20260902-r4-mixedres.cosmos3-2d2a7807a2/cases/cosmos3/edge_generator/perf/diffusion_v2_edge_multitask_perf/edge_heterogeneous_generation_c4/iteration-001/case/outputs/performance.requests/run-1788318293330644704-2417505/request-000001",
+      "request_id": 1,
+      "required_files": [
+        {
+          "bytes": 124,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-2d2a7807a2/cosmos3-release-20260902-r4-mixedres.cosmos3-2d2a7807a2/cases/cosmos3/edge_generator/perf/diffusion_v2_edge_multitask_perf/edge_heterogeneous_generation_c4/iteration-001/case/outputs/performance.requests/run-1788318293330644704-2417505/request-000001/result.json"
+        },
+        {
+          "bytes": 76,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-2d2a7807a2/cosmos3-release-20260902-r4-mixedres.cosmos3-2d2a7807a2/cases/cosmos3/edge_generator/perf/diffusion_v2_edge_multitask_perf/edge_heterogeneous_generation_c4/iteration-001/case/outputs/performance.requests/run-1788318293330644704-2417505/request-000001/prompt.txt"
+        },
+        {
+          "bytes": 17,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-2d2a7807a2/cosmos3-release-20260902-r4-mixedres.cosmos3-2d2a7807a2/cases/cosmos3/edge_generator/perf/diffusion_v2_edge_multitask_perf/edge_heterogeneous_generation_c4/iteration-001/case/outputs/performance.requests/run-1788318293330644704-2417505/request-000001/task.txt"
+        },
+        {
+          "bytes": 471853,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-2d2a7807a2/cosmos3-release-20260902-r4-mixedres.cosmos3-2d2a7807a2/cases/cosmos3/edge_generator/perf/diffusion_v2_edge_multitask_perf/edge_heterogeneous_generation_c4/iteration-001/case/outputs/performance.requests/run-1788318293330644704-2417505/request-000001/generated.mp4"
+        }
+      ],
+      "return_code": 0,
+      "stderr_bytes": 0,
+      "stdout_bytes": 926,
+      "timed_out": false
+    },
+    {
+      "command": [
+        "/usr/local/bin/python3",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/omni_flow/examples/cosmos3/ci/tools/heterogeneous_task_command.py",
+        "--cases",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/omni_flow/examples/cosmos3/ci/cases/diffusion_v2_generation_cases.json",
+        "--model-root",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/nvidia/Cosmos3-Edge",
+        "--variant",
+        "edge",
+        "--workload",
+        "generation",
+        "--steps",
+        "20",
+        "--frames",
+        "61",
+        "--height",
+        "384",
+        "--width",
+        "672",
+        "--max-new-tokens",
+        "64",
+        "--action-horizon",
+        "16",
+        "--seed-offset",
+        "100"
+      ],
+      "duration_ms": 43327.37488672137,
+      "errors": [],
+      "metrics": {
+        "generated_media_bytes": 595191.0
+      },
+      "ok": true,
+      "phase": "measured",
+      "protocol_validation": {
+        "applicable": true,
+        "frame_count": 10,
+        "frames": [
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 9,
+                "state": "queued"
+              }
+            },
+            "index": 0,
+            "kind": "wait",
+            "line_number": 1,
+            "received_at_ms": 43275.66485106945
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 9,
+                "state": "queued"
+              }
+            },
+            "index": 1,
+            "kind": "wait",
+            "line_number": 2,
+            "received_at_ms": 43275.666918605566
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 9,
+                "state": "active"
+              }
+            },
+            "index": 2,
+            "kind": "wait",
+            "line_number": 3,
+            "received_at_ms": 43275.66750347614
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 9,
+                "state": "active"
+              }
+            },
+            "index": 3,
+            "kind": "wait",
+            "line_number": 4,
+            "received_at_ms": 43275.66806785762
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 9,
+                "state": "active"
+              }
+            },
+            "index": 4,
+            "kind": "wait",
+            "line_number": 5,
+            "received_at_ms": 43275.6687477231
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 9,
+                "state": "active"
+              }
+            },
+            "index": 5,
+            "kind": "wait",
+            "line_number": 6,
+            "received_at_ms": 43275.669142603874
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 9,
+                "state": "active"
+              }
+            },
+            "index": 6,
+            "kind": "wait",
+            "line_number": 7,
+            "received_at_ms": 43275.66945925355
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 9,
+                "state": "active"
+              }
+            },
+            "index": 7,
+            "kind": "wait",
+            "line_number": 8,
+            "received_at_ms": 43275.66974237561
+          },
+          {
+            "data": {
+              "video_response": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-2d2a7807a2/cosmos3-release-20260902-r4-mixedres.cosmos3-2d2a7807a2/service_outputs/f8d66831549b481b9b1a4b43f262e88b_eaaab5ac.mp4"
+            },
+            "index": 8,
+            "kind": "wait",
+            "line_number": 9,
+            "received_at_ms": 43275.67062154412
+          },
+          {
+            "data": {
+              "video_response": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-2d2a7807a2/cosmos3-release-20260902-r4-mixedres.cosmos3-2d2a7807a2/service_outputs/f8d66831549b481b9b1a4b43f262e88b_eaaab5ac.mp4"
+            },
+            "index": 9,
+            "kind": "finish",
+            "line_number": 10,
+            "received_at_ms": 43275.67130327225
+          }
+        ],
+        "mode": "ndjson",
+        "passed": true
+      },
+      "quality_expectations": [],
+      "request_dir": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-2d2a7807a2/cosmos3-release-20260902-r4-mixedres.cosmos3-2d2a7807a2/cases/cosmos3/edge_generator/perf/diffusion_v2_edge_multitask_perf/edge_heterogeneous_generation_c4/iteration-001/case/outputs/performance.requests/run-1788318293330644704-2417505/request-000002",
+      "request_id": 2,
+      "required_files": [
+        {
+          "bytes": 125,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-2d2a7807a2/cosmos3-release-20260902-r4-mixedres.cosmos3-2d2a7807a2/cases/cosmos3/edge_generator/perf/diffusion_v2_edge_multitask_perf/edge_heterogeneous_generation_c4/iteration-001/case/outputs/performance.requests/run-1788318293330644704-2417505/request-000002/result.json"
+        },
+        {
+          "bytes": 64,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-2d2a7807a2/cosmos3-release-20260902-r4-mixedres.cosmos3-2d2a7807a2/cases/cosmos3/edge_generator/perf/diffusion_v2_edge_multitask_perf/edge_heterogeneous_generation_c4/iteration-001/case/outputs/performance.requests/run-1788318293330644704-2417505/request-000002/prompt.txt"
+        },
+        {
+          "bytes": 13,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-2d2a7807a2/cosmos3-release-20260902-r4-mixedres.cosmos3-2d2a7807a2/cases/cosmos3/edge_generator/perf/diffusion_v2_edge_multitask_perf/edge_heterogeneous_generation_c4/iteration-001/case/outputs/performance.requests/run-1788318293330644704-2417505/request-000002/task.txt"
+        },
+        {
+          "bytes": 595191,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-2d2a7807a2/cosmos3-release-20260902-r4-mixedres.cosmos3-2d2a7807a2/cases/cosmos3/edge_generator/perf/diffusion_v2_edge_multitask_perf/edge_heterogeneous_generation_c4/iteration-001/case/outputs/performance.requests/run-1788318293330644704-2417505/request-000002/generated.mp4"
+        }
+      ],
+      "return_code": 0,
+      "stderr_bytes": 0,
+      "stdout_bytes": 1198,
+      "timed_out": false
+    },
+    {
+      "command": [
+        "/usr/local/bin/python3",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/omni_flow/examples/cosmos3/ci/tools/heterogeneous_task_command.py",
+        "--cases",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/omni_flow/examples/cosmos3/ci/cases/diffusion_v2_generation_cases.json",
+        "--model-root",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/nvidia/Cosmos3-Edge",
+        "--variant",
+        "edge",
+        "--workload",
+        "generation",
+        "--steps",
+        "20",
+        "--frames",
+        "61",
+        "--height",
+        "384",
+        "--width",
+        "672",
+        "--max-new-tokens",
+        "64",
+        "--action-horizon",
+        "16",
+        "--seed-offset",
+        "100"
+      ],
+      "duration_ms": 40071.702148765326,
+      "errors": [],
+      "metrics": {
+        "generated_media_bytes": 324152.0
+      },
+      "ok": true,
+      "phase": "measured",
+      "protocol_validation": {
+        "applicable": true,
+        "frame_count": 9,
+        "frames": [
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 8,
+                "state": "active"
+              }
+            },
+            "index": 0,
+            "kind": "wait",
+            "line_number": 1,
+            "received_at_ms": 40027.853190898895
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 8,
+                "state": "active"
+              }
+            },
+            "index": 1,
+            "kind": "wait",
+            "line_number": 2,
+            "received_at_ms": 40027.85563468933
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 8,
+                "state": "active"
+              }
+            },
+            "index": 2,
+            "kind": "wait",
+            "line_number": 3,
+            "received_at_ms": 40027.85607986152
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 8,
+                "state": "active"
+              }
+            },
+            "index": 3,
+            "kind": "wait",
+            "line_number": 4,
+            "received_at_ms": 40027.85675600171
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 8,
+                "state": "active"
+              }
+            },
+            "index": 4,
+            "kind": "wait",
+            "line_number": 5,
+            "received_at_ms": 40027.85740792751
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 8,
+                "state": "active"
+              }
+            },
+            "index": 5,
+            "kind": "wait",
+            "line_number": 6,
+            "received_at_ms": 40027.85801142454
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 8,
+                "state": "active"
+              }
+            },
+            "index": 6,
+            "kind": "wait",
+            "line_number": 7,
+            "received_at_ms": 40027.858247980475
+          },
+          {
+            "data": {
+              "video_response": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-2d2a7807a2/cosmos3-release-20260902-r4-mixedres.cosmos3-2d2a7807a2/service_outputs/7b2b2d1fa80e45729b59e8af10895bde_b1b1fd88.mp4"
+            },
+            "index": 7,
+            "kind": "wait",
+            "line_number": 8,
+            "received_at_ms": 40027.85915508866
+          },
+          {
+            "data": {
+              "video_response": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-2d2a7807a2/cosmos3-release-20260902-r4-mixedres.cosmos3-2d2a7807a2/service_outputs/7b2b2d1fa80e45729b59e8af10895bde_b1b1fd88.mp4"
+            },
+            "index": 8,
+            "kind": "finish",
+            "line_number": 9,
+            "received_at_ms": 40027.8601590544
+          }
+        ],
+        "mode": "ndjson",
+        "passed": true
+      },
+      "quality_expectations": [],
+      "request_dir": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-2d2a7807a2/cosmos3-release-20260902-r4-mixedres.cosmos3-2d2a7807a2/cases/cosmos3/edge_generator/perf/diffusion_v2_edge_multitask_perf/edge_heterogeneous_generation_c4/iteration-001/case/outputs/performance.requests/run-1788318293330644704-2417505/request-000003",
+      "request_id": 3,
+      "required_files": [
+        {
+          "bytes": 124,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-2d2a7807a2/cosmos3-release-20260902-r4-mixedres.cosmos3-2d2a7807a2/cases/cosmos3/edge_generator/perf/diffusion_v2_edge_multitask_perf/edge_heterogeneous_generation_c4/iteration-001/case/outputs/performance.requests/run-1788318293330644704-2417505/request-000003/result.json"
+        },
+        {
+          "bytes": 68,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-2d2a7807a2/cosmos3-release-20260902-r4-mixedres.cosmos3-2d2a7807a2/cases/cosmos3/edge_generator/perf/diffusion_v2_edge_multitask_perf/edge_heterogeneous_generation_c4/iteration-001/case/outputs/performance.requests/run-1788318293330644704-2417505/request-000003/prompt.txt"
+        },
+        {
+          "bytes": 20,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-2d2a7807a2/cosmos3-release-20260902-r4-mixedres.cosmos3-2d2a7807a2/cases/cosmos3/edge_generator/perf/diffusion_v2_edge_multitask_perf/edge_heterogeneous_generation_c4/iteration-001/case/outputs/performance.requests/run-1788318293330644704-2417505/request-000003/task.txt"
+        },
+        {
+          "bytes": 324152,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-2d2a7807a2/cosmos3-release-20260902-r4-mixedres.cosmos3-2d2a7807a2/cases/cosmos3/edge_generator/perf/diffusion_v2_edge_multitask_perf/edge_heterogeneous_generation_c4/iteration-001/case/outputs/performance.requests/run-1788318293330644704-2417505/request-000003/generated.mp4"
+        }
+      ],
+      "return_code": 0,
+      "stderr_bytes": 0,
+      "stdout_bytes": 1130,
+      "timed_out": false
+    }
+  ],
+  "success_count": 4,
+  "success_rate": 1.0,
+  "successful_request_duration_ms": {
+    "count": 4,
+    "max": 43327.37488672137,
+    "mean": 36880.02155441791,
+    "min": 26552.090426906943,
+    "p50": 38820.31045202166,
+    "p95": 42839.023976027966,
+    "p99": 43229.70470458269
+  },
+  "tool": "omni_flow_command_stress",
+  "wall_time_s": 43.34004405140877,
+  "warmup": 1,
+  "warmup_duration_ms": {
+    "count": 1,
+    "max": 36066.882060840726,
+    "mean": 36066.882060840726,
+    "min": 36066.882060840726,
+    "p50": 36066.882060840726,
+    "p95": 36066.882060840726,
+    "p99": 36066.882060840726
+  },
+  "warmup_failure_count": 0,
+  "warmup_results": [
+    {
+      "command": [
+        "/usr/local/bin/python3",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/omni_flow/examples/cosmos3/ci/tools/heterogeneous_task_command.py",
+        "--cases",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/omni_flow/examples/cosmos3/ci/cases/diffusion_v2_generation_cases.json",
+        "--model-root",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/nvidia/Cosmos3-Edge",
+        "--variant",
+        "edge",
+        "--workload",
+        "generation",
+        "--steps",
+        "20",
+        "--frames",
+        "61",
+        "--height",
+        "384",
+        "--width",
+        "672",
+        "--max-new-tokens",
+        "64",
+        "--action-horizon",
+        "16",
+        "--seed-offset",
+        "100"
+      ],
+      "duration_ms": 36066.882060840726,
+      "errors": [],
+      "metrics": {
+        "generated_media_bytes": 410215.0
+      },
+      "ok": true,
+      "phase": "warmup",
+      "protocol_validation": {
+        "applicable": true,
+        "frame_count": 9,
+        "frames": [
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 0,
+                "state": "active"
+              }
+            },
+            "index": 0,
+            "kind": "wait",
+            "line_number": 1,
+            "received_at_ms": 36020.67784033716
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 0,
+                "state": "active"
+              }
+            },
+            "index": 1,
+            "kind": "wait",
+            "line_number": 2,
+            "received_at_ms": 36020.680671557784
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 0,
+                "state": "active"
+              }
+            },
+            "index": 2,
+            "kind": "wait",
+            "line_number": 3,
+            "received_at_ms": 36020.681427791715
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 0,
+                "state": "active"
+              }
+            },
+            "index": 3,
+            "kind": "wait",
+            "line_number": 4,
+            "received_at_ms": 36020.681880414486
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 0,
+                "state": "active"
+              }
+            },
+            "index": 4,
+            "kind": "wait",
+            "line_number": 5,
+            "received_at_ms": 36020.682483911514
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 0,
+                "state": "active"
+              }
+            },
+            "index": 5,
+            "kind": "wait",
+            "line_number": 6,
+            "received_at_ms": 36020.682943984866
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 0,
+                "state": "active"
+              }
+            },
+            "index": 6,
+            "kind": "wait",
+            "line_number": 7,
+            "received_at_ms": 36020.68313024938
+          },
+          {
+            "data": {
+              "video_response": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-2d2a7807a2/cosmos3-release-20260902-r4-mixedres.cosmos3-2d2a7807a2/service_outputs/e6dfcc4880d44f5e89e5f24171ebaa75_e611485e.mp4"
+            },
+            "index": 7,
+            "kind": "wait",
+            "line_number": 8,
+            "received_at_ms": 36020.68402804434
+          },
+          {
+            "data": {
+              "video_response": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-2d2a7807a2/cosmos3-release-20260902-r4-mixedres.cosmos3-2d2a7807a2/service_outputs/e6dfcc4880d44f5e89e5f24171ebaa75_e611485e.mp4"
+            },
+            "index": 8,
+            "kind": "finish",
+            "line_number": 9,
+            "received_at_ms": 36020.68501152098
+          }
+        ],
+        "mode": "ndjson",
+        "passed": true
+      },
+      "quality_expectations": [],
+      "request_dir": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-2d2a7807a2/cosmos3-release-20260902-r4-mixedres.cosmos3-2d2a7807a2/cases/cosmos3/edge_generator/perf/diffusion_v2_edge_multitask_perf/edge_heterogeneous_generation_c4/iteration-001/case/outputs/performance.requests/run-1788318293330644704-2417505/warmup-000000",
+      "request_id": 0,
+      "required_files": [
+        {
+          "bytes": 124,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-2d2a7807a2/cosmos3-release-20260902-r4-mixedres.cosmos3-2d2a7807a2/cases/cosmos3/edge_generator/perf/diffusion_v2_edge_multitask_perf/edge_heterogeneous_generation_c4/iteration-001/case/outputs/performance.requests/run-1788318293330644704-2417505/warmup-000000/result.json"
+        },
+        {
+          "bytes": 80,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-2d2a7807a2/cosmos3-release-20260902-r4-mixedres.cosmos3-2d2a7807a2/cases/cosmos3/edge_generator/perf/diffusion_v2_edge_multitask_perf/edge_heterogeneous_generation_c4/iteration-001/case/outputs/performance.requests/run-1788318293330644704-2417505/warmup-000000/prompt.txt"
+        },
+        {
+          "bytes": 21,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-2d2a7807a2/cosmos3-release-20260902-r4-mixedres.cosmos3-2d2a7807a2/cases/cosmos3/edge_generator/perf/diffusion_v2_edge_multitask_perf/edge_heterogeneous_generation_c4/iteration-001/case/outputs/performance.requests/run-1788318293330644704-2417505/warmup-000000/task.txt"
+        },
+        {
+          "bytes": 410215,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-2d2a7807a2/cosmos3-release-20260902-r4-mixedres.cosmos3-2d2a7807a2/cases/cosmos3/edge_generator/perf/diffusion_v2_edge_multitask_perf/edge_heterogeneous_generation_c4/iteration-001/case/outputs/performance.requests/run-1788318293330644704-2417505/warmup-000000/generated.mp4"
+        }
+      ],
+      "return_code": 0,
+      "stderr_bytes": 0,
+      "stdout_bytes": 1130,
+      "timed_out": false
+    }
+  ],
+  "warmup_success_count": 1
+}

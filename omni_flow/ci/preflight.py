@@ -25,8 +25,8 @@ from .manifest import (
 )
 from .planner import build_execution_plan
 from .resources import ResourceAllocator, load_resource_inventory
-from .executor import NodeBinding
-from .managed_redis import FORBIDDEN_REDIS_PORTS
+from .executor import BindingExecutor, NodeBinding
+from omni_flow.utils.redis_management.owned import FORBIDDEN_REDIS_PORTS, discover_redis_server
 from .runner import load_inventory
 from .static import repository_submodule_files, repository_submodule_status
 
@@ -39,6 +39,7 @@ def run_preflight(
     selected_models: list[dict[str, Any]] | None = None,
     check_model_resources: bool = True,
     defer_judges: bool = False,
+    require_model_revision: bool = True,
 ) -> dict[str, Any]:
     checks: list[dict[str, Any]] = []
     required_config = (
@@ -228,6 +229,7 @@ def run_preflight(
         config.get("preflight", {}),
         check_model_resources=check_model_resources,
         defer_judges=defer_judges,
+        require_model_revision=require_model_revision,
     )
     return {
         "schema_version": "1.0",
@@ -359,13 +361,15 @@ def _benchmark_preflight(
 ) -> dict[str, Any]:
     checks: list[dict[str, Any]] = []
     try:
-        from omni_flow.examples.benchmark.dataset_manager import load_registry
-        from omni_flow.examples.benchmark.inventory import (
+        from omni_flow.ci.benchmark.dataset_manager import load_registry
+        from omni_flow.ci.benchmark.inventory import (
             load_manifest as load_dataset_manifest,
             scan_datasets,
         )
 
-        benchmark_root = root / "omni_flow/examples/benchmark"
+        benchmark_root = root / "omni_flow/ci/benchmark"
+        if not (benchmark_root / "sources.yaml").exists():
+            benchmark_root = root / "omni_flow/ci/benchmark"
         manifest = load_dataset_manifest(benchmark_root / "datasets.yaml")
         sources = load_registry(benchmark_root / "sources.yaml")
         require_receipt = bool(
@@ -425,6 +429,7 @@ def _model_preflight(
     *,
     check_model_resources: bool,
     defer_judges: bool = False,
+    require_model_revision: bool = True,
 ) -> list[dict[str, Any]]:
     reports: list[dict[str, Any]] = []
     # Discovery emits one selected stage per suite, so many stages from the
@@ -433,6 +438,7 @@ def _model_preflight(
     # stage-specific check.  Both success and failure are cached: the latter
     # preserves the strict gate without repeatedly hashing a broken payload.
     dataset_identity_cache: dict[str, tuple[bool, str]] = {}
+    native_cache: dict[str, tuple[bool, str]] = {}
     verify_content_hashes = bool(policy.get("verify_content_hashes", True))
     for index, model in enumerate(models):
         name = str(model.get("name") or f"model-{index}")
@@ -469,6 +475,12 @@ def _model_preflight(
             if selected:
                 for suite in plan.suites:
                     validate_deployment_environment(suite.deployment)
+                    if check_model_resources:
+                        _native_deployment_preflight(
+                            root, manifest, suite, explicit_bindings,
+                            resource_inventory, checks, stage_id, native_cache,
+                            ssh_status=ssh_status,
+                        )
                     for run in suite.suite.runs:
                         validate_run_environment(run)
                     missing_identity = [
@@ -481,7 +493,7 @@ def _model_preflight(
                             "deployment baseline identity files are missing: "
                             f"{missing_identity}"
                         )
-                if (
+                if require_model_revision and (
                     not manifest.runtime.model_revision
                     or manifest.runtime.model_revision in {"unknown", "unconfigured"}
                     or "${" in manifest.runtime.model_revision
@@ -540,7 +552,7 @@ def _model_preflight(
                 for suite in plan.suites
                 if suite.deployment.uses_managed_redis()
             ]
-            redis_server = shutil.which("redis-server") if managed_suites else None
+            redis_server = discover_redis_server() if managed_suites else None
             report["managed_redis"] = {
                 "enabled": bool(managed_suites),
                 "suites": managed_suites,
@@ -566,12 +578,12 @@ def _model_preflight(
                 _record(
                     checks,
                     f"managed_redis:{stage_id}",
-                    redis_server or "redis-server is not on PATH",
+                    redis_server or "redis-server was not found",
                     bool(redis_server),
                 )
                 if not redis_server:
                     raise FileNotFoundError(
-                        "local managed Redis requires redis-server on PATH"
+                        "local managed Redis could not find redis-server"
                     )
             report["resource_checks"] = []
             if selected and check_model_resources:
@@ -707,6 +719,88 @@ def _model_preflight(
     return reports
 
 
+def _native_deployment_preflight(
+    root, manifest, suite, explicit_bindings, resource_inventory,
+    checks, stage_id, cache, *, ssh_status=None,
+):
+    """Probe selected resource profiles on their deployment hosts, before models.
+
+    Source the same generic environment as launchers, using a fresh interpreter
+    rather than CI's sys.path (which Ray workers do not inherit).
+    """
+    resources = sorted({
+        capability.resource for capability in manifest.platforms.values()
+        if capability.status == "supported" and capability.resource
+        and suite.suite.deployment in capability.deployments
+    })
+    if not resources:
+        return
+    nodes = list(suite.deployment.nodes)
+    bindings = dict(explicit_bindings)
+    if resource_inventory is not None:
+        bindings.update({
+            allocation.node_id: allocation.to_binding()
+            for allocation in ResourceAllocator(resource_inventory).allocate(
+                nodes, transport="local" if suite.deployment.strategy == "local" else None,
+            )
+        })
+    for node in nodes:
+        requirement = getattr(node, "resources", None)
+        if requirement is not None:
+            capability = manifest.platforms.get(requirement.accelerator_type)
+            node_resources = (
+                [capability.resource] if capability is not None
+                and capability.status == "supported"
+                and capability.resource
+                and suite.suite.deployment in capability.deployments else []
+            )
+        elif len(resources) > 1:
+            raise ValueError(f"native preflight requires a platform resource association for node {node.id}")
+        else:
+            node_resources = resources
+        if not node_resources:
+            continue
+        # Resource-only nodes still host workers launched by an orchestrator;
+        # their native dependencies must pass before that lifecycle starts.
+        native_env = {
+            name: os.environ[name] for name in (
+                "OMNI_FLOW_DATA_FLOW_VERSION", "OMNI_FLOW_V2_DAEMON",
+                "OMNI_FLOW_V2_NATIVE_PYTHONPATH", "OMNI_FLOW_V2_TRANSFER_LIBRARY",
+                "LD_LIBRARY_PATH", "OMNI_FLOW_PYTHON_BIN", "PYTHONNOUSERSITE",
+            ) if name in os.environ
+        }
+        native_env.update(node.env)
+        binding = bindings.get(node.id)
+        if binding is None:
+            if suite.deployment.strategy != "local":
+                raise ValueError(f"native preflight requires a binding for remote node {node.id}")
+            binding = NodeBinding(id=node.id, workdir=str(root))
+        if (binding.resolved_transport != "local" and ssh_status is not None
+                and ssh_status.get(binding.ssh_target) is False):
+            raise RuntimeError(f"native preflight cannot probe failed SSH target {binding.ssh_target}")
+        for resource in node_resources:
+            key = repr((binding, native_env, node.working_directory, resource))
+            if key not in cache:
+                command = (
+                    "source omni_flow/deploy/create_env.sh && "
+                    '"$PYTHON" -m omni_flow.deploy.native_preflight '
+                    + shlex.quote(resource)
+                )
+                result = BindingExecutor().run(
+                    command, node=binding, env=native_env,
+                    cwd=node.working_directory or binding.workdir or str(root),
+                    timeout_s=60,
+                )
+                cache[key] = (
+                    result.succeeded,
+                    (result.stdout + "\n" + result.stderr).strip(),
+                )
+            passed, detail = cache[key]
+            _record(checks, f"native_data_flow:{stage_id}:{node.id}:{resource}", detail, passed)
+            if not passed:
+                raise RuntimeError(f"Data Flow native preflight failed on {node.id}: {detail}")
+
+
 def _blocking_judge_preflight(
     plan,
     stage_id: str,
@@ -753,7 +847,7 @@ def _blocking_judge_preflight(
                     reports.append(report)
                     continue
 
-                revision_ok = bool(
+                revision_ok = defer_judges or bool(
                     spec.model_revision
                     and spec.model_revision not in {"unknown", "unconfigured"}
                     and "${" not in spec.model_revision
@@ -761,7 +855,11 @@ def _blocking_judge_preflight(
                 _record(
                     checks,
                     f"judge_revision:{stage_id}:{spec.id}",
-                    str(spec.model_revision or "missing"),
+                    (
+                        "deferred candidate phase; identity checked when judge runs"
+                        if defer_judges
+                        else str(spec.model_revision or "missing")
+                    ),
                     revision_ok,
                 )
                 endpoint_ok, endpoint_detail = (
@@ -1181,6 +1279,7 @@ def _allocation_ports_available(allocation, ports: list[int]) -> tuple[bool, str
         "ports=[int(v) for v in sys.argv[1:]]; "
         "\nfor port in ports:\n"
         " s=socket.socket();\n"
+        " s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)\n"
         " try: s.bind(('0.0.0.0', port))\n"
         " except OSError: bad.append(port)\n"
         " finally: s.close()\n"
@@ -1222,6 +1321,7 @@ def _allocation_ports_available(allocation, ports: list[int]) -> tuple[bool, str
 
 def _port_available(host: str, port: int) -> bool:
     with socket.socket() as stream:
+        stream.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             stream.bind((host, port))
             return True

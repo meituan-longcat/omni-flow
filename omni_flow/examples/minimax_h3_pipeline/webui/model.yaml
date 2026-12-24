@@ -1,0 +1,22 @@
+service: {id: minimax-h3, name: MiniMax H3}
+models:
+  - id: minimax-h3-t2va
+    family: minimax_h3
+    family_label: MiniMax H3
+    task: generation
+    task_label: Video and Audio Generation
+    mode: t2va
+    description: Text-conditioned joint video and audio generation.
+    capabilities:
+      input_modalities: [text]
+      output_modalities: [video, audio]
+      streaming: true
+      interrupt: false
+      multi_turn: false
+    realtime: {enabled: false, vad: {enabled: false}, video: {enabled: false}}
+    request_defaults:
+      model: minimax-h3-t2va
+      graph_name: generate_video
+      task: t2va
+      stream: true
+      timeout: 86400

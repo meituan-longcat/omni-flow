@@ -55,7 +55,9 @@ def get_sequence_mask(inputs, inputs_length):
     cache_key = (inputs.device.type, inputs.device.index, tgt_len)
     sequence_mask = cache.get(cache_key)
     if sequence_mask is None:
-        if inputs.is_cuda and torch.cuda.is_current_stream_capturing():
+        from omni_flow.compute_flow.utils.device import is_current_stream_capturing
+
+        if is_current_stream_capturing(inputs.device):
             raise RuntimeError(
                 f"sequence arange cache was not warmed for {cache_key!r}"
             )

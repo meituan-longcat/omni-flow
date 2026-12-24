@@ -1,0 +1,1380 @@
+schema_version: "1.0"
+name: qwen3_omni
+profiles:
+  # quick and release run the same suites; quick only reduces workload cost.
+  quick: {concurrency: 4, text_requests: 8, audio_requests: 8, image_requests: 6, video_requests: 4, diffusion_steps: 8, image_height: 1024, image_width: 1024, video_height: 256, video_width: 448, video_frames: 61}
+  # Promoted image accuracy evidence uses N=16; preserve that sample set.
+  release: {concurrency: 16, text_requests: 24, audio_requests: 16, image_requests: 16, video_requests: 4, diffusion_steps: 20, image_height: 1024, image_width: 1024, video_height: 480, video_width: 832, video_frames: 121}
+
+runtime:
+  model_revision: "${QWEN3_OMNI_CI_MODEL_REVISION:-unconfigured}"
+  model_ready_checks:
+    - "${OMNI_FLOW_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/Qwen/Qwen3-Omni-30B-A3B-Instruct}/config.json"
+datasets:
+  omnibench:
+    uri: "${OMNI_FLOW_BENCHMARK_DATA_ROOT}/OmniBench"
+    format: parquet
+    split: speech
+    revision: "84dc3923e0f64b3c5926b32d2b08066cf67b3d15"
+    receipt: .omni-flow-source-receipt.json
+  voicebench:
+    use_profile: voicebench
+    limit: ${QWEN3_OMNI_CI_VOICEBENCH_LIMIT:-16}
+  mmmu:
+    uri: "${OMNI_FLOW_BENCHMARK_DATA_ROOT}/MMMU"
+    format: parquet
+    split: validation
+    revision: "98e6ac0cb9b7b2cd2c991b85a50762edc4aedc68"
+    receipt: .omni-flow-source-receipt.json
+    limit: "${QWEN3_OMNI_CI_MMMU_LIMIT:-16}"
+  videomme:
+    uri: "${OMNI_FLOW_BENCHMARK_DATA_ROOT}/VideoMME"
+    format: parquet
+    split: test
+    revision: "ead1408f75b618502df9a1d8e0950166bf0a2a0b"
+    receipt: .omni-flow-source-receipt.json
+    limit: "${QWEN3_OMNI_CI_VIDEOMME_LIMIT:-16}"
+deployments:
+  local:
+    ready_timeout_s: 1800
+    identity_files: &qwen_identity_files
+      - omni_flow/examples/qwen3_omni/start.sh
+      - omni_flow/examples/qwen3_omni/config.yaml
+      - omni_flow/examples/qwen3_omni/resource.yaml
+    nodes:
+      - &qwen_service
+        id: service
+        role: omni
+        service_ports: [8181]
+        start: >-
+          LOG_FILE="$OMNI_CI_ARTIFACT_DIR/service.log"
+          bash omni_flow/examples/qwen3_omni/start.sh --ray-address local
+        stop: "true"
+        ready: curl --fail --silent http://127.0.0.1:8181/health >/dev/null
+        background: true
+        background_shutdown_signal: INT
+        env: &qwen_service_env
+          OMNI_FLOW_SKIP_STALE_CLEANUP: "1"
+          # Long Talker prefill/decode can starve Python heartbeat renewal;
+          # route health uses half this TTL floor (30s).
+          OMNI_ROLE_KEY_TTL_FLOOR: "60"
+          # MMMU/Video-MME requests can wait behind several expensive
+          # vision batches. Keep graph IPC above the per-request benchmark
+          # timeout instead of inheriting the framework's 600s default.
+          __OMNI_FLOW_SEND_TIMEOUT__: "3600"
+        resources:
+          accelerator_type: gpu
+          accelerator_count: 2
+          # 12 GiB fixed CPU tmp pool + about 12 GiB of bounded Thinker,
+          # Talker CPU history + Ray/media/allocator headroom.
+          # This is an admission requirement; it does not resize /dev/shm.
+          shared_memory_gb: 28
+  # Separate deployment group keeps C1 timing isolated from concurrent suites.
+  streaming_c1:
+    ready_timeout_s: 1800
+    identity_files: *qwen_identity_files
+    nodes:
+      - <<: *qwen_service
+        env:
+          <<: *qwen_service_env
+          OMP_NUM_THREADS: "1"
+          MKL_NUM_THREADS: "1"
+  local_pd:
+    ready_timeout_s: 1800
+    identity_files: &qwen_pd_identity_files
+      - omni_flow/examples/qwen3_omni/start.sh
+      - omni_flow/examples/qwen3_omni/start_pd.sh
+      - omni_flow/examples/qwen3_omni/graph_pd.py
+      - omni_flow/examples/qwen3_omni/config_pd.yaml
+      - omni_flow/examples/qwen3_omni/resource_pd.yaml
+    nodes:
+      - &qwen_pd_service
+        <<: *qwen_service
+        start: >-
+          LOG_FILE="$OMNI_CI_ARTIFACT_DIR/service.log"
+          bash omni_flow/examples/qwen3_omni/start_pd.sh --ray-address local
+  streaming_c1_pd:
+    ready_timeout_s: 1800
+    identity_files: *qwen_pd_identity_files
+    nodes:
+      - <<: *qwen_pd_service
+        env:
+          <<: *qwen_service_env
+          OMP_NUM_THREADS: "1"
+          MKL_NUM_THREADS: "1"
+  local_npu:
+    ready_timeout_s: 2400
+    identity_files: *qwen_identity_files
+    nodes:
+      - <<: *qwen_service
+        env:
+          <<: *qwen_service_env
+          OMNI_FLOW_ACCELERATOR_KIND: "NPU"
+          OMNI_FLOW_ENABLE_NPU_DEVICE_POOLS: "1"
+        resources:
+          accelerator_type: npu
+          accelerator_count: 2
+          shared_memory_gb: 28
+platforms:
+  gpu:
+    status: supported
+    deployments: [local, streaming_c1, local_pd, streaming_c1_pd]
+    config: omni_flow/examples/qwen3_omni/config.yaml
+    resource: omni_flow/examples/qwen3_omni/resource.yaml
+  npu:
+    status: supported
+    deployments: [local_npu]
+    config: omni_flow/examples/qwen3_omni/config.yaml
+    resource: omni_flow/examples/qwen3_omni/resource.yaml
+execution:
+  schedule: ordered
+  max_parallel_runs: 1
+  modality_weights: {image: 4, audio: 2, text: 2, video: 1, action: 1}
+  batch_performance:
+    scope_by_suite_selection: true
+    baseline: "omni_flow/examples/qwen3_omni/ci/baselines/promoted/performance/{baseline_key}.json"
+    blocking: true
+    missing_baseline: record
+    max_duration_increase_ratio: 0.20
+    max_throughput_drop_ratio: 0.20
+    absolute_slack_ms: 5000
+coverage:
+  tasks:
+    - id: omnibench_image_audio
+      support_status: supported
+      allow_accuracy_performance_run_reuse: true
+      input_signature:
+        modalities: [text, image, audio]
+        cardinality:
+          text: {minimum: 1, maximum: 1}
+          image: {minimum: 1, maximum: 1}
+          audio: {minimum: 1, maximum: 1}
+        transport: raw
+      output_modalities: [text]
+      output_cardinality: {text: 1}
+      tiers:
+        accuracy:
+          status: covered
+          runs: [omnibench/image_audio]
+          evidence: dataset
+          data_sources: [dataset:omnibench]
+        functional: {status: not_applicable, reason: Output validity is checked within the performance run.}
+        performance:
+          status: covered
+          runs: [omnibench/image_audio]
+          evidence: dataset
+          data_sources: [dataset:omnibench]
+    - id: realtime_cancel_recovery
+      support_status: supported
+      input_signature:
+        modalities: [audio]
+        cardinality: {audio: {minimum: 1, maximum: 1}}
+        transport: raw
+      output_modalities: [text]
+      output_cardinality: {text: 1}
+      tiers:
+        accuracy: {status: not_applicable, reason: Repeated cancellation is a runtime correctness property.}
+        functional:
+          status: covered
+          runs: [realtime_cancel_stability/repeated_cancel_recovery]
+          evidence: curated_fixture
+          data_sources: [asset:audio/speech-question]
+        performance: {status: not_applicable, reason: Cancellation latency is diagnostic and has no promoted SLA baseline.}
+    - id: realtime_cancel_recovery_pd
+      support_status: supported
+      input_signature:
+        modalities: [audio]
+        cardinality: {audio: {minimum: 1, maximum: 1}}
+        transport: raw
+      output_modalities: [text]
+      output_cardinality: {text: 1}
+      tiers:
+        accuracy: {status: not_applicable, reason: Repeated cancellation under Thinker PD PeerSession and Talker session_hold is a runtime correctness property.}
+        functional:
+          status: covered
+          runs: [realtime_cancel_stability_pd/repeated_cancel_recovery]
+          evidence: curated_fixture
+          data_sources: [asset:audio/speech-question]
+        performance: {status: not_applicable, reason: Cancellation latency is diagnostic and has no promoted SLA baseline.}
+    - id: text_to_text
+      support_status: supported
+      input_signature: &qwen_text_input
+        modalities: [text]
+        cardinality:
+          text: {minimum: 1, maximum: 1}
+      output_modalities: [text]
+      output_cardinality: {text: 1}
+      tiers: &qwen_unexercised_tiers
+        accuracy:
+          status: planned
+          reason: No labeled benchmark case is wired to this exact input/output signature.
+          blocked_by: missing_dataset
+        functional:
+          status: planned
+          reason: No request case exercises this exact input/output signature.
+          blocked_by: missing_request_case
+        performance:
+          status: planned
+          reason: No workload case exercises this exact input/output signature.
+          blocked_by: missing_request_case
+    - id: text_to_audio
+      support_status: supported
+      input_signature: *qwen_text_input
+      output_modalities: [audio]
+      output_cardinality: {audio: 1}
+      audio_generation_profile: speech_response
+      tiers: *qwen_unexercised_tiers
+    - id: text_to_text_audio
+      support_status: supported
+      input_signature: *qwen_text_input
+      output_modalities: [text, audio]
+      output_cardinality: {text: 1, audio: 1}
+      audio_generation_profile: speech_response
+      tiers:
+        accuracy:
+          status: planned
+          candidate_runs: [audio_ab_quality/spoken_window_sentence, audio_ab_quality/spoken_garden_sentence]
+          evidence: synthetic_workload
+          data_sources: [reference:workloads/qwen3-omni-spoken-audio-quality-v1]
+          blocked_by: missing_evaluator
+          reason: The spoken sentence ASR checks cover intelligibility but are provisional until an independent naturalness evaluator is wired.
+        functional:
+          status: planned
+          reason: The spoken audio quality workload owns this request signature; no separate functional case is declared.
+          blocked_by: missing_request_case
+        performance:
+          status: planned
+          reason: The accuracy A/B workload is not a performance baseline.
+          blocked_by: missing_request_case
+
+    - id: text_image_to_text
+      support_status: supported
+      input_signature: &qwen_text_image_input
+        modalities: [text, image]
+        cardinality:
+          text: {minimum: 1, maximum: 1}
+          image: {minimum: 1, maximum: 1}
+      output_modalities: [text]
+      output_cardinality: {text: 1}
+      tiers:
+        accuracy:
+          status: covered
+          runs: [combined_quality/mmmu_single_image, combined_quality_npu/mmmu_single_image]
+          evidence: dataset
+          data_sources: [dataset:mmmu]
+        functional:
+          status: planned
+          reason: The scored MMMU case is classified as accuracy and no separate functional request is declared.
+          blocked_by: missing_request_case
+        performance:
+          status: planned
+          reason: No real image workload has a promoted performance baseline.
+          blocked_by: missing_baseline
+          evidence: dataset
+          data_sources: [dataset:mmmu]
+    - id: text_image_to_audio
+      support_status: supported
+      input_signature: *qwen_text_image_input
+      output_modalities: [audio]
+      output_cardinality: {audio: 1}
+      audio_generation_profile: speech_response
+      tiers: *qwen_unexercised_tiers
+    - id: text_image_to_text_audio
+      support_status: supported
+      input_signature: *qwen_text_image_input
+      output_modalities: [text, audio]
+      output_cardinality: {text: 1, audio: 1}
+      audio_generation_profile: speech_response
+      tiers: *qwen_unexercised_tiers
+
+    - id: text_audio_to_text
+      support_status: supported
+      input_signature: &qwen_text_audio_input
+        modalities: [text, audio]
+        cardinality:
+          text: {minimum: 1, maximum: 1}
+          audio: {minimum: 1, maximum: 1}
+      output_modalities: [text]
+      output_cardinality: {text: 1}
+      tiers:
+        accuracy:
+          status: covered
+          runs: [combined_quality/voicebench_mmsu, combined_quality_pd/voicebench_mmsu, combined_quality_npu/voicebench_mmsu]
+          evidence: dataset
+          data_sources: [dataset:voicebench]
+        functional:
+          status: planned
+          reason: The scored VoiceBench case is classified as accuracy and no separate functional request is declared.
+          blocked_by: missing_request_case
+        performance:
+          status: planned
+          reason: No VoiceBench text-plus-audio workload has a promoted performance baseline.
+          blocked_by: missing_baseline
+          evidence: dataset
+          data_sources: [dataset:voicebench]
+    - id: text_audio_to_audio
+      support_status: supported
+      input_signature: *qwen_text_audio_input
+      output_modalities: [audio]
+      output_cardinality: {audio: 1}
+      audio_generation_profile: speech_response
+      tiers: *qwen_unexercised_tiers
+    - id: text_audio_to_text_audio
+      support_status: supported
+      input_signature: *qwen_text_audio_input
+      output_modalities: [text, audio]
+      output_cardinality: {text: 1, audio: 1}
+      audio_generation_profile: speech_response
+      tiers: *qwen_unexercised_tiers
+
+    - id: text_video_to_text
+      support_status: supported
+      input_signature: &qwen_text_video_input
+        modalities: [text, video]
+        cardinality:
+          text: {minimum: 1, maximum: 1}
+          video: {minimum: 1, maximum: 1}
+      output_modalities: [text]
+      output_cardinality: {text: 1}
+      tiers:
+        accuracy:
+          status: planned
+          candidate_runs: [combined_quality/videomme_subset]
+          evidence: dataset
+          data_sources: [dataset:videomme]
+          reason: Video-MME is wired and scoreable, but its upstream-unspecified license requires review before it can gate CI.
+          blocked_by: license_review
+        functional:
+          status: planned
+          reason: The scored Video-MME case is classified as accuracy and no separate functional request is declared.
+          blocked_by: missing_request_case
+        performance:
+          status: planned
+          reason: The Video-MME workload cannot enter gating until its upstream-unspecified license is reviewed.
+          blocked_by: license_review
+          evidence: dataset
+          data_sources: [dataset:videomme]
+    - id: text_video_to_audio
+      support_status: supported
+      input_signature: *qwen_text_video_input
+      output_modalities: [audio]
+      output_cardinality: {audio: 1}
+      audio_generation_profile: speech_response
+      tiers: *qwen_unexercised_tiers
+    - id: text_video_to_text_audio
+      support_status: supported
+      input_signature: *qwen_text_video_input
+      output_modalities: [text, audio]
+      output_cardinality: {text: 1, audio: 1}
+      audio_generation_profile: speech_response
+      tiers: *qwen_unexercised_tiers
+
+    - id: text_image_audio_to_text_audio
+      support_status: supported
+      input_signature:
+        modalities: [text, image, audio]
+        cardinality:
+          text: {minimum: 1, maximum: 1}
+          image: {minimum: 1, maximum: 1}
+          audio: {minimum: 1, maximum: 1}
+      output_modalities: [text, audio]
+      # The two-turn client emits one canonical text report containing both
+      # responses and one WAV per turn.
+      output_cardinality: {text: 1, audio: 2}
+      audio_generation_profile: speech_response
+      tiers:
+        accuracy:
+          status: planned
+          candidate_runs: [combined_quality/image_audio_reply, combined_quality_pd/image_audio_reply, combined_quality_npu/image_audio_reply]
+          evidence: curated_fixture
+          data_sources:
+            - asset:image/woman-and-dog-on-beach
+            - asset:audio/speech-question
+          reason: The existing case checks one visual answer and ASR intelligibility only; it lacks audio naturalness evidence and its input assets still require provenance review.
+          blocked_by: missing_evaluator
+        functional:
+          status: planned
+          reason: No functional request is declared for this exact three-input signature.
+          blocked_by: missing_request_case
+        performance:
+          status: planned
+          reason: No performance workload is declared for this exact three-input signature.
+          blocked_by: missing_request_case
+
+    - id: image_audio_streaming_reply
+      allow_accuracy_performance_run_reuse: true
+      support_status: supported
+      input_signature:
+        modalities: [text, image, audio]
+        cardinality:
+          text: {minimum: 1, maximum: 1}
+          image: {minimum: 1, maximum: 1}
+          audio: {minimum: 1, maximum: 1}
+      output_modalities: [text, audio]
+      output_cardinality: {text: 1, audio: 1}
+      audio_generation_profile: speech_response
+      tiers:
+        accuracy:
+          status: planned
+          candidate_runs: [streaming_audio/image_audio_c1, streaming_audio_pd/image_audio_c1]
+          evidence: curated_fixture
+          data_sources: [asset:image/woman-and-dog-on-beach, asset:audio/speech-question]
+          reason: ASR checks synthesis alignment; independent semantic and naturalness evaluation are not part of this latency workload.
+          blocked_by: missing_evaluator
+        functional:
+          status: not_applicable
+          reason: Stream completion and media checks run on the same accuracy requests.
+        performance:
+          status: covered
+          runs: [streaming_audio/image_audio_c1, streaming_audio_pd/image_audio_c1]
+          evidence: curated_fixture
+          data_sources: [asset:image/woman-and-dog-on-beach, asset:audio/speech-question]
+
+    - id: all_inputs_to_text
+      support_status: supported
+      input_signature: &qwen_all_input
+        modalities: [text, image, audio, video]
+        cardinality:
+          text: {minimum: 1, maximum: 1}
+          image: {minimum: 1, maximum: 1}
+          audio: {minimum: 1, maximum: 1}
+          video: {minimum: 1, maximum: 1}
+      output_modalities: [text]
+      output_cardinality: {text: 1}
+      tiers: *qwen_unexercised_tiers
+    - id: all_inputs_to_audio
+      support_status: supported
+      input_signature: *qwen_all_input
+      output_modalities: [audio]
+      output_cardinality: {audio: 1}
+      audio_generation_profile: speech_response
+      tiers: *qwen_unexercised_tiers
+    - id: all_inputs_to_text_audio
+      support_status: supported
+      input_signature: *qwen_all_input
+      output_modalities: [text, audio]
+      output_cardinality: {text: 1, audio: 1}
+      audio_generation_profile: speech_response
+      required_metrics: [request_throughput_rps, request_duration_ms]
+      tiers:
+        accuracy:
+          status: planned
+          reason: No labeled all-input response corpus and complete text/audio quality evaluator are wired.
+          blocked_by: missing_dataset
+        functional:
+          status: planned
+          candidate_runs: [combined_quality/synthetic_all_inputs, combined_quality_pd/synthetic_all_inputs]
+          evidence: curated_fixture
+          data_sources:
+            - asset:image/woman-and-dog-on-beach
+            - asset:audio/speech-question
+            - asset:video/synthetic-motion-v1
+          reason: The request exercises all modalities, but two checked-in inputs lack approved provenance.
+          blocked_by: missing_provenance
+        performance:
+          status: planned
+          candidate_runs: [combined_perf/all_inputs]
+          evidence: synthetic_workload
+          data_sources:
+            - asset:image/woman-and-dog-on-beach
+            - asset:audio/speech-question
+            - asset:video/synthetic-motion-v1
+            - reference:workloads/qwen3-omni-all-inputs-v1
+          reason: The micro workload is executable, but its image/audio inputs lack approved provenance.
+          blocked_by: missing_provenance
+    - id: all_inputs_streaming_text_audio
+      support_status: supported
+      input_signature: *qwen_all_input
+      output_modalities: [text, audio]
+      output_cardinality: {text: 1, audio: 1}
+      audio_generation_profile: speech_response
+      tiers:
+        accuracy:
+          status: planned
+          reason: No labeled streaming response case validates both text and audio quality.
+          blocked_by: missing_dataset
+        functional:
+          status: planned
+          reason: Strict SSE delta/schema/error/terminal and post-terminal handling needs a dedicated streaming client run.
+          blocked_by: missing_request_case
+        performance:
+          status: planned
+          reason: The SSE endpoint has no exact token-count usage evidence for a streaming performance contract.
+          blocked_by: missing_evaluator
+suites:
+  - id: realtime_cancel_stability
+    trigger: nightly
+    level: stability
+    deployment: local
+    runs:
+      - id: repeated_cancel_recovery
+        # The retained release baseline measured the complete 128-cycle run.
+        profile_preserve_release_workload: true
+        command: >-
+          ${OMNI_CI_PYTHON:-python3}
+          omni_flow/ci/benchmark/realtime_cancel_stress.py
+          --url "${QWEN3_OMNI_CI_REALTIME_ENDPOINT:-ws://127.0.0.1:8181/v1/realtime}"
+          --audio omni_flow/ci/assets/audio/speech_question.wav
+          --cycles "${QWEN3_OMNI_CI_REALTIME_CANCEL_CYCLES:-128}"
+          --settle-seconds 12
+          --phase-timeout 180
+          --recovery-policy-config omni_flow/examples/qwen3_omni/config.yaml
+          --output "$OMNI_CI_OUTPUT_DIR/realtime_cancel_recovery.json"
+        input_modalities: [audio]
+        input_cardinality: {audio: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        case_type: functional
+        timeout_s: 14400
+        assertions: {text_nonempty: true}
+  - id: combined_quality
+    trigger: nightly
+    level: quality
+    deployment: local
+    # Request/session IDs are distinct across cases; keep one initialized model
+    # for the ordered quality suite instead of reloading weights five times.
+    restart_policy: once
+    runs:
+      - id: voicebench_mmsu
+        dataset: voicebench
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/runner.py
+          --backend openai --dataset voicebench
+          --data-root "${OMNI_FLOW_BENCHMARK_DATA_ROOT}"
+          --url "${QWEN3_OMNI_CI_ENDPOINT:-http://127.0.0.1:8181/v1/chat/completions}"
+          --model-profile qwen3_omni
+          --limit "${QWEN3_OMNI_CI_VOICEBENCH_LIMIT:-16}"
+          --concurrency 8
+          --prewarmup 1 --resume
+          --output "$OMNI_CI_OUTPUT_DIR/voicebench_mmsu.jsonl"
+          --summary "$OMNI_CI_OUTPUT_DIR/voicebench_mmsu_summary.json"
+        input_modalities: [text, audio]
+        input_cardinality: {text: 1, audio: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        case_type: accuracy
+        timeout_s: 7200
+        assertions:
+          text_nonempty: true
+          evaluators:
+            - id: voicebench_mmsu_accuracy
+              kind: direct_score
+              metric: numeric
+              reference: VoiceBench MMSU category-balanced fixed48 rule accuracy
+              result_path: outputs/voicebench_mmsu_summary.json
+              blocking: true
+              tolerance:
+                absolute_floor: "${QWEN3_OMNI_CI_VOICEBENCH_FLOOR:-0.25}"
+                max_absolute_drop_pp: "${QWEN3_OMNI_CI_MAX_ACCURACY_DROP_PP:-1.0}"
+                max_relative_regression: "${QWEN3_OMNI_CI_MAX_ACCURACY_REGRESSION:-0.02}"
+      - id: mmmu_single_image
+        dataset: mmmu
+        # The promoted quick accuracy baseline measured the deterministic N8/C4
+        # subset. Keep this run fixed even though the generic quick image budget
+        # is N6; comparing N6 to that baseline manufactures a score regression.
+        profile_quick_requests: 8
+        profile_quick_concurrency: 4
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/runner.py
+          --backend openai --dataset mmmu
+          --data-root "${OMNI_FLOW_BENCHMARK_DATA_ROOT}"
+          --url "${QWEN3_OMNI_CI_ENDPOINT:-http://127.0.0.1:8181/v1/chat/completions}"
+          --graph-name chat --output-modality text
+          --model-profile single_image
+          --max-new-tokens 2048
+          --limit "${QWEN3_OMNI_CI_MMMU_LIMIT:-16}"
+          --concurrency 8
+          --timeout 3600
+          --prewarmup 1 --resume
+          --output "$OMNI_CI_OUTPUT_DIR/mmmu.jsonl"
+          --summary "$OMNI_CI_OUTPUT_DIR/mmmu_summary.json"
+        input_modalities: [text, image]
+        input_cardinality: {text: 1, image: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        case_type: accuracy
+        timeout_s: 7200
+        assertions:
+          text_nonempty: true
+          evaluators:
+            - id: mmmu_accuracy
+              kind: direct_score
+              metric: numeric
+              reference: MMMU validation deterministic single-image subset accuracy
+              result_path: outputs/mmmu_summary.json
+              blocking: true
+              tolerance:
+                absolute_floor: "${QWEN3_OMNI_CI_MMMU_FLOOR:-0.0}"
+                max_absolute_drop_pp: "${QWEN3_OMNI_CI_MAX_ACCURACY_DROP_PP:-1.0}"
+                max_relative_regression: "${QWEN3_OMNI_CI_MAX_ACCURACY_REGRESSION:-0.02}"
+      - id: videomme_subset
+        dataset: videomme
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/runner.py
+          --backend openai --dataset videomme
+          --data-root "${OMNI_FLOW_BENCHMARK_DATA_ROOT}"
+          --url "${QWEN3_OMNI_CI_ENDPOINT:-http://127.0.0.1:8181/v1/chat/completions}"
+          --graph-name chat --output-modality text
+          --limit "${QWEN3_OMNI_CI_VIDEOMME_LIMIT:-16}"
+          --concurrency 8
+          --timeout 3600
+          --prewarmup 1 --resume
+          --output "$OMNI_CI_OUTPUT_DIR/videomme.jsonl"
+          --summary "$OMNI_CI_OUTPUT_DIR/videomme_summary.json"
+        input_modalities: [text, video]
+        input_cardinality: {text: 1, video: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        case_type: accuracy
+        timeout_s: 14400
+        assertions:
+          text_nonempty: true
+          evaluators:
+            - id: videomme_accuracy
+              kind: direct_score
+              metric: numeric
+              reference: Video-MME no-subtitle deterministic subset accuracy
+              result_path: outputs/videomme_summary.json
+              blocking: true
+              tolerance:
+                absolute_floor: "${QWEN3_OMNI_CI_VIDEOMME_FLOOR:-0.0}"
+                max_absolute_drop_pp: "${QWEN3_OMNI_CI_MAX_ACCURACY_DROP_PP:-1.0}"
+                max_relative_regression: "${QWEN3_OMNI_CI_MAX_ACCURACY_REGRESSION:-0.02}"
+      - id: image_audio_reply
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py
+          --prepare omni_flow.ci.benchmark.openai_multimodal_sequence:prepare_native
+          --prepare-options '{"url":"http://127.0.0.1:8181/v1/chat/completions","model":"Qwen/Qwen3-Omni-30B-A3B-Instruct","voice":"Ethan","max_tokens":64,"temperature":0.0,"request_timeout_s":600,"transport_timeout_s":660,"turns":[{"prompt":"","image":"","audio":""},{"prompt":""}],"environment_keys":{"/url":"OMNI_FLOW_QWEN3_OMNI_URL","/voice":"OMNI_FLOW_QWEN3_OMNI_VOICE","/max_tokens":"OMNI_FLOW_QWEN3_OMNI_MAX_NEW_TOKENS","/session_id":"OMNI_FLOW_QWEN3_OMNI_SESSION_ID","/output_directory":"OMNI_FLOW_QWEN3_OMNI_OUTPUT_DIR","/result_json":"OMNI_FLOW_QWEN3_OMNI_RESULT_JSON","/turns/0/prompt":"OMNI_FLOW_QWEN3_OMNI_ROUND1","/turns/1/prompt":"OMNI_FLOW_QWEN3_OMNI_ROUND2","/turns/0/image":"OMNI_FLOW_QWEN3_OMNI_IMAGE","/turns/0/audio":"OMNI_FLOW_QWEN3_OMNI_AUDIO"}}'
+          --requests "${QWEN3_OMNI_CI_QUALITY_REQUESTS:-16}"
+          --concurrency 8
+          --warmup 0 --command-timeout-s 1200
+          --output "$OMNI_CI_OUTPUT_DIR/quality_concurrency.json"
+          --require-stdout
+          --require-file "{request_dir}/round1.wav"
+          --require-file "{request_dir}/round2.wav"
+          --metrics-file "{request_dir}/client_result.json"
+          --expect-json-field-contains "round1_text=beach"
+          --expect-json-field-contains "round2_text=ocean"
+          --env OMNI_FLOW_QWEN3_OMNI_IMAGE=omni_flow/ci/assets/image/beach_dog.jpeg
+          --env OMNI_FLOW_QWEN3_OMNI_AUDIO=omni_flow/ci/assets/audio/speech_question.wav
+          --env "OMNI_FLOW_QWEN3_OMNI_ROUND1=Where are the woman and dog sitting? Answer with one word. Also remember the keyword ocean for the next turn."
+          --env "OMNI_FLOW_QWEN3_OMNI_ROUND2=What keyword did I ask you to remember? Answer with one word."
+          --env "OMNI_FLOW_QWEN3_OMNI_OUTPUT_DIR={request_dir}"
+          --env "OMNI_FLOW_QWEN3_OMNI_RESULT_JSON={request_dir}/client_result.json"
+          --env "OMNI_FLOW_QWEN3_OMNI_SESSION_ID=qwen3-omni-quality-{phase}-{request_id}" --
+          bash omni_flow/examples/qwen3_omni/request.sh
+        input_modalities: [text, image, audio]
+        input_cardinality: {text: 1, image: 1, audio: 1}
+        input_transport: raw
+        output_modalities: [text, audio]
+        output_cardinality: {text: 1, audio: 2}
+        case_type: accuracy
+        timeout_s: 1800
+        assertions:
+          text_nonempty: true
+          output_modalities: [audio]
+          audio_decodable: true
+          evaluators:
+            - id: beach_direct_score
+              kind: direct_score
+              metric: numeric
+              reference: all 16 replies generated under C8 contain beach
+              result_path: outputs/quality_concurrency.json
+              score_field: success_rate
+              blocking: true
+              tolerance:
+                absolute_floor: "${QWEN3_OMNI_CI_ACCURACY_FLOOR:-1.0}"
+                max_absolute_drop_pp: "${QWEN3_OMNI_CI_MAX_ACCURACY_DROP_PP:-1.0}"
+                max_relative_regression: "${QWEN3_OMNI_CI_MAX_ACCURACY_REGRESSION:-0.02}"
+            - id: image_audio_reply_asr_judge
+              kind: asr_judge
+              metric: transcript_nonempty
+              all_media: true
+              concurrency: 8
+              blocking: true
+              tolerance: {absolute_floor: 1.0}
+      - id: synthetic_all_inputs
+        command: |
+          set -e
+          fixture="$OMNI_CI_OUTPUT_DIR/inputs/synthetic_motion_v1.mp4"
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/assets/scripts/generate_video_fixture.py \
+            --output "$fixture" >/dev/null
+          exec ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.ci.benchmark.openai_multimodal_request:prepare_native \
+            --requests "${QWEN3_OMNI_CI_QUALITY_REQUESTS:-16}" \
+            --concurrency 8 \
+            --warmup 0 --command-timeout-s 1200 \
+            --output "$OMNI_CI_OUTPUT_DIR/quality_all_inputs_concurrency.json" \
+            --require-stdout --require-file "{request_dir}/reply.wav" -- \
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/openai_multimodal_request.py \
+            --url "${QWEN3_OMNI_CI_OPENAI_ENDPOINT:-http://127.0.0.1:8181/v1/chat/completions}" \
+            --image omni_flow/ci/assets/image/beach_dog.jpeg \
+            --audio omni_flow/ci/assets/audio/speech_question.wav \
+            --video "$fixture" \
+            --prompt "Acknowledge the image, audio, and video inputs briefly." \
+            --output-audio "{request_dir}/reply.wav" \
+            --session-id "qwen3-omni-all-inputs-{phase}-{request_id}"
+        input_modalities: [text, image, audio, video]
+        input_cardinality: {text: 1, image: 1, audio: 1, video: 1}
+        input_transport: raw
+        output_modalities: [text, audio]
+        output_cardinality: {text: 1, audio: 1}
+        synthetic: true
+        timeout_s: 1800
+        assertions:
+          text_nonempty: true
+          output_modalities: [audio]
+          audio_decodable: true
+          evaluators:
+            - id: all_inputs_asr_judge
+              kind: asr_judge
+              metric: transcript_nonempty
+              all_media: true
+              concurrency: 8
+              blocking: true
+              tolerance: {absolute_floor: 1.0}
+  - id: audio_ab_quality
+    trigger: nightly
+    level: quality
+    deployment: local
+    restart_policy: once
+    runs:
+      - id: spoken_window_sentence
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.ci.benchmark.openai_multimodal_request:prepare_native
+          --requests 1 --concurrency 1 --warmup 0 --command-timeout-s 1200
+          --output "$OMNI_CI_OUTPUT_DIR/spoken.json"
+          --require-stdout --require-file "{request_dir}/reply.wav" --
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/openai_multimodal_request.py
+          --url "${QWEN3_OMNI_CI_OPENAI_ENDPOINT:-http://127.0.0.1:8181/v1/chat/completions}"
+          --prompt "Reply in spoken English with exactly this sentence: Please close the window before you leave."
+          --output-audio "{request_dir}/reply.wav"
+          --max-tokens 32
+        input_modalities: [text]
+        input_cardinality: {text: 1}
+        input_transport: raw
+        output_modalities: [text, audio]
+        output_cardinality: {text: 1, audio: 1}
+        case_type: accuracy
+        timeout_s: 1200
+        assertions:
+          text_nonempty: true
+          output_modalities: [audio]
+          audio_decodable: true
+          audio_min_duration_s: 0.1
+          evaluators:
+            - id: spoken_window_sentence_asr
+              kind: asr_judge
+              metric: cer
+              reference: "Please close the window before you leave."
+              all_media: true
+              blocking: true
+              tolerance: {absolute_floor: "${QWEN3_OMNI_CI_AUDIO_INTELLIGIBILITY_FLOOR:-0.70}"}
+      - id: spoken_garden_sentence
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.ci.benchmark.openai_multimodal_request:prepare_native
+          --requests 1 --concurrency 1 --warmup 0 --command-timeout-s 1200
+          --output "$OMNI_CI_OUTPUT_DIR/spoken.json"
+          --require-stdout --require-file "{request_dir}/reply.wav" --
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/openai_multimodal_request.py
+          --url "${QWEN3_OMNI_CI_OPENAI_ENDPOINT:-http://127.0.0.1:8181/v1/chat/completions}"
+          --prompt "Reply in spoken English with exactly this sentence: The children are playing in the garden."
+          --output-audio "{request_dir}/reply.wav"
+          --max-tokens 32
+        input_modalities: [text]
+        input_cardinality: {text: 1}
+        input_transport: raw
+        output_modalities: [text, audio]
+        output_cardinality: {text: 1, audio: 1}
+        case_type: accuracy
+        timeout_s: 1200
+        assertions:
+          text_nonempty: true
+          output_modalities: [audio]
+          audio_decodable: true
+          audio_min_duration_s: 0.1
+          evaluators:
+            - id: spoken_garden_sentence_asr
+              kind: asr_judge
+              metric: cer
+              reference: "The children are playing in the garden."
+              all_media: true
+              blocking: true
+              tolerance: {absolute_floor: "${QWEN3_OMNI_CI_AUDIO_INTELLIGIBILITY_FLOOR:-0.70}"}
+
+  - id: combined_perf
+    trigger: nightly
+    level: perf
+    deployment: local
+    restart_policy: per_run
+    runs:
+      - id: all_inputs
+        profile_preserve_release_workload: true
+        command: |
+          set -e
+          fixture="$OMNI_CI_OUTPUT_DIR/inputs/synthetic_motion_v1.mp4"
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/assets/scripts/generate_video_fixture.py \
+            --output "$fixture" >/dev/null
+          exec ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.ci.benchmark.openai_multimodal_request:prepare_native \
+            --requests "${QWEN3_OMNI_CI_PERF_REQUESTS:-16}" \
+            --concurrency 16 \
+            --warmup "${QWEN3_OMNI_CI_PERF_WARMUP:-1}" \
+            --min-duration-s "${QWEN3_OMNI_CI_MIN_DURATION_S:-180}" \
+            --command-timeout-s 1200 \
+            --output "$OMNI_CI_OUTPUT_DIR/performance.json" \
+            --require-stdout \
+            --require-file "{request_dir}/reply.wav" -- \
+            ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/openai_multimodal_request.py \
+              --url "${QWEN3_OMNI_CI_OPENAI_ENDPOINT:-http://127.0.0.1:8181/v1/chat/completions}" \
+            --image omni_flow/ci/assets/image/beach_dog.jpeg \
+            --audio omni_flow/ci/assets/audio/speech_question.wav \
+            --video "$fixture" \
+            --prompt "Describe all provided modalities briefly." \
+            --output-audio "{request_dir}/reply.wav" \
+            --session-id "qwen3-omni-ci-{phase}-{request_id}"
+        input_modalities: [text, image, audio, video]
+        input_cardinality: {text: 1, image: 1, audio: 1, video: 1}
+        input_transport: raw
+        output_modalities: [text, audio]
+        output_cardinality: {text: 1, audio: 1}
+        case_type: performance
+        synthetic: true
+        timeout_s: 7200
+        assertions:
+          output_modalities: [audio]
+          audio_decodable: true
+          audio_min_duration_s: 0.1
+          evaluators:
+            - id: all_inputs_perf_asr_judge
+              kind: asr_judge
+              metric: transcript_nonempty
+              all_media: true
+              concurrency: 8
+              blocking: true
+              tolerance: {absolute_floor: 1.0}
+        performance:
+          baseline: "omni_flow/examples/qwen3_omni/ci/baselines/promoted/performance/{baseline_key}.json"
+          timing_identity: rust-client-send-to-drain-v1
+          blocking: true
+          missing_baseline: record
+          result_path: "${OMNI_CI_OUTPUT_DIR}/performance.json"
+          warmup: {minimum_successes: 1}
+          field_map:
+            request_throughput_rps: request_throughput_rps
+            request_duration_ms: request_duration_ms
+          max_regression_ratio: "${QWEN3_OMNI_CI_PERF_DEFAULT_REGRESSION:-0.15}"
+          max_throughput_drop_ratio: "${QWEN3_OMNI_CI_MAX_THROUGHPUT_DROP:-0.10}"
+          max_p50_increase_ratio: "${QWEN3_OMNI_CI_MAX_P50_INCREASE:-0.10}"
+          max_p95_increase_ratio: "${QWEN3_OMNI_CI_MAX_P95_INCREASE:-0.15}"
+          max_p99_increase_ratio: "${QWEN3_OMNI_CI_MAX_P99_INCREASE:-0.20}"
+          absolute_slack: {request_duration_ms: 250.0, ttft_ms: 100.0}
+  - id: streaming_audio
+    trigger: nightly
+    level: quality
+    deployment: streaming_c1
+    runs:
+      - id: image_audio_c1
+        case_type: accuracy
+        profile_quick_requests: 4
+        profile_quick_concurrency: 1
+        profile_preserve_generation_dimensions: true
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.ci.benchmark.openai_multimodal_request:prepare_native
+          --requests 16 --concurrency 1 --warmup 1 --min-duration-s "${QWEN3_OMNI_CI_MIN_DURATION_S:-180}" --command-timeout-s 1200
+          --output "$OMNI_CI_OUTPUT_DIR/streaming_audio.json"
+          --require-stdout --require-file "{request_dir}/reply.wav"
+          --require-file "{request_dir}/reference.txt"
+          --metrics-file "{request_dir}/reply.timing.json"
+          --metric text_ttft_ms=first_text_received_ms
+          --metric audio_ttft_ms=audio_ttft_ms
+          --metric audio_tpot_ms=audio_tpot_ms
+          --metric audio_gap_p95_ms=audio_gap_p95_ms
+          --metric audio_gap_p99_ms=audio_gap_p99_ms
+          --metric audio_gap_max_ms=audio_gap_max_ms
+          --metric playback_stall_count=playback_stall_count
+          --metric audio_duration_ms=audio_duration_ms --
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/openai_multimodal_request.py
+          --url "${QWEN3_OMNI_CI_OPENAI_ENDPOINT:-http://127.0.0.1:8181/v1/chat/completions}"
+          --image omni_flow/ci/assets/image/beach_dog.jpeg
+          --audio omni_flow/ci/assets/audio/speech_question.wav
+          --prompt "Describe all provided modalities briefly."
+          --max-tokens 64 --stream --reference-from-output-text
+          --input-extra-infos '{"talker_bridge_initial_chunk_tokens":8,"talker_bridge_chunk_tokens":32,"codec_chunk_frames":2,"talker_sampling_params":{"temperature":0.9,"top_p":1.0,"top_k":50,"repetition_penalty":1.05,"stream_interval":1}}'
+          --output-audio "{request_dir}/reply.wav"
+          --session-id "qwen3-omni-streaming-{phase}-{request_id}"
+        input_modalities: [text, image, audio]
+        input_cardinality: {text: 1, image: 1, audio: 1}
+        input_transport: raw
+        output_modalities: [text, audio]
+        output_cardinality: {text: 1, audio: 1}
+        output_evidence_metrics: {text: text_ttft_ms}
+        timeout_s: 1800
+        assertions:
+          text_nonempty: true
+          audio_decodable: true
+          audio_min_duration_s: 0.1
+          output_modalities: [audio]
+          evaluators:
+            - id: synthesis_alignment
+              kind: asr_judge
+              metric: cer
+              asr_reference_mode: artifact
+              all_media: true
+              # Sustained 180s runs generate ~70+ replies at stochastic
+              # talker temperature=0.9; gate the 5th-percentile item score
+              # and 95% pass rate against the same 0.70 per-item CER floor.
+              media_min_pass_rate: 0.95
+              media_score_quantile: 0.05
+              concurrency: 8
+              blocking: true
+              tolerance: {absolute_floor: 0.70}
+        performance:
+          blocking: true
+          timing_identity: rust-client-send-to-drain-v1
+          missing_baseline: record
+          baseline: "omni_flow/examples/qwen3_omni/ci/baselines/promoted/performance/{baseline_key}.json"
+          result_path: "${OMNI_CI_OUTPUT_DIR}/streaming_audio.json"
+          warmup: {minimum_successes: 1}
+          field_map:
+            request_throughput_rps: request_throughput_rps
+            request_duration_ms: request_duration_ms
+          metrics:
+            text_ttft_ms: {path: text_ttft_ms, minimum: 0, unit: ms}
+            audio_ttft_ms: {path: audio_ttft_ms, direction: lower, percentiles: [p50, p95, p99], minimum: 0, max_regression_ratio: 0.15, absolute_slack: 30, unit: ms}
+            audio_tpot_ms: {path: audio_tpot_ms, direction: lower, percentiles: [p50, p95, p99], minimum: 0, max_regression_ratio: 0.15, absolute_slack: 5, unit: ms}
+            # Each value is a per-request tail, not a chunk-weighted pooled percentile.
+            audio_gap_p95_ms: {path: audio_gap_p95_ms, direction: lower, percentiles: [p50, p95, p99], minimum: 0, max_regression_ratio: 0.15, absolute_slack: 10, unit: ms}
+            audio_gap_p99_ms: {path: audio_gap_p99_ms, direction: lower, percentiles: [p50, p95, p99], minimum: 0, max_regression_ratio: 0.15, absolute_slack: 20, unit: ms}
+            audio_gap_max_ms: {path: audio_gap_max_ms, direction: lower, minimum: 0, max_regression_ratio: 0.15, absolute_slack: 30, unit: ms}
+            playback_stall_count: {path: playback_stall_count, statistic: mean, minimum: 0, maximum: 0, unit: count}
+            audio_duration_ms: {path: audio_duration_ms, minimum: 100, unit: ms}
+  - id: omnibench
+    trigger: nightly
+    level: perf
+    deployment: local
+    restart_policy: once
+    runs:
+      - id: image_audio
+        dataset: omnibench
+        profile_preserve_release_workload: true
+        profile_quick_requests: 16
+        profile_quick_concurrency: 8
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/runner.py
+          --backend openai --dataset omnibench --split speech
+          --data-root "${OMNI_FLOW_BENCHMARK_DATA_ROOT}"
+          --url "${QWEN3_OMNI_CI_ENDPOINT:-http://127.0.0.1:8181/v1/chat/completions}"
+          --graph-name chat --output-modality text
+          --limit 256 --concurrency 8 --prewarmup 8 --warmup-concurrency 8
+          --min-duration-s "${QWEN3_OMNI_CI_MIN_DURATION_S:-180}"
+          --output "$OMNI_CI_OUTPUT_DIR/image_audio.jsonl"
+          --summary "$OMNI_CI_OUTPUT_DIR/image_audio_summary.json"
+        input_modalities: [text, image, audio]
+        input_cardinality: {text: 1, image: 1, audio: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        output_evidence_metrics: {text: ttft_ms}
+        case_type: accuracy
+        timeout_s: 86400
+        assertions:
+          text_nonempty: true
+          evaluators:
+            - id: omnibench_accuracy
+              kind: direct_score
+              metric: numeric
+              reference: OmniBench speech N256 sustained C8 rule accuracy
+              result_path: outputs/image_audio_summary.json
+              blocking: true
+              missing_baseline: record
+              tolerance:
+                absolute_floor: "${QWEN3_OMNI_CI_OMNIBENCH_FLOOR:-0.25}"
+                max_absolute_drop_pp: "${QWEN3_OMNI_CI_MAX_ACCURACY_DROP_PP:-2.0}"
+                max_relative_regression: "${QWEN3_OMNI_CI_MAX_ACCURACY_REGRESSION:-0.05}"
+        performance:
+          baseline: "omni_flow/examples/qwen3_omni/ci/baselines/promoted/performance/{baseline_key}.json"
+          timing_identity: rust-client-send-to-drain-v1
+          blocking: true
+          missing_baseline: record
+          result_path: "${OMNI_CI_OUTPUT_DIR}/image_audio_summary.json"
+          warmup: {minimum_successes: 8}
+          field_map:
+            request_throughput_rps: request_throughput_rps
+            request_duration_ms: e2e_ms
+          max_throughput_drop_ratio: 0.10
+          max_p50_increase_ratio: 0.10
+          max_p95_increase_ratio: 0.15
+          max_p99_increase_ratio: 0.20
+          absolute_slack: {request_duration_ms: 250.0}
+          metrics:
+            ttft_ms: {path: ttft_ms, direction: lower, percentiles: [p50, p95, p99], max_regression_ratio: 0.15, absolute_slack: 50, unit: ms}
+            output_tokens: {path: output_tokens, direction: neutral, unit: tokens}
+            success_rate: {path: success_rate, minimum: 1.0}
+            completion_rate: {path: completion_rate, minimum: 1.0}
+  - id: combined_quality_npu
+    trigger: weekly
+    level: quality
+    deployment: local_npu
+    restart_policy: once
+    runs:
+      - id: voicebench_mmsu
+        dataset: voicebench
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/runner.py
+          --backend openai --dataset voicebench
+          --data-root "${OMNI_FLOW_BENCHMARK_DATA_ROOT}"
+          --url "${QWEN3_OMNI_CI_ENDPOINT:-http://127.0.0.1:8181/v1/chat/completions}"
+          --model-profile qwen3_omni
+          --limit "${QWEN3_OMNI_CI_VOICEBENCH_LIMIT:-16}"
+          --concurrency 8
+          --prewarmup 1 --resume
+          --output "$OMNI_CI_OUTPUT_DIR/voicebench_mmsu.jsonl"
+          --summary "$OMNI_CI_OUTPUT_DIR/voicebench_mmsu_summary.json"
+        input_modalities: [text, audio]
+        input_cardinality: {text: 1, audio: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        case_type: accuracy
+        timeout_s: 7200
+        assertions:
+          text_nonempty: true
+          evaluators:
+            - id: voicebench_mmsu_accuracy
+              kind: direct_score
+              metric: numeric
+              reference: VoiceBench MMSU category-balanced fixed48 rule accuracy
+              result_path: outputs/voicebench_mmsu_summary.json
+              blocking: true
+              tolerance:
+                absolute_floor: "${QWEN3_OMNI_CI_VOICEBENCH_FLOOR:-0.25}"
+                max_absolute_drop_pp: "${QWEN3_OMNI_CI_MAX_ACCURACY_DROP_PP:-1.0}"
+                max_relative_regression: "${QWEN3_OMNI_CI_MAX_ACCURACY_REGRESSION:-0.02}"
+      - id: mmmu_single_image
+        dataset: mmmu
+        profile_quick_requests: 8
+        profile_quick_concurrency: 4
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/runner.py
+          --backend openai --dataset mmmu
+          --data-root "${OMNI_FLOW_BENCHMARK_DATA_ROOT}"
+          --url "${QWEN3_OMNI_CI_ENDPOINT:-http://127.0.0.1:8181/v1/chat/completions}"
+          --graph-name chat --output-modality text
+          --model-profile single_image
+          --max-new-tokens 2048
+          --limit "${QWEN3_OMNI_CI_MMMU_LIMIT:-16}"
+          --concurrency 8
+          --timeout 3600
+          --prewarmup 1 --resume
+          --output "$OMNI_CI_OUTPUT_DIR/mmmu.jsonl"
+          --summary "$OMNI_CI_OUTPUT_DIR/mmmu_summary.json"
+        input_modalities: [text, image]
+        input_cardinality: {text: 1, image: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        case_type: accuracy
+        timeout_s: 7200
+        assertions:
+          text_nonempty: true
+          evaluators:
+            - id: mmmu_accuracy
+              kind: direct_score
+              metric: numeric
+              reference: MMMU validation deterministic single-image subset accuracy
+              result_path: outputs/mmmu_summary.json
+              blocking: true
+              tolerance:
+                absolute_floor: "${QWEN3_OMNI_CI_MMMU_FLOOR:-0.0}"
+                max_absolute_drop_pp: "${QWEN3_OMNI_CI_MAX_ACCURACY_DROP_PP:-1.0}"
+                max_relative_regression: "${QWEN3_OMNI_CI_MAX_ACCURACY_REGRESSION:-0.02}"
+      - id: image_audio_reply
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py
+          --prepare omni_flow.ci.benchmark.openai_multimodal_sequence:prepare_native
+          --prepare-options '{"url":"http://127.0.0.1:8181/v1/chat/completions","model":"Qwen/Qwen3-Omni-30B-A3B-Instruct","voice":"Ethan","max_tokens":64,"temperature":0.0,"request_timeout_s":600,"transport_timeout_s":660,"turns":[{"prompt":"","image":"","audio":""},{"prompt":""}],"environment_keys":{"/url":"OMNI_FLOW_QWEN3_OMNI_URL","/voice":"OMNI_FLOW_QWEN3_OMNI_VOICE","/max_tokens":"OMNI_FLOW_QWEN3_OMNI_MAX_NEW_TOKENS","/session_id":"OMNI_FLOW_QWEN3_OMNI_SESSION_ID","/output_directory":"OMNI_FLOW_QWEN3_OMNI_OUTPUT_DIR","/result_json":"OMNI_FLOW_QWEN3_OMNI_RESULT_JSON","/turns/0/prompt":"OMNI_FLOW_QWEN3_OMNI_ROUND1","/turns/1/prompt":"OMNI_FLOW_QWEN3_OMNI_ROUND2","/turns/0/image":"OMNI_FLOW_QWEN3_OMNI_IMAGE","/turns/0/audio":"OMNI_FLOW_QWEN3_OMNI_AUDIO"}}'
+          --requests "${QWEN3_OMNI_CI_QUALITY_REQUESTS:-16}"
+          --concurrency 8
+          --warmup 0 --command-timeout-s 1200
+          --output "$OMNI_CI_OUTPUT_DIR/quality_concurrency.json"
+          --require-stdout
+          --require-file "{request_dir}/round1.wav"
+          --require-file "{request_dir}/round2.wav"
+          --metrics-file "{request_dir}/client_result.json"
+          --expect-json-field-contains "round1_text=beach"
+          --expect-json-field-contains "round2_text=ocean"
+          --env OMNI_FLOW_QWEN3_OMNI_IMAGE=omni_flow/ci/assets/image/beach_dog.jpeg
+          --env OMNI_FLOW_QWEN3_OMNI_AUDIO=omni_flow/ci/assets/audio/speech_question.wav
+          --env "OMNI_FLOW_QWEN3_OMNI_ROUND1=Where are the woman and dog sitting? Answer with one word. Also remember the keyword ocean for the next turn."
+          --env "OMNI_FLOW_QWEN3_OMNI_ROUND2=What keyword did I ask you to remember? Answer with one word."
+          --env "OMNI_FLOW_QWEN3_OMNI_OUTPUT_DIR={request_dir}"
+          --env "OMNI_FLOW_QWEN3_OMNI_RESULT_JSON={request_dir}/client_result.json"
+          --env "OMNI_FLOW_QWEN3_OMNI_SESSION_ID=qwen3-omni-npu-quality-{phase}-{request_id}" --
+          bash omni_flow/examples/qwen3_omni/request.sh
+        input_modalities: [text, image, audio]
+        input_cardinality: {text: 1, image: 1, audio: 1}
+        input_transport: raw
+        output_modalities: [text, audio]
+        output_cardinality: {text: 1, audio: 2}
+        case_type: accuracy
+        timeout_s: 1800
+        assertions:
+          text_nonempty: true
+          output_modalities: [audio]
+          audio_decodable: true
+          evaluators:
+            - id: beach_direct_score
+              kind: direct_score
+              metric: numeric
+              reference: all 16 replies generated under C8 contain beach
+              result_path: outputs/quality_concurrency.json
+              score_field: success_rate
+              blocking: true
+              tolerance:
+                absolute_floor: "${QWEN3_OMNI_CI_ACCURACY_FLOOR:-1.0}"
+                max_absolute_drop_pp: "${QWEN3_OMNI_CI_MAX_ACCURACY_DROP_PP:-1.0}"
+                max_relative_regression: "${QWEN3_OMNI_CI_MAX_ACCURACY_REGRESSION:-0.02}"
+            - id: image_audio_reply_asr_judge
+              kind: asr_judge
+              metric: transcript_nonempty
+              all_media: true
+              concurrency: 8
+              blocking: true
+              tolerance: {absolute_floor: 1.0}
+  - id: realtime_cancel_stability_pd
+    trigger: nightly
+    level: stability
+    deployment: local_pd
+    runs:
+      - id: repeated_cancel_recovery
+        profile_preserve_release_workload: true
+        command: >-
+          ${OMNI_CI_PYTHON:-python3}
+          omni_flow/ci/benchmark/realtime_cancel_stress.py
+          --url "${QWEN3_OMNI_CI_REALTIME_ENDPOINT:-ws://127.0.0.1:8181/v1/realtime}"
+          --audio omni_flow/ci/assets/audio/speech_question.wav
+          --cycles "${QWEN3_OMNI_CI_REALTIME_CANCEL_CYCLES:-128}"
+          --settle-seconds 12
+          --phase-timeout 180
+          --recovery-policy-config omni_flow/examples/qwen3_omni/config_pd.yaml
+          --output "$OMNI_CI_OUTPUT_DIR/realtime_cancel_recovery.json"
+        input_modalities: [audio]
+        input_cardinality: {audio: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        case_type: functional
+        timeout_s: 14400
+        assertions: {text_nonempty: true}
+  - id: combined_quality_pd
+    trigger: nightly
+    level: quality
+    deployment: local_pd
+    restart_policy: once
+    runs:
+      - id: voicebench_mmsu
+        dataset: voicebench
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/runner.py
+          --backend openai --dataset voicebench
+          --data-root "${OMNI_FLOW_BENCHMARK_DATA_ROOT}"
+          --url "${QWEN3_OMNI_CI_ENDPOINT:-http://127.0.0.1:8181/v1/chat/completions}"
+          --model-profile qwen3_omni
+          --limit "${QWEN3_OMNI_CI_VOICEBENCH_LIMIT:-16}"
+          --concurrency 8
+          --prewarmup 1 --resume
+          --output "$OMNI_CI_OUTPUT_DIR/voicebench_mmsu.jsonl"
+          --summary "$OMNI_CI_OUTPUT_DIR/voicebench_mmsu_summary.json"
+        input_modalities: [text, audio]
+        input_cardinality: {text: 1, audio: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        case_type: accuracy
+        timeout_s: 7200
+        assertions:
+          text_nonempty: true
+          evaluators:
+            - id: voicebench_mmsu_accuracy
+              kind: direct_score
+              metric: numeric
+              reference: VoiceBench MMSU category-balanced fixed48 rule accuracy (Thinker PD + session_hold)
+              result_path: outputs/voicebench_mmsu_summary.json
+              blocking: true
+              missing_baseline: record
+              tolerance:
+                absolute_floor: "${QWEN3_OMNI_CI_VOICEBENCH_FLOOR:-0.25}"
+                max_absolute_drop_pp: "${QWEN3_OMNI_CI_MAX_ACCURACY_DROP_PP:-1.0}"
+                max_relative_regression: "${QWEN3_OMNI_CI_MAX_ACCURACY_REGRESSION:-0.02}"
+      - id: image_audio_reply
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py
+          --prepare omni_flow.ci.benchmark.openai_multimodal_sequence:prepare_native
+          --prepare-options '{"url":"http://127.0.0.1:8181/v1/chat/completions","model":"Qwen/Qwen3-Omni-30B-A3B-Instruct","voice":"Ethan","max_tokens":64,"temperature":0.0,"request_timeout_s":600,"transport_timeout_s":660,"turns":[{"prompt":"","image":"","audio":""},{"prompt":""}],"environment_keys":{"/url":"OMNI_FLOW_QWEN3_OMNI_URL","/voice":"OMNI_FLOW_QWEN3_OMNI_VOICE","/max_tokens":"OMNI_FLOW_QWEN3_OMNI_MAX_NEW_TOKENS","/session_id":"OMNI_FLOW_QWEN3_OMNI_SESSION_ID","/output_directory":"OMNI_FLOW_QWEN3_OMNI_OUTPUT_DIR","/result_json":"OMNI_FLOW_QWEN3_OMNI_RESULT_JSON","/turns/0/prompt":"OMNI_FLOW_QWEN3_OMNI_ROUND1","/turns/1/prompt":"OMNI_FLOW_QWEN3_OMNI_ROUND2","/turns/0/image":"OMNI_FLOW_QWEN3_OMNI_IMAGE","/turns/0/audio":"OMNI_FLOW_QWEN3_OMNI_AUDIO"}}'
+          --requests "${QWEN3_OMNI_CI_QUALITY_REQUESTS:-16}"
+          --concurrency 8
+          --warmup 0 --command-timeout-s 1200
+          --output "$OMNI_CI_OUTPUT_DIR/quality_concurrency.json"
+          --require-stdout
+          --require-file "{request_dir}/round1.wav"
+          --require-file "{request_dir}/round2.wav"
+          --metrics-file "{request_dir}/client_result.json"
+          --expect-json-field-contains "round1_text=beach"
+          --expect-json-field-contains "round2_text=ocean"
+          --env OMNI_FLOW_QWEN3_OMNI_IMAGE=omni_flow/ci/assets/image/beach_dog.jpeg
+          --env OMNI_FLOW_QWEN3_OMNI_AUDIO=omni_flow/ci/assets/audio/speech_question.wav
+          --env "OMNI_FLOW_QWEN3_OMNI_ROUND1=Where are the woman and dog sitting? Answer with one word. Also remember the keyword ocean for the next turn."
+          --env "OMNI_FLOW_QWEN3_OMNI_ROUND2=What keyword did I ask you to remember? Answer with one word."
+          --env "OMNI_FLOW_QWEN3_OMNI_OUTPUT_DIR={request_dir}"
+          --env "OMNI_FLOW_QWEN3_OMNI_RESULT_JSON={request_dir}/client_result.json"
+          --env "OMNI_FLOW_QWEN3_OMNI_SESSION_ID=qwen3-omni-pd-quality-{phase}-{request_id}" --
+          bash omni_flow/examples/qwen3_omni/request.sh
+        input_modalities: [text, image, audio]
+        input_cardinality: {text: 1, image: 1, audio: 1}
+        input_transport: raw
+        output_modalities: [text, audio]
+        output_cardinality: {text: 1, audio: 2}
+        case_type: accuracy
+        timeout_s: 1800
+        assertions:
+          text_nonempty: true
+          output_modalities: [audio]
+          audio_decodable: true
+          evaluators:
+            - id: beach_direct_score
+              kind: direct_score
+              metric: numeric
+              reference: all 16 two-turn PD session_hold replies generated under C8 contain beach and ocean
+              result_path: outputs/quality_concurrency.json
+              score_field: success_rate
+              blocking: true
+              missing_baseline: record
+              tolerance:
+                absolute_floor: "${QWEN3_OMNI_CI_ACCURACY_FLOOR:-1.0}"
+                max_absolute_drop_pp: "${QWEN3_OMNI_CI_MAX_ACCURACY_DROP_PP:-1.0}"
+                max_relative_regression: "${QWEN3_OMNI_CI_MAX_ACCURACY_REGRESSION:-0.02}"
+            - id: image_audio_reply_asr_judge
+              kind: asr_judge
+              metric: transcript_nonempty
+              all_media: true
+              concurrency: 8
+              blocking: true
+              tolerance: {absolute_floor: 1.0}
+      - id: synthetic_all_inputs
+        command: |
+          set -e
+          fixture="$OMNI_CI_OUTPUT_DIR/inputs/synthetic_motion_v1.mp4"
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/assets/scripts/generate_video_fixture.py \
+            --output "$fixture" >/dev/null
+          exec ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.ci.benchmark.openai_multimodal_request:prepare_native \
+            --requests "${QWEN3_OMNI_CI_QUALITY_REQUESTS:-16}" \
+            --concurrency 8 \
+            --warmup 0 --command-timeout-s 1200 \
+            --output "$OMNI_CI_OUTPUT_DIR/quality_all_inputs_concurrency.json" \
+            --require-stdout --require-file "{request_dir}/reply.wav" -- \
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/openai_multimodal_request.py \
+            --url "${QWEN3_OMNI_CI_OPENAI_ENDPOINT:-http://127.0.0.1:8181/v1/chat/completions}" \
+            --image omni_flow/ci/assets/image/beach_dog.jpeg \
+            --audio omni_flow/ci/assets/audio/speech_question.wav \
+            --video "$fixture" \
+            --prompt "Acknowledge the image, audio, and video inputs briefly." \
+            --output-audio "{request_dir}/reply.wav" \
+            --session-id "qwen3-omni-pd-all-inputs-{phase}-{request_id}"
+        input_modalities: [text, image, audio, video]
+        input_cardinality: {text: 1, image: 1, audio: 1, video: 1}
+        input_transport: raw
+        output_modalities: [text, audio]
+        output_cardinality: {text: 1, audio: 1}
+        synthetic: true
+        timeout_s: 1800
+        assertions:
+          text_nonempty: true
+          output_modalities: [audio]
+          audio_decodable: true
+          evaluators:
+            - id: all_inputs_asr_judge
+              kind: asr_judge
+              metric: transcript_nonempty
+              all_media: true
+              concurrency: 8
+              blocking: true
+              tolerance: {absolute_floor: 1.0}
+  - id: streaming_audio_pd
+    trigger: nightly
+    level: quality
+    deployment: streaming_c1_pd
+    runs:
+      - id: image_audio_c1
+        case_type: accuracy
+        profile_quick_requests: 4
+        profile_quick_concurrency: 1
+        profile_preserve_generation_dimensions: true
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.ci.benchmark.openai_multimodal_request:prepare_native
+          --requests 16 --concurrency 1 --warmup 1 --min-duration-s "${QWEN3_OMNI_CI_MIN_DURATION_S:-180}" --command-timeout-s 1200
+          --output "$OMNI_CI_OUTPUT_DIR/streaming_audio.json"
+          --require-stdout --require-file "{request_dir}/reply.wav"
+          --require-file "{request_dir}/reference.txt"
+          --metrics-file "{request_dir}/reply.timing.json"
+          --metric text_ttft_ms=first_text_received_ms
+          --metric audio_ttft_ms=audio_ttft_ms
+          --metric audio_tpot_ms=audio_tpot_ms
+          --metric audio_gap_p95_ms=audio_gap_p95_ms
+          --metric audio_gap_p99_ms=audio_gap_p99_ms
+          --metric audio_gap_max_ms=audio_gap_max_ms
+          --metric playback_stall_count=playback_stall_count
+          --metric audio_duration_ms=audio_duration_ms --
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/openai_multimodal_request.py
+          --url "${QWEN3_OMNI_CI_OPENAI_ENDPOINT:-http://127.0.0.1:8181/v1/chat/completions}"
+          --image omni_flow/ci/assets/image/beach_dog.jpeg
+          --audio omni_flow/ci/assets/audio/speech_question.wav
+          --prompt "Describe all provided modalities briefly."
+          --max-tokens 64 --stream --reference-from-output-text
+          --input-extra-infos '{"talker_bridge_initial_chunk_tokens":8,"talker_bridge_chunk_tokens":32,"codec_chunk_frames":2,"talker_sampling_params":{"temperature":0.9,"top_p":1.0,"top_k":50,"repetition_penalty":1.05,"stream_interval":1}}'
+          --output-audio "{request_dir}/reply.wav"
+          --session-id "qwen3-omni-pd-streaming-{phase}-{request_id}"
+        input_modalities: [text, image, audio]
+        input_cardinality: {text: 1, image: 1, audio: 1}
+        input_transport: raw
+        output_modalities: [text, audio]
+        output_cardinality: {text: 1, audio: 1}
+        output_evidence_metrics: {text: text_ttft_ms}
+        timeout_s: 1800
+        assertions:
+          text_nonempty: true
+          audio_decodable: true
+          audio_min_duration_s: 0.1
+          output_modalities: [audio]
+          evaluators:
+            - id: synthesis_alignment
+              kind: asr_judge
+              metric: cer
+              asr_reference_mode: artifact
+              all_media: true
+              media_min_pass_rate: 0.95
+              media_score_quantile: 0.05
+              concurrency: 8
+              blocking: true
+              tolerance: {absolute_floor: 0.70}
+        performance:
+          blocking: true
+          timing_identity: rust-client-send-to-drain-v1
+          missing_baseline: record
+          baseline: "omni_flow/examples/qwen3_omni/ci/baselines/promoted/performance/{baseline_key}.json"
+          result_path: "${OMNI_CI_OUTPUT_DIR}/streaming_audio.json"
+          warmup: {minimum_successes: 1}
+          field_map:
+            request_throughput_rps: request_throughput_rps
+            request_duration_ms: request_duration_ms
+          metrics:
+            text_ttft_ms: {path: text_ttft_ms, minimum: 0, unit: ms}
+            audio_ttft_ms: {path: audio_ttft_ms, direction: lower, percentiles: [p50, p95, p99], minimum: 0, max_regression_ratio: 0.15, absolute_slack: 30, unit: ms}
+            audio_tpot_ms: {path: audio_tpot_ms, direction: lower, percentiles: [p50, p95, p99], minimum: 0, max_regression_ratio: 0.15, absolute_slack: 5, unit: ms}
+            audio_gap_p95_ms: {path: audio_gap_p95_ms, direction: lower, percentiles: [p50, p95, p99], minimum: 0, max_regression_ratio: 0.15, absolute_slack: 10, unit: ms}
+            audio_gap_p99_ms: {path: audio_gap_p99_ms, direction: lower, percentiles: [p50, p95, p99], minimum: 0, max_regression_ratio: 0.15, absolute_slack: 20, unit: ms}
+            audio_gap_max_ms: {path: audio_gap_max_ms, direction: lower, minimum: 0, max_regression_ratio: 0.15, absolute_slack: 30, unit: ms}
+            playback_stall_count: {path: playback_stall_count, statistic: mean, minimum: 0, maximum: 0, unit: count}
+            audio_duration_ms: {path: audio_duration_ms, minimum: 100, unit: ms}

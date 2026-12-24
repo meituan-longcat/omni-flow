@@ -1,0 +1,163 @@
+{
+  "baseline_key": "minicpmo_4_5--gpu--local--quick--performance--multimodal_perf--synthetic_video_load",
+  "dimensions": {
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "minicpmo_4_5",
+    "model_ready_identity": {
+      "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/openbmb/MiniCPM-o-4_5/config.json": {
+        "sha256": "b0c03cf9f0cfc1178ade50e4ba62727ca7a77aa6a6a71eda6668d8f289e96c1d",
+        "size_bytes": 6439
+      }
+    },
+    "model_revision": "1f7613b0ea4d1ac5615650936f5a7bedaf8cff65",
+    "platform": "gpu",
+    "run_ids": [
+      "synthetic_video_load"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "multimodal_perf",
+    "topology": "local",
+    "variant": "local",
+    "workload_profile": "quick"
+  },
+  "git_sha": "3d75a18a0bde1281ee055c1edab22900309be9c5-dirty-content-hash",
+  "kind": "performance",
+  "metadata": {
+    "bootstrap_reason": "user-authorized promotion of complete MiniCPM quick artifacts after all 10 candidate benchmarks and both deferred ASR judge kinds passed",
+    "hardware": [
+      {
+        "attributes": {
+          "accelerator_count": "2",
+          "accelerator_model": "NVIDIA H20-3e",
+          "accelerator_type": "gpu",
+          "cuda_version": "12.4",
+          "device_ids": "0,1",
+          "driver_version": "550.127.08",
+          "machine_id": "local-h20",
+          "pd": "supported",
+          "pool": "multimodal"
+        },
+        "host": "127.0.0.1",
+        "node": "service"
+      }
+    ],
+    "run_id": "synthetic_video_load",
+    "run_instance_ids": [
+      "multimodal_perf.synthetic_video_load.001"
+    ],
+    "source_capture": "artifacts/ci/quick-multimodal-three-capture-20260902-r3/models/minicpmo_4_5/minicpmo_4_5-local-d2b54c1084/quick-multimodal-three-capture-20260902-r3.minicpmo_4_5-local-d2b54c1084/baseline-audit/captures/performance/minicpmo_4_5--gpu--local--quick--performance--multimodal_perf--synthetic_video_load/3d75a18a0bde1281ee055c1edab22900309be9c5-dirty-content-hash.json",
+    "source_model_verdict": "passed_after_deferred_judges",
+    "source_pipeline_verdict": "failed_only_because_following_personaplex_deployment_failed_before_role_fix",
+    "source_run_id": "quick-multimodal-three-capture-20260902-r3",
+    "workload_profile": "quick",
+    "worktree_state": "reviewed_dirty_bringup"
+  },
+  "metric_policies": {},
+  "metrics": {
+    "audio_duration_s": {
+      "count": 4,
+      "max": 3.64,
+      "mean": 3.23,
+      "min": 2.68,
+      "p50": 3.3,
+      "p95": 3.622,
+      "p99": 3.6364,
+      "total": 12.92,
+      "unit": "s"
+    },
+    "audio_frames": {
+      "count": 4,
+      "max": 87360.0,
+      "mean": 77520.0,
+      "min": 64320.0,
+      "p50": 79200.0,
+      "p95": 86928.0,
+      "p99": 87273.6,
+      "total": 310080.0,
+      "unit": "frames"
+    },
+    "output_throughput_tokens_s": {
+      "count": 4,
+      "max": 15.615595800760888,
+      "mean": 12.23695355717129,
+      "min": 8.318464707207655,
+      "p50": 12.506876860358311,
+      "p95": 15.548635077374522,
+      "p99": 15.602203656083615,
+      "total": 48.94781422868516,
+      "unit": "tokens/s"
+    },
+    "output_tokens": {
+      "count": 4,
+      "max": 17.0,
+      "mean": 17.0,
+      "min": 17.0,
+      "p50": 17.0,
+      "p95": 17.0,
+      "p99": 17.0,
+      "total": 68.0,
+      "unit": "tokens"
+    },
+    "request_duration_ms": {
+      "count": 4,
+      "max": 4120.94497308135,
+      "mean": 3056.72031827271,
+      "min": 2067.5676651299,
+      "p50": 3019.1843174397945,
+      "p95": 4098.3853578567505,
+      "p99": 4116.43305003643
+    },
+    "request_throughput_rps": {
+      "count": 1,
+      "max": 0.6432665022045805,
+      "mean": 0.6432665022045805,
+      "min": 0.6432665022045805,
+      "p50": 0.6432665022045805,
+      "p95": 0.6432665022045805,
+      "p99": 0.6432665022045805,
+      "value": 0.6432665022045805
+    },
+    "tpot_ms": {
+      "count": 4,
+      "max": 120.2144909184426,
+      "mean": 87.93876058189198,
+      "min": 64.03854279778898,
+      "p50": 83.75100430566818,
+      "p95": 117.41915449965745,
+      "p99": 119.65542363468558,
+      "total": 351.75504232756793,
+      "unit": "ms/token"
+    },
+    "ttft_ms": {
+      "count": 4,
+      "max": 460.40550619363785,
+      "mean": 341.63780603557825,
+      "min": 279.43621575832367,
+      "p50": 313.35475109517574,
+      "p95": 441.34100601077074,
+      "p99": 456.59260615706444,
+      "total": 1366.551224142313,
+      "unit": "ms"
+    }
+  },
+  "schema_version": "2.0"
+}

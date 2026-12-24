@@ -1,0 +1,316 @@
+{
+  "accuracy": {
+    "complete": true,
+    "kind": "absolute_and_judge_scores",
+    "scores": [
+      {
+        "artifact": "models/fish_speech_s2_pro/fish_speech_s2_pro-e9e6795916/fish-quality-fixed16c8-current-20260826.fish_speech_s2_pro-e9e6795916/cases/fish_speech_s2_pro/local/quality/tts_roundtrip_quality/chinese_roundtrip/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 1,
+        "blocking": true,
+        "error": null,
+        "kind": "asr_judge",
+        "metric": "asr_roundtrip",
+        "model": "fish_speech_s2_pro",
+        "passed": true,
+        "run_id": "chinese_roundtrip",
+        "run_instance_id": "tts_roundtrip_quality.chinese_roundtrip.001",
+        "score": 1.0,
+        "source": "evaluator",
+        "stage_id": "model.fish_speech_s2_pro.tts_roundtrip_quality.e9e6795916",
+        "suite": "tts_roundtrip_quality",
+        "threshold": null
+      }
+    ]
+  },
+  "audio_ab_accuracy": {
+    "applicable": true,
+    "asr_reference_revision": "7278e1e70fe206f11671096ffdd38061171dd6e5",
+    "candidate_loss_rate": 0.0,
+    "client_concurrency": 8,
+    "complete": true,
+    "decision_counts": {
+      "baseline": 0,
+      "candidate": 0,
+      "equal": 16,
+      "inconsistent": 0
+    },
+    "distinct_prompt_count": 16,
+    "engine_active_limit": 16,
+    "generation_requests": 16,
+    "manifest": {
+      "path": "omni_flow/examples/fish_speech_s2_pro/ci/baselines/pairwise/tts_perf/baseline/artifacts.json",
+      "sha256": "b25845c08383c2364cac58c5ee38d7b4b280f3ec00f353c7e4bcdb4ee854cc7e",
+      "size_bytes": 8833
+    },
+    "order_consistency_rate": 1.0,
+    "position_bias": 0.0,
+    "self_compare": {
+      "path": "omni_flow/examples/fish_speech_s2_pro/ci/baselines/pairwise/tts_perf/baseline/self_compare.json",
+      "sha256": "2da55bf7e9dad47979aa2e734548c85e3d3a3f5e809935499508b1fbd8625b08",
+      "size_bytes": 42241
+    }
+  },
+  "completeness": {
+    "benchmark_count": 2,
+    "performance_metric_count": 6,
+    "quality_score_count": 1,
+    "unexecuted_benchmark_count": 0
+  },
+  "hardware": {
+    "accelerator_count": 1,
+    "accelerator_model": "NVIDIA H20-3e",
+    "platform": "gpu",
+    "topology": "local"
+  },
+  "kind": "complete_current_model_baseline",
+  "model": "fish_speech_s2_pro",
+  "model_revision": "1de9996b6be38b745688de084d87a5633f714e4e",
+  "performance": {
+    "complete": true,
+    "kind": "all_aggregate_metrics",
+    "metrics": [
+      {
+        "artifact": "models/fish_speech_s2_pro/fish_speech_s2_pro-2535e8eb3d/baseline-fish-seed-fixed16c8-20260826.fish_speech_s2_pro-2535e8eb3d/aggregate/tts_perf/performance.json",
+        "baseline_key": "fish_speech_s2_pro--gpu--local--9a2b70af7e9d689f",
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "audio_duration_s",
+        "model": "fish_speech_s2_pro",
+        "regressed": false,
+        "run_id": "synthesis_latency",
+        "stage_id": "model.fish_speech_s2_pro.tts_perf.2535e8eb3d",
+        "statistics": {
+          "count": 16,
+          "max": 7.627755102040816,
+          "mean": 6.746848072562358,
+          "min": 5.828208616780046,
+          "p50": 6.675736961451247,
+          "p95": 7.523265306122449,
+          "p99": 7.606857142857143,
+          "total": 107.94956916099773,
+          "unit": "s"
+        },
+        "suite": "tts_perf"
+      },
+      {
+        "artifact": "models/fish_speech_s2_pro/fish_speech_s2_pro-2535e8eb3d/baseline-fish-seed-fixed16c8-20260826.fish_speech_s2_pro-2535e8eb3d/aggregate/tts_perf/performance.json",
+        "baseline_key": "fish_speech_s2_pro--gpu--local--9a2b70af7e9d689f",
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "audio_rtf",
+        "model": "fish_speech_s2_pro",
+        "regressed": false,
+        "run_id": "synthesis_latency",
+        "stage_id": "model.fish_speech_s2_pro.tts_perf.2535e8eb3d",
+        "statistics": {
+          "count": 16,
+          "max": 1.5304972473531961,
+          "mean": 0.9052441586436618,
+          "min": 0.32306187303244355,
+          "p50": 0.9593124763909451,
+          "p95": 1.403128206073892,
+          "p99": 1.5050234390973354,
+          "total": 14.483906538298589,
+          "unit": "x"
+        },
+        "suite": "tts_perf"
+      },
+      {
+        "artifact": "models/fish_speech_s2_pro/fish_speech_s2_pro-2535e8eb3d/baseline-fish-seed-fixed16c8-20260826.fish_speech_s2_pro-2535e8eb3d/aggregate/tts_perf/performance.json",
+        "baseline_key": "fish_speech_s2_pro--gpu--local--9a2b70af7e9d689f",
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "e2e_ms",
+        "model": "fish_speech_s2_pro",
+        "regressed": false,
+        "run_id": "synthesis_latency",
+        "stage_id": "model.fish_speech_s2_pro.tts_perf.2535e8eb3d",
+        "statistics": {
+          "count": 16,
+          "max": 9328.745126724243,
+          "mean": 6080.875405110419,
+          "min": 2119.1686764359474,
+          "p50": 6522.46156334877,
+          "p95": 9152.2551253438,
+          "p99": 9293.447126448154,
+          "total": 97294.0064817667,
+          "unit": "ms"
+        },
+        "suite": "tts_perf"
+      },
+      {
+        "artifact": "models/fish_speech_s2_pro/fish_speech_s2_pro-2535e8eb3d/baseline-fish-seed-fixed16c8-20260826.fish_speech_s2_pro-2535e8eb3d/aggregate/tts_perf/performance.json",
+        "baseline_key": "fish_speech_s2_pro--gpu--local--9a2b70af7e9d689f",
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "request_duration_ms",
+        "model": "fish_speech_s2_pro",
+        "regressed": false,
+        "run_id": "synthesis_latency",
+        "stage_id": "model.fish_speech_s2_pro.tts_perf.2535e8eb3d",
+        "statistics": {
+          "count": 16,
+          "max": 9478.834345936775,
+          "mean": 6349.668529815972,
+          "min": 2469.0388664603233,
+          "p50": 6725.2475172281265,
+          "p95": 9328.253148123622,
+          "p99": 9448.718106374145
+        },
+        "suite": "tts_perf"
+      },
+      {
+        "artifact": "models/fish_speech_s2_pro/fish_speech_s2_pro-2535e8eb3d/baseline-fish-seed-fixed16c8-20260826.fish_speech_s2_pro-2535e8eb3d/aggregate/tts_perf/performance.json",
+        "baseline_key": "fish_speech_s2_pro--gpu--local--9a2b70af7e9d689f",
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "request_throughput_rps",
+        "model": "fish_speech_s2_pro",
+        "regressed": false,
+        "run_id": "synthesis_latency",
+        "stage_id": "model.fish_speech_s2_pro.tts_perf.2535e8eb3d",
+        "statistics": {
+          "count": 1,
+          "max": 0.9801670386685641,
+          "mean": 0.9801670386685641,
+          "min": 0.9801670386685641,
+          "p50": 0.9801670386685641,
+          "p95": 0.9801670386685641,
+          "p99": 0.9801670386685641,
+          "value": 0.9801670386685641
+        },
+        "suite": "tts_perf"
+      },
+      {
+        "artifact": "models/fish_speech_s2_pro/fish_speech_s2_pro-2535e8eb3d/baseline-fish-seed-fixed16c8-20260826.fish_speech_s2_pro-2535e8eb3d/aggregate/tts_perf/performance.json",
+        "baseline_key": "fish_speech_s2_pro--gpu--local--9a2b70af7e9d689f",
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "ttfa_ms",
+        "model": "fish_speech_s2_pro",
+        "regressed": false,
+        "run_id": "synthesis_latency",
+        "stage_id": "model.fish_speech_s2_pro.tts_perf.2535e8eb3d",
+        "statistics": {
+          "count": 16,
+          "max": 7974.746249616146,
+          "mean": 4703.041279222816,
+          "min": 807.2892650961876,
+          "p50": 5220.944132655859,
+          "p95": 7935.75207144022,
+          "p99": 7966.947413980961,
+          "total": 75248.66046756506,
+          "unit": "ms"
+        },
+        "suite": "tts_perf"
+      }
+    ],
+    "source": "examples_summary"
+  },
+  "promotion_eligible": false,
+  "promotion_note": "Complete current reference captured from a dirty reviewed worktree; a clean protected run must promote it before blocking master CI.",
+  "schema_version": "1.0",
+  "source": {
+    "accuracy": {
+      "examples_summary": {
+        "path": "artifacts/ci/fish-quality-fixed16c8-current-20260826/examples-summary.json",
+        "sha256": "08fd968677c03c66a3c529018b1e3c610b7104a9f4b736b0cc74f09c5030e17c",
+        "size_bytes": 41000
+      },
+      "git_sha": "517baae8b3c466535ab3eb39d75ac82b86e543a9",
+      "pipeline_verdict": "passed",
+      "run_id": "fish-quality-fixed16c8-current-20260826",
+      "summary": {
+        "path": "artifacts/ci/fish-quality-fixed16c8-current-20260826/summary.json",
+        "sha256": "63e53eb9fc93197583da4cfe9e26736cbd5a68d568e6d8b48cf501de97e13335",
+        "size_bytes": 932645
+      }
+    },
+    "audio_ab": {
+      "examples_summary": {
+        "path": "artifacts/ci/baseline-fish-seed-fixed16c8-20260826/examples-summary.json",
+        "sha256": "0ab9bfe0b7c4e8fb6c7cb154e09a96de00e19be754e91fa8d699d452e4c5d4d8",
+        "size_bytes": 45755
+      },
+      "git_sha": "517baae8b3c466535ab3eb39d75ac82b86e543a9",
+      "pipeline_verdict": "planned",
+      "run_id": "baseline-fish-seed-fixed16c8-20260826",
+      "summary": {
+        "path": "artifacts/ci/baseline-fish-seed-fixed16c8-20260826/summary.json",
+        "sha256": "52cb7d550e4678b10088ed7fdcf1019004927bd5d5329d450c646b1970767e5f",
+        "size_bytes": 943871
+      }
+    },
+    "performance": {
+      "examples_summary": {
+        "path": "artifacts/ci/baseline-fish-seed-fixed16c8-20260826/examples-summary.json",
+        "sha256": "0ab9bfe0b7c4e8fb6c7cb154e09a96de00e19be754e91fa8d699d452e4c5d4d8",
+        "size_bytes": 45755
+      },
+      "git_sha": "517baae8b3c466535ab3eb39d75ac82b86e543a9",
+      "pipeline_verdict": "planned",
+      "run_id": "baseline-fish-seed-fixed16c8-20260826",
+      "summary": {
+        "path": "artifacts/ci/baseline-fish-seed-fixed16c8-20260826/summary.json",
+        "sha256": "52cb7d550e4678b10088ed7fdcf1019004927bd5d5329d450c646b1970767e5f",
+        "size_bytes": 943871
+      }
+    },
+    "phased": true
+  },
+  "status": "provisional_dirty_reference",
+  "workloads": [
+    {
+      "artifact": "models/fish_speech_s2_pro/fish_speech_s2_pro-e9e6795916/fish-quality-fixed16c8-current-20260826.fish_speech_s2_pro-e9e6795916/cases/fish_speech_s2_pro/local/quality/tts_roundtrip_quality/chinese_roundtrip/iteration-001/case/case.json",
+      "case_type": "accuracy",
+      "dataset": null,
+      "duration_ms": 13136.852979660034,
+      "execution_order": 1,
+      "iteration": 1,
+      "level": "quality",
+      "model": "fish_speech_s2_pro",
+      "run_id": "chinese_roundtrip",
+      "run_instance_id": "tts_roundtrip_quality.chinese_roundtrip.001",
+      "stage_attempt_order": 1,
+      "stage_id": "model.fish_speech_s2_pro.tts_roundtrip_quality.e9e6795916",
+      "suite": "tts_roundtrip_quality",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/fish_speech_s2_pro/fish_speech_s2_pro-2535e8eb3d/baseline-fish-seed-fixed16c8-20260826.fish_speech_s2_pro-2535e8eb3d/cases/fish_speech_s2_pro/local/perf/tts_perf/synthesis_latency/iteration-001/case/case.json",
+      "case_type": "performance",
+      "dataset": null,
+      "deferred_judge_artifacts": [
+        "models/fish_speech_s2_pro/fish_speech_s2_pro-2535e8eb3d/baseline-fish-seed-fixed16c8-20260826.fish_speech_s2_pro-2535e8eb3d/cases/fish_speech_s2_pro/local/perf/tts_perf/synthesis_latency/iteration-001/case/metrics/deferred-evaluations.json"
+      ],
+      "duration_ms": 23706.59375190735,
+      "execution_order": 1,
+      "iteration": 1,
+      "judge_status": "pending",
+      "level": "perf",
+      "model": "fish_speech_s2_pro",
+      "run_id": "synthesis_latency",
+      "run_instance_id": "tts_perf.synthesis_latency.001",
+      "stage_attempt_order": 1,
+      "stage_id": "model.fish_speech_s2_pro.tts_perf.2535e8eb3d",
+      "suite": "tts_perf",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    }
+  ]
+}

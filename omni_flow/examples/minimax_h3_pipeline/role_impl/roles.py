@@ -3,6 +3,10 @@
 
 from __future__ import annotations
 
+from omni_flow.compute_flow.encoder.affinity import encoder_affinity_key
+from omni_flow.control_flow import native
+from omni_flow.utils.native_runtime.calls import invoke_business
+
 import asyncio
 import json
 import logging
@@ -15,27 +19,27 @@ from typing import Any, Mapping
 
 import torch
 
-from omni_flow.compute_flow.diffusion_v2.config import (
+from omni_flow.compute_flow.diffusion.config import (
     CacheDitConfig,
     CompileConfig,
     OffloadConfig,
     OffloadMode,
     QuantizationConfig,
 )
-from omni_flow.compute_flow.diffusion_v2.program.validator import ProgramValidator
-from omni_flow.compute_flow.diffusion_v2.runtime.abort import (
+from omni_flow.compute_flow.diffusion.program.validator import ProgramValidator
+from omni_flow.compute_flow.diffusion.runtime.abort import (
     AbortReason,
     RequestAbortRegistry,
     RequestAbortToken,
 )
-from omni_flow.compute_flow.diffusion_v2.runtime.graph_io import (
+from omni_flow.compute_flow.utils.graph_io import (
     parse_json_value as _json,
-    publish_role_outputs as _publish,
+    publish_role_outputs_async as _publish,
     request_key_from_meta as _request_key,
-    resolve_role_inputs as _values,
+    resolve_role_inputs_async as _values,
 )
-from omni_flow.control_flow.protocol.ids import RequestKey
-from omni_flow.control_flow.roles.role import RoleImpl
+from omni_flow.control_flow.sdk.protocol import RequestKey
+from omni_flow.control_flow.sdk.role import RoleImpl
 from omni_flow.compute_flow.utils.modeling.attention import create_attention_backend
 
 from .minimax_h3.adapter import H3_SEMANTIC_CHUNK_PROFILE, build_h3_program
@@ -96,11 +100,12 @@ def _model_root(config: Mapping[str, Any]) -> Path:
 
 
 def _device(config: Mapping[str, Any]) -> torch.device:
+    from omni_flow.compute_flow.utils.device import get_device_backend, resolve_actor_device
+
     params = dict(config.get("backend_params") or {})
-    value = str(params.get("device", "cuda:0" if torch.cuda.is_available() else "cpu"))
-    device = torch.device(value)
-    if device.type == "cuda":
-        torch.cuda.set_device(device)
+    device = resolve_actor_device(params.get("device"))
+    if device.type != "cpu":
+        get_device_backend(device).activate(device)
     return device
 
 
@@ -124,157 +129,25 @@ def _decode_on_cuda_stream(
     latent: torch.Tensor,
     *,
     device: torch.device,
-    stream: torch.cuda.Stream,
-) -> tuple[torch.Tensor, torch.cuda.Event]:
-    with torch.cuda.device(device), torch.cuda.stream(stream):
+    stream: Any,
+) -> tuple[torch.Tensor, Any]:
+    from omni_flow.compute_flow.utils.device import get_device_backend
+
+    backend = get_device_backend(device)
+    with backend.device_context(device), backend.stream_context(stream):
         output = decoder.decode(latent)
-        finished = torch.cuda.Event()
-        finished.record(stream)
+        finished = backend.record_event_on_stream(stream)
     return output, finished
 
 
-class H3RequestParserRole(RoleImpl):
-    """Strict public request normalization with no model allocation."""
+from omni_flow.compute_flow.entry.preprocess.native_role import NativeRequestRole
 
-    def __init__(self, name: str, graph_path: str, config: dict, **kwargs: Any) -> None:
-        super().__init__(name=name, graph_path=graph_path, config=config, **kwargs)
-        params = dict((config or {}).get("backend_params") or {})
-        self.max_total_tokens = int(params.get("max_total_tokens", 70_000))
-        if self.max_total_tokens <= 0:
-            raise ValueError("max_total_tokens must be positive")
-        self.start()
 
-    def parse_request(self, meta: Any, input_params: Mapping[str, Any]):
-        values = _values(self, input_params)
-        raw = values.get("input_request", values)
-        request = (
-            _json(raw, "input_request") if not isinstance(raw, Mapping) else dict(raw)
-        )
-        if not isinstance(request, dict):
-            raise ValueError("H3 request must be a JSON object")
-        task = str(request.get("task") or "t2va").lower()
-        if task not in {"t2va", "fl2va", "ref2va"}:
-            raise ValueError("task must be t2va, fl2va, or ref2va")
-        prompt = request.get("prompt")
-        if not isinstance(prompt, str) or not prompt:
-            raise ValueError("H3 prompt must be non-empty")
-        conditions = request.get("conditions") or []
-        if not isinstance(conditions, list):
-            raise ValueError("conditions must be an array")
-        if any(
-            not isinstance(item, dict)
-            or item.get("type") not in {"image", "video", "audio"}
-            or not isinstance(item.get("uri"), str)
-            for item in conditions
-        ):
-            raise ValueError("each condition needs type=image|video|audio and a URI")
-        for item in conditions:
-            validate_reference_uri(str(item["uri"]), kind=str(item["type"]))
-        visual = [item for item in conditions if item["type"] == "image"]
-        videos = [item for item in conditions if item["type"] == "video"]
-        audio = [item for item in conditions if item["type"] == "audio"]
-        if task == "t2va" and conditions:
-            raise ValueError("t2va does not accept conditions")
-        if task == "fl2va" and not 1 <= len(visual) <= 2:
-            raise ValueError("fl2va requires one or two image keyframes")
-        if task == "fl2va" and (audio or videos or len(visual) != len(conditions)):
-            raise ValueError("fl2va accepts image keyframes only")
-        if task == "ref2va":
-            if not (visual or videos):
-                raise ValueError("ref2va requires at least one image or video")
-            if len(visual) > 9 or len(videos) > 3 or len(audio) > 3:
-                raise ValueError("ref2va exceeds per-modality reference limits")
-            if len(conditions) > 12:
-                raise ValueError("ref2va accepts at most 12 references")
-        target = request.get("target") or {}
-        if not isinstance(target, dict):
-            raise ValueError("target must be an object")
-        if task == "fl2va" and not {"height", "width"}.issubset(target):
-            raise ValueError(
-                "fl2va requires explicit target.height and target.width matching "
-                "the keyframe preprocessing geometry"
-            )
-        duration = float(target.get("duration_seconds", 4.0))
-        height = int(target.get("height", request.get("height", 768)))
-        width = int(target.get("width", request.get("width", 1344)))
-        steps = request.get("num_inference_steps", 50)
-        seed = request.get("seed", 0)
-        if (
-            isinstance(steps, bool)
-            or not isinstance(steps, int)
-            or not 2 <= steps <= 100
-        ):
-            raise ValueError("num_inference_steps must be an integer in [2,100]")
-        if isinstance(seed, bool) or not isinstance(seed, int) or seed < 0:
-            raise ValueError("seed must be a non-negative integer")
-        generation = {
-            "duration_seconds": duration,
-            "height": height,
-            "width": width,
-            "num_steps": steps,
-            "seed": seed,
-        }
-        stream = request.get("stream") or {"mode": "final"}
-        if not isinstance(stream, dict):
-            raise ValueError("stream must be an object")
-        mode = str(stream.get("mode", "final")).strip().lower()
-        if mode not in {"final", "chunk"}:
-            raise ValueError("H3 stream.mode must be final or chunk")
-        if mode == "chunk":
-            max_chunks = stream.get("max_chunks")
-            profile = stream.get("semantic_chunk_profile_ref")
-            if (
-                isinstance(max_chunks, bool)
-                or not isinstance(max_chunks, int)
-                or max_chunks <= 0
-            ):
-                raise ValueError("chunk stream requires a positive max_chunks")
-            if profile != H3_SEMANTIC_CHUNK_PROFILE:
-                raise ValueError(
-                    f"H3 chunk stream requires profile {H3_SEMANTIC_CHUNK_PROFILE!r}"
-                )
-            possible = max(1, int(duration // 4.0))
-            if max_chunks > possible:
-                raise ValueError(
-                    "H3 semantic chunks must each cover at least four seconds"
-                )
-            generation["stream"] = {
-                "mode": "chunk",
-                "max_chunks": max_chunks,
-                "semantic_chunk_profile_ref": profile,
-            }
-        else:
-            if any(
-                name in stream for name in ("max_chunks", "semantic_chunk_profile_ref")
-            ):
-                raise ValueError("chunk fields require stream.mode=chunk")
-            generation["stream"] = {"mode": "final"}
-        shape = _h3_admission_shape(generation)
-        target_tokens = shape.current_tokens(text_tokens=0)
-        if target_tokens > self.max_total_tokens:
-            raise ValueError(
-                f"H3 target rows {target_tokens} exceed "
-                f"max_total_tokens={self.max_total_tokens} before conditioning"
-            )
-        contract = {
-            "fps": 24,
-            "sample_rate": 32000,
-            "output_path": request.get("output_path"),
-        }
-        yield _publish(
-            self,
-            meta,
-            {
-                "task_route": task,
-                "prompt": prompt,
-                # Wrap arrays in a named object.  The generic graph transport
-                # removes singleton batch dimensions, which is otherwise
-                # indistinguishable from a legitimate one-reference array.
-                "reference_plan": json.dumps({"items": conditions}),
-                "generation_params": json.dumps(generation),
-                "output_contract": json.dumps(contract),
-            },
-        )
+class H3RequestParserRole(NativeRequestRole):
+    REQUEST_IMPLEMENTATION = "minimax_h3.parse_request"
+
+    def native_request_config(self):
+        return {"max_total_tokens": int((self.config.get("backend_params") or {}).get("max_total_tokens", 70_000))}
 
 
 def _load_images(references: Any) -> list[Any]:
@@ -321,12 +194,15 @@ class H3ContextRole(RoleImpl):
         self.parallel_decode = params.get("parallel_decode", False)
         if not isinstance(self.parallel_decode, bool):
             raise ValueError("parallel_decode must be a boolean")
+        from omni_flow.compute_flow.utils.device import get_device_backend
+
+        _backend = get_device_backend(self.device)
         self._decode_streams = (
             (
-                torch.cuda.Stream(device=self.device),
-                torch.cuda.Stream(device=self.device),
+                _backend.create_stream(self.device),
+                _backend.create_stream(self.device),
             )
-            if self.parallel_decode and self.device.type == "cuda"
+            if self.parallel_decode and self.device.type != "cpu" and _backend.supports_streams()
             else None
         )
         # Qwen and both VAEs share one device and no independent workspace
@@ -356,7 +232,7 @@ class H3ContextRole(RoleImpl):
         token: RequestAbortToken,
     ):
         prepare_started_ns = monotonic_ns()
-        values = _values(self, input_params)
+        values = (await _values(self, input_params))
         task = str(values["task_route"])
         envelope = _json(values["reference_plan"], "reference_plan")
         if not isinstance(envelope, dict) or not isinstance(
@@ -404,7 +280,7 @@ class H3ContextRole(RoleImpl):
                 reference_cache_hit=False,
                 reference_cache_resident_bytes=self.reference_cache.resident_bytes,
             )
-            return _publish(
+            return (await _publish(
                 self,
                 meta,
                 {
@@ -414,7 +290,7 @@ class H3ContextRole(RoleImpl):
                     "audio_condition_rows": cached.audio_rows,
                     "condition_metadata": json.dumps(metadata),
                 },
-            )
+            ))
         cached_reference = (
             self.reference_cache.get(media_cache_key) if task == "ref2va" else None
         )
@@ -625,7 +501,7 @@ class H3ContextRole(RoleImpl):
             reference_cache_hit=reference_cache_hit,
             reference_cache_resident_bytes=self.reference_cache.resident_bytes,
         )
-        return _publish(
+        return (await _publish(
             self,
             meta,
             {
@@ -635,7 +511,7 @@ class H3ContextRole(RoleImpl):
                 "audio_condition_rows": audio_rows,
                 "condition_metadata": json.dumps(metadata),
             },
-        )
+        ))
 
     async def decode(self, meta: Any, input_params: Mapping[str, Any]):
         key = _request_key(meta)
@@ -657,7 +533,7 @@ class H3ContextRole(RoleImpl):
         token: RequestAbortToken,
     ):
         decode_started_ns = monotonic_ns()
-        values = _values(self, input_params)
+        values = (await _values(self, input_params))
         metadata = _json(values["generation_metadata"], "generation_metadata")
         if self.parallel_decode:
             if self._decode_streams is None:
@@ -691,15 +567,18 @@ class H3ContextRole(RoleImpl):
             )
             if failures:
                 for event in events:
-                    event.synchronize()
+                    if event is not None:
+                        event.synchronize()
                 raise failures[0]
             if self._decode_streams is None:
                 video, audio = results
             else:
+                from omni_flow.compute_flow.utils.device import get_device_backend
+
                 video, audio = (item[0] for item in results)
-                current = torch.cuda.current_stream(self.device)
+                _backend = get_device_backend(self.device)
                 for event in events:
-                    current.wait_event(event)
+                    _backend.wait_event(self.device, event)
         else:
             video = await asyncio.to_thread(
                 self.video_vae.decode, values["video_latent"]
@@ -708,14 +587,16 @@ class H3ContextRole(RoleImpl):
             audio = await asyncio.to_thread(
                 self.audio_vae.decode, values["audio_latent"]
             )
-        if self.device.type == "cuda":
-            torch.cuda.synchronize(self.device)
+        if self.device.type != "cpu":
+            from omni_flow.compute_flow.utils.device import get_device_backend
+
+            get_device_backend(self.device).synchronize(self.device)
         _raise_if_aborted(token)
         video = video[:, : int(metadata["frames"])]
         audio = audio[..., : int(metadata["audio_samples"])]
         metadata["decode_ns"] = monotonic_ns() - decode_started_ns
         metadata["decode_parallel"] = self.parallel_decode
-        return _publish(
+        return (await _publish(
             self,
             meta,
             {
@@ -727,7 +608,7 @@ class H3ContextRole(RoleImpl):
                 # joined independently with more than one diffusion yield.
                 "decoded_output_contract": values["streamed_output_contract"],
             },
-        )
+        ))
 
     def _cancel_component(self, session_id: str, gc_id: str) -> None:
         key = RequestKey(str(session_id), str(gc_id))
@@ -737,17 +618,17 @@ class H3ContextRole(RoleImpl):
             detail="graph cancel",
         )
 
-    def cancel_encode(self, session_id: str, gc_id: str) -> None:
+    async def cancel_encode(self, session_id: str, gc_id: str) -> None:
         self._cancel_component(session_id, gc_id)
 
-    def cancel_decode(self, session_id: str, gc_id: str) -> None:
+    async def cancel_decode(self, session_id: str, gc_id: str) -> None:
         self._cancel_component(session_id, gc_id)
 
-    def _stop_infrastructure(self) -> None:
+    async def _stop_backend_before_infrastructure(self) -> None:
         self._abort_registry.abort_all(
             observed_ns=monotonic_ns(), detail="context role stopping"
         )
-        super()._stop_infrastructure()
+        await super()._stop_backend_before_infrastructure()
 
 
 class H3DiffusionRole(RoleImpl):
@@ -914,7 +795,7 @@ class H3DiffusionRole(RoleImpl):
             raise ValueError("batch_wait_ms must be finite and non-negative")
         if self.tensor_parallel_size <= 0 or self.sequence_parallel_size <= 0:
             raise ValueError("H3 TP/SP sizes must be positive")
-        from omni_flow.compute_flow.diffusion_v2.parallel.sp import normalize_sp_mode
+        from omni_flow.compute_flow.diffusion.parallel.sp import normalize_sp_mode
 
         self.sequence_parallel_mode = normalize_sp_mode(
             self.sequence_parallel_mode
@@ -1037,10 +918,12 @@ class H3DiffusionRole(RoleImpl):
                 denoiser, device=self.device, cache_dit=self.cache_dit
             )
         else:
-            if self.device.type != "cuda":
-                raise ValueError("H3 distributed deployment requires CUDA")
-            if torch.cuda.device_count() < self.parallel_world_size:
-                raise ValueError("visible CUDA devices are fewer than H3 parallel size")
+            from omni_flow.compute_flow.utils.device import get_device_backend
+
+            if self.device.type == "cpu":
+                raise ValueError("H3 distributed deployment requires an accelerator device")
+            if get_device_backend(self.device).device_count() < self.parallel_world_size:
+                raise ValueError("visible accelerator devices are fewer than H3 parallel size")
             from .minimax_h3.tp_runtime import H3DistributedRuntime
 
             self.runtime = H3DistributedRuntime(
@@ -1076,7 +959,7 @@ class H3DiffusionRole(RoleImpl):
         self.start()
 
     async def generate(self, meta: Any, input_params: Mapping[str, Any]):
-        values = _values(self, input_params)
+        values = (await _values(self, input_params))
         generation = _json(values["generation_params"], "generation_params")
         condition_meta = _json(values["condition_metadata"], "condition_metadata")
         if not isinstance(generation, dict) or not isinstance(condition_meta, dict):
@@ -1146,11 +1029,14 @@ class H3DiffusionRole(RoleImpl):
         try:
             async with self._forward_slots:
                 baseline_allocated = 0
-                if self.parallel_world_size == 1 and self.device.type == "cuda":
-                    torch.cuda.synchronize(self.device)
-                    baseline_allocated = torch.cuda.memory_allocated(self.device)
+                if self.parallel_world_size == 1 and self.device.type != "cpu":
+                    from omni_flow.compute_flow.utils.device import get_device_backend
+
+                    _backend = get_device_backend(self.device)
+                    _backend.synchronize(self.device)
+                    baseline_allocated = _backend.memory_allocated(self.device)
                     if self.max_model_batch_rows == 1:
-                        torch.cuda.reset_peak_memory_stats(self.device)
+                        _backend.reset_peak_memory_stats(self.device)
                 if stream.get("mode") == "chunk":
                     async for frame in self._generate_chunk_frames(
                         meta,
@@ -1187,7 +1073,7 @@ class H3DiffusionRole(RoleImpl):
             baseline_allocated=baseline_allocated,
             peak_allocated=peak_allocated,
         )
-        yield _publish(
+        yield (await _publish(
             self,
             meta,
             {
@@ -1196,13 +1082,16 @@ class H3DiffusionRole(RoleImpl):
                 "generation_metadata": json.dumps(metadata),
                 "streamed_output_contract": values["output_contract"],
             },
-        )
+        ))
 
     def _memory_metrics(self, baseline: int) -> tuple[int, int]:
         if self.parallel_world_size == 1:
-            if self.device.type == "cuda":
-                torch.cuda.synchronize(self.device)
-                return baseline, torch.cuda.max_memory_allocated(self.device)
+            if self.device.type != "cpu":
+                from omni_flow.compute_flow.utils.device import get_device_backend
+
+                _backend = get_device_backend(self.device)
+                _backend.synchronize(self.device)
+                return baseline, _backend.max_memory_allocated(self.device)
             return baseline, 0
         return (
             self.runtime.last_metrics.baseline_allocated_bytes,
@@ -1291,7 +1180,7 @@ class H3DiffusionRole(RoleImpl):
                     if self.variant == "ref2va"
                     else ["video"]
                 )
-                yield _publish(
+                yield (await _publish(
                     self,
                     meta,
                     {
@@ -1300,7 +1189,7 @@ class H3DiffusionRole(RoleImpl):
                         "generation_metadata": json.dumps(metadata),
                         "streamed_output_contract": output_contract,
                     },
-                )
+                ))
                 logger.info("H3 semantic chunk %s graph frame dispatched", chunk_index)
             await worker
             logger.info("H3 semantic chunk generator exhausted after %s chunks", chunk_count)
@@ -1312,7 +1201,7 @@ class H3DiffusionRole(RoleImpl):
             )
             raise
 
-    def cancel_generate(self, session_id: str, gc_id: str) -> None:
+    async def cancel_generate(self, session_id: str, gc_id: str) -> None:
         key = RequestKey(str(session_id), str(gc_id))
         self._abort_registry.cancel(
             key,
@@ -1320,16 +1209,16 @@ class H3DiffusionRole(RoleImpl):
             detail="graph cancel",
         )
 
-    def _stop_infrastructure(self) -> None:
+    async def _stop_backend_before_infrastructure(self) -> None:
         self._abort_registry.abort_all(
             observed_ns=monotonic_ns(), detail="diffusion role stopping"
         )
         if self._step_batcher is not None:
-            self._step_batcher.close()
+            await self._call_forward(self._step_batcher.close)
         close = getattr(self.runtime, "close", None)
         if close is not None:
-            close()
-        super()._stop_infrastructure()
+            await self._call_forward(close)
+        await super()._stop_backend_before_infrastructure()
 
 
 class H3MuxRole(RoleImpl):
@@ -1348,7 +1237,7 @@ class H3MuxRole(RoleImpl):
         token = self._abort_registry.begin(key)
         try:
             _raise_if_aborted(token)
-            values = _values(self, input_params)
+            values = (await _values(self, input_params))
             metadata = _json(values["decoded_metadata"], "decoded_metadata")
             contract = _json(
                 values["decoded_output_contract"], "decoded_output_contract"
@@ -1375,7 +1264,7 @@ class H3MuxRole(RoleImpl):
         finally:
             self._abort_registry.finish(key, token)
         metadata["mux_ns"] = monotonic_ns() - mux_started_ns
-        yield _publish(
+        yield (await _publish(
             self,
             meta,
             {
@@ -1392,9 +1281,9 @@ class H3MuxRole(RoleImpl):
                     }
                 )
             },
-        )
+        ))
 
-    def cancel_mux(self, session_id: str, gc_id: str) -> None:
+    async def cancel_mux(self, session_id: str, gc_id: str) -> None:
         key = RequestKey(str(session_id), str(gc_id))
         self._abort_registry.cancel(
             key,
@@ -1402,11 +1291,11 @@ class H3MuxRole(RoleImpl):
             detail="graph cancel",
         )
 
-    def _stop_infrastructure(self) -> None:
+    async def _stop_backend_before_infrastructure(self) -> None:
         self._abort_registry.abort_all(
             observed_ns=monotonic_ns(), detail="mux role stopping"
         )
-        super()._stop_infrastructure()
+        await super()._stop_backend_before_infrastructure()
 
 
 __all__ = (

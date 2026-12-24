@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import subprocess
+import sys
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -95,7 +96,8 @@ def test_ci_has_one_shell_launcher() -> None:
 
 def test_launcher_exposes_only_shared_flows() -> None:
     script = LAUNCHER.read_text(encoding="utf-8")
-    assert "quick|release" in script
+    assert "release)" in script
+    assert "quick|release" not in script
     assert "examples|tests" in script
     for model_name in ("deepseek", "longcat", "qwen", "cosmos", "lance"):
         assert model_name not in script.casefold()
@@ -111,5 +113,28 @@ def test_unified_launcher_help_is_read_only() -> None:
     )
     assert completed.returncode == 0, completed.stderr
     assert "usage:" in completed.stdout.casefold()
-    assert "quick" in completed.stdout
+    assert "quick" not in completed.stdout
     assert "release" in completed.stdout
+
+
+def test_ci_package_init_defers_heavy_imports() -> None:
+    probe = "\n".join(
+        [
+            "import sys",
+            "import omni_flow.ci.heterogeneous_batch",
+            "assert 'omni_flow.ci.manifest' not in sys.modules",
+            "assert 'omni_flow.ci.evaluators' not in sys.modules",
+            "assert 'numpy' not in sys.modules",
+            "import omni_flow.ci as ci",
+            "for name in ci.__all__:",
+            "    assert getattr(ci, name) is not None",
+        ]
+    )
+    completed = subprocess.run(
+        [sys.executable, "-c", probe],
+        cwd=ROOT,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stderr

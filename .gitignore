@@ -4,11 +4,16 @@
 specs/
 CLAUDE.md
 docs/
+!/docs/
+/docs/*
+!/docs/RELEASE_NOTES_*.md
+!/docs/TECHNICAL_REPORT_*.md
+!omni_flow/control_flow_rust/docs/
+!omni_flow/control_flow_rust/docs/**
 omni_flow/examples/hunyuan_image3_pipeline/hf_probe/
 
 # CI
 artifacts/
-/omni_flow/examples/*/ci/
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
@@ -69,10 +74,17 @@ cover/
 *.pot
 *.json
 *.jsonl
+!/omni_flow/examples/longcat_lion/perf/online_20260917_80.jsonl
+!/omni_flow/examples/longcat_lion/perf/online_20260917_80.manifest.json
+!/omni_flow/examples/longcat_lion/perf/online_20260921_1000.jsonl
+!/omni_flow/examples/longcat_lion/perf/online_20260921_1000.manifest.json
 
 !/omni_flow/examples/qwen3_omni/role_impl/talker_text_config.json
 !/omni_flow/examples/personaplex/model_config.json
 !/omni_flow/examples/benchmark/librispeech_asr/selection.json
+!/omni_flow/data_flow/parity.json
+!/omni_flow/data_flow/GLOBAL_METADATA_ASSERTIONS.json
+!/omni_flow/data_flow/config/service.example.json
 
 # Django stuff:
 *.log
@@ -275,6 +287,7 @@ e2e_review_diffusion_v2_20260824
 # Standard CI configuration and reviewed fixtures are repository-owned.
 !/omni_flow/ci/resources.local.json
 !/omni_flow/ci/resources.remote-pd.json
+!/omni_flow/examples/deepseek_v2_llm_only/ci/resources/remote_pd.json
 !/omni_flow/ci/baselines/diffusion_v2/current.json
 !/omni_flow/ci/assets/
 !/omni_flow/ci/assets/**
@@ -285,4 +298,14 @@ e2e_review_diffusion_v2_20260824
 # Reviewed Cosmos3 CI request catalogs are required by ci/ci.yaml.
 !/omni_flow/examples/cosmos3/ci/diffusion_v2_*_cases.json
 *.pt
-/omni_flow/examples/longcat_lion/
+vector_recall
+omni_flow/examples/longcat_lion/apex-0.1-cp312-cp312-linux_x86_64.whl
+omni_flow/examples/longcat_next/flash_attn-2.7.4.post1+cu128torch2.9cxx11abiTRUE-cp312-cp312-linux_x86_64.whl
+omni_flow/examples/longcat_lion/flash_attn-2.7.4.post1+cu128torch2.9cxx11abiTRUE-cp312-cp312-linux_x86_64.whl
+experiments/dsa_hisparse_offload
+
+!omni_flow/utils/native_runtime/docs/
+!omni_flow/utils/native_runtime/docs/**
+
+# Local archived worktree and recovery evidence.
+/.task-workspaces/generation-reload-paused-20261024-152355/

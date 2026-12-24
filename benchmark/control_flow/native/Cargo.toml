@@ -1,0 +1,13 @@
+[package]
+name = "omni-flow-framework-benchmark"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+omni-flow-control = { workspace = true }
+omni-flow-data-flow-v2 = { workspace = true }
+omni-native-runtime = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["macros"] }
+omni-flow-compute-entry-graph = { workspace = true, features = ["benchmark"] }

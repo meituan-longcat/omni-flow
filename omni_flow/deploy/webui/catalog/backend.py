@@ -10,6 +10,7 @@ from urllib.parse import urlparse
 from .loader import CatalogLoader
 from .probe import ServiceStatusProbe
 from .types import CatalogIssue, CatalogSnapshot, ModelDefinition, ServiceDefinition
+from omni_flow.deploy.webui.security import is_target_allowed
 
 
 def _as_bool(value: str, *, default: bool) -> bool:
@@ -30,18 +31,30 @@ class CatalogBackend:
         self.repo_root = repo_root.resolve()
         self.loader = CatalogLoader(repo_root=self.repo_root, default_roots=default_roots)
         self.probe = ServiceStatusProbe(
-            timeout_seconds=float(os.environ.get("OMNI_WEBUI_CATALOG_STATUS_TIMEOUT", "2.0")),
-            max_parallel=int(os.environ.get("OMNI_WEBUI_CATALOG_STATUS_PARALLEL", "8")),
+            timeout_seconds=float(
+                os.environ.get(
+                    "OMNI_WEBUI_CATALOG_STATUS_TIMEOUT", str(DEFAULT_CATALOG_STATUS_TIMEOUT_S)
+                )
+            ),
+            max_parallel=int(
+                os.environ.get(
+                    "OMNI_WEBUI_CATALOG_STATUS_PARALLEL", str(DEFAULT_CATALOG_STATUS_PARALLEL)
+                )
+            ),
         )
 
         self.auto_reload = _as_bool(os.environ.get("OMNI_WEBUI_CATALOG_AUTO_RELOAD", "1"), default=True)
         self.status_ttl_seconds = max(
             0.0,
-            float(os.environ.get("OMNI_WEBUI_CATALOG_STATUS_TTL_SECONDS", "3.0")),
+            float(
+                os.environ.get(
+                    "OMNI_WEBUI_CATALOG_STATUS_TTL_SECONDS", str(DEFAULT_CATALOG_STATUS_TTL_S)
+                )
+            ),
         )
 
         backend_host = (urlparse(backend_url).hostname or "").strip().lower()
-        default_hosts = ["127.0.0.1", "localhost", "::1"]
+        default_hosts = list(DEFAULT_PROXY_ALLOWED_HOSTS)
         if backend_host:
             default_hosts.append(backend_host)
         raw_hosts = (os.environ.get("OMNI_WEBUI_CATALOG_ALLOWED_HOSTS") or "").strip()
@@ -332,8 +345,6 @@ class CatalogBackend:
     def _enforce_host_allowlist(self) -> None:
         if not self._snapshot:
             return
-        if self.allowed_hosts == ["*"]:
-            return
 
         for service in self._snapshot.services.values():
             if self._is_service_allowed(service.base_url):
@@ -343,12 +354,7 @@ class CatalogBackend:
             )
 
     def _is_service_allowed(self, base_url: str) -> bool:
-        if self.allowed_hosts == ["*"]:
-            return True
-        hostname = (urlparse(base_url).hostname or "").strip().lower()
-        if not hostname:
-            return False
-        return hostname in self.allowed_hosts
+        return is_target_allowed(base_url, self.allowed_hosts)
 
     def _issue_for_blocked_host(self, base_url: str, source: str, service_id: str):
         allow_desc = ",".join(self.allowed_hosts)
@@ -362,3 +368,9 @@ class CatalogBackend:
                 f"(allowed: {allow_desc})"
             ),
         )
+from omni_flow.deploy.webui.defaults import (
+    DEFAULT_CATALOG_STATUS_PARALLEL,
+    DEFAULT_CATALOG_STATUS_TIMEOUT_S,
+    DEFAULT_CATALOG_STATUS_TTL_S,
+    DEFAULT_PROXY_ALLOWED_HOSTS,
+)

@@ -8,10 +8,14 @@ from typing import Any, Dict, List, Mapping, Sequence
 import torch
 
 from omni_flow.compute_flow.encoder.vision_encoder.base import (
+    IMAGE_GRID_THW_KEY,
+    VIDEO_GRID_THW_KEY,
     VisionEncoderBatch,
     VisionEncoderHook,
     VisionEncoderResult,
+    merged_token_lengths,
     split_by_lengths,
+    split_main_and_deepstack,
 )
 from omni_flow.compute_flow.encoder.output import declare_output
 from omni_flow.compute_flow.encoder.vision_encoder.image_io import load_image
@@ -19,8 +23,8 @@ from omni_flow.compute_flow.encoder.vision_encoder.registry import (
     register_vision_encoder_hook,
 )
 from omni_flow.compute_flow.encoder.vision_encoder.video_io import (
-    SGLangQwenVideoPreprocessor,
-    qwen_media_options,
+    VideoSamplingPreprocessor,
+    normalize_media_sampling_options,
 )
 from omni_flow.compute_flow.utils.modeling import (
     PackedSequenceMetadata,
@@ -32,9 +36,7 @@ from omni_flow.examples.qwen3_vl.role_impl.qwen3_vl_vision import (
 )
 from omni_flow.utils import logging
 
-DEEPSTACK_EMBEDS_KEY = "input_deepstack_embeds"
-IMAGE_GRID_THW_KEY = "image_grid_thw"
-VIDEO_GRID_THW_KEY = "video_grid_thw"
+from omni_flow.examples.qwen3_vl.role_impl.config import DEEPSTACK_EMBEDS_KEY
 logger = logging.getLogger(__name__)
 
 
@@ -43,34 +45,7 @@ class _PreparedQwen3VLItem:
     pixel_values: torch.Tensor
     grid_thw: torch.Tensor
     modality: str
-
-
-def merged_token_lengths(grid_thw: torch.Tensor, spatial_merge_size: int) -> torch.Tensor:
-    """Return post-merger token counts for each Qwen image/video item."""
-
-    grid = torch.as_tensor(grid_thw, dtype=torch.long).reshape(-1, 3)
-    divisor = int(spatial_merge_size) ** 2
-    raw = grid.prod(dim=1)
-    if torch.any(raw % divisor):
-        raise ValueError(
-            f"grid_thw must be divisible by spatial_merge_size^2={divisor}: "
-            f"{grid.tolist()}"
-        )
-    return raw // divisor
-
-
-def split_main_and_deepstack(
-    embedding: torch.Tensor, *, hidden_size: int, deepstack_count: int
-) -> tuple[torch.Tensor, torch.Tensor]:
-    """Split ``[main, deepstack_0, ...]`` along the packed last dimension."""
-
-    expected = int(hidden_size) * (1 + int(deepstack_count))
-    if embedding.ndim != 2 or int(embedding.shape[1]) != expected:
-        raise ValueError(
-            f"Qwen3-VL output must be [tokens,{expected}], got "
-            f"{tuple(embedding.shape)}"
-        )
-    return embedding[:, :hidden_size], embedding[:, hidden_size:]
+    token_ids: torch.Tensor | None = None
 
 
 @register_vision_encoder_hook("qwen3_vl", "qwen3-vl")
@@ -83,19 +58,20 @@ class Qwen3VLVisionEncoderHook(VisionEncoderHook):
     """
 
     model_family = "qwen3_vl"
+    media_payload_type = "bytes"
     supported_processor_accelerators = ("cuda",)
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
-        if self.device.type != "cuda":
-            raise RuntimeError("Qwen3-VL vision encoder requires CUDA")
+        if self.device.type == "cpu":
+            raise RuntimeError("Qwen3-VL vision encoder requires an accelerator device")
         if int(self.config.get("tp_size", 1)) != 1:
             raise ValueError(
                 "BatchedVisionEncoderRole currently owns one GPU; qwen3_vl tp_size must be 1"
             )
 
         self.processor, self.visual, vision_config = self._build_runtime()
-        self.video_preprocessor = SGLangQwenVideoPreprocessor.create()
+        self.video_preprocessor = VideoSamplingPreprocessor.create()
         logger.info(
             "[Qwen3VL.vision_load] video_backend=%s",
             self.video_preprocessor.backend,
@@ -111,14 +87,14 @@ class Qwen3VLVisionEncoderHook(VisionEncoderHook):
         from transformers import AutoConfig, AutoProcessor
         from omni_flow.compute_flow.utils.modeling import TensorParallelContext
 
-        torch.cuda.set_device(self.device)
+        self.activate_device()
         trust_remote_code = bool(self.config.get("trust_remote_code", True))
         full_config = AutoConfig.from_pretrained(
             self.model_path, trust_remote_code=trust_remote_code
         )
         vision_config = full_config.vision_config
         attention_backend = str(self.config.get("attention_backend", "sdpa"))
-        tp_context = TensorParallelContext.from_torch_distributed()
+        tp_context = self.model_parallel_context
         load_info: dict[str, Any] = {}
 
         def build_visual() -> Qwen3VLVisionModel:
@@ -164,7 +140,7 @@ class Qwen3VLVisionEncoderHook(VisionEncoderHook):
 
     @staticmethod
     def _processor_options(options: Mapping[str, Any]) -> Dict[str, Any]:
-        return qwen_media_options(options)
+        return normalize_media_sampling_options(options)
 
     def prepare(self, payload: Any, options: Mapping[str, Any]) -> _PreparedQwen3VLItem:
         modality = str(options.get("modality", "image"))
@@ -198,6 +174,11 @@ class Qwen3VLVisionEncoderHook(VisionEncoderHook):
             ),
             grid_thw=torch.as_tensor(grid, dtype=torch.int32).reshape(-1, 3).cpu(),
             modality=modality,
+            token_ids=(
+                torch.as_tensor(processed["input_ids"], dtype=torch.int64)
+                .reshape(-1).cpu().contiguous()
+                if modality == "video" else None
+            ),
         )
 
     def collate(self, prepared: Sequence[_PreparedQwen3VLItem]) -> VisionEncoderBatch:
@@ -248,6 +229,7 @@ class Qwen3VLVisionEncoderHook(VisionEncoderHook):
             metadata={
                 "grid_thw_cpu": grids,
                 "modalities": [item.modality for item in prepared],
+                "token_layouts": [item.token_ids for item in prepared],
                 "sequence_lengths": sequence_metadata.sequence_lengths,
                 "pixel_shape": tuple(pixels.shape),
                 "pixel_dtype": str(pixels.dtype),
@@ -319,6 +301,13 @@ class Qwen3VLVisionEncoderHook(VisionEncoderHook):
                         if modalities[index] == "image"
                         else VIDEO_GRID_THW_KEY
                     ): grids[index : index + 1].to("cpu"),
+                    **({
+                        "modality_token_ids": batch.metadata["token_layouts"][index],
+                        # Entry's single video pad is enclosed by one vision
+                        # start/end pair. Replace that pair with the processor's
+                        # complete timestamped, per-frame token sequence.
+                        "modality_source_context": torch.tensor([1, 1], dtype=torch.int64),
+                    } if modalities[index] == "video" else {}),
                 },
                 metadata={
                     "modality": modalities[index],

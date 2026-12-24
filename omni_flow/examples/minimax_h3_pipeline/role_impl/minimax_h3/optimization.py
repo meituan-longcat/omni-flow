@@ -7,19 +7,19 @@ from typing import Any, Mapping
 
 import torch
 
-from omni_flow.compute_flow.diffusion_v2.config import (
+from omni_flow.compute_flow.diffusion.config import (
     CompileConfig,
     OffloadConfig,
     OffloadMode,
     QuantizationConfig,
 )
-from omni_flow.compute_flow.diffusion_v2.runtime.compile import CUDAGraphBucketRunner
-from omni_flow.compute_flow.diffusion_v2.runtime.offload import (
+from omni_flow.compute_flow.utils.compile import CUDAGraphBucketRunner
+from omni_flow.compute_flow.diffusion.runtime.offload import (
     LayerOffloadController,
     ModuleOffloadController,
     OffloadReport,
 )
-from omni_flow.compute_flow.diffusion_v2.runtime.quantization import (
+from omni_flow.compute_flow.diffusion.runtime.quantization import (
     QuantizationReport,
     quantize_linear_modules,
 )
@@ -37,8 +37,11 @@ class H3CUDAGraphDenoiser:
     def __init__(self, denoiser: Any, config: CompileConfig) -> None:
         if not callable(denoiser):
             raise TypeError("H3 CUDA Graph denoiser must be callable")
+        from omni_flow.compute_flow.utils.modeling.storage_policy import require_static_storage
+        require_static_storage(denoiser)
         self.denoiser = denoiser
         self.runner = CUDAGraphBucketRunner(config)
+        self._storage_signature = None
 
     @property
     def num_layers(self) -> int:
@@ -145,6 +148,13 @@ class H3CUDAGraphDenoiser:
             )
             return output.video, output.audio
 
+        from omni_flow.compute_flow.utils.modeling.regions import _storage_signature
+        from omni_flow.compute_flow.utils.modeling.storage_policy import require_static_storage
+        require_static_storage(self.denoiser)
+        signature = _storage_signature(self.denoiser)
+        if self._storage_signature is not None and signature != self._storage_signature:
+            self.runner.clear()
+        self._storage_signature = signature
         video, audio = self.runner.run(key, tensors, forward)
         return H3NativeOutput(video, audio)
 

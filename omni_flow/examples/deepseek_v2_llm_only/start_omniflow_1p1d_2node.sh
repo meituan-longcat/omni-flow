@@ -8,7 +8,7 @@
 # 使用流程:
 #   # 1) 在两台机器上 export 共同环境
 #   export OMNI_FLOW_MODEL_ROOT=/path/to/DeepSeek-V2-Lite
-#   export OMNI_FLOW_IB_DEVICE=mlx5_7      # 视机器改
+#   # RDMA NIC 自动探测，可选用 OMNI_FLOW_IB_DEVICE 覆盖
 #   export RAY_HEAD_IP=10.10.10.10         # head 机 IP
 #
 #   # 2) 起 Ray 集群
@@ -27,7 +27,7 @@
 #
 # 环境变量:
 #   OMNI_FLOW_MODEL_ROOT   模型路径 (必填, 透传给 config.yaml)
-#   OMNI_FLOW_IB_DEVICE    RDMA NIC, 默认 mlx5_7
+#   OMNI_FLOW_IB_DEVICE    RDMA NIC，可选覆盖；默认由运行节点自动探测
 #   RAY_HEAD_IP            head 机 IP (worker 加入时必填)
 #   RAY_PORT               默认 6380
 #   NUM_GPUS               每机 GPU 数, 默认 4 (start_ray_cluster.sh 内部使用)
@@ -39,7 +39,6 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
 EXAMPLE_DIR="${PROJECT_ROOT}/omni_flow/examples/deepseek_v2_llm_only"
 
-export OMNI_FLOW_IB_DEVICE="${OMNI_FLOW_IB_DEVICE:-mlx5_7}"
 export RAY_PORT="${RAY_PORT:-6380}"
 export NUM_GPUS="${NUM_GPUS:-4}"
 
@@ -56,7 +55,6 @@ fi
 
 echo "==== [omniflow-2node] MODE=${MODE}"
 echo "==== [omniflow-2node] MODEL_ROOT=${OMNI_FLOW_MODEL_ROOT:-<unset>}"
-echo "==== [omniflow-2node] IB_DEVICE=${OMNI_FLOW_IB_DEVICE}"
 echo "==== [omniflow-2node] RAY_HEAD_IP=${RAY_HEAD_IP:-<unset>}  RAY_PORT=${RAY_PORT}"
 echo "==== [omniflow-2node] LOG_FILE=${LOG_FILE}"
 

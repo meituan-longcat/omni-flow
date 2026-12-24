@@ -27,31 +27,25 @@ def test_ci_preflight_reserves_tmp_plasma_and_runtime_headroom():
     assert node["resources"]["shared_memory_gb"] == 9
 
 
-def test_decoder_token_budget_covers_the_default_perf_concurrency():
+def test_decoder_kv_capacity_is_profiled_from_available_memory():
     config = _load_yaml("config.yaml")
     backend = config["decoder"]["backend_params"]
-
-    encoder_tokens = 1500
-    decoder_prefix_tokens = 4
-    default_concurrency = 8
-    per_request_tokens = (
-        encoder_tokens + decoder_prefix_tokens + backend["default_max_new_tokens"]
-    )
-    assert backend["max_total_tokens"] >= default_concurrency * per_request_tokens
+    assert "max_total_tokens" not in backend
+    assert backend["mem_fraction_static"] == 0.72
 
 
 def test_perf_contract_keeps_warmup_and_structured_asr_metrics():
     manifest = _load_yaml("ci/ci.yaml")
-    suite = next(item for item in manifest["suites"] if item["id"] == "asr_perf")
+    suite = next(item for item in manifest["suites"] if item["id"] == "asr_quality")
     run = suite["runs"][0]
     performance = run["performance"]
 
-    assert '--warmup "${WHISPER_ASR_CI_PERF_WARMUP:-4}"' in run["command"]
-    assert performance["warmup"]["minimum_successes"] == 4
+    assert '--prewarmup "${WHISPER_ASR_CI_PERF_WARMUP:-8}"' in run["command"]
+    assert performance["warmup"]["minimum_successes"] == 8
     assert {
-        "output_tokens",
-        "ttft_ms",
-        "tpot_ms",
+        "output_text_characters",
+        "success_rate",
+        "audio_rtf_coverage",
         "audio_rtf",
     } <= performance["metrics"].keys()
     assert {

@@ -434,6 +434,59 @@ def test_deployment_content_hash_is_not_exposed_as_baseline_identity(tmp_path):
     assert release_key == baseline_key(first)
 
 
+def test_existing_baseline_comparison_does_not_require_model_revision(tmp_path):
+    manifest = Manifest.model_validate(
+        {
+            "name": "comparison-model",
+            "runtime": {
+                "accelerator_cleanup": False,
+                "model_revision": "unconfigured",
+            },
+            "deployments": {
+                "local": {
+                    "managed_redis": False,
+                    "nodes": [{"id": "service", "start": "true"}],
+                }
+            },
+            "suites": [
+                {
+                    "id": "perf",
+                    "trigger": "nightly",
+                    "level": "perf",
+                    "deployment": "local",
+                    "runs": [{"id": "load", "command": "true"}],
+                }
+            ],
+        }
+    )
+    context = RunContext(
+        "comparison", tmp_path / "artifacts", manifest.name, "local", "perf"
+    )
+    plan = build_execution_plan(manifest, "perf").suites[0]
+    inventory = {
+        "service": NodeBinding("service", "localhost", str(tmp_path), transport="local")
+    }
+
+    comparison = SuiteRunner(
+        manifest,
+        context,
+        baseline_root=tmp_path / "baselines",
+        baseline_mode="compare",
+    )
+    assert comparison._baseline_dimensions(plan, inventory)["model_revision"] == (
+        "unconfigured"
+    )
+
+    capture = SuiteRunner(
+        manifest,
+        context,
+        baseline_root=tmp_path / "baselines",
+        baseline_mode="capture",
+    )
+    with pytest.raises(ValueError, match="capture/update requires"):
+        capture._baseline_dimensions(plan, inventory)
+
+
 def test_deepseek_manifest_pins_shm_deployment_identity_and_gsm8k(
     tmp_path, monkeypatch
 ):
@@ -445,6 +498,8 @@ def test_deepseek_manifest_pins_shm_deployment_identity_and_gsm8k(
     assert local_pd.nodes[0].resources.shared_memory_gb == 7
     assert single.identity_files[-1].endswith("resource.yaml")
     assert local_pd.identity_files[-1].endswith("resource_1node.yaml")
+    assert local_pd.required_environment == []
+    assert "IB_DEVICE=" not in local_pd.nodes[0].start
     assert any(
         path.endswith("resource_pd.yaml") for path in remote_pd.identity_files
     )
@@ -489,3 +544,28 @@ def test_deepseek_manifest_pins_shm_deployment_identity_and_gsm8k(
     )
     assert "configuration" not in dimensions
     assert "deployment_identity" not in dimensions
+
+
+@pytest.mark.parametrize('platforms,expected', [
+    (['cpu'], 'cpu'), (['gpu'], 'gpu'), (['gpu', 'cpu'], 'gpu'),
+    (['npu', 'cpu'], 'npu'), (['gpu', 'npu', 'cpu'], 'gpu+npu'),
+])
+def test_cpu_gateway_preserves_accelerator_baseline_and_full_placement(tmp_path, platforms, expected):
+    nodes = [{'id': f'node{i}', 'start': 'true', 'resources': {
+        'accelerator_type': platform, 'accelerator_count': int(platform != 'cpu'),
+    }} for i, platform in enumerate(platforms)]
+    manifest = Manifest.model_validate({
+        'name': 'gateway-platform',
+        'runtime': {'accelerator_cleanup': False, 'model_revision': 'fixed'},
+        'deployments': {'local': {'managed_redis': False, 'nodes': nodes}},
+        'suites': [{'id': 'quality', 'trigger': 'pr', 'level': 'quality',
+                    'deployment': 'local', 'runs': [{'id': 'case', 'command': 'true'}]}],
+    })
+    runner = SuiteRunner(manifest, RunContext('platform', tmp_path, manifest.name, 'local', 'quality'))
+    plan = build_execution_plan(manifest, 'quality').suites[0]
+    inventory = {node['id']: NodeBinding(node['id'], 'localhost', str(tmp_path), transport='local')
+                 for node in nodes}
+    dimensions = runner._baseline_dimensions(plan, inventory)
+    assert dimensions['platform'] == expected
+    assert [device['platform'] for device in dimensions['devices']] == platforms
+    assert len(dimensions['devices']) == len(nodes)

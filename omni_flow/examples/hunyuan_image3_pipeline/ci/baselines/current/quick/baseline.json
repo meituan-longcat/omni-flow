@@ -1,0 +1,955 @@
+{
+  "accuracy": {
+    "complete": true,
+    "kind": "absolute_and_judge_scores",
+    "scores": [
+      {
+        "artifact": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-c8-20260902-r1.hunyuan_image3_e2e-local-47c313094e/cases/hunyuan_image3_e2e/local/perf/benchmark_performance/gsm8k_c4/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 1,
+        "blocking": true,
+        "error": null,
+        "kind": "direct_score",
+        "metric": "gsm8k_score",
+        "model": "hunyuan_image3_e2e",
+        "passed": true,
+        "run_id": "gsm8k_c4",
+        "run_instance_id": "benchmark_performance.gsm8k_c4.001",
+        "score": 0.375,
+        "source": "evaluator",
+        "stage_id": "model.hunyuan_image3_e2e.benchmark_performance.490f451416",
+        "suite": "benchmark_performance",
+        "threshold": null
+      },
+      {
+        "artifact": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-c8-20260902-r1.hunyuan_image3_e2e-local-47c313094e/cases/hunyuan_image3_e2e/local/perf/benchmark_performance/realworldqa_c4/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 2,
+        "blocking": true,
+        "error": null,
+        "kind": "direct_score",
+        "metric": "realworldqa_score",
+        "model": "hunyuan_image3_e2e",
+        "passed": true,
+        "run_id": "realworldqa_c4",
+        "run_instance_id": "benchmark_performance.realworldqa_c4.001",
+        "score": 0.6666666666666666,
+        "source": "evaluator",
+        "stage_id": "model.hunyuan_image3_e2e.benchmark_performance.490f451416",
+        "suite": "benchmark_performance",
+        "threshold": null
+      },
+      {
+        "artifact": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-c8-20260902-r1.hunyuan_image3_e2e-local-47c313094e/cases/hunyuan_image3_e2e/local/perf/benchmark_performance/t2i_compbench_c4/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 3,
+        "blocking": true,
+        "error": null,
+        "kind": "vision_judge",
+        "metric": "hunyuan_image3_t2i_compbench_vision",
+        "model": "hunyuan_image3_e2e",
+        "passed": true,
+        "run_id": "t2i_compbench_c4",
+        "run_instance_id": "benchmark_performance.t2i_compbench_c4.001",
+        "score": 1.0,
+        "source": "evaluator",
+        "stage_id": "model.hunyuan_image3_e2e.benchmark_performance.490f451416",
+        "suite": "benchmark_performance",
+        "threshold": null
+      },
+      {
+        "artifact": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-c8-20260902-r1.hunyuan_image3_e2e-local-47c313094e/cases/hunyuan_image3_e2e/local/perf/benchmark_performance/gedit_idea_mixed_c4/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 4,
+        "blocking": true,
+        "error": null,
+        "kind": "vision_judge",
+        "metric": "hunyuan_image3_gedit_idea_vision",
+        "model": "hunyuan_image3_e2e",
+        "passed": true,
+        "run_id": "gedit_idea_mixed_c4",
+        "run_instance_id": "benchmark_performance.gedit_idea_mixed_c4.001",
+        "score": 0.7,
+        "source": "evaluator",
+        "stage_id": "model.hunyuan_image3_e2e.benchmark_performance.490f451416",
+        "suite": "benchmark_performance",
+        "threshold": null
+      },
+      {
+        "artifact": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-c8-20260902-r1.hunyuan_image3_e2e-local-47c313094e/cases/hunyuan_image3_e2e/local/perf/diffusion_v2_generation_ab/text_to_image_c4_distinct/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 5,
+        "blocking": true,
+        "error": null,
+        "kind": "vision_pairwise_judge",
+        "metric": "hunyuan_image3_diffusion_v2_ab",
+        "model": "hunyuan_image3_e2e",
+        "passed": true,
+        "run_id": "text_to_image_c4_distinct",
+        "run_instance_id": "diffusion_v2_generation_ab.text_to_image_c4_distinct.001",
+        "score": 0.5,
+        "source": "evaluator",
+        "stage_id": "model.hunyuan_image3_e2e.diffusion_v2_generation_ab.e5fcedc563",
+        "suite": "diffusion_v2_generation_ab",
+        "threshold": null
+      },
+      {
+        "artifact": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-c8-20260902-r1.hunyuan_image3_e2e-local-47c313094e/cases/hunyuan_image3_e2e/local/perf/diffusion_v2_heterogeneous_ab/mixed_t2i_ti2i_c4/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 6,
+        "blocking": true,
+        "error": null,
+        "kind": "vision_pairwise_judge",
+        "metric": "hunyuan_image3_heterogeneous_diffusion_v2_ab",
+        "model": "hunyuan_image3_e2e",
+        "passed": true,
+        "run_id": "mixed_t2i_ti2i_c4",
+        "run_instance_id": "diffusion_v2_heterogeneous_ab.mixed_t2i_ti2i_c4.001",
+        "score": 0.5,
+        "source": "evaluator",
+        "stage_id": "model.hunyuan_image3_e2e.diffusion_v2_heterogeneous_ab.823728224e",
+        "suite": "diffusion_v2_heterogeneous_ab",
+        "threshold": null
+      }
+    ]
+  },
+  "audio_ab_accuracy": {
+    "applicable": false,
+    "complete": true,
+    "reason": "model does not generate audio"
+  },
+  "completeness": {
+    "benchmark_count": 6,
+    "performance_metric_count": 28,
+    "quality_score_count": 6,
+    "unexecuted_benchmark_count": 0
+  },
+  "hardware": {
+    "accelerator_count": 2,
+    "accelerator_model": "NVIDIA H20-3e",
+    "platform": "gpu",
+    "topology": "local"
+  },
+  "kind": "complete_current_model_baseline",
+  "model": "hunyuan_image3_e2e",
+  "model_revision": "2ec2c78bee7d4b94157341fba86c4c2c7b1858b2",
+  "performance": {
+    "complete": true,
+    "kind": "all_aggregate_metrics",
+    "metrics": [
+      {
+        "artifact": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-c8-20260902-r1.hunyuan_image3_e2e-local-47c313094e/aggregate/benchmark_performance/performance/gsm8k_c4.json",
+        "baseline_key": "hunyuan_image3_e2e--gpu--local--quick--performance--benchmark_performance--gsm8k_c4",
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "completion_rate",
+        "model": "hunyuan_image3_e2e",
+        "regressed": false,
+        "run_id": "gsm8k_c4",
+        "stage_id": "model.hunyuan_image3_e2e.benchmark_performance.490f451416",
+        "statistics": {
+          "count": 1,
+          "max": 1.0,
+          "mean": 1.0,
+          "min": 1.0,
+          "p50": 1.0,
+          "p95": 1.0,
+          "p99": 1.0,
+          "value": 1.0
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-c8-20260902-r1.hunyuan_image3_e2e-local-47c313094e/aggregate/benchmark_performance/performance/gsm8k_c4.json",
+        "baseline_key": "hunyuan_image3_e2e--gpu--local--quick--performance--benchmark_performance--gsm8k_c4",
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "output_throughput_tokens_s",
+        "model": "hunyuan_image3_e2e",
+        "regressed": false,
+        "run_id": "gsm8k_c4",
+        "stage_id": "model.hunyuan_image3_e2e.benchmark_performance.490f451416",
+        "statistics": {
+          "count": 1,
+          "max": 2.302957593902913,
+          "mean": 2.302957593902913,
+          "min": 2.302957593902913,
+          "p50": 2.302957593902913,
+          "p95": 2.302957593902913,
+          "p99": 2.302957593902913,
+          "value": 2.302957593902913
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-c8-20260902-r1.hunyuan_image3_e2e-local-47c313094e/aggregate/benchmark_performance/performance/gsm8k_c4.json",
+        "baseline_key": "hunyuan_image3_e2e--gpu--local--quick--performance--benchmark_performance--gsm8k_c4",
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "output_tokens",
+        "model": "hunyuan_image3_e2e",
+        "regressed": false,
+        "run_id": "gsm8k_c4",
+        "stage_id": "model.hunyuan_image3_e2e.benchmark_performance.490f451416",
+        "statistics": {
+          "avg": 6.75,
+          "count": 8,
+          "max": 10.0,
+          "min": 5.0,
+          "p50": 6.5,
+          "p95": 9.299999999999999,
+          "p99": 9.86,
+          "unit": "tokens"
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-c8-20260902-r1.hunyuan_image3_e2e-local-47c313094e/aggregate/benchmark_performance/performance/gsm8k_c4.json",
+        "baseline_key": "hunyuan_image3_e2e--gpu--local--quick--performance--benchmark_performance--gsm8k_c4",
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "request_duration_ms",
+        "model": "hunyuan_image3_e2e",
+        "regressed": false,
+        "run_id": "gsm8k_c4",
+        "stage_id": "model.hunyuan_image3_e2e.benchmark_performance.490f451416",
+        "statistics": {
+          "avg": 11401.464625,
+          "count": 8,
+          "max": 18192.35,
+          "min": 3020.368,
+          "p50": 11598.283,
+          "p95": 16416.148649999996,
+          "p99": 17837.109729999996
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-c8-20260902-r1.hunyuan_image3_e2e-local-47c313094e/aggregate/benchmark_performance/performance/gsm8k_c4.json",
+        "baseline_key": "hunyuan_image3_e2e--gpu--local--quick--performance--benchmark_performance--gsm8k_c4",
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "request_throughput_rps",
+        "model": "hunyuan_image3_e2e",
+        "regressed": false,
+        "run_id": "gsm8k_c4",
+        "stage_id": "model.hunyuan_image3_e2e.benchmark_performance.490f451416",
+        "statistics": {
+          "count": 1,
+          "max": 0.3411789028004316,
+          "mean": 0.3411789028004316,
+          "min": 0.3411789028004316,
+          "p50": 0.3411789028004316,
+          "p95": 0.3411789028004316,
+          "p99": 0.3411789028004316,
+          "value": 0.3411789028004316
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-c8-20260902-r1.hunyuan_image3_e2e-local-47c313094e/aggregate/benchmark_performance/performance/gsm8k_c4.json",
+        "baseline_key": "hunyuan_image3_e2e--gpu--local--quick--performance--benchmark_performance--gsm8k_c4",
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "tpot_ms",
+        "model": "hunyuan_image3_e2e",
+        "regressed": false,
+        "run_id": "gsm8k_c4",
+        "stage_id": "model.hunyuan_image3_e2e.benchmark_performance.490f451416",
+        "statistics": {
+          "avg": 646.7355,
+          "count": 8,
+          "max": 2148.97,
+          "min": 144.356,
+          "p50": 401.2905,
+          "p95": 1758.2362999999991,
+          "p99": 2070.823259999999,
+          "unit": "ms/token"
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-c8-20260902-r1.hunyuan_image3_e2e-local-47c313094e/aggregate/benchmark_performance/performance/gsm8k_c4.json",
+        "baseline_key": "hunyuan_image3_e2e--gpu--local--quick--performance--benchmark_performance--gsm8k_c4",
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "ttft_ms",
+        "model": "hunyuan_image3_e2e",
+        "regressed": false,
+        "run_id": "gsm8k_c4",
+        "stage_id": "model.hunyuan_image3_e2e.benchmark_performance.490f451416",
+        "statistics": {
+          "avg": 7788.775250000001,
+          "count": 8,
+          "max": 15538.448,
+          "min": 2303.047,
+          "p50": 8116.3865000000005,
+          "p95": 14386.454149999998,
+          "p99": 15308.049229999999,
+          "unit": "ms"
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-c8-20260902-r1.hunyuan_image3_e2e-local-47c313094e/aggregate/benchmark_performance/performance/realworldqa_c4.json",
+        "baseline_key": "hunyuan_image3_e2e--gpu--local--quick--performance--benchmark_performance--realworldqa_c4",
+        "benchmark_orders": [
+          2
+        ],
+        "blocking_regressed": false,
+        "metric": "completion_rate",
+        "model": "hunyuan_image3_e2e",
+        "regressed": false,
+        "run_id": "realworldqa_c4",
+        "stage_id": "model.hunyuan_image3_e2e.benchmark_performance.490f451416",
+        "statistics": {
+          "count": 1,
+          "max": 1.0,
+          "mean": 1.0,
+          "min": 1.0,
+          "p50": 1.0,
+          "p95": 1.0,
+          "p99": 1.0,
+          "value": 1.0
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-c8-20260902-r1.hunyuan_image3_e2e-local-47c313094e/aggregate/benchmark_performance/performance/realworldqa_c4.json",
+        "baseline_key": "hunyuan_image3_e2e--gpu--local--quick--performance--benchmark_performance--realworldqa_c4",
+        "benchmark_orders": [
+          2
+        ],
+        "blocking_regressed": false,
+        "metric": "output_throughput_tokens_s",
+        "model": "hunyuan_image3_e2e",
+        "regressed": false,
+        "run_id": "realworldqa_c4",
+        "stage_id": "model.hunyuan_image3_e2e.benchmark_performance.490f451416",
+        "statistics": {
+          "count": 1,
+          "max": 3.2901858234565564,
+          "mean": 3.2901858234565564,
+          "min": 3.2901858234565564,
+          "p50": 3.2901858234565564,
+          "p95": 3.2901858234565564,
+          "p99": 3.2901858234565564,
+          "value": 3.2901858234565564
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-c8-20260902-r1.hunyuan_image3_e2e-local-47c313094e/aggregate/benchmark_performance/performance/realworldqa_c4.json",
+        "baseline_key": "hunyuan_image3_e2e--gpu--local--quick--performance--benchmark_performance--realworldqa_c4",
+        "benchmark_orders": [
+          2
+        ],
+        "blocking_regressed": false,
+        "metric": "output_tokens",
+        "model": "hunyuan_image3_e2e",
+        "regressed": false,
+        "run_id": "realworldqa_c4",
+        "stage_id": "model.hunyuan_image3_e2e.benchmark_performance.490f451416",
+        "statistics": {
+          "avg": 21.0,
+          "count": 6,
+          "max": 61.0,
+          "min": 3.0,
+          "p50": 5.0,
+          "p95": 58.0,
+          "p99": 60.400000000000006,
+          "unit": "tokens"
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-c8-20260902-r1.hunyuan_image3_e2e-local-47c313094e/aggregate/benchmark_performance/performance/realworldqa_c4.json",
+        "baseline_key": "hunyuan_image3_e2e--gpu--local--quick--performance--benchmark_performance--realworldqa_c4",
+        "benchmark_orders": [
+          2
+        ],
+        "blocking_regressed": false,
+        "metric": "request_duration_ms",
+        "model": "hunyuan_image3_e2e",
+        "regressed": false,
+        "run_id": "realworldqa_c4",
+        "stage_id": "model.hunyuan_image3_e2e.benchmark_performance.490f451416",
+        "statistics": {
+          "avg": 11294.593333333332,
+          "count": 6,
+          "max": 20788.009,
+          "min": 2799.648,
+          "p50": 11168.1345,
+          "p95": 19066.426,
+          "p99": 20443.6924
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-c8-20260902-r1.hunyuan_image3_e2e-local-47c313094e/aggregate/benchmark_performance/performance/realworldqa_c4.json",
+        "baseline_key": "hunyuan_image3_e2e--gpu--local--quick--performance--benchmark_performance--realworldqa_c4",
+        "benchmark_orders": [
+          2
+        ],
+        "blocking_regressed": false,
+        "metric": "request_throughput_rps",
+        "model": "hunyuan_image3_e2e",
+        "regressed": false,
+        "run_id": "realworldqa_c4",
+        "stage_id": "model.hunyuan_image3_e2e.benchmark_performance.490f451416",
+        "statistics": {
+          "count": 1,
+          "max": 0.15667551540269317,
+          "mean": 0.15667551540269317,
+          "min": 0.15667551540269317,
+          "p50": 0.15667551540269317,
+          "p95": 0.15667551540269317,
+          "p99": 0.15667551540269317,
+          "value": 0.15667551540269317
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-c8-20260902-r1.hunyuan_image3_e2e-local-47c313094e/aggregate/benchmark_performance/performance/realworldqa_c4.json",
+        "baseline_key": "hunyuan_image3_e2e--gpu--local--quick--performance--benchmark_performance--realworldqa_c4",
+        "benchmark_orders": [
+          2
+        ],
+        "blocking_regressed": false,
+        "metric": "tpot_ms",
+        "model": "hunyuan_image3_e2e",
+        "regressed": false,
+        "run_id": "realworldqa_c4",
+        "stage_id": "model.hunyuan_image3_e2e.benchmark_performance.490f451416",
+        "statistics": {
+          "avg": 120.76933333333334,
+          "count": 6,
+          "max": 185.146,
+          "min": 80.261,
+          "p50": 113.47749999999999,
+          "p95": 175.54375,
+          "p99": 183.22555,
+          "unit": "ms/token"
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-c8-20260902-r1.hunyuan_image3_e2e-local-47c313094e/aggregate/benchmark_performance/performance/realworldqa_c4.json",
+        "baseline_key": "hunyuan_image3_e2e--gpu--local--quick--performance--benchmark_performance--realworldqa_c4",
+        "benchmark_orders": [
+          2
+        ],
+        "blocking_regressed": false,
+        "metric": "ttft_ms",
+        "model": "hunyuan_image3_e2e",
+        "regressed": false,
+        "run_id": "realworldqa_c4",
+        "stage_id": "model.hunyuan_image3_e2e.benchmark_performance.490f451416",
+        "statistics": {
+          "avg": 8684.402833333334,
+          "count": 6,
+          "max": 20544.433,
+          "min": 2580.285,
+          "p50": 7012.879999999999,
+          "p95": 17673.87725,
+          "p99": 19970.32185,
+          "unit": "ms"
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-c8-20260902-r1.hunyuan_image3_e2e-local-47c313094e/aggregate/benchmark_performance/performance/t2i_compbench_c4.json",
+        "baseline_key": "hunyuan_image3_e2e--gpu--local--quick--performance--benchmark_performance--t2i_compbench_c4",
+        "benchmark_orders": [
+          3
+        ],
+        "blocking_regressed": false,
+        "metric": "generated_media_bytes",
+        "model": "hunyuan_image3_e2e",
+        "regressed": false,
+        "run_id": "t2i_compbench_c4",
+        "stage_id": "model.hunyuan_image3_e2e.benchmark_performance.490f451416",
+        "statistics": {
+          "count": 6,
+          "max": 1438100.0,
+          "mean": 1085877.6666666667,
+          "min": 713987.0,
+          "p50": 1051396.0,
+          "p95": 1407187.25,
+          "p99": 1431917.45,
+          "unit": "bytes"
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-c8-20260902-r1.hunyuan_image3_e2e-local-47c313094e/aggregate/benchmark_performance/performance/t2i_compbench_c4.json",
+        "baseline_key": "hunyuan_image3_e2e--gpu--local--quick--performance--benchmark_performance--t2i_compbench_c4",
+        "benchmark_orders": [
+          3
+        ],
+        "blocking_regressed": false,
+        "metric": "request_duration_ms",
+        "model": "hunyuan_image3_e2e",
+        "regressed": false,
+        "run_id": "t2i_compbench_c4",
+        "stage_id": "model.hunyuan_image3_e2e.benchmark_performance.490f451416",
+        "statistics": {
+          "count": 6,
+          "max": 751883.515,
+          "mean": 742695.4423333333,
+          "min": 706947.061,
+          "p50": 748655.1329999999,
+          "p95": 751769.20475,
+          "p99": 751860.65295
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-c8-20260902-r1.hunyuan_image3_e2e-local-47c313094e/aggregate/benchmark_performance/performance/t2i_compbench_c4.json",
+        "baseline_key": "hunyuan_image3_e2e--gpu--local--quick--performance--benchmark_performance--t2i_compbench_c4",
+        "benchmark_orders": [
+          3
+        ],
+        "blocking_regressed": false,
+        "metric": "request_throughput_rps",
+        "model": "hunyuan_image3_e2e",
+        "regressed": false,
+        "run_id": "t2i_compbench_c4",
+        "stage_id": "model.hunyuan_image3_e2e.benchmark_performance.490f451416",
+        "statistics": {
+          "count": 1,
+          "max": 0.007979557044076439,
+          "mean": 0.007979557044076439,
+          "min": 0.007979557044076439,
+          "p50": 0.007979557044076439,
+          "p95": 0.007979557044076439,
+          "p99": 0.007979557044076439,
+          "value": 0.007979557044076439
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-c8-20260902-r1.hunyuan_image3_e2e-local-47c313094e/aggregate/benchmark_performance/performance/t2i_compbench_c4.json",
+        "baseline_key": "hunyuan_image3_e2e--gpu--local--quick--performance--benchmark_performance--t2i_compbench_c4",
+        "benchmark_orders": [
+          3
+        ],
+        "blocking_regressed": false,
+        "metric": "success_rate",
+        "model": "hunyuan_image3_e2e",
+        "regressed": false,
+        "run_id": "t2i_compbench_c4",
+        "stage_id": "model.hunyuan_image3_e2e.benchmark_performance.490f451416",
+        "statistics": {
+          "count": 1,
+          "max": 1.0,
+          "mean": 1.0,
+          "min": 1.0,
+          "p50": 1.0,
+          "p95": 1.0,
+          "p99": 1.0,
+          "value": 1.0
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-c8-20260902-r1.hunyuan_image3_e2e-local-47c313094e/aggregate/benchmark_performance/performance/gedit_idea_mixed_c4.json",
+        "baseline_key": "hunyuan_image3_e2e--gpu--local--quick--performance--benchmark_performance--gedit_idea_mixed_c4",
+        "benchmark_orders": [
+          4
+        ],
+        "blocking_regressed": false,
+        "metric": "generated_media_bytes",
+        "model": "hunyuan_image3_e2e",
+        "regressed": false,
+        "run_id": "gedit_idea_mixed_c4",
+        "stage_id": "model.hunyuan_image3_e2e.benchmark_performance.490f451416",
+        "statistics": {
+          "count": 6,
+          "max": 1793185.0,
+          "mean": 1439982.8333333333,
+          "min": 1127787.0,
+          "p50": 1339590.0,
+          "p95": 1778782.5,
+          "p99": 1790304.5,
+          "unit": "bytes"
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-c8-20260902-r1.hunyuan_image3_e2e-local-47c313094e/aggregate/benchmark_performance/performance/gedit_idea_mixed_c4.json",
+        "baseline_key": "hunyuan_image3_e2e--gpu--local--quick--performance--benchmark_performance--gedit_idea_mixed_c4",
+        "benchmark_orders": [
+          4
+        ],
+        "blocking_regressed": false,
+        "metric": "request_duration_ms",
+        "model": "hunyuan_image3_e2e",
+        "regressed": false,
+        "run_id": "gedit_idea_mixed_c4",
+        "stage_id": "model.hunyuan_image3_e2e.benchmark_performance.490f451416",
+        "statistics": {
+          "count": 6,
+          "max": 764630.612,
+          "mean": 651234.8731666667,
+          "min": 394110.885,
+          "p50": 701421.279,
+          "p95": 764272.1375,
+          "p99": 764558.9171
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-c8-20260902-r1.hunyuan_image3_e2e-local-47c313094e/aggregate/benchmark_performance/performance/gedit_idea_mixed_c4.json",
+        "baseline_key": "hunyuan_image3_e2e--gpu--local--quick--performance--benchmark_performance--gedit_idea_mixed_c4",
+        "benchmark_orders": [
+          4
+        ],
+        "blocking_regressed": false,
+        "metric": "request_throughput_rps",
+        "model": "hunyuan_image3_e2e",
+        "regressed": false,
+        "run_id": "gedit_idea_mixed_c4",
+        "stage_id": "model.hunyuan_image3_e2e.benchmark_performance.490f451416",
+        "statistics": {
+          "count": 1,
+          "max": 0.007845856118469732,
+          "mean": 0.007845856118469732,
+          "min": 0.007845856118469732,
+          "p50": 0.007845856118469732,
+          "p95": 0.007845856118469732,
+          "p99": 0.007845856118469732,
+          "value": 0.007845856118469732
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-c8-20260902-r1.hunyuan_image3_e2e-local-47c313094e/aggregate/benchmark_performance/performance/gedit_idea_mixed_c4.json",
+        "baseline_key": "hunyuan_image3_e2e--gpu--local--quick--performance--benchmark_performance--gedit_idea_mixed_c4",
+        "benchmark_orders": [
+          4
+        ],
+        "blocking_regressed": false,
+        "metric": "success_rate",
+        "model": "hunyuan_image3_e2e",
+        "regressed": false,
+        "run_id": "gedit_idea_mixed_c4",
+        "stage_id": "model.hunyuan_image3_e2e.benchmark_performance.490f451416",
+        "statistics": {
+          "count": 1,
+          "max": 1.0,
+          "mean": 1.0,
+          "min": 1.0,
+          "p50": 1.0,
+          "p95": 1.0,
+          "p99": 1.0,
+          "value": 1.0
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-c8-20260902-r1.hunyuan_image3_e2e-local-47c313094e/aggregate/diffusion_v2_generation_ab/performance.json",
+        "baseline_key": "hunyuan_image3_e2e--gpu--local--quick--performance--diffusion_v2_generation_ab--text_to_image_c4_distinct",
+        "benchmark_orders": [
+          5
+        ],
+        "blocking_regressed": false,
+        "metric": "generated_media_bytes",
+        "model": "hunyuan_image3_e2e",
+        "regressed": false,
+        "run_id": "text_to_image_c4_distinct",
+        "stage_id": "model.hunyuan_image3_e2e.diffusion_v2_generation_ab.e5fcedc563",
+        "statistics": {
+          "count": 4,
+          "max": 1908660.0,
+          "mean": 1600032.75,
+          "min": 1417940.0,
+          "p50": 1536765.5,
+          "p95": 1857754.0499999998,
+          "p99": 1898478.81,
+          "total": 6400131.0,
+          "unit": "bytes"
+        },
+        "suite": "diffusion_v2_generation_ab"
+      },
+      {
+        "artifact": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-c8-20260902-r1.hunyuan_image3_e2e-local-47c313094e/aggregate/diffusion_v2_generation_ab/performance.json",
+        "baseline_key": "hunyuan_image3_e2e--gpu--local--quick--performance--diffusion_v2_generation_ab--text_to_image_c4_distinct",
+        "benchmark_orders": [
+          5
+        ],
+        "blocking_regressed": false,
+        "metric": "request_duration_ms",
+        "model": "hunyuan_image3_e2e",
+        "regressed": false,
+        "run_id": "text_to_image_c4_distinct",
+        "stage_id": "model.hunyuan_image3_e2e.diffusion_v2_generation_ab.e5fcedc563",
+        "statistics": {
+          "count": 4,
+          "max": 492674.6590808034,
+          "mean": 448097.5074041635,
+          "min": 433238.00741136074,
+          "p50": 433238.6815622449,
+          "p95": 483759.3613550067,
+          "p99": 490891.59953564405
+        },
+        "suite": "diffusion_v2_generation_ab"
+      },
+      {
+        "artifact": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-c8-20260902-r1.hunyuan_image3_e2e-local-47c313094e/aggregate/diffusion_v2_generation_ab/performance.json",
+        "baseline_key": "hunyuan_image3_e2e--gpu--local--quick--performance--diffusion_v2_generation_ab--text_to_image_c4_distinct",
+        "benchmark_orders": [
+          5
+        ],
+        "blocking_regressed": false,
+        "metric": "request_throughput_rps",
+        "model": "hunyuan_image3_e2e",
+        "regressed": false,
+        "run_id": "text_to_image_c4_distinct",
+        "stage_id": "model.hunyuan_image3_e2e.diffusion_v2_generation_ab.e5fcedc563",
+        "statistics": {
+          "count": 1,
+          "max": 0.008118741844874943,
+          "mean": 0.008118741844874943,
+          "min": 0.008118741844874943,
+          "p50": 0.008118741844874943,
+          "p95": 0.008118741844874943,
+          "p99": 0.008118741844874943,
+          "value": 0.008118741844874943
+        },
+        "suite": "diffusion_v2_generation_ab"
+      },
+      {
+        "artifact": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-c8-20260902-r1.hunyuan_image3_e2e-local-47c313094e/aggregate/diffusion_v2_heterogeneous_ab/performance.json",
+        "baseline_key": "hunyuan_image3_e2e--gpu--local--quick--performance--diffusion_v2_heterogeneous_ab--mixed_t2i_ti2i_c4",
+        "benchmark_orders": [
+          6
+        ],
+        "blocking_regressed": false,
+        "metric": "generated_media_bytes",
+        "model": "hunyuan_image3_e2e",
+        "regressed": false,
+        "run_id": "mixed_t2i_ti2i_c4",
+        "stage_id": "model.hunyuan_image3_e2e.diffusion_v2_heterogeneous_ab.823728224e",
+        "statistics": {
+          "count": 4,
+          "max": 2205300.0,
+          "mean": 1972983.5,
+          "min": 1647951.0,
+          "p50": 2019341.5,
+          "p95": 2194273.8,
+          "p99": 2203094.76,
+          "total": 7891934.0,
+          "unit": "bytes"
+        },
+        "suite": "diffusion_v2_heterogeneous_ab"
+      },
+      {
+        "artifact": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-c8-20260902-r1.hunyuan_image3_e2e-local-47c313094e/aggregate/diffusion_v2_heterogeneous_ab/performance.json",
+        "baseline_key": "hunyuan_image3_e2e--gpu--local--quick--performance--diffusion_v2_heterogeneous_ab--mixed_t2i_ti2i_c4",
+        "benchmark_orders": [
+          6
+        ],
+        "blocking_regressed": false,
+        "metric": "request_duration_ms",
+        "model": "hunyuan_image3_e2e",
+        "regressed": false,
+        "run_id": "mixed_t2i_ti2i_c4",
+        "stage_id": "model.hunyuan_image3_e2e.diffusion_v2_heterogeneous_ab.823728224e",
+        "statistics": {
+          "count": 4,
+          "max": 824201.3273835182,
+          "mean": 542128.002461046,
+          "min": 425519.9369415641,
+          "p50": 459395.3727595508,
+          "p95": 773923.1329288332,
+          "p99": 814145.6884925812
+        },
+        "suite": "diffusion_v2_heterogeneous_ab"
+      },
+      {
+        "artifact": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-c8-20260902-r1.hunyuan_image3_e2e-local-47c313094e/aggregate/diffusion_v2_heterogeneous_ab/performance.json",
+        "baseline_key": "hunyuan_image3_e2e--gpu--local--quick--performance--diffusion_v2_heterogeneous_ab--mixed_t2i_ti2i_c4",
+        "benchmark_orders": [
+          6
+        ],
+        "blocking_regressed": false,
+        "metric": "request_throughput_rps",
+        "model": "hunyuan_image3_e2e",
+        "regressed": false,
+        "run_id": "mixed_t2i_ti2i_c4",
+        "stage_id": "model.hunyuan_image3_e2e.diffusion_v2_heterogeneous_ab.823728224e",
+        "statistics": {
+          "count": 1,
+          "max": 0.004853061816494063,
+          "mean": 0.004853061816494063,
+          "min": 0.004853061816494063,
+          "p50": 0.004853061816494063,
+          "p95": 0.004853061816494063,
+          "p99": 0.004853061816494063,
+          "value": 0.004853061816494063
+        },
+        "suite": "diffusion_v2_heterogeneous_ab"
+      }
+    ],
+    "source": "examples_summary"
+  },
+  "promotion_eligible": false,
+  "promotion_note": "Complete current quick reference captured from a dirty worktree; a clean protected run must promote it before blocking master CI.",
+  "schema_version": "1.0",
+  "source": {
+    "accuracy": {
+      "examples_summary": {
+        "path": "artifacts/ci/hunyuan-quick-c8-20260902-r1/examples-summary.json",
+        "sha256": "5521b2d8f4492d5cbd227c042c6541a90be6ada9f5cb83dae06777032ce3763d",
+        "size_bytes": 93992
+      },
+      "git_sha": "49cc1f6d66d8e1145e0a9a37ab1fac4f5a129132",
+      "pipeline_verdict": "passed",
+      "run_id": "hunyuan-quick-c8-20260902-r1",
+      "summary": {
+        "path": "artifacts/ci/hunyuan-quick-c8-20260902-r1/summary.json",
+        "sha256": "48d8179ecf0e39639e80b57ce222e593e2b064b062f1b634c31548144a2045cc",
+        "size_bytes": 1563294
+      },
+      "workload_profile": "quick"
+    },
+    "performance": {
+      "examples_summary": {
+        "path": "artifacts/ci/hunyuan-quick-c8-20260902-r1/examples-summary.json",
+        "sha256": "5521b2d8f4492d5cbd227c042c6541a90be6ada9f5cb83dae06777032ce3763d",
+        "size_bytes": 93992
+      },
+      "git_sha": "49cc1f6d66d8e1145e0a9a37ab1fac4f5a129132",
+      "pipeline_verdict": "passed",
+      "run_id": "hunyuan-quick-c8-20260902-r1",
+      "summary": {
+        "path": "artifacts/ci/hunyuan-quick-c8-20260902-r1/summary.json",
+        "sha256": "48d8179ecf0e39639e80b57ce222e593e2b064b062f1b634c31548144a2045cc",
+        "size_bytes": 1563294
+      },
+      "workload_profile": "quick"
+    },
+    "phased": false
+  },
+  "status": "provisional_dirty_reference",
+  "workload_profile": "quick",
+  "workloads": [
+    {
+      "artifact": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-c8-20260902-r1.hunyuan_image3_e2e-local-47c313094e/cases/hunyuan_image3_e2e/local/perf/benchmark_performance/gsm8k_c4/iteration-001/case/case.json",
+      "case_type": "accuracy",
+      "dataset": "gsm8k",
+      "duration_ms": 46560.882329940796,
+      "execution_order": 1,
+      "iteration": 1,
+      "level": "perf",
+      "model": "hunyuan_image3_e2e",
+      "run_id": "gsm8k_c4",
+      "run_instance_id": "benchmark_performance.gsm8k_c4.001",
+      "stage_attempt_order": 1,
+      "stage_id": "model.hunyuan_image3_e2e.benchmark_performance.490f451416",
+      "suite": "benchmark_performance",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-c8-20260902-r1.hunyuan_image3_e2e-local-47c313094e/cases/hunyuan_image3_e2e/local/perf/benchmark_performance/realworldqa_c4/iteration-001/case/case.json",
+      "case_type": "accuracy",
+      "dataset": "realworldqa",
+      "duration_ms": 60218.172550201416,
+      "execution_order": 2,
+      "iteration": 1,
+      "level": "perf",
+      "model": "hunyuan_image3_e2e",
+      "run_id": "realworldqa_c4",
+      "run_instance_id": "benchmark_performance.realworldqa_c4.001",
+      "stage_attempt_order": 1,
+      "stage_id": "model.hunyuan_image3_e2e.benchmark_performance.490f451416",
+      "suite": "benchmark_performance",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-c8-20260902-r1.hunyuan_image3_e2e-local-47c313094e/cases/hunyuan_image3_e2e/local/perf/benchmark_performance/t2i_compbench_c4/iteration-001/case/case.json",
+      "case_type": "accuracy",
+      "dataset": null,
+      "duration_ms": 945232.8772544861,
+      "execution_order": 3,
+      "iteration": 1,
+      "level": "perf",
+      "model": "hunyuan_image3_e2e",
+      "run_id": "t2i_compbench_c4",
+      "run_instance_id": "benchmark_performance.t2i_compbench_c4.001",
+      "stage_attempt_order": 1,
+      "stage_id": "model.hunyuan_image3_e2e.benchmark_performance.490f451416",
+      "suite": "benchmark_performance",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-c8-20260902-r1.hunyuan_image3_e2e-local-47c313094e/cases/hunyuan_image3_e2e/local/perf/benchmark_performance/gedit_idea_mixed_c4/iteration-001/case/case.json",
+      "case_type": "accuracy",
+      "dataset": null,
+      "duration_ms": 1214445.5344676971,
+      "execution_order": 4,
+      "iteration": 1,
+      "level": "perf",
+      "model": "hunyuan_image3_e2e",
+      "run_id": "gedit_idea_mixed_c4",
+      "run_instance_id": "benchmark_performance.gedit_idea_mixed_c4.001",
+      "stage_attempt_order": 1,
+      "stage_id": "model.hunyuan_image3_e2e.benchmark_performance.490f451416",
+      "suite": "benchmark_performance",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-c8-20260902-r1.hunyuan_image3_e2e-local-47c313094e/cases/hunyuan_image3_e2e/local/perf/diffusion_v2_generation_ab/text_to_image_c4_distinct/iteration-001/case/case.json",
+      "case_type": "accuracy",
+      "dataset": null,
+      "duration_ms": 613858.0532073975,
+      "execution_order": 5,
+      "iteration": 1,
+      "level": "perf",
+      "model": "hunyuan_image3_e2e",
+      "run_id": "text_to_image_c4_distinct",
+      "run_instance_id": "diffusion_v2_generation_ab.text_to_image_c4_distinct.001",
+      "stage_attempt_order": 2,
+      "stage_id": "model.hunyuan_image3_e2e.diffusion_v2_generation_ab.e5fcedc563",
+      "suite": "diffusion_v2_generation_ab",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-c8-20260902-r1.hunyuan_image3_e2e-local-47c313094e/cases/hunyuan_image3_e2e/local/perf/diffusion_v2_heterogeneous_ab/mixed_t2i_ti2i_c4/iteration-001/case/case.json",
+      "case_type": "accuracy",
+      "dataset": null,
+      "duration_ms": 947005.9435367584,
+      "execution_order": 6,
+      "iteration": 1,
+      "level": "perf",
+      "model": "hunyuan_image3_e2e",
+      "run_id": "mixed_t2i_ti2i_c4",
+      "run_instance_id": "diffusion_v2_heterogeneous_ab.mixed_t2i_ti2i_c4.001",
+      "stage_attempt_order": 3,
+      "stage_id": "model.hunyuan_image3_e2e.diffusion_v2_heterogeneous_ab.823728224e",
+      "suite": "diffusion_v2_heterogeneous_ab",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    }
+  ]
+}

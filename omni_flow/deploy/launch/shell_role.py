@@ -18,15 +18,16 @@ backend ``model.py`` 派生 RoleImpl，在 ``initialize`` 里读环境变量
 """
 
 import os
+from functools import partial
 import subprocess
 import sys
 import threading
 import time
 from typing import Dict, List, Optional
 
-import ray
-
+from omni_flow.control_flow import native
 from omni_flow.utils import logging
+from omni_flow.utils.cpu_affinity import parse_cpu_list
 
 logger = logging.getLogger('omni_flow.launch.shell_role')
 
@@ -35,6 +36,8 @@ def _is_ready_status_response(resp: object) -> bool:
     """Interpret RoleImpl status replies across protocol generations."""
     if not isinstance(resp, dict):
         return False
+    if resp.get("healthy") is False or resp.get("alive") is False:
+        return False
     status = resp.get("status")
     if isinstance(status, str):
         return status.lower() == "ready"
@@ -42,7 +45,21 @@ def _is_ready_status_response(resp: object) -> bool:
     return resp.get("ready") is True
 
 
-def _child_preexec() -> None:
+def _is_healthy_status_response(resp: object) -> Optional[bool]:
+    """Return explicit False if ``/_role_status_`` reports unhealthy, True if healthy, None if inconclusive."""
+    if not isinstance(resp, dict):
+        return None
+    if resp.get("healthy") is False or resp.get("alive") is False:
+        return False
+    if resp.get("healthy") is True or resp.get("alive") is True:
+        return True
+    status = resp.get("status")
+    if isinstance(status, str) and status.lower() in {"failed", "stopped", "unhealthy"}:
+        return False
+    return True
+
+
+def _child_preexec(affinity=None) -> None:
     """在子进程 fork 后、exec 前执行：让子进程随 ShellRoleActor 进程一起死。
 
     Ray 用 ``ray.kill`` 终止 ShellRoleActor 时只杀 actor 进程本身，Popen
@@ -60,9 +77,12 @@ def _child_preexec() -> None:
         libc.prctl(PR_SET_PDEATHSIG, signal.SIGKILL, 0, 0, 0)
     except Exception:
         pass
+    if affinity is not None:
+        os.sched_setaffinity(0, affinity)
+        if set(os.sched_getaffinity(0)) != affinity:
+            raise RuntimeError("shell role CPU affinity was clamped")
 
 
-@ray.remote
 class ShellRoleActor:
     """脚本启动型 role 的 Ray Actor 保姆。
 
@@ -78,6 +98,7 @@ class ShellRoleActor:
         cwd: Optional[str] = None,
         name: Optional[str] = None,
     ) -> None:
+        native()
         self.role_name = role_name
         self.script_path = script_path
         self.env_vars = dict(env_vars or {})
@@ -98,6 +119,8 @@ class ShellRoleActor:
         self._proc_start_ts = time.time()
         # 一旦经 ZMQ /status 观测到 ready，就缓存下来，之后只依赖进程存活快判。
         self._observed_ready = False
+        self._consecutive_probe_timeouts = 0
+        self._cached_role_addr = None
         # 从注入 env 取 redis 参数与角色名，供 is_alive 查服务发现拿子进程 ip:port。
         self._redis_host = self.env_vars.get("OMNI_FLOW_REDIS_HOST", "127.0.0.1")
         self._redis_port = int(self.env_vars.get("OMNI_FLOW_REDIS_PORT", "6379"))
@@ -116,7 +139,13 @@ class ShellRoleActor:
 
         # 合并环境变量：继承 actor 进程环境 + 框架注入 env_vars
         env = os.environ.copy()
+        for ssh_key in ("SSH_CLIENT", "SSH2_CLIENT"):
+            env.pop(ssh_key, None)
         env.update(self.env_vars)
+        for ssh_key in ("SSH_CLIENT", "SSH2_CLIENT"):
+            env.pop(ssh_key, None)
+        affinity_spec = env.get("OMNI_FLOW_CPU_AFFINITY", "").strip()
+        affinity = parse_cpu_list(affinity_spec) if affinity_spec else None
 
         # 日志文件：与 Python role 一致；显式目录优先，未配置时保持旧路径。
         log_dir = env.get("OMNI_FLOW_LOG_DIR") or (
@@ -133,32 +162,48 @@ class ShellRoleActor:
             f"[ShellRoleActor {role_name}] starting script: {' '.join(cmd)} "
             f"cwd={self.cwd} log={log_file}"
         )
-        try:
-            self._proc = subprocess.Popen(
-                cmd,
-                stdout=self._log_fp,
-                stderr=subprocess.STDOUT,
-                env=env,
-                cwd=self.cwd,
-                preexec_fn=_child_preexec,
-            )
-        except Exception as e:
+        # Linux PR_SET_PDEATHSIG triggers when the spawning thread (not just
+        # process) exits. Spawn Popen inside the long-lived monitor thread so
+        # short-lived ThreadPoolExecutor launch workers exiting do not SIGKILL
+        # the child while keeping parent-process death cleanup intact.
+        spawn_done = threading.Event()
+        spawn_error: list[BaseException] = []
+
+        def _spawn_and_monitor() -> None:
+            try:
+                proc = subprocess.Popen(
+                    cmd,
+                    stdout=self._log_fp,
+                    stderr=subprocess.STDOUT,
+                    env=env,
+                    cwd=self.cwd,
+                    preexec_fn=partial(_child_preexec, affinity),
+                )
+                self._proc = proc
+                self._started = True
+            except BaseException as exc:
+                spawn_error.append(exc)
+                return
+            finally:
+                spawn_done.set()
+            self._monitor()
+
+        self._monitor_thread = threading.Thread(
+            target=_spawn_and_monitor, name=f"shell-role-{role_name}", daemon=True,
+        )
+        self._monitor_thread.start()
+        spawn_done.wait()
+        if spawn_error:
             self._log_fp.close()
+            err = spawn_error[0]
             raise RuntimeError(
                 f"[ShellRoleActor {role_name}] failed to start script "
-                f"'{script_path}': {e}"
-            ) from e
+                f"'{script_path}': {err}"
+            ) from err
 
-        self._started = True
         logger.info(
             f"[ShellRoleActor {role_name}] script started pid={self._proc.pid}"
         )
-
-        # 后台监控线程：子进程退出时记录 exit code
-        self._monitor_thread = threading.Thread(
-            target=self._monitor, name=f"shell-role-{role_name}", daemon=True,
-        )
-        self._monitor_thread.start()
 
     def _monitor(self) -> None:
         proc = self._proc
@@ -179,7 +224,7 @@ class ShellRoleActor:
 
         判活分两段：
           1. **进程死** → 直接 False（``_exit_code`` 非 None / ``poll()`` 非 None），
-             触发框架 GroupRestartMonitor 的单角色重启。快路径，无网络开销。
+             触发框架 GroupRestartMonitor 的整组角色重启。快路径，无网络开销。
           2. **进程活** → 尝试通过 ZMQ ``/status`` 问子进程内 RoleImpl 的真实状态：
              - 已观测到 ready（缓存）→ 直接 True；
              - 查到 ready → 缓存并 True；
@@ -200,6 +245,24 @@ class ShellRoleActor:
 
         # ── 进程活：ZMQ /status 判 ready ──
         if self._observed_ready:
+            healthy = self._query_role_healthy()
+            if healthy is False:
+                logger.error(
+                    f"[ShellRoleActor {self.role_name}] is_alive=False: RoleImpl reported unhealthy on /status"
+                )
+                return False
+            if healthy is True:
+                self._consecutive_probe_timeouts = 0
+                return True
+            timeouts = int(getattr(self, "_consecutive_probe_timeouts", 0)) + 1
+            self._consecutive_probe_timeouts = timeouts
+            max_timeouts = int(getattr(self, "_max_consecutive_probe_timeouts", 3))
+            if timeouts >= max_timeouts:
+                logger.error(
+                    f"[ShellRoleActor {self.role_name}] is_alive=False: RoleImpl /status probe "
+                    f"failed/timed out {timeouts} consecutive times"
+                )
+                return False
             return True
         ready = self._query_role_ready()
         if ready:
@@ -234,23 +297,75 @@ class ShellRoleActor:
             )
             return False
 
+    def _query_role_healthy(self) -> Optional[bool]:
+        """Post-ready lightweight health probe via ZMQ ``/_role_status_``."""
+        try:
+            addr = getattr(self, "_cached_role_addr", None)
+            if addr is None:
+                addr = self._resolve_role_address()
+                if addr is not None:
+                    self._cached_role_addr = addr
+            if addr is None:
+                return None
+            ip, port = addr
+            resp = self._zmq_status_request(ip, port, timeout=3.0)
+            result = _is_healthy_status_response(resp)
+            if result is None:
+                self._cached_role_addr = None
+            return result
+        except Exception as e:
+            self._cached_role_addr = None
+            logger.debug(
+                f"[ShellRoleActor {self.role_name}] _query_role_healthy error: {e}"
+            )
+            return None
+
     def _resolve_role_address(self):
         """从 Redis 服务发现查本角色任一存活实例的 (ip, port)。查不到返回 None。"""
-        from omni_flow.control_flow.discovery.register import ServiceRegistry
+        from omni_flow.control_flow._native import NativeServiceRegistry as ServiceRegistry
 
-        reg = ServiceRegistry(
+        raw_sv = str(self.env_vars.get("OMNI_FLOW_SERVICE_VERSION") or "").strip()
+        service_version = int(raw_sv) if raw_sv.isdigit() and int(raw_sv) >= 1 else None
+        cluster_id = (
+            self.env_vars.get("OMNI_FLOW_CLUSTER_ID")
+            or self.env_vars.get("OMNI_DEPLOYMENT_ID")
+            or None
+        )
+        reg = ServiceRegistry.connect(
             role_name=self.role_name,
-            ip="0.0.0.0",
+            ip=ServiceRegistry.deployment_member_ip() or "0.0.0.0",
             port=0,
             dp_size=0,
             redis_host=self._redis_host,
             redis_port=self._redis_port,
             redis_db=self._redis_db,
             redis_password=self._redis_password,
+            redis_connection=self.env_vars.get("OMNI_FLOW_REDIS_CONNECTION"),
             query_interval=-1,   # 直接读 Redis，不起后台缓存线程
+            service_version=service_version,
+            cluster_id=cluster_id,
         )
         try:
-            meta = reg.get_role_meta(self.role_name)
+            metas = None
+            get_all = getattr(reg, "get_all_role_metas", None) or getattr(reg, "get_role_metas", None)
+            if callable(get_all):
+                try:
+                    metas = get_all(self.role_name)
+                except Exception:
+                    metas = None
+            meta = None
+            preferred_ip = self.env_vars.get("OMNI_FLOW_MASTER_ADDR")
+            if metas:
+                candidates = list(metas.values()) if isinstance(metas, dict) else list(metas)
+                if preferred_ip:
+                    for item in candidates:
+                        if getattr(item, "ip", None) == preferred_ip and getattr(item, "port", None):
+                            meta = item
+                            break
+                if meta is None and candidates:
+                    meta = candidates[0]
+            if meta is None:
+                meta = reg.get_role_meta(self.role_name)
         finally:
             stop = getattr(reg, "stop", None)
             if stop is not None:
@@ -271,7 +386,7 @@ class ShellRoleActor:
         """
         import json as _json
         import zmq
-        from omni_flow.control_flow.runtime.transport import ROUTE_STATUS
+        from omni_flow.control_flow.sdk.transport import ROUTE_STATUS
 
         ctx = zmq.Context()
         dealer = ctx.socket(zmq.DEALER)

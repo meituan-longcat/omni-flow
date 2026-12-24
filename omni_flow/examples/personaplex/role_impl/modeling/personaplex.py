@@ -24,9 +24,9 @@ from omni_flow.compute_flow.decoder import (
     DepthTransformerBucket,
     DepthTransformerGraphRunner,
 )
-from omni_flow.compute_flow.utils.gen_page_ids import (
-    HISTORY_INPUT_EMBS_KEY,
-    HISTORY_INPUT_HASH_IDS_KEY,
+from omni_flow.data_flow.client.sequence.identity import (
+    SEQUENCE_INPUT_EMBS_KEY,
+    SEQUENCE_INPUT_HASH_IDS_KEY,
 )
 from omni_flow.examples.personaplex.role_impl.conditioning import (
     has_voice_assets,
@@ -122,24 +122,93 @@ class OmniPersonaPlexForCausalLM(LlamaForCausalLM):
     def get_attention_sliding_window_size(self) -> int:
         return self._sliding_window_size
 
-    def _patch_live_user_feedback(
-        self,
-        feedback: torch.Tensor,
-        current: torch.Tensor,
-        previous: torch.Tensor,
-        first: torch.Tensor,
+    def _build_prefill_conditioning_embeddings(
+        self, aux: dict[str, Any], *, expected_len: int, device: torch.device, dtype: torch.dtype
     ) -> torch.Tensor:
-        """Patch cb0 independently for every live session in a mixed batch."""
-        if feedback.shape[0] != current.shape[0]:
-            return feedback
-        user_cb0 = self.input_embeddings.audio_emb[CODEBOOKS]
-        correction = user_cb0(current[:, 0]) - user_cb0(previous[:, 0])
-        apply_correction = (~first).reshape(-1, 1)
-        return torch.where(
-            apply_correction,
-            feedback + correction.to(feedback.dtype),
-            feedback,
+        """Compute voice + persona prefill embeddings directly on GPU."""
+        model_path = str(aux.get("model_path") or self.model_path)
+        voice = str(aux.get("voice") or "NATF2.pt")
+        if not has_voice_assets(model_path):
+            initial = torch.full(
+                (1, 1 + self.root_config.num_audio_codebooks, 1),
+                AUDIO_INITIAL_TOKEN,
+                dtype=torch.long,
+                device=device,
+            )
+            initial[:, 0] = TEXT_INITIAL_TOKEN
+            result = self.input_embeddings(initial).squeeze(0).to(dtype=dtype)
+            if result.shape[0] != expected_len:
+                raise ValueError(
+                    f"Moshiko initial reservation mismatch: {result.shape[0]} != {expected_len}"
+                )
+            return result
+        loaded_voice = optional_voice_embeddings(model_path, voice)
+        voice_rows = (
+            torch.empty((0, self.config.hidden_size), device=device, dtype=dtype)
+            if loaded_voice is None
+            else loaded_voice.to(device=device, dtype=dtype)
         )
+        text_ids = prefill_token_ids(aux["prompt_token_ids"])
+        if text_ids:
+            stack = torch.empty(
+                (1, 1 + self.root_config.num_audio_codebooks, len(text_ids)),
+                dtype=torch.long,
+                device=device,
+            )
+            stack[:, 0] = torch.tensor(text_ids, device=device)
+            stack[:, 1 : 1 + CODEBOOKS] = torch.tensor(
+                SILENCE_TOKENS, device=device
+            ).view(1, CODEBOOKS, 1)
+            stack[:, 1 + CODEBOOKS :] = torch.tensor(
+                SINE_TOKENS, device=device
+            ).view(1, CODEBOOKS, 1)
+            token_rows = self.input_embeddings(stack).squeeze(0).to(dtype=dtype)
+            live_stack = torch.empty(
+                (1, 1 + self.root_config.num_audio_codebooks, 1),
+                dtype=torch.long,
+                device=device,
+            )
+            live_stack[:, 0] = 3
+            live_stack[:, 1 : 1 + CODEBOOKS] = torch.tensor(
+                SILENCE_TOKENS, device=device
+            ).view(1, CODEBOOKS, 1)
+            live_stack[:, 1 + CODEBOOKS :] = torch.tensor(
+                SINE_TOKENS, device=device
+            ).view(1, CODEBOOKS, 1)
+            live_row = self.input_embeddings(live_stack).squeeze(0).to(dtype=dtype)
+            result = torch.cat((voice_rows, token_rows, live_row), dim=0)
+        else:
+            result = voice_rows
+        if result.shape[0] != expected_len:
+            raise ValueError(
+                f"PersonaPlex prefill reservation mismatch: {result.shape[0]} != {expected_len}"
+            )
+        return result
+
+    def fill_input_buffer_prefill(
+        self, *, buffers, req, history_offset, buffer_offset, length
+    ):
+        """Compute PersonaPlex prefill conditioning directly into GPU RequestCache buffers."""
+        aux = _extra(req).get("personaplex_prefill")
+        embs_buffer = buffers.get(SEQUENCE_INPUT_EMBS_KEY)
+        if not aux or embs_buffer is None:
+            return {}
+        total_len = len(getattr(req, "origin_input_ids", None) or ()) or int(history_offset) + int(length)
+        cache_attr = "_omni_personaplex_prefill_embs"
+        full_embs = getattr(req, cache_attr, None)
+        if full_embs is None:
+            full_embs = self._build_prefill_conditioning_embeddings(
+                aux,
+                expected_len=total_len,
+                device=embs_buffer.device,
+                dtype=embs_buffer.dtype,
+            )
+            setattr(req, cache_attr, full_embs)
+        start = int(history_offset)
+        end = start + int(length)
+        region = slice(int(buffer_offset), int(buffer_offset) + int(length))
+        embs_buffer[region].copy_(full_embs[start:end])
+        return {SEQUENCE_INPUT_EMBS_KEY: True}
 
     def fill_input_buffer_decode(
         self,
@@ -168,11 +237,9 @@ class OmniPersonaPlexForCausalLM(LlamaForCausalLM):
         if not self.enable_depformer_cuda_graph or not torch.cuda.is_available():
             return
         batch_size = int(getattr(forward_batch, "batch_size", 0) or 0)
-        # PersonaPlex's latency-critical streaming path is batch one. SGLang
-        # invokes this hook for every configured temporal graph bucket (often
-        # 16, 12, 8, ...); capturing a full Depformer for all of them wastes
-        # memory and can interfere with the surrounding temporal capture.
-        if batch_size != 1:
+        # Sample uses the real batch size, including partially filled C8
+        # batches. Capture every configured bucket through the shared runner.
+        if batch_size <= 0:
             return
         parameter = next(self.depformer.parameters())
         temporal_hidden = int(self.config.hidden_size)
@@ -198,6 +265,36 @@ class OmniPersonaPlexForCausalLM(LlamaForCausalLM):
             depformer_forward,
         )
 
+    def _resolve_input_embeds(
+        self, input_ids: torch.Tensor, forward_batch: ForwardBatch
+    ) -> torch.Tensor:
+        cached = getattr(forward_batch, "request_cache_input", {}) or {}
+        # Prompt rows have negative code sentinels and retain continuous
+        # embeddings. All live/replayed audio rows carry complete aligned IDs.
+        model_codes = cached[MODEL_CODES_KEY]
+        user_codes = cached[USER_CODES_KEY]
+        is_audio = model_codes[:, 0] >= 0
+        text_ids = torch.where(is_audio, input_ids.reshape(-1), 0)
+        stack = torch.cat((text_ids[:, None], model_codes.clamp_min(0),
+                           user_codes.clamp_min(0)), dim=1).unsqueeze(-1)
+        reconstructed = self.input_embeddings(stack).squeeze(1)
+        prompt_embeds = cached[SEQUENCE_INPUT_EMBS_KEY]
+        return torch.where(is_audio[:, None], reconstructed, prompt_embeds)
+
+    def prepare_prefill_graph_body_inputs(
+        self,
+        input_ids: torch.Tensor,
+        positions: torch.Tensor,
+        forward_batch: ForwardBatch,
+        *,
+        capture: bool = False,
+    ):
+        del positions, capture
+        forward_batch.capture_hidden_mode = CaptureHiddenMode.LAST
+        return {
+            "input_embeds": self._resolve_input_embeds(input_ids, forward_batch),
+        }
+
     @torch.no_grad()
     def forward(
         self,
@@ -208,154 +305,21 @@ class OmniPersonaPlexForCausalLM(LlamaForCausalLM):
         **kwargs: Any,
     ):
         del kwargs
-        cached = getattr(forward_batch, "request_cache_input", {}) or {}
-        feedback = cached.get(HISTORY_INPUT_EMBS_KEY)
-        if isinstance(feedback, torch.Tensor):
-            input_embeds = feedback
-            # Agent/text N is sampled before user frame N+1 exists. Cached
-            # feedback carries user cb0(N) as a placeholder; when the next
-            # graph call arrives, replace only that embedding with cb0(N+1).
-            # Delayed cb1..7 already belong to the correct prior frame.
-            # CUDA-graph warmup uses a synthetic ForwardBatch with ``reqs=None``.
-            # It has no session row to repair.
-            reqs = getattr(forward_batch, "reqs", None)
-            needs_legacy_patch = reqs and any(
-                not bool(_extra(req).get("moshi_feedback_joined", False))
-                for req in reqs
-            )
-            if needs_legacy_patch:
-                current, previous, first, _ = self._code_rows(
-                    forward_batch, feedback.device
-                )
-                input_embeds = self._patch_live_user_feedback(
-                    feedback, current, previous, first
-                )
+        if input_embeds is None:
+            input_embeds = self._resolve_input_embeds(input_ids, forward_batch)
         forward_batch.capture_hidden_mode = CaptureHiddenMode.LAST
         return super().forward(
             input_ids, positions, forward_batch, input_embeds=input_embeds
         )
 
-    def embedding_lookup(self, input_ids_list, device, kwargs):
-        """Build exact voice + persona prefill embeddings on the model device."""
-        aux = dict(kwargs or {}).get("personaplex_prefill") or {}
-        live = dict(kwargs or {}).get("personaplex_live_join") or {}
-        if live:
-            if len(input_ids_list) != 1 or len(input_ids_list[0]) != 1:
-                raise ValueError("PersonaPlex live join must contain one position")
-            text_token = int(live["text_token"])
-            model_codes = torch.tensor(
-                live["model_codes"], dtype=torch.long, device=device
-            ).view(1, CODEBOOKS, 1)
-            user_codes = torch.tensor(
-                live["user_codes"], dtype=torch.long, device=device
-            ).view(1, CODEBOOKS, 1)
-            stack = torch.cat(
-                (
-                    torch.tensor(
-                        [[[text_token]]], dtype=torch.long, device=device
-                    ),
-                    model_codes,
-                    user_codes,
-                ),
-                dim=1,
-            )
-            return self.input_embeddings(stack).squeeze(0)
-        if not aux:
-            return self.model.embed_tokens(
-                torch.tensor([x for ids in input_ids_list for x in ids], device=device)
-            )
-        if len(input_ids_list) != 1:
-            raise ValueError("PersonaPlex voice prefill must be one request")
-        model_path = str(aux.get("model_path") or self.model_path)
-        voice = str(aux.get("voice") or "NATF2.pt")
-        persona = str(aux.get("persona") or "")
-        if not has_voice_assets(model_path):
-            initial = torch.full(
-                (1, 1 + self.root_config.num_audio_codebooks, 1),
-                AUDIO_INITIAL_TOKEN,
-                dtype=torch.long,
-                device=device,
-            )
-            initial[:, 0] = TEXT_INITIAL_TOKEN
-            result = self.input_embeddings(initial).squeeze(0)
-            expected = sum(len(ids) for ids in input_ids_list)
-            if result.shape[0] != expected:
-                raise ValueError(
-                    "Moshiko initial reservation mismatch: "
-                    f"{result.shape[0]} != {expected}"
-                )
-            return result
-        loaded_voice = optional_voice_embeddings(model_path, voice)
-        voice_rows = (
-            torch.empty(
-                (0, self.config.hidden_size),
-                device=device,
-                dtype=self.lm_head.weight.dtype,
-            )
-            if loaded_voice is None
-            else loaded_voice.to(device=device, dtype=self.lm_head.weight.dtype)
-        )
-        text_ids = prefill_token_ids(
-            model_path, persona, aux.get("prompt_token_ids")
-        )
-        if text_ids:
-            stack = torch.empty(
-                (1, 1 + self.root_config.num_audio_codebooks, len(text_ids)),
-                dtype=torch.long,
-                device=device,
-            )
-            stack[:, 0] = torch.tensor(text_ids, device=device)
-            stack[:, 1 : 1 + CODEBOOKS] = torch.tensor(
-                SILENCE_TOKENS, device=device
-            ).view(1, CODEBOOKS, 1)
-            stack[:, 1 + CODEBOOKS :] = torch.tensor(
-                SINE_TOKENS, device=device
-            ).view(1, CODEBOOKS, 1)
-            token_rows = self.input_embeddings(stack).squeeze(0)
-            live_stack = torch.empty(
-                (1, 1 + self.root_config.num_audio_codebooks, 1),
-                dtype=torch.long,
-                device=device,
-            )
-            live_stack[:, 0] = 3
-            live_stack[:, 1 : 1 + CODEBOOKS] = torch.tensor(
-                SILENCE_TOKENS, device=device
-            ).view(1, CODEBOOKS, 1)
-            live_stack[:, 1 + CODEBOOKS :] = torch.tensor(
-                SINE_TOKENS, device=device
-            ).view(1, CODEBOOKS, 1)
-            live_row = self.input_embeddings(live_stack).squeeze(0)
-            result = torch.cat((voice_rows, token_rows, live_row), dim=0)
-        else:
-            result = voice_rows
-        expected = sum(len(ids) for ids in input_ids_list)
-        if result.shape[0] != expected:
-            raise ValueError(
-                f"PersonaPlex prefill reservation mismatch: {result.shape[0]} != {expected}"
-            )
-        return result
 
     @staticmethod
     def _code_rows(forward_batch: ForwardBatch, device: torch.device):
-        current, previous, first = [], [], []
-        for req in forward_batch.reqs:
-            info = _extra(req)
-            cur = info.get("moshi_current_user_codes", SILENCE_TOKENS)
-            prev = info.get("moshi_previous_user_codes", SINE_TOKENS)
-            current.append(cur)
-            previous.append(prev)
-            first.append(bool(info.get("moshi_first_live_frame", False)))
-        # Preserve the host-side predicate while constructing the device mask.
-        # Calling bool(first_tensor.any()) in sample() synchronizes the CUDA
-        # stream on every live frame, even though only the first frame needs
-        # the delayed-codebook patch.
-        any_first = any(first)
-        return (
-            torch.tensor(current, dtype=torch.long, device=device),
-            torch.tensor(previous, dtype=torch.long, device=device),
-            torch.tensor(first, dtype=torch.bool, device=device),
-            any_first,
-        )
+        current = [
+            _extra(req).get("moshi_current_user_codes", SILENCE_TOKENS)
+            for req in forward_batch.reqs
+        ]
+        return torch.tensor(current, dtype=torch.long, device=device)
 
     @torch.no_grad()
     def sample(
@@ -371,10 +335,13 @@ class OmniPersonaPlexForCausalLM(LlamaForCausalLM):
         if hidden is None:
             raise RuntimeError("PersonaPlex requires CaptureHiddenMode.LAST")
         hidden = hidden.reshape(sampled.shape[0], 1, -1)
-        current, previous, first, any_first = self._code_rows(
+        current = self._code_rows(
             forward_batch, sampled.device
         )
-        depformer_inputs = {"text_token": sampled, "hidden": hidden}
+        # Native samplers can return int32 (greedy may return int64). Graph
+        # capture uses int64 indices; keep its signature stable without changing
+        # the token dtype returned to SGLang.
+        depformer_inputs = {"text_token": sampled.to(torch.long), "hidden": hidden}
 
         def depformer_forward(values):
             return self.depformer(values["text_token"], values["hidden"])
@@ -384,34 +351,16 @@ class OmniPersonaPlexForCausalLM(LlamaForCausalLM):
             depformer_inputs,
             depformer_forward,
         ).to(torch.int64)
-        effective_agent = raw_agent.clone()
-        aligned_user = current.clone()
-        # Delay=1 streams carry the all-initial token on temporal tick 1.
-        # Afterwards feedback keeps cb1..7 from frame N while forward() patches
-        # cb0 when frame N+1 becomes available.
-        if any_first:
-            initial_audio = torch.full_like(
-                raw_agent[:, 1:], AUDIO_INITIAL_TOKEN
-            )
-            effective_agent[:, 1:] = torch.where(
-                first[:, None], initial_audio, effective_agent[:, 1:]
-            )
-            aligned_user[:, 1:] = torch.where(
-                first[:, None], initial_audio, aligned_user[:, 1:]
-            )
-        frame_stack = torch.cat(
-            (sampled[:, None], effective_agent, aligned_user), dim=1
-        ).unsqueeze(-1)
-        feedback = self.input_embeddings(frame_stack).squeeze(1)
-        feedback_hash_ids = hash_audio_code_rows(
-            sampled, frame_stack.squeeze(-1)
-        )
+        # Keep raw sampled codes until the next user frame completes the
+        # delayed input row. Its hash is replaced with the aligned input hash
+        # before that position can be used as a KV prefix.
+        frame_codes = torch.cat((raw_agent, current), dim=1)
+        feedback_hash_ids = hash_audio_code_rows(sampled, frame_codes)
         return sampled, {
             USER_CODES_KEY: current.to(torch.int64),
             MODEL_CODES_KEY: raw_agent,
             AUDIO_CODES_KEY: raw_agent,
-            HISTORY_INPUT_EMBS_KEY: feedback,
-            HISTORY_INPUT_HASH_IDS_KEY: feedback_hash_ids,
+            SEQUENCE_INPUT_HASH_IDS_KEY: feedback_hash_ids,
         }
 
     def load_weights(self, weights: Iterable[tuple[str, torch.Tensor]]):

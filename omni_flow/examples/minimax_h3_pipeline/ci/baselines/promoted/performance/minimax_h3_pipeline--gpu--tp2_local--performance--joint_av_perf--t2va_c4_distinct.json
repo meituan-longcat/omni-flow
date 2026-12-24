@@ -1,0 +1,188 @@
+{
+  "baseline_key": "minimax_h3_pipeline--gpu--tp2_local--performance--joint_av_perf--t2va_c4_distinct",
+  "dimensions": {
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "minimax_h3_pipeline",
+    "model_revision": "9ac0dd7aabc2c651fcf0ace4c00b2bffd9c8c8a6",
+    "platform": "gpu",
+    "run_ids": [
+      "t2va_c4_distinct"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "joint_av_perf",
+    "topology": "tp2_local",
+    "variant": "tp2_local",
+    "workload_profile": "release"
+  },
+  "git_sha": "d1afed87c1dd23dfe1e8b46ea7bce5e92c9747f6",
+  "kind": "performance",
+  "metadata": {
+    "git_sha_role": "import revision; execution SHA is unverified unless recorded separately",
+    "independent_regression_validated": false,
+    "initialization": "user_authorized_current_measurements",
+    "protected_master_eligible": false,
+    "source_files": {
+      "aggregate": {
+        "path": "artifacts/ci/visual-minimax-20260912/models/minimax_h3_pipeline/minimax_h3_pipeline-tp2_local-e4dade2c57/visual-minimax-20260912.minimax_h3_pipeline-tp2_local-e4dade2c57/aggregate/joint_av_perf/performance.json",
+        "sha256": "979bd0afe139420694c5f618195aecc969728d427dcf05bc2e8163049434e266"
+      },
+      "evaluation_0": {
+        "path": "artifacts/ci/visual-minimax-20260912/models/minimax_h3_pipeline/minimax_h3_pipeline-tp2_local-e4dade2c57/visual-minimax-20260912.minimax_h3_pipeline-tp2_local-e4dade2c57/cases/minimax_h3_pipeline/tp2_local/quality/joint_av_ab/t2va_c4_distinct/iteration-001/case/metrics/evaluations.json",
+        "sha256": "67e585554e23fa45e5240eef1ae853da0c03f4f1f77b85eebf97f4b4c91422c7"
+      },
+      "evaluation_1": {
+        "path": "artifacts/ci/visual-minimax-20260912/models/minimax_h3_pipeline/minimax_h3_pipeline-tp2_local-e4dade2c57/visual-minimax-20260912.minimax_h3_pipeline-tp2_local-e4dade2c57/cases/minimax_h3_pipeline/tp2_local/quality/joint_av_perf/t2va_c4_distinct/iteration-001/case/metrics/evaluations.json",
+        "sha256": "6fcbe0d41c10e875f7321459194770ccfd1a064cd93113ae5679c72e98d3de7e"
+      },
+      "plan": {
+        "path": "artifacts/ci/visual-minimax-20260912/models/minimax_h3_pipeline/minimax_h3_pipeline-tp2_local-e4dade2c57/visual-minimax-20260912.minimax_h3_pipeline-tp2_local-e4dade2c57/plan.json",
+        "sha256": "ca9c4e485e153097d3b21a2477e96ff28d3f726552f0384a84106fe69d21ed9a"
+      },
+      "summary": {
+        "path": "artifacts/ci/visual-minimax-20260912/models/minimax_h3_pipeline/minimax_h3_pipeline-tp2_local-e4dade2c57/visual-minimax-20260912.minimax_h3_pipeline-tp2_local-e4dade2c57/summary.json",
+        "sha256": "7925561403d952fca32c6c0456d6574f988e5b93e2d7959ed6e218408c4d36e0"
+      }
+    },
+    "source_git_sha": null,
+    "source_run_id": "visual-minimax-20260912.minimax_h3_pipeline-tp2_local-e4dade2c57",
+    "source_run_verdict": "passed",
+    "source_worktree_cleanliness": "unverified"
+  },
+  "metric_policies": {
+    "audio_frames": {
+      "direction": "neutral",
+      "required": true,
+      "statistic": "p50"
+    },
+    "decode_seconds": {
+      "direction": "lower",
+      "required": true,
+      "statistic": "p50"
+    },
+    "denoise_seconds": {
+      "direction": "lower",
+      "required": true,
+      "statistic": "p50"
+    },
+    "generated_media_bytes": {
+      "direction": "neutral",
+      "required": true,
+      "statistic": "p50"
+    },
+    "mux_seconds": {
+      "direction": "lower",
+      "required": true,
+      "statistic": "p50"
+    },
+    "request_duration_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    },
+    "request_throughput_rps": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "p50"
+    }
+  },
+  "metrics": {
+    "audio_frames": {
+      "count": 4,
+      "max": 71680.0,
+      "mean": 71680.0,
+      "min": 71680.0,
+      "p50": 71680.0,
+      "p95": 71680.0,
+      "p99": 71680.0,
+      "total": 286720.0,
+      "unit": "frames"
+    },
+    "decode_seconds": {
+      "count": 4,
+      "max": 2.740723646,
+      "mean": 2.2964761845000004,
+      "min": 1.242921521,
+      "p50": 2.6011297855000004,
+      "p95": 2.7201226202,
+      "p99": 2.73660344084,
+      "total": 9.185904738000001,
+      "unit": "s"
+    },
+    "denoise_seconds": {
+      "count": 4,
+      "max": 15.511646963999999,
+      "mean": 15.411715506250001,
+      "min": 15.361986196,
+      "p50": 15.3866144325,
+      "p95": 15.496399863299999,
+      "p99": 15.508597543859999,
+      "total": 61.646862025000004,
+      "unit": "s"
+    },
+    "generated_media_bytes": {
+      "count": 4,
+      "max": 444674.0,
+      "mean": 266981.25,
+      "min": 162974.0,
+      "p50": 230138.5,
+      "p95": 415705.0999999999,
+      "p99": 438880.22,
+      "total": 1067925.0,
+      "unit": "bytes"
+    },
+    "mux_seconds": {
+      "count": 4,
+      "max": 0.470938825,
+      "mean": 0.44482756025000003,
+      "min": 0.42114033,
+      "p50": 0.443615543,
+      "p95": 0.46920401365,
+      "p99": 0.47059186273,
+      "total": 1.7793102410000001,
+      "unit": "s"
+    },
+    "request_duration_ms": {
+      "count": 4,
+      "max": 130979.97260093689,
+      "mean": 76763.07174190879,
+      "min": 29653.647907078266,
+      "p50": 73209.33322981,
+      "p95": 128629.71295006573,
+      "p99": 130509.92067076266
+    },
+    "request_throughput_rps": {
+      "count": 1,
+      "max": 0.024898064608798252,
+      "mean": 0.024898064608798252,
+      "min": 0.024898064608798252,
+      "p50": 0.024898064608798252,
+      "p95": 0.024898064608798252,
+      "p99": 0.024898064608798252,
+      "value": 0.024898064608798252
+    }
+  },
+  "schema_version": "2.0"
+}

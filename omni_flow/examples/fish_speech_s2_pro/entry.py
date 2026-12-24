@@ -4,6 +4,8 @@ from omni_flow.compute_flow.entry import TtsEntry
 
 
 class FishSpeechS2ProEntry(TtsEntry):
+    OUTPUT_PROTOCOLS = {'speech': {'kind': 'media', 'tools': False}}
+
     MODEL_IDS = ("fish-speech-s2-pro",)
     DEFAULT_SAMPLE_RATE = 44100
     # Without reference VQ conditioning, every AR prefill can choose a visibly

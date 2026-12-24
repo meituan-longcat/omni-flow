@@ -1,0 +1,98 @@
+{
+  "baseline_key": "deepseek_v2_llm_only--gpu--local_single--accuracy--deterministic_accuracy",
+  "dimensions": {
+    "datasets": {
+      "gsm8k": {
+        "checksum": "sha256:ee7b8da9e381df27b9e3f7758a159ab2bdaa4dbaa910546cbbc47e0cb44e4f59",
+        "content_files": {},
+        "limit": 128,
+        "receipt": null,
+        "revision": "740312add88f781978c0658806c59bc2815b9866",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/benchmark/GSM8K/main/test-00000-of-00001.parquet"
+      },
+      "mmlu_pro": {
+        "checksum": "sha256:0e24a191921c2f453518a537a8b2117bd137e7714d4ef1565e9ba06c1ecb9ad8",
+        "content_files": {},
+        "limit": 128,
+        "receipt": null,
+        "revision": "b189ec765aa7ed75c8acfea42df31fdae71f97be",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/benchmark/MMLU-Pro/data/test-00000-of-00001.parquet"
+      }
+    },
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 1,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "accuracy",
+    "model": "deepseek_v2_llm_only",
+    "model_ready_identity": {
+      "/mnt/hdfs/zw04mlnn01/checkpoint/llm_platform/model/DeepSeek-V2-Lite/config.json": {
+        "sha256": "f346286b0f1c8b044252fd54cb4fa78b9fab6472a6e8bebb9edfe03d414ea03d",
+        "size_bytes": 1522
+      }
+    },
+    "model_revision": "f346286b0f1c8b044252fd54cb4fa78b9fab6472a6e8bebb9edfe03d414ea03d",
+    "platform": "gpu",
+    "run_ids": [
+      "gsm8k_rule_accuracy",
+      "mmlu_pro_accuracy",
+      "non_pd_load"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "deterministic_accuracy",
+    "topology": "local_single",
+    "variant": "local_single",
+    "workload_profile": "release"
+  },
+  "git_sha": "66f930f57c6df2b0e2d4ce050003fdc0a6478e76",
+  "kind": "accuracy",
+  "metadata": {
+    "promotion_authorization": "User requested replacing improved CI baselines on 2026-10-12.",
+    "runtime_source_commit": "66f930f57c6df2b0e2d4ce050003fdc0a6478e76",
+    "source_aggregate": "artifacts/ci/rerun-a-deepseek-66f930f5-20261012/models/deepseek_v2_llm_only/deepseek_v2_llm_only-30e0263805/rerun-a-deepseek-66f930f5-20261012.deepseek_v2_llm_only-30e0263805/aggregate/deterministic_accuracy/accuracy.json",
+    "source_aggregate_sha256": "b4ed9ec5aefeaf9c8c48d0195e9a9db66227f73c7df42ff8033dbb3bbbab3ece",
+    "source_note": "Qwen3 VL ran the metadata GET queue fix before its 74086fd9 commit; unrelated shared-worktree edits were present. DeepSeek runtime built at 66f930f5.",
+    "source_run_id": "rerun-a-deepseek-66f930f5-20261012",
+    "source_summary": "artifacts/ci/rerun-a-deepseek-66f930f5-20261012/summary.json",
+    "source_summary_sha256": "02fccd7abf734e98d546ff286d94bed995f04fd4f098010d11667c9d3726f8b8",
+    "transport_change": "Historical omniflow transport migrated to OpenAI; accuracy metrics and sample selection retained.",
+    "validation": "All selected model suites passed; accuracy workload sample count, concurrency, dataset and output limits aligned with historical source plan."
+  },
+  "metric_policies": {
+    "gsm8k_accuracy": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "score"
+    },
+    "mmlu_pro_accuracy": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "score"
+    }
+  },
+  "metrics": {
+    "gsm8k_accuracy": {
+      "count": 1,
+      "score": 0.3203125
+    },
+    "mmlu_pro_accuracy": {
+      "count": 1,
+      "score": 0.2734375
+    }
+  },
+  "schema_version": "2.0"
+}

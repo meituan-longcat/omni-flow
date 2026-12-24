@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from array import array
 from typing import Any
 
 import torch
@@ -66,8 +67,8 @@ class WhisperForConditionalGeneration(NativeWhisperForConditionalGeneration):
                 raise ValueError(
                     "expanded Whisper KV layout is shorter than its encoder range"
                 )
-            return list(input_ids)
-        return [int(item.pad_value)] * encoder_len + list(input_ids)
+            return array("q", input_ids)
+        return array("q", [int(item.pad_value)]) * encoder_len + array("q", input_ids)
 
     @staticmethod
     def _item_encoder_states(item: Any) -> torch.Tensor:

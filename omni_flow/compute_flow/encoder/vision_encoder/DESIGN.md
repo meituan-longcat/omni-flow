@@ -65,10 +65,11 @@ CPU preprocessing has an independent process-wide intra-op budget. Set
 `vision_encoder.prepare_intraop_threads` to bound PyTorch operations used by
 fast image processors; this is process-wide and should account for
 `prepare_workers` and the actor CPU affinity. CPU preprocessing defaults to
-eight intra-op threads. This option is rejected with
-`processor_device: accelerator`: image loading still uses prepare workers, but
-accelerator preprocessing does not use the PyTorch CPU intra-op pool for its
-tensor operations.
+eight intra-op threads. With `processor_device: accelerator`, the default
+preserves the actor's host thread setting, but an explicit budget is supported:
+video decoding and Qwen frame resizing still execute on the CPU before the HF
+processor moves tensors to the accelerator. The setting is applied once during
+actor initialization, not temporarily changed by concurrent prepare workers.
 
 CUDA Graph capture is bounded by `cuda_graph_max_entries` (default 8), because
 arbitrary image resolutions otherwise retain an unbounded graph/workspace

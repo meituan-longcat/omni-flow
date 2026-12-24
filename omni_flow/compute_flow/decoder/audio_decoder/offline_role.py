@@ -1,11 +1,13 @@
 """Common lifecycle for one-shot token-to-audio decoders."""
 
 from __future__ import annotations
+from omni_flow.compute_flow.utils.modeling.backend import model_forward
 
-import asyncio
-import concurrent.futures
+from omni_flow.control_flow.sdk import compute_observability as _compute_obs
+
 import logging
 import os
+import uuid
 import wave
 from abc import abstractmethod
 from dataclasses import dataclass
@@ -13,11 +15,18 @@ from typing import Any, Dict, Mapping, Sequence
 
 import torch
 
-from omni_flow.compute_flow.utils.device import create_device_adapter
+from omni_flow.compute_flow.utils.device import create_device_adapter, dtype_from_name
+from omni_flow.compute_flow.utils.graph_io import (
+    resolve_safe_output_path,
+    sanitize_filename_component,
+)
 from omni_flow.compute_flow.utils.modeling import ModelLoadMixin
-from omni_flow.control_flow.roles.role import RequestMeta, RoleImpl
+from omni_flow.compute_flow.utils.compute_executor import ComputeExecutor
+from omni_flow.compute_flow.decoder.role_base import BatchedDecoderRoleMixin
+from omni_flow.control_flow.sdk.role import RequestMeta, RoleImpl
 
 from .scheduler import ScheduledItem, StreamingMicroBatchScheduler
+from .types import StreamKey
 
 logger = logging.getLogger(__name__)
 
@@ -56,7 +65,8 @@ def save_audio(waveform: torch.Tensor, path: str, sample_rate: int) -> None:
         output.writeframes(interleaved)
 
 
-class OfflineAudioDecoderRole(ModelLoadMixin, RoleImpl):
+class OfflineAudioDecoderRole(BatchedDecoderRoleMixin, ModelLoadMixin, RoleImpl):
+    _DEFAULT_HEALTH_STALL_TIMEOUT_S = 180.0
     """Common actor shell for one-shot token-to-audio decoders.
 
     Streaming codecs keep using ``TtsAudioDecoderRole`` and its per-stream
@@ -77,16 +87,7 @@ class OfflineAudioDecoderRole(ModelLoadMixin, RoleImpl):
             or ""
         )
         dtype_name = str(self.backend_params.get("dtype") or "bfloat16").lower()
-        try:
-            self.dtype = {
-                "bfloat16": torch.bfloat16,
-                "float16": torch.float16,
-                "float32": torch.float32,
-            }[dtype_name]
-        except KeyError as exc:
-            raise ValueError(
-                f"unsupported offline audio decoder dtype: {dtype_name!r}"
-            ) from exc
+        self.dtype = dtype_from_name(dtype_name, kind="offline audio decoder")
         self.device_adapter = create_device_adapter(self.backend_params.get("device"))
         self.device = self.device_adapter.device
         self.output_name = str(
@@ -103,9 +104,9 @@ class OfflineAudioDecoderRole(ModelLoadMixin, RoleImpl):
         self.output_dir = str(configured_output_dir)
         self.max_batch_size = int(self.backend_params.get("max_batch_size", 8))
         self.max_wait_ms = float(self.backend_params.get("max_wait_ms", 5.0))
-        self._forward_executor = concurrent.futures.ThreadPoolExecutor(
-            max_workers=min(4, self.max_batch_size),
-            thread_name_prefix=f"{name}-offline-audio-output",
+        self._forward_executor = ComputeExecutor(
+            max(1, min(4, self.max_batch_size)),
+            device_adapter=self.device_adapter,
         )
 
         super().__init__(
@@ -176,7 +177,7 @@ class OfflineAudioDecoderRole(ModelLoadMixin, RoleImpl):
         params = [item.payload[1] for item in items]
         self.device_adapter.activate()
         with torch.inference_mode():
-            outputs = list(self._decode_batch_to_outputs(metas, params))
+            outputs = list(model_forward(self._decode_batch_to_outputs, metas, params))
         if len(outputs) != len(items):
             raise RuntimeError(
                 f"offline decoder returned {len(outputs)} outputs for "
@@ -195,8 +196,8 @@ class OfflineAudioDecoderRole(ModelLoadMixin, RoleImpl):
 
     @staticmethod
     def _default_filename(meta: RequestMeta) -> str:
-        session_id = meta.session_id or "sess"
-        rid = meta.gc_id or "request"
+        session_id = sanitize_filename_component(meta.session_id, default="sess")
+        rid = sanitize_filename_component(meta.gc_id, default="request")
         return f"{session_id}_{rid[-8:]}.wav"
 
     def _resolve_output_path(
@@ -205,13 +206,9 @@ class OfflineAudioDecoderRole(ModelLoadMixin, RoleImpl):
         if result.path:
             return os.path.abspath(result.path)
         filename = result.filename or self._default_filename(meta)
-        if not filename.lower().endswith(".wav"):
-            filename = f"{filename}.wav"
-        if os.path.isabs(filename) or not self.output_dir:
-            return os.path.abspath(filename)
-        return os.path.abspath(os.path.join(self.output_dir, filename))
+        return resolve_safe_output_path(self.output_dir, filename, ext=".wav")
 
-    def _publish_result(
+    def _persist_result(
         self, meta: RequestMeta, result: OfflineAudioDecoderOutput | None
     ) -> Dict[str, Any]:
         if result is None:
@@ -237,45 +234,89 @@ class OfflineAudioDecoderRole(ModelLoadMixin, RoleImpl):
             meta.gc_id,
             output_path,
         )
-        return self.memory_manager.wrap_output_for_return(
-            {result.output_name or self.output_name: output_path}
-        )
+        return {result.output_name or self.output_name: output_path}
 
     async def decode(
         self, meta: RequestMeta, input_params: Dict[str, Any]
     ) -> Dict[str, Any]:
-        real_params = self.memory_manager.get_real_tensor(input_params)
+        tracker = self._get_health_tracker()
+        with tracker.track_work():
+            return await self._decode_body(meta, input_params)
+
+    async def _decode_body(
+        self, meta: RequestMeta, input_params: Dict[str, Any]
+    ) -> Dict[str, Any]:
+        real_params = (await self._call_memory_manager('get_real_tensor', input_params))
         # Lightweight unit/tool facades constructed with ``__new__`` predate
         # the serving scheduler. Real role instances always own the batcher.
         if not hasattr(self, "_batch_scheduler"):
-            loop = asyncio.get_running_loop()
-            result = await loop.run_in_executor(
-                self._forward_executor, self._decode_to_output, meta, real_params
+            result = await self._forward_executor.call(
+                (
+                    _compute_obs.bind(self._decode_to_output, "_decode_to_output")
+                    if _compute_obs.enabled()
+                    else self._decode_to_output
+                ),
+                meta,
+                real_params,
             )
-            return await loop.run_in_executor(
-                self._forward_executor, self._publish_result, meta, result
-            )
+            return await self._publish_result(meta, result)
         batch_key = self._offline_batch_key(meta, real_params)
+        offline_key = StreamKey(
+            session_id=str(meta.session_id or "offline"),
+            request_id=str(meta.gc_id or "request"),
+            generation_id=uuid.uuid4().hex,
+            decoder_name=str(getattr(self, "name", None) or type(self).__name__),
+            replica_epoch="offline",
+        )
         future = self._batch_scheduler.submit(
             # Offline requests have no stream ordering relationship. A unique
-            # object lets every ready request occupy one batch row.
-            stream_key=object(),
+            # StreamKey lets every ready request occupy one batch row while
+            # satisfying the native streaming scheduler key contract.
+            stream_key=offline_key,
             batch_key=batch_key,
             payload=(meta, real_params),
         )
-        result = await asyncio.wrap_future(future)
-        loop = asyncio.get_running_loop()
-        return await loop.run_in_executor(
-            self._forward_executor, self._publish_result, meta, result
-        )
+        from omni_flow.control_flow import native
+        from omni_flow.utils.native_runtime.asyncio import call_native_owned
+        try:
+            await call_native_owned(future.wait_async, native().NativeCompletionPort,
+                on_cancel=future.cancel)
+        except BaseException as failure:
+            try:
+                future.discard_result()
+            except BaseException as error:
+                raise failure from error
+            raise
+        result = future.take_result()
+        return await self._publish_result(meta, result)
+
+    async def _stop_backend_before_infrastructure(self) -> None:
+        try:
+            await super()._stop_backend_before_infrastructure()
+        finally:
+            try:
+                scheduler = getattr(self, "_batch_scheduler", None)
+                if scheduler is not None:
+                    from omni_flow.control_flow import native
+                    from omni_flow.utils.native_runtime.asyncio import call_native_owned
+                    work = scheduler.close_async()
+                    await call_native_owned(work.wait_async, native().NativeCompletionPort)
+                    work.take_result()
+                    scheduler.require_confirmed()
+            finally:
+                executor = getattr(self, "_forward_executor", None)
+                if executor is not None:
+                    executor.seal()
 
     def stop(self) -> None:
         try:
             super().stop()
         finally:
-            scheduler = getattr(self, "_batch_scheduler", None)
-            if scheduler is not None:
-                scheduler.close(wait=True)
-            executor = getattr(self, "_forward_executor", None)
-            if executor is not None:
-                executor.shutdown(wait=False, cancel_futures=True)
+            try:
+                scheduler = getattr(self, "_batch_scheduler", None)
+                if scheduler is not None:
+                    scheduler.close(wait=True)
+            finally:
+                executor = getattr(self, "_forward_executor", None)
+                if executor is not None:
+                    executor.seal()

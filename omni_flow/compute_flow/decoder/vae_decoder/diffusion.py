@@ -8,8 +8,8 @@ from typing import Any, Dict, Mapping
 
 import torch
 
-from omni_flow.compute_flow.diffusion import _common
-from omni_flow.control_flow.roles.role import RequestMeta
+from omni_flow.compute_flow.utils import sglang_multimodal as _common
+from omni_flow.control_flow.sdk.role import RequestMeta
 
 from .base import (
     VaeDecoderBatch,

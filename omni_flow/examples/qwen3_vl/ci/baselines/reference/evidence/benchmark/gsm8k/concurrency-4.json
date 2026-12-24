@@ -1,0 +1,69 @@
+{
+  "contract_version": 2,
+  "service": "candidate-perf-c4",
+  "backend": "omniflow",
+  "dataset": "gsm8k",
+  "model_profile": null,
+  "split": "test",
+  "model": null,
+  "concurrency": 4,
+  "prewarmup": 2,
+  "warmup_success_count": 2,
+  "warmup_failure_count": 0,
+  "measurement_policy": {
+    "warmup_excluded_from_samples": true,
+    "warmup_excluded_from_wall_time": true,
+    "measured_request_count": 256,
+    "measured_concurrency": 4
+  },
+  "sample_count": 256,
+  "success_count": 256,
+  "success_rate": 1.0,
+  "parse_rate": 0.8359375,
+  "wall_time_s": 51.375,
+  "measured_request_count": 256,
+  "request_throughput_rps": 4.982934706253095,
+  "output_token_throughput_tps": 542.1666535467723,
+  "ttft_ms": {
+    "count": 256,
+    "avg": 58.2421640625,
+    "p50": 52.7035,
+    "p95": 86.00625,
+    "p99": 128.63574999999997,
+    "min": 45.221,
+    "max": 393.704
+  },
+  "tpot_ms": {
+    "count": 256,
+    "avg": 6.75036328125,
+    "p50": 6.713,
+    "p95": 7.0512500000000005,
+    "p99": 7.594249999999996,
+    "min": 5.971,
+    "max": 10.35
+  },
+  "e2e_ms": {
+    "count": 256,
+    "avg": 793.9120625,
+    "p50": 898.0745,
+    "p95": 947.3225,
+    "p99": 1029.0328999999995,
+    "min": 381.524,
+    "max": 1259.475
+  },
+  "prediction_file": "/home/dongjingfu/code/omni-flow/artifacts/ci/qwen3-vl-benchmark-baseline-20260826-r6/models/qwen3_vl/qwen3_vl-09aa9be74a/qwen3-vl-benchmark-baseline-20260826-r6.qwen3_vl-09aa9be74a/cases/qwen3_vl/local/perf/benchmark_performance/gsm8k_c4/iteration-001/case/outputs/gsm8k_c4.jsonl",
+  "output_tokens": {
+    "count": 256,
+    "avg": 108.8046875,
+    "p50": 128.0,
+    "p95": 128.0,
+    "p99": 128.0,
+    "min": 47.0,
+    "max": 128.0
+  },
+  "metric": "rule_accuracy",
+  "score_protocol": "deterministic_rule_v1",
+  "score": 0.53125,
+  "correct_count": 136,
+  "accuracy": 0.53125
+}

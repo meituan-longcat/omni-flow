@@ -1,0 +1,44 @@
+{
+  "modality": "video",
+  "sample_count": 4,
+  "samples": [
+    {
+      "path": "files/000000-request-000000.mp4",
+      "prompt": "A large rock falls from a coastal cliff into the ocean while waves break below.",
+      "reference": "A large rock falls from a coastal cliff into the ocean while waves break below.",
+      "sample_id": "request-000000",
+      "sha256": "29a6bdeb598c0c6827b25e970234a54b1540197ccf98009c0ffdddfded914489",
+      "size_bytes": 98853,
+      "source_sha256": "29a6bdeb598c0c6827b25e970234a54b1540197ccf98009c0ffdddfded914489"
+    },
+    {
+      "path": "files/000001-request-000001.mp4",
+      "prompt": "A robot arm carefully moves a red bottle beside a yellow flower on a table.",
+      "reference": "A robot arm carefully moves a red bottle beside a yellow flower on a table.",
+      "sample_id": "request-000001",
+      "sha256": "dbe07c096d55ddf23c250d1fc8e31d9e354ce81452a8428c745f0d86aca7f68c",
+      "size_bytes": 139602,
+      "source_sha256": "dbe07c096d55ddf23c250d1fc8e31d9e354ce81452a8428c745f0d86aca7f68c"
+    },
+    {
+      "path": "files/000002-request-000002.mp4",
+      "prompt": "The camera follows the vehicle smoothly along the daytime road.",
+      "reference": "The camera follows the vehicle smoothly along the daytime road.",
+      "sample_id": "request-000002",
+      "sha256": "6948283a61b522261d551208c17581a58f3f10e46ea474b8ad255270ced8f931",
+      "size_bytes": 162159,
+      "source_sha256": "6948283a61b522261d551208c17581a58f3f10e46ea474b8ad255270ced8f931"
+    },
+    {
+      "path": "files/000003-request-000003.mp4",
+      "prompt": "The visible objects move naturally while the camera remains stable.",
+      "reference": "The visible objects move naturally while the camera remains stable.",
+      "sample_id": "request-000003",
+      "sha256": "b1c1d090bc39f34d5556fa253934c9395dc28dbbf5c1098c8c885e459b0b1fc7",
+      "size_bytes": 81338,
+      "source_sha256": "b1c1d090bc39f34d5556fa253934c9395dc28dbbf5c1098c8c885e459b0b1fc7"
+    }
+  ],
+  "schema_version": "1.0",
+  "source_run_id": "omni_flow/examples/cosmos3/ci/baselines/reference/performance/nano_generation.json"
+}

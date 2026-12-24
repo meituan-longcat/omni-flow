@@ -1,0 +1,1739 @@
+{
+  "artifacts_dir": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_generator-916dc9aeee/cases/cosmos3/nano_generator/perf/nano_generator_perf/text_to_video_720p/iteration-001/case/outputs/performance.requests/run-1788318493454304093-2442209",
+  "attempt_throughput_rps": 0.01783946148055644,
+  "command": [
+    "python3",
+    "omni_flow/examples/cosmos3/request.py",
+    "--graph",
+    "generate_video",
+    "--mode",
+    "text_to_video",
+    "--variant",
+    "nano",
+    "--prompt-file",
+    "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/nvidia/Cosmos3-Nano/assets/example_t2v_prompt.json",
+    "--negative-prompt-file",
+    "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/nvidia/Cosmos3-Nano/assets/negative_prompt.json",
+    "--steps",
+    "20",
+    "--frames",
+    "121",
+    "--height",
+    "384",
+    "--width",
+    "672",
+    "--guidance",
+    "6",
+    "--flow-shift",
+    "10",
+    "--seed",
+    "123",
+    "--fps",
+    "24",
+    "--output-media",
+    "{request_dir}/generated.mp4",
+    "--result-json",
+    "{request_dir}/result.json"
+  ],
+  "concurrency": 2,
+  "contract_version": 1,
+  "count": 4,
+  "failure_count": 0,
+  "generated_media_bytes": {
+    "count": 4,
+    "max": 453493.0,
+    "mean": 452931.0,
+    "min": 452704.0,
+    "p50": 452763.5,
+    "p95": 453389.2,
+    "p99": 453472.24,
+    "total": 1811724.0
+  },
+  "measured_failure_count": 0,
+  "measurement_policy": {
+    "measured_concurrency": 2,
+    "measured_request_count": 4,
+    "warmup_excluded_from_samples": true,
+    "warmup_excluded_from_wall_time": true
+  },
+  "metric_coverage": {
+    "generated_media_bytes": {
+      "complete": true,
+      "expected_count": 4,
+      "missing_request_ids": [],
+      "observed_count": 4
+    }
+  },
+  "metric_coverage_errors": [],
+  "metric_coverage_policy": "complete_required",
+  "passed": true,
+  "protocol": "ndjson",
+  "request_duration_ms": {
+    "count": 4,
+    "max": 162145.8776574582,
+    "mean": 110583.96482048556,
+    "min": 62052.10605636239,
+    "p50": 109068.93778406084,
+    "p95": 154612.32589036226,
+    "p99": 160639.167304039
+  },
+  "request_throughput_rps": 0.01783946148055644,
+  "requests": 4,
+  "results": [
+    {
+      "command": [
+        "python3",
+        "omni_flow/examples/cosmos3/request.py",
+        "--graph",
+        "generate_video",
+        "--mode",
+        "text_to_video",
+        "--variant",
+        "nano",
+        "--prompt-file",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/nvidia/Cosmos3-Nano/assets/example_t2v_prompt.json",
+        "--negative-prompt-file",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/nvidia/Cosmos3-Nano/assets/negative_prompt.json",
+        "--steps",
+        "20",
+        "--frames",
+        "121",
+        "--height",
+        "384",
+        "--width",
+        "672",
+        "--guidance",
+        "6",
+        "--flow-shift",
+        "10",
+        "--seed",
+        "123",
+        "--fps",
+        "24",
+        "--output-media",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_generator-916dc9aeee/cases/cosmos3/nano_generator/perf/nano_generator_perf/text_to_video_720p/iteration-001/case/outputs/performance.requests/run-1788318493454304093-2442209/request-000000/generated.mp4",
+        "--result-json",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_generator-916dc9aeee/cases/cosmos3/nano_generator/perf/nano_generator_perf/text_to_video_720p/iteration-001/case/outputs/performance.requests/run-1788318493454304093-2442209/request-000000/result.json"
+      ],
+      "duration_ms": 106215.67635796964,
+      "errors": [],
+      "metrics": {
+        "generated_media_bytes": 452801.0
+      },
+      "ok": true,
+      "phase": "measured",
+      "protocol_validation": {
+        "applicable": true,
+        "frame_count": 23,
+        "frames": [
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 1,
+                "state": "active"
+              }
+            },
+            "index": 0,
+            "kind": "wait",
+            "line_number": 1,
+            "received_at_ms": 106172.5881844759
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 1,
+                "state": "active"
+              }
+            },
+            "index": 1,
+            "kind": "wait",
+            "line_number": 2,
+            "received_at_ms": 106172.59021475911
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 1,
+                "state": "active"
+              }
+            },
+            "index": 2,
+            "kind": "wait",
+            "line_number": 3,
+            "received_at_ms": 106172.59055376053
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 1,
+                "state": "active"
+              }
+            },
+            "index": 3,
+            "kind": "wait",
+            "line_number": 4,
+            "received_at_ms": 106172.59099893272
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 1,
+                "state": "active"
+              }
+            },
+            "index": 4,
+            "kind": "wait",
+            "line_number": 5,
+            "received_at_ms": 106172.5918315351
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 1,
+                "state": "active"
+              }
+            },
+            "index": 5,
+            "kind": "wait",
+            "line_number": 6,
+            "received_at_ms": 106172.59240709245
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 1,
+                "state": "active"
+              }
+            },
+            "index": 6,
+            "kind": "wait",
+            "line_number": 7,
+            "received_at_ms": 106172.59268462658
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 1,
+                "state": "active"
+              }
+            },
+            "index": 7,
+            "kind": "wait",
+            "line_number": 8,
+            "received_at_ms": 106172.5930981338
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 1,
+                "state": "active"
+              }
+            },
+            "index": 8,
+            "kind": "wait",
+            "line_number": 9,
+            "received_at_ms": 106172.59346321225
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 1,
+                "state": "active"
+              }
+            },
+            "index": 9,
+            "kind": "wait",
+            "line_number": 10,
+            "received_at_ms": 106172.5939027965
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 1,
+                "state": "active"
+              }
+            },
+            "index": 10,
+            "kind": "wait",
+            "line_number": 11,
+            "received_at_ms": 106172.59422875941
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 1,
+                "state": "active"
+              }
+            },
+            "index": 11,
+            "kind": "wait",
+            "line_number": 12,
+            "received_at_ms": 106172.59468324482
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 1,
+                "state": "active"
+              }
+            },
+            "index": 12,
+            "kind": "wait",
+            "line_number": 13,
+            "received_at_ms": 106172.59485460818
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 1,
+                "state": "active"
+              }
+            },
+            "index": 13,
+            "kind": "wait",
+            "line_number": 14,
+            "received_at_ms": 106172.59499803185
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 1,
+                "state": "active"
+              }
+            },
+            "index": 14,
+            "kind": "wait",
+            "line_number": 15,
+            "received_at_ms": 106172.59513959289
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 1,
+                "state": "active"
+              }
+            },
+            "index": 15,
+            "kind": "wait",
+            "line_number": 16,
+            "received_at_ms": 106172.59527929127
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 1,
+                "state": "active"
+              }
+            },
+            "index": 16,
+            "kind": "wait",
+            "line_number": 17,
+            "received_at_ms": 106172.5957468152
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 1,
+                "state": "active"
+              }
+            },
+            "index": 17,
+            "kind": "wait",
+            "line_number": 18,
+            "received_at_ms": 106172.59615473449
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 1,
+                "state": "active"
+              }
+            },
+            "index": 18,
+            "kind": "wait",
+            "line_number": 19,
+            "received_at_ms": 106172.5970543921
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 1,
+                "state": "active"
+              }
+            },
+            "index": 19,
+            "kind": "wait",
+            "line_number": 20,
+            "received_at_ms": 106172.5974008441
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 1,
+                "state": "active"
+              }
+            },
+            "index": 20,
+            "kind": "wait",
+            "line_number": 21,
+            "received_at_ms": 106172.59766161442
+          },
+          {
+            "data": {
+              "video_response": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_generator-916dc9aeee/service_outputs/51d0d283160248308f8328ef6e210cec_3da4c870.mp4"
+            },
+            "index": 21,
+            "kind": "wait",
+            "line_number": 22,
+            "received_at_ms": 106172.598361969
+          },
+          {
+            "data": {
+              "video_response": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_generator-916dc9aeee/service_outputs/51d0d283160248308f8328ef6e210cec_3da4c870.mp4"
+            },
+            "index": 22,
+            "kind": "finish",
+            "line_number": 23,
+            "received_at_ms": 106172.59869165719
+          }
+        ],
+        "mode": "ndjson",
+        "passed": true
+      },
+      "quality_expectations": [],
+      "request_dir": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_generator-916dc9aeee/cases/cosmos3/nano_generator/perf/nano_generator_perf/text_to_video_720p/iteration-001/case/outputs/performance.requests/run-1788318493454304093-2442209/request-000000",
+      "request_id": 0,
+      "required_files": [
+        {
+          "bytes": 452801,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_generator-916dc9aeee/cases/cosmos3/nano_generator/perf/nano_generator_perf/text_to_video_720p/iteration-001/case/outputs/performance.requests/run-1788318493454304093-2442209/request-000000/generated.mp4"
+        },
+        {
+          "bytes": 125,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_generator-916dc9aeee/cases/cosmos3/nano_generator/perf/nano_generator_perf/text_to_video_720p/iteration-001/case/outputs/performance.requests/run-1788318493454304093-2442209/request-000000/result.json"
+        }
+      ],
+      "return_code": 0,
+      "stderr_bytes": 0,
+      "stdout_bytes": 2142,
+      "timed_out": false
+    },
+    {
+      "command": [
+        "python3",
+        "omni_flow/examples/cosmos3/request.py",
+        "--graph",
+        "generate_video",
+        "--mode",
+        "text_to_video",
+        "--variant",
+        "nano",
+        "--prompt-file",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/nvidia/Cosmos3-Nano/assets/example_t2v_prompt.json",
+        "--negative-prompt-file",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/nvidia/Cosmos3-Nano/assets/negative_prompt.json",
+        "--steps",
+        "20",
+        "--frames",
+        "121",
+        "--height",
+        "384",
+        "--width",
+        "672",
+        "--guidance",
+        "6",
+        "--flow-shift",
+        "10",
+        "--seed",
+        "123",
+        "--fps",
+        "24",
+        "--output-media",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_generator-916dc9aeee/cases/cosmos3/nano_generator/perf/nano_generator_perf/text_to_video_720p/iteration-001/case/outputs/performance.requests/run-1788318493454304093-2442209/request-000001/generated.mp4",
+        "--result-json",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_generator-916dc9aeee/cases/cosmos3/nano_generator/perf/nano_generator_perf/text_to_video_720p/iteration-001/case/outputs/performance.requests/run-1788318493454304093-2442209/request-000001/result.json"
+      ],
+      "duration_ms": 162145.8776574582,
+      "errors": [],
+      "metrics": {
+        "generated_media_bytes": 453493.0
+      },
+      "ok": true,
+      "phase": "measured",
+      "protocol_validation": {
+        "applicable": true,
+        "frame_count": 33,
+        "frames": [
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 2,
+                "state": "active"
+              }
+            },
+            "index": 0,
+            "kind": "wait",
+            "line_number": 1,
+            "received_at_ms": 162120.44956348836
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 2,
+                "state": "active"
+              }
+            },
+            "index": 1,
+            "kind": "wait",
+            "line_number": 2,
+            "received_at_ms": 162120.45196443796
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 2,
+                "state": "active"
+              }
+            },
+            "index": 2,
+            "kind": "wait",
+            "line_number": 3,
+            "received_at_ms": 162120.45264802873
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 2,
+                "state": "active"
+              }
+            },
+            "index": 3,
+            "kind": "wait",
+            "line_number": 4,
+            "received_at_ms": 162120.45318447053
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 2,
+                "state": "active"
+              }
+            },
+            "index": 4,
+            "kind": "wait",
+            "line_number": 5,
+            "received_at_ms": 162120.45401148498
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 2,
+                "state": "active"
+              }
+            },
+            "index": 5,
+            "kind": "wait",
+            "line_number": 6,
+            "received_at_ms": 162120.454614982
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 2,
+                "state": "active"
+              }
+            },
+            "index": 6,
+            "kind": "wait",
+            "line_number": 7,
+            "received_at_ms": 162120.45493908226
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 2,
+                "state": "active"
+              }
+            },
+            "index": 7,
+            "kind": "wait",
+            "line_number": 8,
+            "received_at_ms": 162120.4552669078
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 2,
+                "state": "active"
+              }
+            },
+            "index": 8,
+            "kind": "wait",
+            "line_number": 9,
+            "received_at_ms": 162120.45574188232
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 2,
+                "state": "active"
+              }
+            },
+            "index": 9,
+            "kind": "wait",
+            "line_number": 10,
+            "received_at_ms": 162120.45620381832
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 2,
+                "state": "active"
+              }
+            },
+            "index": 10,
+            "kind": "wait",
+            "line_number": 11,
+            "received_at_ms": 162120.4566396773
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 2,
+                "state": "active"
+              }
+            },
+            "index": 11,
+            "kind": "wait",
+            "line_number": 12,
+            "received_at_ms": 162120.4570196569
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 2,
+                "state": "active"
+              }
+            },
+            "index": 12,
+            "kind": "wait",
+            "line_number": 13,
+            "received_at_ms": 162120.45735493302
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 2,
+                "state": "active"
+              }
+            },
+            "index": 13,
+            "kind": "wait",
+            "line_number": 14,
+            "received_at_ms": 162120.45757099986
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 2,
+                "state": "active"
+              }
+            },
+            "index": 14,
+            "kind": "wait",
+            "line_number": 15,
+            "received_at_ms": 162120.45791372657
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 2,
+                "state": "active"
+              }
+            },
+            "index": 15,
+            "kind": "wait",
+            "line_number": 16,
+            "received_at_ms": 162120.45812606812
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 2,
+                "state": "active"
+              }
+            },
+            "index": 16,
+            "kind": "wait",
+            "line_number": 17,
+            "received_at_ms": 162120.45876309276
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 2,
+                "state": "active"
+              }
+            },
+            "index": 17,
+            "kind": "wait",
+            "line_number": 18,
+            "received_at_ms": 162120.4594708979
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 2,
+                "state": "active"
+              }
+            },
+            "index": 18,
+            "kind": "wait",
+            "line_number": 19,
+            "received_at_ms": 162120.46084553003
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 2,
+                "state": "active"
+              }
+            },
+            "index": 19,
+            "kind": "wait",
+            "line_number": 20,
+            "received_at_ms": 162120.46134844422
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 2,
+                "state": "active"
+              }
+            },
+            "index": 20,
+            "kind": "wait",
+            "line_number": 21,
+            "received_at_ms": 162120.46179175377
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 2,
+                "state": "active"
+              }
+            },
+            "index": 21,
+            "kind": "wait",
+            "line_number": 22,
+            "received_at_ms": 162120.46209536493
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 2,
+                "state": "active"
+              }
+            },
+            "index": 22,
+            "kind": "wait",
+            "line_number": 23,
+            "received_at_ms": 162120.46235613525
+          },
+          {
+            "data": {
+              "video_response": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_generator-916dc9aeee/service_outputs/d89691b77dc34c129efd74c7f3437a37_e0a7c5ae.mp4"
+            },
+            "index": 23,
+            "kind": "wait",
+            "line_number": 24,
+            "received_at_ms": 162120.4629652202
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 2,
+                "state": "active"
+              }
+            },
+            "index": 24,
+            "kind": "wait",
+            "line_number": 25,
+            "received_at_ms": 162120.4636823386
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 2,
+                "state": "active"
+              }
+            },
+            "index": 25,
+            "kind": "wait",
+            "line_number": 26,
+            "received_at_ms": 162120.4639878124
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 2,
+                "state": "active"
+              }
+            },
+            "index": 26,
+            "kind": "wait",
+            "line_number": 27,
+            "received_at_ms": 162120.46421132982
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 2,
+                "state": "active"
+              }
+            },
+            "index": 27,
+            "kind": "wait",
+            "line_number": 28,
+            "received_at_ms": 162120.46450190246
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 2,
+                "state": "active"
+              }
+            },
+            "index": 28,
+            "kind": "wait",
+            "line_number": 29,
+            "received_at_ms": 162120.46474032104
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 2,
+                "state": "active"
+              }
+            },
+            "index": 29,
+            "kind": "wait",
+            "line_number": 30,
+            "received_at_ms": 162120.46488001943
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 2,
+                "state": "active"
+              }
+            },
+            "index": 30,
+            "kind": "wait",
+            "line_number": 31,
+            "received_at_ms": 162120.46512402594
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 2,
+                "state": "active"
+              }
+            },
+            "index": 31,
+            "kind": "wait",
+            "line_number": 32,
+            "received_at_ms": 162120.46526186168
+          },
+          {
+            "data": {
+              "video_response": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_generator-916dc9aeee/service_outputs/d89691b77dc34c129efd74c7f3437a37_e0a7c5ae.mp4"
+            },
+            "index": 32,
+            "kind": "finish",
+            "line_number": 33,
+            "received_at_ms": 162120.46620249748
+          }
+        ],
+        "mode": "ndjson",
+        "passed": true
+      },
+      "quality_expectations": [],
+      "request_dir": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_generator-916dc9aeee/cases/cosmos3/nano_generator/perf/nano_generator_perf/text_to_video_720p/iteration-001/case/outputs/performance.requests/run-1788318493454304093-2442209/request-000001",
+      "request_id": 1,
+      "required_files": [
+        {
+          "bytes": 453493,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_generator-916dc9aeee/cases/cosmos3/nano_generator/perf/nano_generator_perf/text_to_video_720p/iteration-001/case/outputs/performance.requests/run-1788318493454304093-2442209/request-000001/generated.mp4"
+        },
+        {
+          "bytes": 125,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_generator-916dc9aeee/cases/cosmos3/nano_generator/perf/nano_generator_perf/text_to_video_720p/iteration-001/case/outputs/performance.requests/run-1788318493454304093-2442209/request-000001/result.json"
+        }
+      ],
+      "return_code": 0,
+      "stderr_bytes": 0,
+      "stdout_bytes": 2822,
+      "timed_out": false
+    },
+    {
+      "command": [
+        "python3",
+        "omni_flow/examples/cosmos3/request.py",
+        "--graph",
+        "generate_video",
+        "--mode",
+        "text_to_video",
+        "--variant",
+        "nano",
+        "--prompt-file",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/nvidia/Cosmos3-Nano/assets/example_t2v_prompt.json",
+        "--negative-prompt-file",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/nvidia/Cosmos3-Nano/assets/negative_prompt.json",
+        "--steps",
+        "20",
+        "--frames",
+        "121",
+        "--height",
+        "384",
+        "--width",
+        "672",
+        "--guidance",
+        "6",
+        "--flow-shift",
+        "10",
+        "--seed",
+        "123",
+        "--fps",
+        "24",
+        "--output-media",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_generator-916dc9aeee/cases/cosmos3/nano_generator/perf/nano_generator_perf/text_to_video_720p/iteration-001/case/outputs/performance.requests/run-1788318493454304093-2442209/request-000002/generated.mp4",
+        "--result-json",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_generator-916dc9aeee/cases/cosmos3/nano_generator/perf/nano_generator_perf/text_to_video_720p/iteration-001/case/outputs/performance.requests/run-1788318493454304093-2442209/request-000002/result.json"
+      ],
+      "duration_ms": 111922.19921015203,
+      "errors": [],
+      "metrics": {
+        "generated_media_bytes": 452704.0
+      },
+      "ok": true,
+      "phase": "measured",
+      "protocol_validation": {
+        "applicable": true,
+        "frame_count": 23,
+        "frames": [
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 3,
+                "state": "active"
+              }
+            },
+            "index": 0,
+            "kind": "wait",
+            "line_number": 1,
+            "received_at_ms": 111908.34767743945
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 3,
+                "state": "active"
+              }
+            },
+            "index": 1,
+            "kind": "wait",
+            "line_number": 2,
+            "received_at_ms": 111908.35004113615
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 3,
+                "state": "active"
+              }
+            },
+            "index": 2,
+            "kind": "wait",
+            "line_number": 3,
+            "received_at_ms": 111908.35042484105
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 3,
+                "state": "active"
+              }
+            },
+            "index": 3,
+            "kind": "wait",
+            "line_number": 4,
+            "received_at_ms": 111908.35089795291
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 3,
+                "state": "active"
+              }
+            },
+            "index": 4,
+            "kind": "wait",
+            "line_number": 5,
+            "received_at_ms": 111908.35164673626
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 3,
+                "state": "active"
+              }
+            },
+            "index": 5,
+            "kind": "wait",
+            "line_number": 6,
+            "received_at_ms": 111908.3520937711
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 3,
+                "state": "active"
+              }
+            },
+            "index": 6,
+            "kind": "wait",
+            "line_number": 7,
+            "received_at_ms": 111908.35227444768
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 3,
+                "state": "active"
+              }
+            },
+            "index": 7,
+            "kind": "wait",
+            "line_number": 8,
+            "received_at_ms": 111908.35259109735
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 3,
+                "state": "active"
+              }
+            },
+            "index": 8,
+            "kind": "wait",
+            "line_number": 9,
+            "received_at_ms": 111908.35286863148
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 3,
+                "state": "active"
+              }
+            },
+            "index": 9,
+            "kind": "wait",
+            "line_number": 10,
+            "received_at_ms": 111908.35333801806
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 3,
+                "state": "active"
+              }
+            },
+            "index": 10,
+            "kind": "wait",
+            "line_number": 11,
+            "received_at_ms": 111908.35402905941
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 3,
+                "state": "active"
+              }
+            },
+            "index": 11,
+            "kind": "wait",
+            "line_number": 12,
+            "received_at_ms": 111908.35420973599
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 3,
+                "state": "active"
+              }
+            },
+            "index": 12,
+            "kind": "wait",
+            "line_number": 13,
+            "received_at_ms": 111908.35451893508
+          },
+          {
+            "data": {
+              "video_response": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_generator-916dc9aeee/service_outputs/eaec7a0bceac45daabb97558838b1901_5c810233.mp4"
+            },
+            "index": 13,
+            "kind": "wait",
+            "line_number": 14,
+            "received_at_ms": 111908.35526399314
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 3,
+                "state": "active"
+              }
+            },
+            "index": 14,
+            "kind": "wait",
+            "line_number": 15,
+            "received_at_ms": 111908.35552662611
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 3,
+                "state": "active"
+              }
+            },
+            "index": 15,
+            "kind": "wait",
+            "line_number": 16,
+            "received_at_ms": 111908.35569426417
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 3,
+                "state": "active"
+              }
+            },
+            "index": 16,
+            "kind": "wait",
+            "line_number": 17,
+            "received_at_ms": 111908.35661068559
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 3,
+                "state": "active"
+              }
+            },
+            "index": 17,
+            "kind": "wait",
+            "line_number": 18,
+            "received_at_ms": 111908.35705772042
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 3,
+                "state": "active"
+              }
+            },
+            "index": 18,
+            "kind": "wait",
+            "line_number": 19,
+            "received_at_ms": 111908.35736691952
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 3,
+                "state": "active"
+              }
+            },
+            "index": 19,
+            "kind": "wait",
+            "line_number": 20,
+            "received_at_ms": 111908.35766866803
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 3,
+                "state": "active"
+              }
+            },
+            "index": 20,
+            "kind": "wait",
+            "line_number": 21,
+            "received_at_ms": 111908.35794247687
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 3,
+                "state": "active"
+              }
+            },
+            "index": 21,
+            "kind": "wait",
+            "line_number": 22,
+            "received_at_ms": 111908.35808962584
+          },
+          {
+            "data": {
+              "video_response": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_generator-916dc9aeee/service_outputs/eaec7a0bceac45daabb97558838b1901_5c810233.mp4"
+            },
+            "index": 22,
+            "kind": "finish",
+            "line_number": 23,
+            "received_at_ms": 111908.35844166577
+          }
+        ],
+        "mode": "ndjson",
+        "passed": true
+      },
+      "quality_expectations": [],
+      "request_dir": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_generator-916dc9aeee/cases/cosmos3/nano_generator/perf/nano_generator_perf/text_to_video_720p/iteration-001/case/outputs/performance.requests/run-1788318493454304093-2442209/request-000002",
+      "request_id": 2,
+      "required_files": [
+        {
+          "bytes": 452704,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_generator-916dc9aeee/cases/cosmos3/nano_generator/perf/nano_generator_perf/text_to_video_720p/iteration-001/case/outputs/performance.requests/run-1788318493454304093-2442209/request-000002/generated.mp4"
+        },
+        {
+          "bytes": 125,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_generator-916dc9aeee/cases/cosmos3/nano_generator/perf/nano_generator_perf/text_to_video_720p/iteration-001/case/outputs/performance.requests/run-1788318493454304093-2442209/request-000002/result.json"
+        }
+      ],
+      "return_code": 0,
+      "stderr_bytes": 0,
+      "stdout_bytes": 2142,
+      "timed_out": false
+    },
+    {
+      "command": [
+        "python3",
+        "omni_flow/examples/cosmos3/request.py",
+        "--graph",
+        "generate_video",
+        "--mode",
+        "text_to_video",
+        "--variant",
+        "nano",
+        "--prompt-file",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/nvidia/Cosmos3-Nano/assets/example_t2v_prompt.json",
+        "--negative-prompt-file",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/nvidia/Cosmos3-Nano/assets/negative_prompt.json",
+        "--steps",
+        "20",
+        "--frames",
+        "121",
+        "--height",
+        "384",
+        "--width",
+        "672",
+        "--guidance",
+        "6",
+        "--flow-shift",
+        "10",
+        "--seed",
+        "123",
+        "--fps",
+        "24",
+        "--output-media",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_generator-916dc9aeee/cases/cosmos3/nano_generator/perf/nano_generator_perf/text_to_video_720p/iteration-001/case/outputs/performance.requests/run-1788318493454304093-2442209/request-000003/generated.mp4",
+        "--result-json",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_generator-916dc9aeee/cases/cosmos3/nano_generator/perf/nano_generator_perf/text_to_video_720p/iteration-001/case/outputs/performance.requests/run-1788318493454304093-2442209/request-000003/result.json"
+      ],
+      "duration_ms": 62052.10605636239,
+      "errors": [],
+      "metrics": {
+        "generated_media_bytes": 452726.0
+      },
+      "ok": true,
+      "phase": "measured",
+      "protocol_validation": {
+        "applicable": true,
+        "frame_count": 14,
+        "frames": [
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 4,
+                "state": "active"
+              }
+            },
+            "index": 0,
+            "kind": "wait",
+            "line_number": 1,
+            "received_at_ms": 62023.69431219995
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 4,
+                "state": "active"
+              }
+            },
+            "index": 1,
+            "kind": "wait",
+            "line_number": 2,
+            "received_at_ms": 62023.696672171354
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 4,
+                "state": "active"
+              }
+            },
+            "index": 2,
+            "kind": "wait",
+            "line_number": 3,
+            "received_at_ms": 62023.697055876255
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 4,
+                "state": "active"
+              }
+            },
+            "index": 3,
+            "kind": "wait",
+            "line_number": 4,
+            "received_at_ms": 62023.69764447212
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 4,
+                "state": "active"
+              }
+            },
+            "index": 4,
+            "kind": "wait",
+            "line_number": 5,
+            "received_at_ms": 62023.69840629399
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 4,
+                "state": "active"
+              }
+            },
+            "index": 5,
+            "kind": "wait",
+            "line_number": 6,
+            "received_at_ms": 62023.69889244437
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 4,
+                "state": "active"
+              }
+            },
+            "index": 6,
+            "kind": "wait",
+            "line_number": 7,
+            "received_at_ms": 62023.699060082436
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 4,
+                "state": "active"
+              }
+            },
+            "index": 7,
+            "kind": "wait",
+            "line_number": 8,
+            "received_at_ms": 62023.69921654463
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 4,
+                "state": "active"
+              }
+            },
+            "index": 8,
+            "kind": "wait",
+            "line_number": 9,
+            "received_at_ms": 62023.6999001354
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 4,
+                "state": "active"
+              }
+            },
+            "index": 9,
+            "kind": "wait",
+            "line_number": 10,
+            "received_at_ms": 62023.70012924075
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 4,
+                "state": "active"
+              }
+            },
+            "index": 10,
+            "kind": "wait",
+            "line_number": 11,
+            "received_at_ms": 62023.700539022684
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 4,
+                "state": "active"
+              }
+            },
+            "index": 11,
+            "kind": "wait",
+            "line_number": 12,
+            "received_at_ms": 62023.70082773268
+          },
+          {
+            "data": {
+              "video_response": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_generator-916dc9aeee/service_outputs/33b9e547a4a24f5bb10d753a4054d1f9_6b0118cd.mp4"
+            },
+            "index": 12,
+            "kind": "wait",
+            "line_number": 13,
+            "received_at_ms": 62023.70159327984
+          },
+          {
+            "data": {
+              "video_response": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_generator-916dc9aeee/service_outputs/33b9e547a4a24f5bb10d753a4054d1f9_6b0118cd.mp4"
+            },
+            "index": 13,
+            "kind": "finish",
+            "line_number": 14,
+            "received_at_ms": 62023.70201610029
+          }
+        ],
+        "mode": "ndjson",
+        "passed": true
+      },
+      "quality_expectations": [],
+      "request_dir": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_generator-916dc9aeee/cases/cosmos3/nano_generator/perf/nano_generator_perf/text_to_video_720p/iteration-001/case/outputs/performance.requests/run-1788318493454304093-2442209/request-000003",
+      "request_id": 3,
+      "required_files": [
+        {
+          "bytes": 452726,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_generator-916dc9aeee/cases/cosmos3/nano_generator/perf/nano_generator_perf/text_to_video_720p/iteration-001/case/outputs/performance.requests/run-1788318493454304093-2442209/request-000003/generated.mp4"
+        },
+        {
+          "bytes": 125,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_generator-916dc9aeee/cases/cosmos3/nano_generator/perf/nano_generator_perf/text_to_video_720p/iteration-001/case/outputs/performance.requests/run-1788318493454304093-2442209/request-000003/result.json"
+        }
+      ],
+      "return_code": 0,
+      "stderr_bytes": 0,
+      "stdout_bytes": 1530,
+      "timed_out": false
+    }
+  ],
+  "success_count": 4,
+  "success_rate": 1.0,
+  "successful_request_duration_ms": {
+    "count": 4,
+    "max": 162145.8776574582,
+    "mean": 110583.96482048556,
+    "min": 62052.10605636239,
+    "p50": 109068.93778406084,
+    "p95": 154612.32589036226,
+    "p99": 160639.167304039
+  },
+  "tool": "omni_flow_command_stress",
+  "wall_time_s": 224.22201501764357,
+  "warmup": 1,
+  "warmup_duration_ms": {
+    "count": 1,
+    "max": 71465.94468317926,
+    "mean": 71465.94468317926,
+    "min": 71465.94468317926,
+    "p50": 71465.94468317926,
+    "p95": 71465.94468317926,
+    "p99": 71465.94468317926
+  },
+  "warmup_failure_count": 0,
+  "warmup_results": [
+    {
+      "command": [
+        "python3",
+        "omni_flow/examples/cosmos3/request.py",
+        "--graph",
+        "generate_video",
+        "--mode",
+        "text_to_video",
+        "--variant",
+        "nano",
+        "--prompt-file",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/nvidia/Cosmos3-Nano/assets/example_t2v_prompt.json",
+        "--negative-prompt-file",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/nvidia/Cosmos3-Nano/assets/negative_prompt.json",
+        "--steps",
+        "20",
+        "--frames",
+        "121",
+        "--height",
+        "384",
+        "--width",
+        "672",
+        "--guidance",
+        "6",
+        "--flow-shift",
+        "10",
+        "--seed",
+        "123",
+        "--fps",
+        "24",
+        "--output-media",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_generator-916dc9aeee/cases/cosmos3/nano_generator/perf/nano_generator_perf/text_to_video_720p/iteration-001/case/outputs/performance.requests/run-1788318493454304093-2442209/warmup-000000/generated.mp4",
+        "--result-json",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_generator-916dc9aeee/cases/cosmos3/nano_generator/perf/nano_generator_perf/text_to_video_720p/iteration-001/case/outputs/performance.requests/run-1788318493454304093-2442209/warmup-000000/result.json"
+      ],
+      "duration_ms": 71465.94468317926,
+      "errors": [],
+      "metrics": {
+        "generated_media_bytes": 452275.0
+      },
+      "ok": true,
+      "phase": "warmup",
+      "protocol_validation": {
+        "applicable": true,
+        "frame_count": 16,
+        "frames": [
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 0,
+                "state": "active"
+              }
+            },
+            "index": 0,
+            "kind": "wait",
+            "line_number": 1,
+            "received_at_ms": 71416.34615138173
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 0,
+                "state": "active"
+              }
+            },
+            "index": 1,
+            "kind": "wait",
+            "line_number": 2,
+            "received_at_ms": 71416.34966433048
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 0,
+                "state": "active"
+              }
+            },
+            "index": 2,
+            "kind": "wait",
+            "line_number": 3,
+            "received_at_ms": 71416.35038331151
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 0,
+                "state": "active"
+              }
+            },
+            "index": 3,
+            "kind": "wait",
+            "line_number": 4,
+            "received_at_ms": 71416.35101102293
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 0,
+                "state": "active"
+              }
+            },
+            "index": 4,
+            "kind": "wait",
+            "line_number": 5,
+            "received_at_ms": 71416.3515754044
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 0,
+                "state": "active"
+              }
+            },
+            "index": 5,
+            "kind": "wait",
+            "line_number": 6,
+            "received_at_ms": 71416.35216772556
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 0,
+                "state": "active"
+              }
+            },
+            "index": 6,
+            "kind": "wait",
+            "line_number": 7,
+            "received_at_ms": 71416.35246574879
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 0,
+                "state": "active"
+              }
+            },
+            "index": 7,
+            "kind": "wait",
+            "line_number": 8,
+            "received_at_ms": 71416.35273210704
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 0,
+                "state": "active"
+              }
+            },
+            "index": 8,
+            "kind": "wait",
+            "line_number": 9,
+            "received_at_ms": 71416.35331884027
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 0,
+                "state": "active"
+              }
+            },
+            "index": 9,
+            "kind": "wait",
+            "line_number": 10,
+            "received_at_ms": 71416.3536708802
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 0,
+                "state": "active"
+              }
+            },
+            "index": 10,
+            "kind": "wait",
+            "line_number": 11,
+            "received_at_ms": 71416.35383106768
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 0,
+                "state": "active"
+              }
+            },
+            "index": 11,
+            "kind": "wait",
+            "line_number": 12,
+            "received_at_ms": 71416.35415516794
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 0,
+                "state": "active"
+              }
+            },
+            "index": 12,
+            "kind": "wait",
+            "line_number": 13,
+            "received_at_ms": 71416.35432839394
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 0,
+                "state": "active"
+              }
+            },
+            "index": 13,
+            "kind": "wait",
+            "line_number": 14,
+            "received_at_ms": 71416.354611516
+          },
+          {
+            "data": {
+              "video_response": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_generator-916dc9aeee/service_outputs/1989b2e2dae44928816bcdd0bfccacdf_a07ecadb.mp4"
+            },
+            "index": 14,
+            "kind": "wait",
+            "line_number": 15,
+            "received_at_ms": 71416.35535098612
+          },
+          {
+            "data": {
+              "video_response": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_generator-916dc9aeee/service_outputs/1989b2e2dae44928816bcdd0bfccacdf_a07ecadb.mp4"
+            },
+            "index": 15,
+            "kind": "finish",
+            "line_number": 16,
+            "received_at_ms": 71416.35572910309
+          }
+        ],
+        "mode": "ndjson",
+        "passed": true
+      },
+      "quality_expectations": [],
+      "request_dir": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_generator-916dc9aeee/cases/cosmos3/nano_generator/perf/nano_generator_perf/text_to_video_720p/iteration-001/case/outputs/performance.requests/run-1788318493454304093-2442209/warmup-000000",
+      "request_id": 0,
+      "required_files": [
+        {
+          "bytes": 452275,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_generator-916dc9aeee/cases/cosmos3/nano_generator/perf/nano_generator_perf/text_to_video_720p/iteration-001/case/outputs/performance.requests/run-1788318493454304093-2442209/warmup-000000/generated.mp4"
+        },
+        {
+          "bytes": 125,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_generator-916dc9aeee/cases/cosmos3/nano_generator/perf/nano_generator_perf/text_to_video_720p/iteration-001/case/outputs/performance.requests/run-1788318493454304093-2442209/warmup-000000/result.json"
+        }
+      ],
+      "return_code": 0,
+      "stderr_bytes": 0,
+      "stdout_bytes": 1666,
+      "timed_out": false
+    }
+  ],
+  "warmup_success_count": 1
+}

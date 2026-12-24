@@ -1,0 +1,150 @@
+{
+  "baseline_key": "lance_pipeline--gpu--image_local--performance--mixed_batch--selected_suites--understanding_quality",
+  "dimensions": {
+    "batch_parallel_runs": 2,
+    "batch_scope": [
+      "selected_suites",
+      "understanding_quality"
+    ],
+    "batch_suites": [
+      "understanding_quality"
+    ],
+    "batch_workload": [
+      {
+        "declared_samples": 12,
+        "iteration": 1,
+        "run": "mmmu_scored_subset",
+        "suite": "understanding_quality"
+      },
+      {
+        "declared_samples": 100,
+        "iteration": 1,
+        "run": "realworldqa_scored_subset",
+        "suite": "understanding_quality"
+      }
+    ],
+    "datasets": {
+      "mmmu": {
+        "checksum": null,
+        "content_files": {},
+        "limit": 64,
+        "receipt": ".omni-flow-source-receipt.json",
+        "revision": "98e6ac0cb9b7b2cd2c991b85a50762edc4aedc68",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/benchmark/MMMU"
+      },
+      "realworldqa": {
+        "checksum": null,
+        "content_files": {},
+        "limit": 100,
+        "receipt": ".omni-flow-source-receipt.json",
+        "revision": "17e7f75e092e47169732462ea3cdfebe911105dd",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/benchmark/RealWorldQA"
+      }
+    },
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "lance_pipeline",
+    "model_revision": "7395315758865e6f56ab87ad06a88c7ac172f056",
+    "platform": "gpu",
+    "run_ids": [
+      "all_benchmarks"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "mixed_batch",
+    "topology": "image_local",
+    "variant": "image_local",
+    "workload_profile": "release"
+  },
+  "git_sha": "492db2b02bf65f39bea0cf05f1a6ca3ecd6c26b3",
+  "kind": "performance",
+  "metadata": {
+    "harness_patches": {
+      "baseline-harness-catalog-only.patch": "e23d85965f3a9587df131310e8a082246e722c4679e39476af8d8bc27feed1af",
+      "baseline-harness-env-only.patch": "a145ab3fe9fda535e37be3ebbe5cbc6fdc55b78bfbe8b3ed3e66731f8538169f"
+    },
+    "initialization": "user-authorized missing current-master workload baseline; historical key had 12+12 but release executes100+12",
+    "protected_master_eligible": false,
+    "run_instance_ids": [
+      "understanding_quality.realworldqa_scored_subset.001",
+      "understanding_quality.mmmu_scored_subset.001"
+    ],
+    "schedule": "execution/schedule.json",
+    "scope": "mixed_batch",
+    "source_capture_sha256": "7395fb10543ee85a128288b4d830d8cbe53facae4cf334c7174cb12ceb1c2261",
+    "source_git_sha": "492db2b02bf65f39bea0cf05f1a6ca3ecd6c26b3",
+    "source_run_id": "lance-understanding-master-r34b",
+    "source_run_verdict": "passed",
+    "source_worktree_cleanliness": "inference source unchanged; explicit CI harness-only corrections and checkout dependency links",
+    "token_accounting": "legacy character-estimated output count; incompatible with explicit-generated-counts-v1; raw counts retained in source capture only"
+  },
+  "metric_policies": {
+    "mixed_batch_duration_ms": {
+      "direction": "lower",
+      "max_regression_ratio": 0.2,
+      "required": true,
+      "statistic": "p50"
+    },
+    "mixed_batch_throughput_requests_s": {
+      "direction": "higher",
+      "max_regression_ratio": 0.2,
+      "required": true,
+      "statistic": "p50"
+    },
+    "success_rate": {
+      "direction": "neutral",
+      "minimum": 1.0,
+      "required": true,
+      "statistic": "value"
+    }
+  },
+  "metrics": {
+    "mixed_batch_duration_ms": {
+      "count": 1,
+      "max": 23095.417972654104,
+      "mean": 23095.417972654104,
+      "min": 23095.417972654104,
+      "p50": 23095.417972654104,
+      "p95": 23095.417972654104,
+      "p99": 23095.417972654104,
+      "value": 23095.417972654104
+    },
+    "mixed_batch_throughput_requests_s": {
+      "count": 1,
+      "max": 4.849446766133978,
+      "mean": 4.849446766133978,
+      "min": 4.849446766133978,
+      "p50": 4.849446766133978,
+      "p95": 4.849446766133978,
+      "p99": 4.849446766133978,
+      "value": 4.849446766133978
+    },
+    "success_rate": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    }
+  },
+  "schema_version": "2.0"
+}

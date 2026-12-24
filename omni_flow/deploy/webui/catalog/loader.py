@@ -10,10 +10,11 @@ from urllib.parse import urlparse
 import yaml
 
 from .types import CatalogIssue, CatalogSnapshot, ModelDefinition, ServiceDefinition
-
-DEFAULT_CATALOG_ROOTS_ENV = "OMNI_WEBUI_CATALOG_ROOTS"
-DEFAULT_CATALOG_FILE = "model.yaml"
-DEFAULT_CATALOG_DIRNAME = "webui"
+from omni_flow.deploy.webui.defaults import (
+    DEFAULT_CATALOG_DIRNAME,
+    DEFAULT_CATALOG_FILE,
+    DEFAULT_CATALOG_ROOTS_ENV,
+)
 
 
 class CatalogLoader:

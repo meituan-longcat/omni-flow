@@ -1,0 +1,228 @@
+{
+  "baseline_key": "llm_only--npu--qwen3_8b_http_single_npu--performance--qwen3_8b_smoke_npu--mmlu_pro_accuracy",
+  "dimensions": {
+    "datasets": {
+      "mmlu_pro": {
+        "checksum": "sha256:0e24a191921c2f453518a537a8b2117bd137e7714d4ef1565e9ba06c1ecb9ad8",
+        "content_files": {},
+        "limit": 16,
+        "receipt": null,
+        "revision": "b189ec765aa7ed75c8acfea42df31fdae71f97be",
+        "uri": "/log/npu-build/benchmark/MMLU-Pro/data/test-00000-of-00001.parquet"
+      }
+    },
+    "devices": [
+      {
+        "cann_version": "unknown",
+        "count": 1,
+        "cuda_version": null,
+        "device": "Ascend 910B2C",
+        "driver_version": null,
+        "dtype": null,
+        "machine_id": "npu-local",
+        "node": "service",
+        "platform": "npu",
+        "runtime_version": "npu-smi"
+      }
+    ],
+    "kind": "performance",
+    "model": "llm_only",
+    "model_revision": "b968826d9c46dd6066d109eabc6255188de91218",
+    "platform": "npu",
+    "run_ids": [
+      "mmlu_pro_accuracy"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 8,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "qwen3_8b_smoke_npu",
+    "timing_identity": {
+      "mmlu_pro_accuracy": "rust-client-send-to-drain-v1"
+    },
+    "topology": "qwen3_8b_http_single_npu",
+    "variant": "qwen3_8b_http_single_npu",
+    "warmup_policy": {
+      "mmlu_pro_accuracy": {
+        "concurrency": 1,
+        "execution_schedule": "ordered",
+        "successes": 4
+      }
+    },
+    "workload_profile": "release"
+  },
+  "git_sha": "a1cadf57a4f2cbe1612a852eddd4cf0b546057bc",
+  "kind": "performance",
+  "metadata": {
+    "hardware": [
+      {
+        "attributes": {
+          "accelerator_count": "1",
+          "accelerator_model": "Ascend 910B2C",
+          "accelerator_type": "npu",
+          "cann_version": "unknown",
+          "device_ids": "0",
+          "machine_id": "npu-local",
+          "runtime_version": "npu-smi"
+        },
+        "host": "127.0.0.1",
+        "node": "service"
+      }
+    ],
+    "run_id": "mmlu_pro_accuracy",
+    "run_instance_ids": [
+      "qwen3_8b_smoke_npu.mmlu_pro_accuracy.001"
+    ]
+  },
+  "metric_policies": {
+    "completion_rate": {
+      "direction": "neutral",
+      "required": true,
+      "statistic": "p50"
+    },
+    "output_throughput_tokens_s": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "p50"
+    },
+    "output_token_throughput_tps": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "p50"
+    },
+    "parse_rate": {
+      "direction": "neutral",
+      "required": true,
+      "statistic": "p50"
+    },
+    "request_duration_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    },
+    "request_throughput_rps": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "p50"
+    },
+    "success_rate": {
+      "direction": "neutral",
+      "required": true,
+      "statistic": "p50"
+    },
+    "tpot_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    },
+    "ttft_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    }
+  },
+  "metrics": {
+    "completion_rate": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    },
+    "output_throughput_tokens_s": {
+      "count": 1,
+      "max": 376.4950569656886,
+      "mean": 376.4950569656886,
+      "min": 376.4950569656886,
+      "p50": 376.4950569656886,
+      "p95": 376.4950569656886,
+      "p99": 376.4950569656886,
+      "value": 376.4950569656886
+    },
+    "output_token_throughput_tps": {
+      "count": 1,
+      "max": 376.4950569656886,
+      "mean": 376.4950569656886,
+      "min": 376.4950569656886,
+      "p50": 376.4950569656886,
+      "p95": 376.4950569656886,
+      "p99": 376.4950569656886,
+      "value": 376.4950569656886
+    },
+    "parse_rate": {
+      "count": 1,
+      "max": 0.75,
+      "mean": 0.75,
+      "min": 0.75,
+      "p50": 0.75,
+      "p95": 0.75,
+      "p99": 0.75,
+      "value": 0.75
+    },
+    "request_duration_ms": {
+      "count": 16,
+      "max": 16397.481169,
+      "mean": 9318.77934575,
+      "min": 3068.170113,
+      "p50": 9509.5867735,
+      "p95": 16241.949706,
+      "p99": 16366.3748764,
+      "unit": "ms"
+    },
+    "request_throughput_rps": {
+      "count": 1,
+      "max": 0.6426886708045468,
+      "mean": 0.6426886708045468,
+      "min": 0.6426886708045468,
+      "p50": 0.6426886708045468,
+      "p95": 0.6426886708045468,
+      "p99": 0.6426886708045468,
+      "value": 0.6426886708045468
+    },
+    "success_rate": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    },
+    "tpot_ms": {
+      "avg": 15.7466875,
+      "count": 16,
+      "max": 16.086,
+      "min": 15.055,
+      "p50": 15.8195,
+      "p95": 15.97575,
+      "p99": 16.06395
+    },
+    "ttft_ms": {
+      "avg": 116.638375,
+      "count": 16,
+      "max": 167.973,
+      "min": 59.249,
+      "p50": 137.316,
+      "p95": 167.9445,
+      "p99": 167.96730000000002
+    }
+  },
+  "schema_version": "2.0"
+}

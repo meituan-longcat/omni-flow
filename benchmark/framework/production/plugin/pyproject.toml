@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "omni-production-numerical-mask"
+version = "0.1.0"
+description = "Numerical forward mask inside the original serving lifecycle"
+requires-python = ">=3.10"
+
+[project.entry-points."sglang.srt.plugins"]
+omni_production_mask = "omni_production_mask.plugin:register"
+
+[tool.setuptools.packages.find]
+include = ["omni_production_mask*"]

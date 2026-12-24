@@ -13,7 +13,7 @@ import math
 from dataclasses import dataclass
 from pathlib import Path
 
-from omni_flow.compute_flow.diffusion_v2.identity import FrozenParams, stable_digest
+from omni_flow.compute_flow.diffusion.identity import FrozenParams, stable_digest
 from .checkpoint import H3CheckpointError, H3CheckpointInventory
 
 

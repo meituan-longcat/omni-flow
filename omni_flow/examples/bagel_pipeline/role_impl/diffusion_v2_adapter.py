@@ -9,18 +9,18 @@ from typing import Any
 
 import torch
 
-from omni_flow.compute_flow.diffusion_v2.migration import (
+from omni_flow.compute_flow.diffusion.migration import (
     MigrationWave,
     ModelMigrationSpec,
     PrefixStrategy,
     build_migration_config,
     build_migration_program,
 )
-from omni_flow.compute_flow.utils.gen_page_ids import (
-    HISTORY_INPUT_EMBS_KEY,
-    HISTORY_INPUT_IDS_KEY,
+from omni_flow.data_flow.client.sequence.identity import (
+    SEQUENCE_INPUT_EMBS_KEY,
+    SEQUENCE_INPUT_IDS_KEY,
 )
-from omni_flow.compute_flow.diffusion_v2.solvers.flow_match import (
+from omni_flow.compute_flow.diffusion.solvers.flow_match import (
     build_flow_match_schedule,
 )
 
@@ -63,8 +63,8 @@ def build_bagel_schedule(num_inference_steps: int, *, shift: float = 3.0):
 
 def bagel_cfg_reduce(
     cond: torch.Tensor,
-    text_uncond: torch.Tensor,
-    image_uncond: torch.Tensor,
+    text_uncond: torch.Tensor | None = None,
+    image_uncond: torch.Tensor | None = None,
     *,
     cfg_text_scale: float,
     cfg_img_scale: float,
@@ -73,18 +73,23 @@ def bagel_cfg_reduce(
 ) -> torch.Tensor:
     """BAGEL's nested text-then-image guidance in FP32."""
 
-    if not all(
-        isinstance(value, torch.Tensor)
-        for value in (cond, text_uncond, image_uncond)
-    ):
-        raise TypeError("BAGEL guidance inputs must be tensors")
-    if not (cond.shape == text_uncond.shape == image_uncond.shape):
+    for value in (cond, text_uncond, image_uncond):
+        if value is not None and not isinstance(value, torch.Tensor):
+            raise TypeError("BAGEL guidance inputs must be tensors")
+    if cond is None:
+        raise ValueError("BAGEL guidance requires the conditional prediction")
+    if any(value is not None and value.shape != cond.shape for value in (text_uncond, image_uncond)):
         raise ValueError("BAGEL guidance branch shapes must match")
     cond = cond.float()
-    text_uncond = text_uncond.float()
-    image_uncond = image_uncond.float()
     if float(cfg_text_scale) <= 1.0:
         return cond
+    if text_uncond is None:
+        raise ValueError("BAGEL text guidance requires the text-unconditional prediction")
+    text_uncond = text_uncond.float()
+    if float(cfg_img_scale) > 1.0:
+        if image_uncond is None:
+            raise ValueError("BAGEL image guidance requires the image-unconditional prediction")
+        image_uncond = image_uncond.float()
     text_raw = text_uncond + float(cfg_text_scale) * (cond - text_uncond)
     if cfg_renorm_type == "text_channel":
         scale = (
@@ -119,8 +124,8 @@ def bagel_cfg_reduce(
 
 def bagel_history_field_map() -> dict[str, str]:
     return {
-        HISTORY_INPUT_IDS_KEY: "joined_input_ids",
-        HISTORY_INPUT_EMBS_KEY: "joined_emb",
+        SEQUENCE_INPUT_IDS_KEY: "joined_input_ids",
+        SEQUENCE_INPUT_EMBS_KEY: "joined_emb",
     }
 
 

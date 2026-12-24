@@ -85,6 +85,7 @@ class _BagelVaeProjector(nn.Module):
 
 @register_vae_encoder_hook("bagel")
 class BagelVaeEncoderHook(VaeEncoderHook):
+    media_payload_type = "bytes"
     model_family = "bagel"
 
     def __init__(self, *args, **kwargs):

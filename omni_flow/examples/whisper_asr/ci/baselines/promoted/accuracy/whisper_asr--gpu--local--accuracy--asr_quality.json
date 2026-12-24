@@ -1,0 +1,97 @@
+{
+  "baseline_key": "whisper_asr--gpu--local--accuracy--asr_quality",
+  "dimensions": {
+    "datasets": {
+      "fleurs_en_zh": {
+        "checksum": null,
+        "content_files": {
+          "data/cmn_hans_cn/audio/test.tar.gz": "sha256:09d19ad18f5d7e91076880807e866cd16abd924c7052b55f71cdae91714fc166",
+          "data/cmn_hans_cn/test.tsv": "sha256:5734461648f816181d7dab5fc79204b18c4b9bc2cd5138225b25c72d18385d21",
+          "data/en_us/audio/test.tar.gz": "sha256:d9c2e37b41aacd41bc283554a0a82b5476b36887049774ecb2819dcaaa55a356",
+          "data/en_us/test.tsv": "sha256:74c046239374deeb60fa63f258f907388093a32bcaa3140965f70ef05c79f7ca"
+        },
+        "limit": 16,
+        "receipt": null,
+        "revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/benchmark/FLEURS-en-zh"
+      },
+      "librispeech_asr": {
+        "checksum": null,
+        "content_files": {
+          "clean/test/0000.parquet": "sha256:7113aa4c3cf963fb54697145719a7725f984c8836d1c494a554cbb9f1a017df0"
+        },
+        "limit": 16,
+        "receipt": null,
+        "revision": "71cacbfb7e2354c4226d01e70d77d5fca3d04ba1",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/benchmark/LibriSpeech-ASR"
+      }
+    },
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 1,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "accuracy",
+    "model": "whisper_asr",
+    "model_ready_identity": {
+      "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/openai/whisper-large-v3-turbo/config.json": {
+        "sha256": "c5b526b3e3cd64cd8940dabb45e8ba726629e22d8ed389c29b552f9140daf04a",
+        "size_bytes": 1256
+      }
+    },
+    "model_revision": "41f01f3fe87f28c78e2fbf8b568835947dd65ed9",
+    "platform": "gpu",
+    "run_ids": [
+      "fleurs_en_zh",
+      "librispeech_test_clean"
+    ],
+    "strategy": "local",
+    "suite": "asr_quality",
+    "topology": "local",
+    "variant": "local"
+  },
+  "git_sha": "df77222cc1cc44181eba4e009b9daf794ad115a4-dirty-1d7d74f880a2",
+  "kind": "accuracy",
+  "metadata": {},
+  "metric_policies": {
+    "fleurs_wer_score": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "score"
+    },
+    "librispeech_cer_score": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "score"
+    },
+    "librispeech_wer_score": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "score"
+    }
+  },
+  "metrics": {
+    "fleurs_wer_score": {
+      "count": 1,
+      "score": 0.9043893129770992
+    },
+    "librispeech_cer_score": {
+      "count": 1,
+      "score": 0.9956647398843931
+    },
+    "librispeech_wer_score": {
+      "count": 1,
+      "score": 0.9881656804733728
+    }
+  },
+  "schema_version": "2.0"
+}

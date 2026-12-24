@@ -14,24 +14,19 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
 from omni_flow.compute_flow.entry import EntryImpl
-from omni_flow.compute_flow.realtime.vad import (
+from omni_flow.compute_flow.entry.realtime.vad import (
     SERVER_VAD_PROFILE_OPTIONS,
-    SileroVad,
-    TenVad,
-    VadEvent,
     resolve_server_vad_options,
 )
-from omni_flow.compute_flow.realtime.prefill import (
+from omni_flow.compute_flow.entry.realtime.prefill import (
     RealtimePrefillGate,
     RealtimePrefillPolicy,
 )
-from omni_flow.compute_flow.realtime.video import (
-    VideoFrameSampler,
-    create_video_sampler_provider,
-    decode_base64_jpeg,
-    register_video_sampler_provider,
-)
+from omni_flow.compute_flow.entry.realtime.video import decode_base64_jpeg, require_native_sampler
+from omni_flow.deploy.realtime_media.tools.reference_video import VideoFrameSampler
+
 from omni_flow.examples.qwen3_omni.entry import Qwen3OmniEntry
+from omni_flow.deploy.realtime_media.tools.reference import SileroVad, TenVad, VadEvent
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -90,15 +85,10 @@ def test_video_sampler_rate_limits_and_uniformly_bounds_turn():
     assert sampler.take_for_turn(0, 1000) == [b"not-a-jpeg-0", b"not-a-jpeg-2"]
 
 
-def test_video_sampler_provider_registry_is_extensible():
-    provider = "qwen-test-video-provider"
-    register_video_sampler_provider(
-        provider, lambda options: VideoFrameSampler(options), overwrite=True
-    )
-    sampler = create_video_sampler_provider(
-        provider, {"sample_fps": 1, "max_buffered_frames": 2}
-    )
-    assert isinstance(sampler, VideoFrameSampler)
+def test_video_sampler_rejects_unbound_python_policy():
+    require_native_sampler("sampled_frames")
+    with pytest.raises(TypeError, match="explicit native policy binding"):
+        require_native_sampler("unbound-python-provider")
 
 
 def test_realtime_jpeg_transport_validation_is_shared():
@@ -289,23 +279,10 @@ def test_qwen_realtime_contract_uses_denoised_server_vad_and_extensible_policy()
     assert merged["video"]["sample_fps"] == 1.0
     assert merged["video"]["max_frames_per_turn"] == 8
 
-    entry = (ROOT / "entry.py").read_text()
-    assert '"GET", "/v1/realtime"' in entry
-    assert 'create_vad_provider(' in entry
-    assert 'create_video_sampler_provider(' in entry
-    assert 'request.query.get("client_profile")' in entry
-    assert 'request.query.get("vad_profile")' in entry
-    assert "barge_in_candidate_generation_id=" in entry
-    assert '"unconfirmed_playback_overlap"' in entry
-    assert "cancel_active=False" in entry
-    assert "OrderedRealtimeGraphQueue(" in entry
-    assert 'await turns.drain()' in entry
-    assert 'send("input_audio_buffer.drained")' in entry
-    assert '"input_audio_buffer.speech_stopped"' in entry
-    assert "audio=base64.b64encode(" in entry
-    assert 'name=f"qwen-realtime-commit-drain:{session_id}"' in entry
-    assert "processing playback.ack/response.cancel" in entry
-    assert '"codec_chunk_frames": playback_codec_chunk_frames' in entry
+    from omni_flow.compute_flow.entry.native_route import RustHttpRoute
+    assert isinstance(Qwen3OmniEntry._realtime, RustHttpRoute)
+    assert Qwen3OmniEntry._realtime.implementation == 'qwen3_omni.realtime.v1'
+    assert Qwen3OmniEntry._realtime.graphs == ('chat',)
 
     webui = (REPO / "omni_flow/deploy/webui/static/app.js").read_text()
     browser_vad = (
@@ -330,215 +307,17 @@ def test_qwen_realtime_contract_uses_denoised_server_vad_and_extensible_policy()
     assert "barge_in_candidate_generation_id" in webui
 
 
-class _ScriptedBargeInVad:
-    provider_name = "scripted"
-    sample_rate_hz = 16000
-    frame_samples = 512
-
-    def push(self, audio):
-        if audio == b"first-turn":
-            return [
-                VadEvent("speech_started", 0.99),
-                VadEvent("speech_stopped", 0.01, audio),
-            ]
-        if audio == b"barge-in-start":
-            return [VadEvent("speech_started", 0.99)]
-        if audio == b"barge-in-stop":
-            return [VadEvent("speech_stopped", 0.01, b"second-turn")]
-        return []
-
-    def current_audio(self):
-        return b"second-turn"
-
-    def flush(self):
-        return []
-
-    def reset(self):
-        return None
-
-
-class _EmptyVideoSampler:
-    def push(self, _jpeg, _timestamp_ms):
-        return False
-
-    def take_for_turn(self, _start_ms, _end_ms):
-        return []
-
-    def reset(self):
-        return None
-
-
-async def _receive_until(ws, event_type, *, timeout=2.0):
-    observed = []
-    while True:
-        message = await asyncio.wait_for(ws.receive_json(), timeout=timeout)
-        observed.append(message)
-        if message.get("type") == event_type:
-            return message, observed
-
-
-@pytest.mark.parametrize("first_generation_finishes", [False, True])
+@pytest.mark.parametrize(
+    "first_generation_finishes,late_result",
+    [(False, False), (True, False), (False, True), (False, "failure")],
+)
 def test_qwen_realtime_barge_in_cancels_and_generates_from_new_speech(
-    monkeypatch, first_generation_finishes
+    monkeypatch, first_generation_finishes, late_result
 ):
-    """Exercise VAD -> cancel -> rollback -> next response over a real WS.
-
-    The finished variant is the important playback-tail case: graph ownership
-    has already been released, but unacknowledged PCM is still playing in the
-    browser and therefore remains interruptible.
-    """
-
-    async def scenario():
-        import omni_flow.examples.qwen3_omni.entry as entry_module
-
-        monkeypatch.setattr(
-            entry_module,
-            "create_vad_provider",
-            lambda *_args, **_kwargs: _ScriptedBargeInVad(),
-        )
-        monkeypatch.setattr(
-            entry_module,
-            "create_video_sampler_provider",
-            lambda *_args, **_kwargs: _EmptyVideoSampler(),
-        )
-
-        entry = object.__new__(Qwen3OmniEntry)
-        entry._realtime_sessions = entry_module.RealtimeSessionRegistry()
-        entry._realtime_committed_steps = {}
-        entry.webui_config = {
-            "models": [
-                {
-                    "id": "demo",
-                    "realtime": {
-                        "enabled": True,
-                        "transport": {"mode": "websocket_turns"},
-                        "vad": {
-                            "enabled": True,
-                            "location": "server",
-                            "interrupt_on_speech": True,
-                        },
-                        "video": {"enabled": False},
-                    },
-                }
-            ]
-        }
-        entry.config = {
-            "realtime": {
-                "vad": {"provider": "scripted"},
-                "video": {"provider": "empty"},
-                "prefill": {"enabled": False},
-            }
-        }
-        entry.resolved_graph_result_payload = lambda result: (result.values, None)
-        entry.graph_http_output_text = lambda _values: ""
-        entry.audio_pcm16_bytes = lambda value: bytes(value)
-
-        release_first = asyncio.Event()
-        first_graph_done = asyncio.Event()
-        graph_calls = 0
-        distributed_cancels = []
-
-        async def graph_call_with_cancel(
-            _operation,
-            _session_id,
-            _payload,
-            *,
-            on_result,
-            **_kwargs,
-        ):
-            nonlocal graph_calls
-            graph_calls += 1
-            if graph_calls == 1:
-                await on_result(
-                    SimpleNamespace(
-                        success=True,
-                        error=None,
-                        is_system_finish=first_generation_finishes,
-                        values={
-                            "output_tokens": [11, 12],
-                            "step": [1, 2],
-                            "audio_parts": b"\x01\x00" * 320,
-                            "sample_rate": 24000,
-                            "decoder_metadata": {"text_token_end": 2},
-                        },
-                    )
-                )
-                if not first_generation_finishes:
-                    await release_first.wait()
-                first_graph_done.set()
-                return
-            await on_result(
-                SimpleNamespace(
-                    success=True,
-                    error=None,
-                    is_system_finish=True,
-                    values={"output_tokens": [21], "step": [3]},
-                )
-            )
-
-        async def cancel_graph_call(_session_id, gc_id, **_kwargs):
-            distributed_cancels.append(str(gc_id))
-            release_first.set()
-            await asyncio.wait_for(first_graph_done.wait(), timeout=2.0)
-
-        entry.graph_call_with_cancel = graph_call_with_cancel
-        entry.cancel_graph_call = cancel_graph_call
-
-        app = web.Application()
-        app.router.add_get("/v1/realtime", entry._realtime)
-        client = TestClient(TestServer(app))
-        await client.start_server()
-        try:
-            ws = await client.ws_connect("/v1/realtime?model=demo&session_id=barge-in-test")
-            session, _ = await _receive_until(ws, "session.created")
-            assert session["transport"] == "websocket_turns"
-
-            async def append(value):
-                await ws.send_json(
-                    {
-                        "type": "input_audio_buffer.append",
-                        "format": "pcm_s16le",
-                        "sample_rate": 16000,
-                        "audio": base64.b64encode(value).decode("ascii"),
-                    }
-                )
-
-            await append(b"first-turn")
-            audio_delta, _ = await _receive_until(ws, "response.audio.delta")
-            generation_one = audio_delta["generation_id"]
-            if first_generation_finishes:
-                done, _ = await _receive_until(ws, "response.done")
-                assert done["generation_id"] == generation_one
-                await asyncio.wait_for(first_graph_done.wait(), timeout=2.0)
-
-            # Deliberately do not ACK the first PCM chunk. It is still queued
-            # for physical playback even when the graph has already finished.
-            await append(b"barge-in-start")
-            started, _ = await _receive_until(ws, "input_audio_buffer.speech_started")
-            assert started["barge_in_candidate_generation_id"] == generation_one
-            await ws.send_json(
-                {"type": "response.cancel", "generation_id": generation_one}
-            )
-            cancelled, _ = await _receive_until(ws, "response.cancelled")
-            assert cancelled["generation_id"] == generation_one
-            assert cancelled["generated_samples"] == 320
-            assert cancelled["played_samples"] == 0
-
-            await append(b"barge-in-stop")
-            stopped, _ = await _receive_until(ws, "input_audio_buffer.speech_stopped")
-            assert stopped.get("discarded_reason") is None
-            assert base64.b64decode(stopped["audio"]) == b"second-turn"
-            created, _ = await _receive_until(ws, "response.created")
-            assert created["generation_id"] != generation_one
-            done, _ = await _receive_until(ws, "response.done")
-            assert done["generation_id"] == created["generation_id"]
-            assert graph_calls == 2
-            assert bool(distributed_cancels) is (not first_generation_finishes)
-            await ws.close()
-        finally:
-            await client.close()
-
-    asyncio.run(scenario())
+    # Exercise the real native socket and graph owner; Python callback mocks
+    # cannot validate ACKs or physical cleanup after the owner migration.
+    from omni_flow.compute_flow.entry.realtime.tests.test_native_speech_route import run_barge_in
+    run_barge_in('qwen3_omni', 16, first_generation_finishes, late_result)
 
 
 def test_realtime_barge_in_gate_preserves_voice_before_server_nomination():
@@ -714,28 +493,7 @@ def test_qwen_webui_realtime_splits_generations_and_acknowledges_playback():
     assert 'websocket.addEventListener("close", resolve' in webui
     assert '"scaleX(-1)"' in webui
 
-    entry = (ROOT / "entry.py").read_text()
-    assert 'elif kind == "playback.ack"' in entry
-    assert '"input_audio_buffer.prefill_started"' in entry
-    assert '"step": int(base_step)' in entry
-    assert 'barge_in["confirmed"] = True' in entry
-    assert "claim_after_detach(" in entry
-    assert 'if not result.success:' in entry
-    assert 'runtime["instructions"] = str(config.get("instructions") or "")' in entry
-    assert 'result.error or "Qwen3-Omni graph call failed"' in entry
-    assert '"realtime_cancel"' in entry
-    assert "error in self.REALTIME_CANCEL_REASONS" in entry
-    assert "cancelled_events_sent" in entry
-    assert "await send_generation_cancelled(requested_generation_id)" in entry
-
-    cancel_prefill = entry.split(
-        "async def cancel_prefill", 1
-    )[1].split("async def run_prefill", 1)[0]
-    assert "task.cancel(reason)" in cancel_prefill
-    assert "cancel_graph_call(" not in cancel_prefill
-
-    run_prefill = entry.split(
-        "async def run_prefill", 1
-    )[1].split("def maybe_schedule_prefill", 1)[0]
-    assert '{"input_request": normalized}' in run_prefill
-    assert "json.dumps(normalized" not in run_prefill
+    from omni_flow.compute_flow.entry.native_route import RustHttpRoute
+    assert isinstance(Qwen3OmniEntry._realtime, RustHttpRoute)
+    # Native protocol behavior (including prefill/ACK/cancel) is covered by
+    # test_native_speech_route using actual WebSocket and graph execution.

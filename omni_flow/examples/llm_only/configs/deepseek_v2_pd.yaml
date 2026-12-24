@@ -1,0 +1,30 @@
+llm:
+  max_running_requests: auto
+  preprocess:
+    threads: 4
+    template_mode: rust
+  backend_params:
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    tensor_parallel_size: 1
+    nnodes: 1
+    dp_size: 1
+    ep_size: 1
+    dist_init_addr: "127.0.0.1:4300"
+    context_length: 8192
+    max_running_requests: 8
+    max_total_tokens: 16384
+    page_size: 128
+    chunked_prefill_size: 4096
+    attention_backend: flashmla
+    moe_runner_backend: triton
+    disable_piecewise_cuda_graph: true
+    cuda_graph_max_bs: 8
+llm_prefill:
+  __extends__: llm
+  max_running_requests: auto
+  backend_params:
+    dist_init_addr: "127.0.0.1:4301"
+entry:
+  max_running_requests: 8
+  preprocess:
+    processes: 0

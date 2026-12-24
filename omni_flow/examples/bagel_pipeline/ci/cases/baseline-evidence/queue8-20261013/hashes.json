@@ -1,0 +1,12 @@
+{
+  "accuracy_unchanged": {
+    "omni_flow/examples/bagel_pipeline/ci/baselines/promoted/accuracy/bagel_pipeline--gpu--local--accuracy--diffusion_v2_generation_ab.json": "f10e4ce4eada1c5f813873c265ee87650e9635e1da02ea6b92112e60a432c688",
+    "omni_flow/examples/bagel_pipeline/ci/baselines/promoted/accuracy/bagel_pipeline--gpu--local--accuracy--image_understanding_quality.json": "1d4e3101ee60066e7005e8eee04c0e32462ff8d50a06cff302895ce348d1eacc"
+  },
+  "evidence": {
+    "control-aggregate.json": "0982fe119c79e004169336715b67585d77ecd20a60d61c3b8f65de13f67cc412",
+    "control-schedule.json": "8874bc08b450acaddde019437d18117e34c28691b706f9f45c88830f6a64ee4a",
+    "control-summary.json": "4d568dc5e84dd09b6c555af2d7492fef5b8040415e1abf482bbf1bca45bbbdec",
+    "previous-baseline.json": "b90fc6a5b9cf53b48cac7cd8c2600e82ad9fb73a5793b50a97adcd59242cbc8e"
+  }
+}

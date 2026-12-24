@@ -1,10 +1,12 @@
 import json
+from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
 import pytest
 
-from omni_flow.compute_flow.diffusion_v2.world_model import WorldModelMode
+from omni_flow.compute_flow.diffusion.world_model import WorldModelMode
+from omni_flow.control_flow.sdk.graph import GraphParser
 from omni_flow.examples.cosmos3.contracts import (
     Cosmos3Request,
     format_json_video_prompt,
@@ -15,7 +17,6 @@ from omni_flow.examples.cosmos3.role_impl.diffusion_v2_adapter import (
 )
 from omni_flow.examples.cosmos3.role_impl import diffusion as cosmos_diffusion
 from omni_flow.examples.cosmos3.role_impl.diffusion import Cosmos3DiffusionBackend
-from omni_flow.examples.cosmos3.role_impl.llm import Cosmos3LlmBackend
 
 
 def test_video_request_defaults_and_messages_prompt():
@@ -69,15 +70,14 @@ def test_cache_dit_is_not_bypassed_by_cross_request_physical_batching():
     assert build.call_args.kwargs["max_request_batch_size"] == 1
 
 
-def test_generator_prefill_never_reuses_gen_normalized_global_kv():
-    backend = Cosmos3LlmBackend.__new__(Cosmos3LlmBackend)
-    assert backend._adjust_matched_prefix_len(
-        meta=SimpleNamespace(session_id="request-2", gc_id="prefill-2"),
-        input_params={},
-        history_hash_ids=list(range(64)),
-        prefix_len=64,
-        prefill_len=64,
-    ) == 0
+@pytest.mark.parametrize("graph", ["graph_video.py", "graph_action.py", "graph_forward.py"])
+def test_generator_prefill_declares_zero_global_kv_reuse(graph):
+    # GEN-normalized K must not become a later UND prefix. The graph now
+    # supplies the shared native prefix limit; no Python cache hook is used.
+    parsed = GraphParser(str(Path(__file__).parents[1] / graph), cur_role=None).structured_graph
+    prefill = parsed.interface_nodes["llm.interface.generate"]
+    assert prefill.config["kv_prefix_len"] == 0
+    assert prefill.config["only_prefill"] is True
 
 
 def test_system_prompt_is_an_explicit_request_option():

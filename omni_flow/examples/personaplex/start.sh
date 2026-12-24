@@ -3,14 +3,17 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
+DEFAULT_MODEL_ROOT="/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/kyutai/moshiko-pytorch-bf16"
 
 usage() {
   cat <<EOF
 Usage:
+  bash ${BASH_SOURCE[0]} [launcher options]
   bash ${BASH_SOURCE[0]} /path/to/personaplex-7b-v1 [launcher options]
   OMNI_FLOW_MODEL_ROOT=/path/to/personaplex-7b-v1 bash ${BASH_SOURCE[0]}
 
 Environment:
+  OMNI_FLOW_MODEL_ROOT   Checkpoint directory (default: ${DEFAULT_MODEL_ROOT})
   OMNI_FLOW_ENTRY_HOST   Entry bind host (default: 0.0.0.0)
   OMNI_FLOW_ENTRY_PORT   Entry port (default: 8181)
   LOG_FILE               service log (default: ${SCRIPT_DIR}/omni_flow.log)
@@ -38,11 +41,7 @@ if [[ -n "${1:-}" && "${1}" != -* ]]; then
   shift
 fi
 
-if [[ -z "${OMNI_FLOW_MODEL_ROOT:-}" ]]; then
-  echo "Error: pass the PersonaPlex model directory or set OMNI_FLOW_MODEL_ROOT." >&2
-  usage >&2
-  exit 2
-fi
+: "${OMNI_FLOW_MODEL_ROOT:=${DEFAULT_MODEL_ROOT}}"
 
 MODEL_ROOT="$(cd "${OMNI_FLOW_MODEL_ROOT}" 2>/dev/null && pwd)" || {
   echo "Error: model directory does not exist: ${OMNI_FLOW_MODEL_ROOT}" >&2
@@ -108,7 +107,7 @@ if [[ ! -f "${SOURCE_MODEL_ROOT}/config.json" ]]; then
 fi
 export OMNI_FLOW_SOURCE_MODEL_ROOT="${SOURCE_MODEL_ROOT}"
 export OMNI_FLOW_MODEL_ROOT="${MODEL_ROOT}"
-: "${OMNI_FLOW_PERSONAPLEX_HISTORY_PAGE_COUNT:=32768}"
+: "${OMNI_FLOW_PERSONAPLEX_HISTORY_PAGE_COUNT:=16384}"
 : "${OMNI_FLOW_ENTRY_HOST:=0.0.0.0}"
 : "${OMNI_FLOW_ENTRY_PORT:=8181}"
 : "${LOG_FILE:=${SCRIPT_DIR}/omni_flow.log}"
@@ -123,7 +122,7 @@ echo "Log: ${LOG_FILE}"
 
 exec bash omni_flow/deploy/launch/start.sh \
   --graph-config "${SCRIPT_DIR}/graph.py" \
-  --resource-config "${SCRIPT_DIR}/resource.yaml" \
+  --resource-config "${RESOURCE_CONFIG:-${SCRIPT_DIR}/resource.yaml}" \
   --config-path "${SCRIPT_DIR}/config.yaml" \
   --resource-group personaplex_group \
   --redis-host "${REDIS_HOST:-127.0.0.1}" \

@@ -7,17 +7,9 @@ There is deliberately no graph-internal loop and no business finish flag: the
 bounded DAG is closed by OmniFlow's automatic SYSTEM_FINISH record.
 """
 
-from omni_flow.control_flow.graph.graph_define import (
-    BatchingStrategy,
-    GlobalParameters,
-    Placeholder,
-    Role,
-    SessionLoadBalance,
-)
+from omni_flow.control_flow.sdk.graph import BatchingStrategy, GlobalParameters, Placeholder, Role, SessionLoadBalance
 
-
-history_info = GlobalParameters()
-kv_cache = GlobalParameters(recomputable=True)
+kv_cache = GlobalParameters()
 
 mimi_encoder = Role(launch_order=0)
 mimi_decoder = Role(launch_order=0)
@@ -37,9 +29,20 @@ input_request = Placeholder()
     session_final,
     sampling_params,
     input_extra_infos,
-) = moshi.parse_request(
+) = entry.parse_request(
     inputs=[input_request],
     load_balance=SessionLoadBalance(),
+    config={
+        "join_mode": True,
+        "request_parser": {
+            "implementation": "personaplex.parse_request",
+            "class": (
+                "omni_flow.examples.personaplex.role_impl."
+                "moshi_request.PersonaPlexMoshiRequestParser"
+            ),
+            "source_role": "moshi",
+        },
+    },
 )
 
 user_codes = mimi_encoder.encode(
@@ -48,18 +51,6 @@ user_codes = mimi_encoder.encode(
     load_balance=SessionLoadBalance(),
 )
 
-prefill_len, kv_prefix_len, actual_prefill = moshi.join_input(
-    inputs=[
-        user_codes,
-        frame_sequence_no,
-        operation,
-        requested_prefill,
-        prompt_token_ids,
-        input_extra_infos,
-    ],
-    global_parameters=[history_info],
-    load_balance=SessionLoadBalance(),
-)
 
 (
     output_text,
@@ -73,23 +64,21 @@ prefill_len, kv_prefix_len, actual_prefill = moshi.join_input(
     decoder_context,
     model_metadata,
 ) = moshi.generate(
+    output_name_map={"generation_id": "decoder_generation_id"},
+    global_parameters=[kv_cache],
+    load_balance=SessionLoadBalance(),
     inputs=[
         user_codes,
         frame_sequence_no,
         operation,
         requested_prefill,
         prompt_token_ids,
+        input_extra_infos,
         generation_id,
         session_final,
         sampling_params,
-        input_extra_infos,
-        prefill_len,
-        kv_prefix_len,
-        actual_prefill,
     ],
-    output_name_map={"generation_id": "decoder_generation_id"},
-    global_parameters=[history_info, kv_cache],
-    load_balance=SessionLoadBalance(),
+    config={"assemble_input": True},
 )
 
 (

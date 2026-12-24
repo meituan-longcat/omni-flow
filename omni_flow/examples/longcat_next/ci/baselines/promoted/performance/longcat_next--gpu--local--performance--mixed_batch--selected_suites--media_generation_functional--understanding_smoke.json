@@ -1,0 +1,134 @@
+{
+  "baseline_key": "longcat_next--gpu--local--performance--mixed_batch--selected_suites--media_generation_functional--understanding_smoke",
+  "dimensions": {
+    "batch_parallel_runs": 4,
+    "batch_scope": [
+      "selected_suites",
+      "media_generation_functional",
+      "understanding_smoke"
+    ],
+    "batch_suites": [
+      "media_generation_functional",
+      "understanding_smoke"
+    ],
+    "batch_workload": [
+      {
+        "declared_samples": 1,
+        "iteration": 1,
+        "run": "image_generation",
+        "suite": "media_generation_functional"
+      },
+      {
+        "declared_samples": 1,
+        "iteration": 1,
+        "run": "voice_clone_tts",
+        "suite": "media_generation_functional"
+      },
+      {
+        "declared_samples": 1,
+        "iteration": 1,
+        "run": "audio_understanding",
+        "suite": "understanding_smoke"
+      },
+      {
+        "declared_samples": 1,
+        "iteration": 1,
+        "run": "text_chat",
+        "suite": "understanding_smoke"
+      }
+    ],
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "longcat_next",
+    "model_revision": "mm_lite-20260320-125433",
+    "platform": "gpu",
+    "run_ids": [
+      "all_benchmarks"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "mixed_batch",
+    "topology": "local",
+    "variant": "local",
+    "workload_profile": "release"
+  },
+  "git_sha": "d0263e2b2",
+  "kind": "performance",
+  "metadata": {
+    "materialized_from_passed_ci_result": true,
+    "source_aggregate": "sg100-v7-c4-longcat-next-30/aggregate/mixed_batch/local.json",
+    "source_aggregate_sha256": "c8f476c9ce1f1a5e3246b84ab72dc526bd280ce442e55077983c2b30cc9beddb",
+    "source_git_sha": "d0263e2b2",
+    "source_run_id": "sg100-v7-c4-longcat-next-30",
+    "source_summary": "sg100-v7-c4-longcat-next-30.summary.json",
+    "source_summary_sha256": "93b90380017af63b06b92530421d5b99cbf79633c43cab42ece243de1be815db"
+  },
+  "metric_policies": {
+    "mixed_batch_duration_ms": {
+      "direction": "lower",
+      "required": true,
+      "statistic": "p50"
+    },
+    "mixed_batch_throughput_requests_s": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "p50"
+    },
+    "success_rate": {
+      "direction": "neutral",
+      "minimum": 1.0,
+      "required": true,
+      "statistic": "value"
+    }
+  },
+  "metrics": {
+    "mixed_batch_duration_ms": {
+      "count": 1,
+      "max": 27861.78570240736,
+      "mean": 27861.78570240736,
+      "min": 27861.78570240736,
+      "p50": 27861.78570240736,
+      "p95": 27861.78570240736,
+      "p99": 27861.78570240736,
+      "value": 27861.78570240736
+    },
+    "mixed_batch_throughput_requests_s": {
+      "count": 1,
+      "max": 0.1435658160149579,
+      "mean": 0.1435658160149579,
+      "min": 0.1435658160149579,
+      "p50": 0.1435658160149579,
+      "p95": 0.1435658160149579,
+      "p99": 0.1435658160149579,
+      "value": 0.1435658160149579
+    },
+    "success_rate": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    }
+  },
+  "schema_version": "2.0"
+}

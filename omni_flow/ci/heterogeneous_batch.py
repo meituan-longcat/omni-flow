@@ -33,22 +33,34 @@ def validate_report(
     report = json.loads(report_path.read_text(encoding="utf-8"))
     if not report.get("passed"):
         raise HeterogeneousBatchError("source stress report did not pass")
-    if report.get("requests") != expected_requests:
-        raise HeterogeneousBatchError("measured request count does not match contract")
     if report.get("concurrency") != expected_concurrency:
         raise HeterogeneousBatchError("measured concurrency does not match contract")
     results = report.get("results")
-    if not isinstance(results, list) or len(results) != expected_requests:
+    policy = report.get("measurement_policy") or {}
+    sustained = policy.get("min_duration_s") is not None
+    if not sustained and report.get("requests") != expected_requests:
+        raise HeterogeneousBatchError("measured request count does not match contract")
+    if sustained and policy.get("template_request_count") != expected_requests:
+        raise HeterogeneousBatchError("sustained template request count does not match contract")
+    if not isinstance(results, list) or (
+        len(results) < expected_requests if sustained else len(results) != expected_requests
+    ):
         raise HeterogeneousBatchError("stress report has incomplete measured results")
     ordered = sorted(results, key=lambda item: int(item["request_id"]))
-    if [int(item["request_id"]) for item in ordered] != list(range(expected_requests)):
+    if [int(item["request_id"]) for item in ordered] != list(range(len(ordered))):
         raise HeterogeneousBatchError("request IDs are not the canonical dense range")
+    primary = [item for item in ordered if int(item.get("pass_index", 0)) == 0] if sustained else ordered
+    if len(primary) != expected_requests:
+        raise HeterogeneousBatchError("first pass request count does not match contract")
 
-    request_dirs = [
+    all_request_dirs = [
         Path(str(item["request_dir"])).resolve(strict=True) for item in ordered
     ]
-    if len(request_dirs) != len(set(request_dirs)):
+    if len(all_request_dirs) != len(set(all_request_dirs)):
         raise HeterogeneousBatchError("measured requests reused an artifact directory")
+    request_dirs = [
+        Path(str(item["request_dir"])).resolve(strict=True) for item in primary
+    ]
     identities = []
     for request_dir in request_dirs:
         path = request_dir / identity_file
@@ -60,12 +72,25 @@ def validate_report(
         raise HeterogeneousBatchError(
             "measured requests did not use distinct identities"
         )
+    if sustained:
+        for item in ordered:
+            tpl_idx = int(item.get("template_request_id", int(item["request_id"]) % expected_requests))
+            rdir = Path(str(item["request_dir"])).resolve(strict=True)
+            value = (rdir / identity_file).read_text(encoding="utf-8").strip()
+            if value != identities[tpl_idx]:
+                raise HeterogeneousBatchError(
+                    f"sustained pass identity mismatch at request {item['request_id']}"
+                )
 
     artifact_sets = []
     for relative in artifact_files:
         paths = [request_dir / relative for request_dir in request_dirs]
         if any(not path.is_file() or path.is_symlink() for path in paths):
             raise HeterogeneousBatchError(f"missing or unsafe artifact set: {relative}")
+        if sustained:
+            all_paths = [rdir / relative for rdir in all_request_dirs]
+            if any(not path.is_file() or path.is_symlink() for path in all_paths):
+                raise HeterogeneousBatchError(f"missing or unsafe sustained artifact set: {relative}")
         hashes = [_sha256(path) for path in paths]
         if len(set(hashes)) != expected_requests:
             raise HeterogeneousBatchError(
@@ -83,6 +108,7 @@ def validate_report(
         "passed": True,
         "source_report": str(report_path.resolve()),
         "requests": expected_requests,
+        "total_measured_requests": len(ordered),
         "concurrency": expected_concurrency,
         "identity_file": identity_file,
         "distinct_identity_count": len(set(identities)),

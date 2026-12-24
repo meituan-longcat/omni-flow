@@ -18,6 +18,8 @@ import shutil
 import socket
 import subprocess
 import time
+import math
+import uuid
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -25,6 +27,49 @@ from typing import Mapping
 
 _NODE_VARIABLE = re.compile(r"\$\{nodes\.([A-Za-z0-9_.-]+)\.([A-Za-z0-9_.-]+)\}")
 _ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_BACKGROUND_OWNER = "OMNI_CI_BACKGROUND_OWNER"
+_SSH_INHERITED_RUNTIME_ENV = (
+    "VIRTUAL_ENV",
+    "PYTHONNOUSERSITE",
+    "OMNI_CI_PYTHON",
+    "OMNI_FLOW_PYTHON_BIN",
+    "OMNI_FLOW_SGLANG_PYTHON",
+    "OMNI_FLOW_LLM_PYTHON",
+    "OMNI_FLOW_TOKENSPEED_PYTHON",
+    "OMNI_FLOW_LLM_ENGINE",
+    "OMNI_FLOW_REDIS_HOME",
+    "REDIS_SERVER_BIN",
+    "CUDA_HOME",
+    "CUDACXX",
+    "CUDAToolkit_ROOT",
+    "CC",
+    "CXX",
+    "NVCC_CCBIN",
+    "CUDAHOSTCXX",
+    "TRITON_PTXAS_PATH",
+    "CPATH",
+    "LIBRARY_PATH",
+    "OMNI_FLOW_MODEL_ROOT",
+    "OMNI_FLOW_MODELS_ROOT",
+    "OMNI_FLOW_BENCHMARK_DATA_ROOT",
+    "OMNI_FLOW_SOURCE_DIR",
+    "SGLANG_SOURCE_DIR",
+    "TOKENSPEED_SOURCE_DIR",
+    "OMNI_FLOW_SGLANG_PYTHON_PATH",
+    "OMNI_FLOW_V2_NATIVE_PYTHONPATH",
+    "OMNI_FLOW_NATIVE_LIBRARY",
+    "OMNI_FLOW_DATA_FLOW_V2_NATIVE_LIB",
+    "OMNI_FLOW_V2_DAEMON",
+    "OMNI_FLOW_V2_TEST_DAEMON",
+    "OMNI_FLOW_V2_TRANSFER_LIBRARY",
+    "OMNI_FLOW_DATA_FLOW_KERNEL_LIBRARY",
+    "OMNI_FLOW_NATIVE_LIBSTDCXX",
+    "OMNI_FLOW_TORCH_COLLECTIVE_LIBRARY",
+    "OMNI_FLOW_TORCH_COLLECTIVE_INSTALL_DIR",
+    "OMNI_FLOW_BENCHMARK_CLIENT",
+    "OMNI_FLOW_REALTIME_MEDIA_MANIFEST",
+    "RAY_AUTH_MODE",
+)
 
 
 @dataclass(frozen=True)
@@ -112,7 +157,8 @@ class Executor(ABC):
         raise NotImplementedError
 
     def terminate_background(
-        self, *, node: NodeBinding, ownership: Mapping[str, object]
+        self, *, node: NodeBinding, ownership: Mapping[str, object], grace_s: float = 5.0,
+        signal_name: str = "TERM",
     ) -> CommandResult:
         pid = ownership.get("pid")
         if not isinstance(pid, int) or pid < 2:
@@ -120,31 +166,99 @@ class Executor(ABC):
         run_id = ownership.get("run_id")
         if not isinstance(run_id, str) or not run_id:
             raise ValueError("background ownership record has no run_id")
+        token = ownership.get("owner_token")
+        if not isinstance(token, str) or not re.fullmatch(r"[0-9a-f]{32}", token):
+            raise ValueError("background ownership record has no unique owner token")
+        if ownership.get("pgid") != pid:
+            raise ValueError("background ownership must describe its private process group")
+        if not math.isfinite(grace_s) or grace_s <= 0:
+            raise ValueError("background shutdown grace must be positive and finite")
+        if signal_name not in {"INT", "TERM"}:
+            raise ValueError("background shutdown signal must be INT or TERM")
         expected = shlex.quote(f"OMNI_CI_RUN_ID={run_id}")
+        owner = shlex.quote(f"{_BACKGROUND_OWNER}={token}")
+        # Authenticate the original private session, including after its shell
+        # leader exits. A PID/run-id alone could select a later deployment of
+        # the same CI run. No process name or model identity grants ownership.
+        script = f'''
+group_state() {{
+    bg_live=0; bg_owned=0
+    while read -r bg_pid bg_group bg_session bg_state; do
+        [ "$bg_group" = {pid} ] && [ "$bg_session" = {pid} ] || continue
+        case "$bg_state" in Z*|X*) continue ;; esac
+        [ -r "/proc/$bg_pid/stat" ] || continue
+        bg_live=1
+        if grep -Fzqx -- {expected} "/proc/$bg_pid/environ" 2>/dev/null &&
+           grep -Fzqx -- {owner} "/proc/$bg_pid/environ" 2>/dev/null; then
+            bg_owned=1
+        fi
+    done < <(ps -eo pid=,pgid=,sid=,stat=)
+    [ "$bg_live" = 1 ] || return 1
+    [ "$bg_owned" = 1 ] || return 2
+}}
+list_escaped_owned() {{
+    while read -r bg_pid bg_state; do
+        [ "$bg_pid" != "$$" ] && [ "$bg_pid" != "$PPID" ] || continue
+        case "$bg_state" in Z*|X*) continue ;; esac
+        [ -r "/proc/$bg_pid/environ" ] || continue
+        if grep -Fzqx -- {expected} "/proc/$bg_pid/environ" 2>/dev/null &&
+           grep -Fzqx -- {owner} "/proc/$bg_pid/environ" 2>/dev/null; then
+            echo "$bg_pid"
+        fi
+    done < <(ps -eo pid=,stat=)
+}}
+cleanup_escaped_owned() {{
+    bg_escaped=$(list_escaped_owned)
+    [ -n "$bg_escaped" ] || return 0
+    kill -TERM $bg_escaped 2>/dev/null || true
+    bg_esc_deadline=$((SECONDS + 5))
+    while [ "$SECONDS" -lt "$bg_esc_deadline" ]; do
+        bg_escaped=$(list_escaped_owned)
+        [ -n "$bg_escaped" ] || return 0
+        sleep 0.2
+    done
+    bg_escaped=$(list_escaped_owned)
+    [ -z "$bg_escaped" ] || {{ kill -KILL $bg_escaped 2>/dev/null || true; sleep 0.2; }}
+}}
+report_exit() {{ cleanup_escaped_owned; printf '{{"process_group":{pid},"signal":"{signal_name}","escalated":%s}}\\n' "$bg_escalated"; }}
+bg_escalated=false
+# exec(2) may temporarily hide environ. Retry observation, never a signal.
+bg_attempt=0
+while :; do
+    group_state; bg_status=$?
+    [ "$bg_status" = 2 ] || break
+    [ "$bg_attempt" -lt 20 ] || {{ echo 'refusing to terminate group without matching owner marker' >&2; exit 3; }}
+    sleep 0.05; bg_attempt=$((bg_attempt+1))
+done
+[ "$bg_status" != 1 ] || {{ report_exit; exit 0; }}
+kill -{signal_name} -- -{pid} 2>/dev/null || true
+bg_deadline=$((SECONDS + {math.ceil(grace_s)}))
+while [ "$SECONDS" -lt "$bg_deadline" ]; do
+    group_state; bg_status=$?
+    [ "$bg_status" != 1 ] || {{ report_exit; exit 0; }}
+    sleep 0.2
+done
+# A missing/changed marker is uncertainty, never permission to signal a reused group.
+group_state; bg_status=$?
+[ "$bg_status" != 1 ] || {{ report_exit; exit 0; }}
+[ "$bg_status" = 0 ] || {{ echo 'background group ownership changed during drain' >&2; exit 3; }}
+kill -KILL -- -{pid} 2>/dev/null || true
+bg_escalated=true
+bg_attempt=0
+while [ "$bg_attempt" -lt 20 ]; do
+    group_state; bg_status=$?
+    [ "$bg_status" != 1 ] || {{ report_exit; exit 0; }}
+    sleep 0.1; bg_attempt=$((bg_attempt+1))
+done
+group_state; bg_status=$?
+[ "$bg_status" != 1 ] || {{ report_exit; exit 0; }}
+[ "$bg_status" = 0 ] || {{ echo 'background group ownership changed after termination' >&2; exit 3; }}
+echo 'owned process group did not terminate' >&2; exit 4
+'''
         return self.run(
-            "owned() { test -r /proc/" + str(pid) + "/environ && "
-            f"grep -Fzqx -- {expected} /proc/{pid}/environ; }}; "
-            # A just-spawned shell can be observed while exec(2) is replacing
-            # its process image. During that small window procfs may expose a
-            # transient environment. Retry the read, never the kill.
-            "i=0; while ! owned && [ -e /proc/" + str(pid)
-            + "/environ ] && [ $i -lt 20 ]; do sleep 0.05; i=$((i+1)); done; "
-            f"if [ ! -e /proc/{pid}/environ ]; then exit 0; fi; "
-            "if ! owned; then "
-            f"echo 'refusing to terminate PID without matching run marker' >&2; exit 3; fi; "
-            "is_alive() { test -r /proc/" + str(pid) + "/stat || return 1; "
-            "state=$(awk '{print $3}' /proc/"
-            + str(pid)
-            + "/stat 2>/dev/null) || return 1; "
-            '[ "$state" != Z ] && kill -0 ' + str(pid) + " 2>/dev/null; }; "
-            f"kill -TERM -- -{pid} 2>/dev/null || kill -TERM {pid} 2>/dev/null || true; "
-            "i=0; while is_alive && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done; "
-            f"if is_alive; then grep -Fzqx -- {expected} /proc/{pid}/environ || exit 3; "
-            f"kill -KILL -- -{pid} 2>/dev/null || kill -KILL {pid} 2>/dev/null || true; fi; "
-            "i=0; while is_alive && [ $i -lt 20 ]; do sleep 0.1; i=$((i+1)); done; "
-            "if is_alive; then echo 'owned process did not terminate' >&2; exit 4; fi",
+            script,
             node=node,
-            timeout_s=30,
+            timeout_s=grace_s + 20,
         )
 
 
@@ -173,14 +287,21 @@ class LocalExecutor(Executor):
         merged_env = os.environ.copy()
         merged_env.update(_node_environment(node))
         merged_env.update(_string_environment(env))
+        # A CI driver reached through SSH may exec Python with SHLVL=0.
+        # Bash then treats its noninteractive child as an SSH startup shell
+        # and reads ~/.bashrc unless --norc is explicit. Match SSHExecutor's
+        # clean-shell contract; setup belongs in the declared command/env.
+        merged_env.pop("BASH_ENV", None)
+        shell_argv = ["/bin/bash", "--noprofile", "--norc", "-c", rendered]
         started = time.time()
         workdir = str(cwd or node.workdir) if (cwd or node.workdir) else None
         if background:
+            merged_env[_BACKGROUND_OWNER] = uuid.uuid4().hex
             log_path = _background_log_path(merged_env, node)
             log_path.parent.mkdir(parents=True, exist_ok=True)
             log_stream = log_path.open("ab")
             process = subprocess.Popen(
-                ["/bin/bash", "-lc", rendered],
+                shell_argv,
                 cwd=workdir,
                 env=merged_env,
                 stdin=subprocess.DEVNULL,
@@ -198,6 +319,7 @@ class LocalExecutor(Executor):
                 "command_sha256": hashlib.sha256(rendered.encode("utf-8")).hexdigest(),
                 "log_path": str(log_path),
                 "run_id": merged_env.get("OMNI_CI_RUN_ID", ""),
+                "owner_token": merged_env[_BACKGROUND_OWNER],
             }
             return CommandResult(
                 rendered,
@@ -209,7 +331,7 @@ class LocalExecutor(Executor):
                 "",
             )
         return _run_process(
-            ["/bin/bash", "-lc", rendered],
+            shell_argv,
             command=rendered,
             node_id=node.id,
             started=started,
@@ -219,19 +341,23 @@ class LocalExecutor(Executor):
         )
 
     def terminate_background(
-        self, *, node: NodeBinding, ownership: Mapping[str, object]
+        self, *, node: NodeBinding, ownership: Mapping[str, object], grace_s: float = 5.0,
+        signal_name: str = "TERM",
     ) -> CommandResult:
-        result = Executor.terminate_background(self, node=node, ownership=ownership)
+        result = Executor.terminate_background(self, node=node, ownership=ownership,
+                                              grace_s=grace_s, signal_name=signal_name)
+        if not result.succeeded:
+            return result
         pid = ownership.get("pid")
         process = (
-            self._background_processes.pop(pid, None) if isinstance(pid, int) else None
+            self._background_processes.get(pid) if isinstance(pid, int) else None
         )
         if process is not None:
             try:
                 process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait(timeout=5)
+            except subprocess.TimeoutExpired as error:
+                raise RuntimeError("background group exit was not confirmed by its original Popen") from error
+            self._background_processes.pop(pid, None)
         return result
 
 
@@ -256,7 +382,11 @@ class SSHExecutor(Executor):
         if shutil.which(self.binary) is None:
             raise FileNotFoundError(f"SSH executable not found: {self.binary}")
         rendered = render_node_variables(command, {node.id: node})
-        remote_env = {**_node_environment(node), **_string_environment(env)}
+        remote_env = {
+            **_inherited_ssh_runtime_environment(),
+            **_node_environment(node),
+            **_string_environment(env),
+        }
         workdir = str(cwd or node.workdir) if (cwd or node.workdir) else None
         remote_script = _remote_script(rendered, remote_env, workdir, background, node)
         ssh_command = [self.binary, *_ssh_options(node), node.ssh_target, remote_script]
@@ -287,10 +417,12 @@ class BindingExecutor(Executor):
         return executor.run(command, node=node, **kwargs)
 
     def terminate_background(
-        self, *, node: NodeBinding, ownership: Mapping[str, object]
+        self, *, node: NodeBinding, ownership: Mapping[str, object], grace_s: float = 5.0,
+        signal_name: str = "TERM",
     ) -> CommandResult:
         executor = self.local if node.resolved_transport == "local" else self.ssh
-        return executor.terminate_background(node=node, ownership=ownership)
+        return executor.terminate_background(node=node, ownership=ownership,
+                                             grace_s=grace_s, signal_name=signal_name)
 
 
 def render_node_variables(command: str, inventory: Mapping[str, NodeBinding]) -> str:
@@ -301,6 +433,15 @@ def render_node_variables(command: str, inventory: Mapping[str, NodeBinding]) ->
         return inventory[node_id].resolve(key)
 
     return _NODE_VARIABLE.sub(replace, command)
+
+
+def _inherited_ssh_runtime_environment() -> dict[str, str]:
+    result: dict[str, str] = {}
+    for key in _SSH_INHERITED_RUNTIME_ENV:
+        value = os.environ.get(key)
+        if value:
+            result[key] = value
+    return result
 
 
 def _node_environment(node: NodeBinding) -> dict[str, str]:
@@ -345,6 +486,12 @@ def _remote_script(
     background: bool,
     node: NodeBinding,
 ) -> str:
+    # Cluster BASH_ENV/login profiles can run unrelated Hadoop initialization
+    # before our explicit create_env.sh. Keep remote startup deterministic.
+    remote_shell = "env -u BASH_ENV /bin/bash --noprofile --norc -c"
+    env = dict(env)
+    if background:
+        env[_BACKGROUND_OWNER] = uuid.uuid4().hex
     statements = [
         f"export {key}={shlex.quote(value)}" for key, value in sorted(env.items())
     ]
@@ -357,25 +504,25 @@ def _remote_script(
         log_path = f"{artifact_dir}/logs/nodes/{node.id}-start.log"
         command_hash = hashlib.sha256(command.encode("utf-8")).hexdigest()
         run_id = env.get("OMNI_CI_RUN_ID", "")
+        # setsid may fork when its caller is already a group leader. Emit the
+        # identity from INSIDE the new session, never infer it from outer $!.
+        # FD 3 carries only this startup receipt and is closed before business
+        # execution, so SSH need not retain the whole service's stdout pipe.
+        fields = json.dumps(dict(host=node.host, node_id=node.id,
+            command_sha256=command_hash, log_path=log_path, run_id=run_id,
+            owner_token=env[_BACKGROUND_OWNER]))[1:-1]
+        receipt = ("printf " + shlex.quote('{"pid":%s,"pgid":%s,%s}\n')
+                   + ' "$$" "$$" ' + shlex.quote(fields)
+                   + " >&3 || exit 1; exec 3>&-; exec "
+                   + remote_shell + " " + shlex.quote(command))
         statements.extend(
             [
                 f"mkdir -p {shlex.quote(str(Path(log_path).parent))}",
-                f"nohup setsid /bin/bash -lc {shlex.quote(command)} >>{shlex.quote(log_path)} 2>&1 </dev/null & pid=$!",
-                "pgid=$pid",
-                "printf "
-                + shlex.quote(
-                    '{"pid":%s,"pgid":%s,"host":"%s","node_id":"%s",'
-                    '"command_sha256":"%s","log_path":"%s","run_id":"%s"}\n'
-                )
-                + ' "$pid" "$pgid" '
-                + " ".join(
-                    shlex.quote(value)
-                    for value in (node.host, node.id, command_hash, log_path, run_id)
-                ),
+                f"nohup setsid {remote_shell} {shlex.quote(receipt)} 3>&1 >>{shlex.quote(log_path)} 2>&1 </dev/null &",
             ]
         )
     else:
-        statements.append(f"exec /bin/bash -lc {shlex.quote(command)}")
+        statements.append(f"exec {remote_shell} {shlex.quote(command)}")
     return "; ".join(statements)
 
 

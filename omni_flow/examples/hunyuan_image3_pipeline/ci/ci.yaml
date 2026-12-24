@@ -1,0 +1,787 @@
+schema_version: "1.0"
+name: hunyuan_image3_e2e
+profiles:
+  # quick and release run the same suites; quick only reduces workload cost.
+  quick: {include_suites: [benchmark_performance, diffusion_v2_generation_ab, diffusion_v2_heterogeneous_ab], concurrency: 8, text_requests: 8, audio_requests: 8, image_requests: 6, video_requests: 4, diffusion_steps: 50, image_height: 1024, image_width: 1024, video_height: 256, video_width: 448, video_frames: 61}
+  release: {include_suites: [benchmark_performance, diffusion_v2_generation_ab, diffusion_v2_heterogeneous_ab], concurrency: 8, text_requests: 128, audio_requests: 16, image_requests: 12, video_requests: 4, diffusion_steps: 50, image_height: 1024, image_width: 1024, video_height: 480, video_width: 832, video_frames: 121}
+
+runtime:
+  model_revision: "${HUNYUAN_IMAGE3_CI_MODEL_REVISION:-unconfigured}"
+  model_ready_checks:
+    - "${OMNI_FLOW_HUNYUAN3_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/HunyuanImage-3-Instruct}/config.json"
+datasets:
+  gsm8k:
+    uri: "${OMNI_FLOW_BENCHMARK_DATA_ROOT}/GSM8K"
+    format: parquet
+    split: test
+    revision: 740312add88f781978c0658806c59bc2815b9866
+    receipt: .omni-flow-source-receipt.json
+    limit: "${HUNYUAN_IMAGE3_CI_UNDERSTANDING_LIMIT:-128}"
+  realworldqa:
+    uri: "${OMNI_FLOW_BENCHMARK_DATA_ROOT}/RealWorldQA"
+    format: parquet
+    split: test
+    revision: 17e7f75e092e47169732462ea3cdfebe911105dd
+    receipt: .omni-flow-source-receipt.json
+    limit: "${HUNYUAN_IMAGE3_CI_UNDERSTANDING_LIMIT:-128}"
+  t2i_compbench:
+    uri: "${OMNI_FLOW_BENCHMARK_DATA_ROOT}/T2I-CompBench"
+    format: directory
+    revision: 1b7094991a57f3c22abdd4f6e8ba6c1a15517073
+    receipt: .omni-flow-source-receipt.json
+    limit: "${HUNYUAN_IMAGE3_CI_GENERATION_LIMIT:-12}"
+  gedit_bench:
+    uri: "${OMNI_FLOW_BENCHMARK_DATA_ROOT}/GEdit-Bench"
+    format: directory
+    revision: 50766778e2a737474c7e9bdf84cdce82c3ea3f4f
+    receipt: .omni-flow-source-receipt.json
+  idea_bench:
+    uri: "${OMNI_FLOW_BENCHMARK_DATA_ROOT}/IDEA-Bench"
+    format: directory
+    revision: b1ac52593198377fc228356478fddd37a19e8632
+    receipt: .omni-flow-source-receipt.json
+endpoint: {url: "http://127.0.0.1:8181/v1/chat/completions", timeout_s: 1800}
+deployments:
+  local:
+    ready_timeout_s: 2400
+    identity_files:
+      - omni_flow/examples/hunyuan_image3_pipeline/e2e/start.sh
+      - omni_flow/examples/hunyuan_image3_pipeline/e2e/entry.py
+      - omni_flow/examples/hunyuan_image3_pipeline/e2e/request.sh
+      - omni_flow/examples/hunyuan_image3_pipeline/e2e/request_client.py
+      - omni_flow/examples/hunyuan_image3_pipeline/e2e/graph_understand.py
+      - omni_flow/examples/hunyuan_image3_pipeline/e2e/graph_auto_llm.py
+      - omni_flow/examples/hunyuan_image3_pipeline/e2e/graph_auto_dit.py
+      - omni_flow/examples/hunyuan_image3_pipeline/e2e/graph_generate.py
+      - omni_flow/examples/hunyuan_image3_pipeline/e2e/config.yaml
+      - omni_flow/examples/hunyuan_image3_pipeline/e2e/resource.yaml
+      - omni_flow/examples/hunyuan_image3_pipeline/role_impl/hunyuan_image3_llm.py
+      - omni_flow/examples/hunyuan_image3_pipeline/role_impl/modeling/hunyuan_image3.py
+      - omni_flow/examples/hunyuan_image3_pipeline/role_impl/modeling/hunyuan_image3_chat.py
+      - omni_flow/examples/hunyuan_image3_pipeline/role_impl/hunyuan_image3_diffusion.py
+      - omni_flow/examples/hunyuan_image3_pipeline/role_impl/diffusion_v2_adapter.py
+      - omni_flow/examples/hunyuan_image3_pipeline/ci/cases/diffusion_v2_prompts.txt
+      - omni_flow/examples/hunyuan_image3_pipeline/ci/cases/diffusion_v2_heterogeneous_cases.json
+      - omni_flow/examples/hunyuan_image3_pipeline/ci/tools/heterogeneous_generation_command.py
+      - omni_flow/ci/benchmark/utils/image_generation.py
+      - omni_flow/ci/benchmark/utils/image_generation_backends.py
+      - omni_flow/ci/benchmark/utils/answer_utils.py
+      - omni_flow/ci/benchmark/utils/backends.py
+      - omni_flow/ci/benchmark/utils/dataset_utils.py
+      - omni_flow/ci/benchmark/runner.py
+      - omni_flow/ci/benchmark/gsm8k/benchmark.py
+      - omni_flow/ci/benchmark/realworldqa/benchmark.py
+      - omni_flow/ci/benchmark/t2i_compbench/benchmark.py
+      - omni_flow/ci/benchmark/gedit_bench/benchmark.py
+      - omni_flow/ci/benchmark/idea_bench/benchmark.py
+    nodes:
+      - id: service
+        role: image_pipeline
+        service_ports: [8181]
+        start: >-
+          LOG_FILE="$OMNI_CI_ARTIFACT_DIR/service.log"
+          OMNI_FLOW_DIFFUSION_OUTPUT_DIR="$OMNI_CI_ARTIFACT_DIR/service_outputs"
+          bash omni_flow/examples/hunyuan_image3_pipeline/e2e/start.sh --ray-address local
+        stop: "true"
+        ready: curl --fail --silent http://127.0.0.1:8181/health >/dev/null
+        background: true
+        background_shutdown_signal: INT
+        env:
+          OMNI_FLOW_SKIP_STALE_CLEANUP: "1"
+          OMNI_FLOW_HUNYUAN_IMAGE3_GENERATION_BASE_SIZE: "1024"
+          SGLANG_ALLOW_OVERWRITE_LONGER_CONTEXT_LEN: "1"
+          __OMNI_FLOW_SEND_TIMEOUT__: "3600"
+        resources:
+          accelerator_type: gpu
+          accelerator_count: 2
+          # The MemoryManager owns an 8-GiB CPU arena; 32 GiB leaves ample
+          # Ray/attachment headroom and fits the shared 76-GiB CI host while
+          # another isolated job occupies roughly 40 GiB.
+          shared_memory_gb: 32
+platforms:
+  gpu:
+    status: supported
+    deployments: [local]
+    config: omni_flow/examples/hunyuan_image3_pipeline/e2e/config.yaml
+    resource: omni_flow/examples/hunyuan_image3_pipeline/e2e/resource.yaml
+  npu:
+    status: planned
+    reason: HunyuanImage-3 has no checked-in NPU diffusion and VAE resource profile.
+execution:
+  schedule: mixed
+  # All run producers may prepare work concurrently.  The CI-owned FIFO below
+  # is the only component that forwards requests to this deployment.
+  max_parallel_runs: 8
+  max_service_concurrency: 8
+  modality_weights: {image: 4, audio: 2, text: 2, video: 1, action: 1}
+  batch_performance:
+    scope_by_suite_selection: true
+    baseline: "omni_flow/examples/hunyuan_image3_pipeline/ci/baselines/promoted/performance/{baseline_key}.json"
+    blocking: true
+    missing_baseline: record
+    max_duration_increase_ratio: 0.20
+    max_throughput_drop_ratio: 0.20
+    absolute_slack_ms: 5000
+coverage:
+  tasks:
+    - id: text_understanding
+      support_status: supported
+      allow_accuracy_performance_run_reuse: true
+      input_signature:
+        modalities: [text]
+        cardinality: {text: {minimum: 1, maximum: 1}}
+      output_modalities: [text]
+      output_cardinality: {text: 1}
+      required_metrics: [request_throughput_rps, request_duration_ms, output_tokens, ttft_ms, tpot_ms]
+      tiers:
+        accuracy:
+          status: covered
+          runs: [benchmark_performance/gsm8k_c4]
+          evidence: dataset
+          data_sources: [dataset:gsm8k]
+        functional: {status: not_applicable, reason: The scored text benchmark exercises the serving protocol directly.}
+        performance:
+          status: covered
+          runs: [benchmark_performance/gsm8k_c4]
+          evidence: dataset
+          data_sources: [dataset:gsm8k]
+    - id: image_understanding
+      support_status: supported
+      allow_accuracy_performance_run_reuse: true
+      input_signature:
+        modalities: [text, image]
+        cardinality: {text: {minimum: 1, maximum: 1}, image: {minimum: 1, maximum: 1}}
+      output_modalities: [text]
+      output_cardinality: {text: 1}
+      required_metrics: [request_throughput_rps, request_duration_ms, output_tokens, ttft_ms, tpot_ms]
+      tiers:
+        accuracy:
+          status: covered
+          runs: [benchmark_performance/realworldqa_c4]
+          evidence: dataset
+          data_sources: [dataset:realworldqa]
+        functional: {status: planned, reason: No standalone functional image-understanding request is declared., blocked_by: missing_request_case}
+        performance:
+          status: covered
+          runs: [benchmark_performance/realworldqa_c4]
+          evidence: dataset
+          data_sources: [dataset:realworldqa]
+    - id: text_to_image
+      support_status: supported
+      allow_accuracy_performance_run_reuse: true
+      input_signature:
+        modalities: [text]
+        cardinality: {text: {minimum: 1, maximum: 1}}
+      output_modalities: [image]
+      output_cardinality: {image: 1}
+      required_metrics: [request_throughput_rps, request_duration_ms, generated_media_bytes]
+      tiers:
+        accuracy:
+          status: covered
+          runs: [benchmark_performance/t2i_compbench_c4, multimodal_quality/text_to_image_judge]
+          evidence: dataset
+          data_sources: [dataset:t2i_compbench]
+        functional: {status: not_applicable, reason: The fixed quality fixture also validates generated-image integrity.}
+        performance:
+          status: covered
+          runs: [benchmark_performance/t2i_compbench_c4]
+          evidence: dataset
+          data_sources: [dataset:t2i_compbench]
+    - id: image_edit
+      support_status: supported
+      allow_accuracy_performance_run_reuse: true
+      input_signature:
+        modalities: [text, image]
+        cardinality: {text: {minimum: 1, maximum: 1}, image: {minimum: 1, maximum: 3}}
+      output_modalities: [image]
+      output_cardinality: {image: 1}
+      required_metrics: [request_throughput_rps, request_duration_ms, generated_media_bytes]
+      tiers:
+        accuracy:
+          status: covered
+          runs: [benchmark_performance/gedit_idea_mixed_c4]
+          evidence: dataset
+          data_sources: [dataset:gedit_bench, dataset:idea_bench]
+        functional:
+          status: covered
+          runs: [generation_edit_functional/two_image_material_edit]
+          evidence: curated_fixture
+          data_sources: [reference:hunyuan-image3/two-image-material-edit]
+        performance:
+          status: covered
+          runs: [benchmark_performance/gedit_idea_mixed_c4]
+          evidence: dataset
+          data_sources: [dataset:gedit_bench, dataset:idea_bench]
+    - id: diffusion_v2_heterogeneous_generation_c4
+      support_status: experimental
+      allow_accuracy_performance_run_reuse: true
+      input_signature:
+        modalities: [text, image]
+        cardinality: {text: {minimum: 1, maximum: 1}, image: {minimum: 0, maximum: 3}}
+      output_modalities: [image]
+      output_cardinality: {image: 1}
+      required_metrics: [request_throughput_rps, request_duration_ms, generated_media_bytes]
+      tiers:
+        accuracy:
+          status: covered
+          runs: [diffusion_v2_heterogeneous_ab/mixed_t2i_ti2i_c4]
+          evidence: model_judge
+          data_sources: [reference:hunyuan-image3/official-t2i-ti2i-examples]
+        functional:
+          status: covered
+          runs: [diffusion_v2_heterogeneous_functional/mixed_t2i_ti2i_c4]
+          evidence: curated_fixture
+          data_sources: [reference:hunyuan-image3/official-t2i-ti2i-examples]
+        performance:
+          status: covered
+          runs: [diffusion_v2_heterogeneous_ab/mixed_t2i_ti2i_c4]
+          evidence: synthetic_workload
+          data_sources: [reference:hunyuan-image3/official-t2i-ti2i-examples]
+    - id: diffusion_v2_text_to_image_c4
+      support_status: experimental
+      allow_accuracy_performance_run_reuse: true
+      input_signature:
+        modalities: [text]
+        cardinality: {text: {minimum: 1, maximum: 1}}
+      output_modalities: [image]
+      output_cardinality: {image: 1}
+      required_metrics: [request_throughput_rps, request_duration_ms, generated_media_bytes]
+      tiers:
+        accuracy:
+          status: covered
+          runs: [diffusion_v2_generation_ab/text_to_image_c4_distinct]
+          evidence: model_judge
+          data_sources: [reference:hunyuan-image3/official-generation-examples]
+        functional:
+          status: covered
+          runs: [diffusion_v2_generation_functional/text_to_image_c4_distinct]
+          evidence: curated_fixture
+          data_sources: [reference:hunyuan-image3/official-generation-examples]
+        performance:
+          status: covered
+          runs: [diffusion_v2_generation_ab/text_to_image_c4_distinct]
+          evidence: synthetic_workload
+          data_sources: [reference:hunyuan-image3/official-generation-examples]
+suites:
+  - id: multimodal_quality
+    trigger: nightly
+    level: quality
+    deployment: local
+    runs:
+      - id: text_to_image_judge
+        profile_preserve_generation_dimensions: true
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.ci.benchmark.exported_native:prepare --prepare-options '{"evaluate":"omni_flow.examples.hunyuan_image3_pipeline.e2e.request_client:evaluate_exported"}'
+          --requests "${HUNYUAN_IMAGE3_CI_QUALITY_REQUESTS:-4}"
+          --concurrency 4 --warmup 0 --command-timeout-s 1800
+          --output "$OMNI_CI_OUTPUT_DIR/generation_quality_concurrency.json"
+          --require-file "{request_dir}/generated.png"
+          --env "OUTPUT_MEDIA={request_dir}/generated.png"
+          --env "RESULT_JSON={request_dir}/request.json"
+          --env "SESSION_ID=hunyuan-image3-quality-{phase}-{request_id}"
+          --env STEPS=30 --env H=1024 --env W=1024
+          --env "PROMPT=A centered solid red square on a uniform plain blue background, with no text and no other objects" --
+          bash omni_flow/examples/hunyuan_image3_pipeline/e2e/request.sh t2i
+        input_modalities: [text]
+        input_cardinality: {text: 1}
+        input_transport: raw
+        output_modalities: [image]
+        output_cardinality: {image: 1}
+        case_type: accuracy
+        timeout_s: 1800
+        assertions:
+          output_modalities: [image]
+          image_openable: true
+          image_reject_blank: true
+          evaluators:
+            - id: qwen3_vl_judge
+              kind: vision_judge
+              reference: A centered solid red square on a uniform plain blue background, with no text and no other objects.
+              quality_dimensions: [prompt_alignment, visual_quality]
+              all_media: true
+              concurrency: "${OMNI_CI_JUDGE_CONCURRENCY:-4}"
+              blocking: true
+              tolerance:
+                absolute_floor: "${HUNYUAN_IMAGE3_CI_GENERATION_FLOOR:-0.60}"
+                max_absolute_drop_pp: "${HUNYUAN_IMAGE3_CI_MAX_GENERATION_DROP_PP:-3.0}"
+                max_relative_regression: "${HUNYUAN_IMAGE3_CI_MAX_GENERATION_REGRESSION:-0.08}"
+  - id: generation_edit_functional
+    trigger: merge
+    level: smoke
+    deployment: local
+    runs:
+      - id: two_image_material_edit
+        profile_preserve_generation_dimensions: true
+        command: |
+          set -euo pipefail
+          export IMG_PATH_1=omni_flow/ci/assets/image/logo_mark.png
+          export IMG_PATH_2=omni_flow/ci/assets/image/fridge_magnet_reference.png
+          export PROMPT="Create exactly one square 1:1 fridge magnet using the logo from the first image. Transfer only the glossy enamel and polished metal-edging material style from the second image; do not copy its animals, background, layout, or other objects. Center the single logo magnet on a clean neutral background."
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.ci.benchmark.exported_native:prepare --prepare-options '{"evaluate":"omni_flow.examples.hunyuan_image3_pipeline.e2e.request_client:evaluate_exported"}' \
+            --requests 4 --concurrency 4 --warmup 0 --command-timeout-s 1800 \
+            --output "$OMNI_CI_OUTPUT_DIR/material_edit.json" \
+            --require-file "{request_dir}/edited.png" \
+            --require-file "{request_dir}/request.json" \
+            --env "OUTPUT_MEDIA={request_dir}/edited.png" \
+            --env "RESULT_JSON={request_dir}/request.json" \
+            --env "SESSION_ID=hunyuan-image3-material-edit-{request_id}" \
+            --env "SEED={request_id}" \
+            --env "STEPS=${HUNYUAN_IMAGE3_CI_EDIT_STEPS:-30}" \
+            --env H=1024 --env W=1024 -- \
+            bash omni_flow/examples/hunyuan_image3_pipeline/e2e/request.sh ti2i_fridge
+        input_modalities: [text, image]
+        input_cardinality: {text: 1, image: 2}
+        input_transport: raw
+        output_modalities: [image]
+        output_cardinality: {image: 1}
+        case_type: functional
+        timeout_s: 1800
+        assertions:
+          output_modalities: [image]
+          image_openable: true
+          image_reject_blank: true
+          evaluators:
+            - id: material_edit_vision_judge
+              kind: vision_judge
+              reference: Create exactly one square 1:1 fridge magnet using the logo from the first image. Transfer only the glossy enamel and polished metal-edging material style from the second image; do not copy its animals, background, layout, or other objects. Center the single logo magnet on a clean neutral background.
+              conditioning_media:
+                - omni_flow/ci/assets/image/logo_mark.png
+                - omni_flow/ci/assets/image/fridge_magnet_reference.png
+              quality_dimensions: [edit_fidelity, content_preservation, visual_quality]
+              all_media: true
+              concurrency: "${OMNI_CI_JUDGE_CONCURRENCY:-4}"
+              media_min_pass_rate: 0.75
+              media_score_quantile: 0.50
+              blocking: true
+              tolerance: {absolute_floor: "${HUNYUAN_IMAGE3_CI_MEDIA_JUDGE_FLOOR:-0.60}"}
+  - id: benchmark_performance
+    trigger: nightly
+    level: perf
+    deployment: local
+    runs:
+      - id: gsm8k_c4
+        profile_quick_requests: 8
+        profile_quick_concurrency: 8
+        command: >-
+          bash omni_flow/ci/benchmark/gsm8k/run.sh --backend openai
+          --served-model hunyuan-image3-understand
+          --task understand --request-layout direct
+          --request-attempts 2
+          --timeout 1800
+          --limit "${HUNYUAN_IMAGE3_CI_UNDERSTANDING_LIMIT:-128}" --concurrency 8
+          --prewarmup 2 --run-name candidate-perf-c4
+          --output "$OMNI_CI_OUTPUT_DIR/gsm8k_c4.jsonl"
+          --summary "$OMNI_CI_OUTPUT_DIR/gsm8k_c4_summary.json"
+        input_modalities: [text]
+        input_cardinality: {text: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        output_evidence_metrics: {text: output_tokens}
+        dataset: gsm8k
+        case_type: accuracy
+        timeout_s: 7200
+        assertions:
+          text_nonempty: true
+          evaluators:
+            - id: gsm8k_score
+              kind: direct_score
+              metric: numeric
+              reference: GSM8K rule accuracy
+              result_path: outputs/gsm8k_c4_summary.json
+              blocking: true
+              tolerance:
+                absolute_floor: "${HUNYUAN_IMAGE3_CI_GSM8K_FLOOR:-0.0}"
+                max_absolute_drop_pp: "${HUNYUAN_IMAGE3_CI_MAX_ACCURACY_DROP_PP:-5.0}"
+                max_relative_regression: "${HUNYUAN_IMAGE3_CI_MAX_ACCURACY_REGRESSION:-0.15}"
+        performance: &understanding_performance_contract
+          timing_identity: rust-client-send-to-drain-v1
+          baseline: "omni_flow/examples/hunyuan_image3_pipeline/ci/baselines/promoted/performance/{baseline_key}.json"
+          blocking: true
+          missing_baseline: record
+          result_path: "${OMNI_CI_OUTPUT_DIR}/gsm8k_c4_summary.json"
+          warmup: {minimum_successes: 2}
+          field_map:
+            request_throughput_rps: request_throughput_rps
+            request_duration_ms: e2e_ms
+            output_throughput_tokens_s: output_token_throughput_tps
+          metrics:
+            output_tokens: {path: output_tokens, unit: tokens}
+            ttft_ms: {path: ttft_ms, direction: lower, percentiles: [p50, p95, p99], unit: ms}
+            tpot_ms: {path: tpot_ms, direction: lower, percentiles: [p50, p95, p99], unit: ms/token}
+            completion_rate: {path: completion_rate, statistic: value, minimum: 1.0, unit: ratio}
+          max_regression_ratio: "${HUNYUAN_IMAGE3_CI_PERF_DEFAULT_REGRESSION:-0.12}"
+          max_throughput_drop_ratio: "${HUNYUAN_IMAGE3_CI_MAX_THROUGHPUT_DROP:-0.08}"
+          max_p50_increase_ratio: "${HUNYUAN_IMAGE3_CI_MAX_P50_INCREASE:-0.10}"
+          max_p95_increase_ratio: "${HUNYUAN_IMAGE3_CI_MAX_P95_INCREASE:-0.15}"
+          max_p99_increase_ratio: "${HUNYUAN_IMAGE3_CI_MAX_P99_INCREASE:-0.20}"
+          absolute_slack: {request_duration_ms: 100.0, ttft_ms: 50.0, tpot_ms: 2.0}
+      - id: realworldqa_c4
+        # This multimodal run otherwise inherits image_requests from the
+        # generic profile. Release owns the N128 accuracy contract; quick is
+        # its explicit N8 prefix.
+        profile_preserve_release_workload: true
+        profile_quick_requests: 8
+        profile_quick_concurrency: 8
+        command: >-
+          bash omni_flow/ci/benchmark/realworldqa/run.sh --backend openai
+          --served-model hunyuan-image3-understand
+          --task understand --request-layout direct
+          --model-profile hunyuan_image3_reasoning_retry
+          --request-attempts 2
+          --timeout 1800
+          --limit "${HUNYUAN_IMAGE3_CI_UNDERSTANDING_LIMIT:-128}" --concurrency 8
+          --prewarmup 2 --run-name candidate-perf-c4
+          --output "$OMNI_CI_OUTPUT_DIR/realworldqa_c4.jsonl"
+          --summary "$OMNI_CI_OUTPUT_DIR/realworldqa_c4_summary.json"
+        input_modalities: [text, image]
+        input_cardinality: {text: 1, image: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        output_evidence_metrics: {text: output_tokens}
+        dataset: realworldqa
+        case_type: accuracy
+        timeout_s: 7200
+        assertions:
+          text_nonempty: true
+          evaluators:
+            - id: realworldqa_score
+              kind: direct_score
+              metric: numeric
+              reference: RealWorldQA deterministic accuracy
+              result_path: outputs/realworldqa_c4_summary.json
+              blocking: true
+              tolerance:
+                absolute_floor: "${HUNYUAN_IMAGE3_CI_REALWORLDQA_FLOOR:-0.0}"
+                max_absolute_drop_pp: "${HUNYUAN_IMAGE3_CI_MAX_ACCURACY_DROP_PP:-5.0}"
+                max_relative_regression: "${HUNYUAN_IMAGE3_CI_MAX_ACCURACY_REGRESSION:-0.15}"
+        performance:
+          <<: *understanding_performance_contract
+          timing_identity: rust-client-send-to-drain-v1
+          result_path: "${OMNI_CI_OUTPUT_DIR}/realworldqa_c4_summary.json"
+      - id: t2i_compbench_c4
+        profile_quick_requests: 6
+        profile_quick_concurrency: 6
+        profile_preserve_generation_dimensions: true
+        profile_min_diffusion_steps: 50
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/t2i_compbench/benchmark.py
+          --backend openai --served-model hunyuan-image3-generate --task generate
+          --replace-sample t2i-compbench-shape-0001 t2i-compbench-shape-0004
+          --replace-sample t2i-compbench-non_spatial-0001 t2i-compbench-non_spatial-0004
+          --run-name candidate-perf-c4 --output-dir "$OMNI_CI_OUTPUT_DIR/benchmark"
+          --limit "${HUNYUAN_IMAGE3_CI_GENERATION_LIMIT:-12}" --concurrency 8
+          --warmup 1 --steps 50 --height 1024 --width 1024 --timeout 1800
+        input_modalities: [text]
+        input_cardinality: {text: 1}
+        input_transport: raw
+        output_modalities: [image]
+        output_cardinality: {image: 1}
+        case_type: accuracy
+        timeout_s: 86400
+        assertions:
+          output_modalities: [image]
+          image_openable: true
+          image_reject_blank: true
+          evaluators:
+            - id: hunyuan_image3_t2i_compbench_vision
+              kind: vision_judge
+              metric: numeric
+              all_media: true
+              concurrency: "${OMNI_CI_JUDGE_CONCURRENCY:-4}"
+              media_min_pass_rate: 0.9375
+              media_score_quantile: 0.10
+              blocking: true
+              quality_dimensions: [prompt_alignment, visual_quality]
+              tolerance: {absolute_floor: "${HUNYUAN_IMAGE3_CI_MEDIA_JUDGE_FLOOR:-0.60}"}
+        performance: &image_performance_contract
+          timing_identity: rust-client-send-to-drain-v1
+          baseline: "omni_flow/examples/hunyuan_image3_pipeline/ci/baselines/promoted/performance/{baseline_key}.json"
+          blocking: true
+          missing_baseline: record
+          result_path: "${OMNI_CI_OUTPUT_DIR}/benchmark/summary.json"
+          warmup: {minimum_successes: 1}
+          field_map:
+            request_throughput_rps: request_throughput_rps
+            request_duration_ms: request_duration_ms
+          metrics:
+            generated_media_bytes: {path: generated_media_bytes, direction: neutral, unit: bytes}
+            success_rate: {path: success_rate, statistic: value, minimum: 1.0, unit: ratio}
+          max_regression_ratio: "${HUNYUAN_IMAGE3_CI_IMAGE_PERF_DEFAULT_REGRESSION:-0.15}"
+          max_throughput_drop_ratio: "${HUNYUAN_IMAGE3_CI_IMAGE_MAX_THROUGHPUT_DROP:-0.10}"
+          max_p50_increase_ratio: "${HUNYUAN_IMAGE3_CI_IMAGE_MAX_P50_INCREASE:-0.10}"
+          max_p95_increase_ratio: "${HUNYUAN_IMAGE3_CI_IMAGE_MAX_P95_INCREASE:-0.15}"
+          max_p99_increase_ratio: "${HUNYUAN_IMAGE3_CI_IMAGE_MAX_P99_INCREASE:-0.20}"
+          absolute_slack: {request_duration_ms: 500.0}
+      - id: gedit_idea_mixed_c4
+        profile_quick_requests: 6
+        profile_quick_concurrency: 6
+        profile_preserve_generation_dimensions: true
+        profile_min_diffusion_steps: 50
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/gedit_bench/benchmark.py
+          --backend openai --served-model hunyuan-image3-auto --task auto_split
+          --model-profile mixed_1_2_3_images
+          --run-name candidate-perf-c4 --output-dir "$OMNI_CI_OUTPUT_DIR/benchmark"
+          --limit 12 --concurrency 8 --warmup 1
+          --steps 50 --height 1024 --width 1024 --timeout 1800
+        input_modalities: [text, image]
+        input_cardinality: {text: 1, image: 3}
+        input_transport: raw
+        output_modalities: [image]
+        output_cardinality: {image: 1}
+        case_type: accuracy
+        timeout_s: 86400
+        assertions:
+          output_modalities: [image]
+          image_openable: true
+          image_reject_blank: true
+          evaluators:
+            - id: hunyuan_image3_gedit_idea_vision
+              kind: vision_judge
+              metric: numeric
+              all_media: true
+              concurrency: "${OMNI_CI_JUDGE_CONCURRENCY:-4}"
+              # The fixed quick subset contains six samples, including one
+              # ambiguous multi-reference edit. Allow one failed item while
+              # keeping the other five above the per-image 0.60 floor. The
+              # 20th percentile selects the first passing item at N6 instead
+              # of interpolating the single outlier into an artificial 0.35.
+              media_min_pass_rate: 0.80
+              media_score_quantile: 0.20
+              blocking: true
+              quality_dimensions: [edit_fidelity, content_preservation, visual_quality]
+              tolerance: {absolute_floor: "${HUNYUAN_IMAGE3_CI_MEDIA_JUDGE_FLOOR:-0.60}"}
+        performance:
+          <<: *image_performance_contract
+          timing_identity: rust-client-send-to-drain-v1
+          result_path: "${OMNI_CI_OUTPUT_DIR}/benchmark/summary.json"
+  - id: diffusion_v2_generation_ab
+    trigger: nightly
+    level: quality
+    deployment: local
+    runs:
+      - id: text_to_image_c4_distinct
+        profile_preserve_generation_dimensions: true
+        profile_min_diffusion_steps: 50
+        command: |
+          set -euo pipefail
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.ci.benchmark.exported_native:prepare --prepare-options '{"evaluate":"omni_flow.examples.hunyuan_image3_pipeline.e2e.request_client:evaluate_exported","catalog":true}' \
+            --requests 4 --concurrency 4 --warmup 1 --warmup-override steps=8 \
+            --command-timeout-s 3600 \
+            --output "$OMNI_CI_OUTPUT_DIR/stress.json" --protocol ndjson --require-stdout \
+            --require-file "{request_dir}/generated.png" \
+            --require-file "{request_dir}/result.json" \
+            --require-file "{request_dir}/prompt.txt" \
+            --metrics-file "{request_dir}/result.json" --metric generated_media_bytes=media_bytes -- \
+            ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/catalog_command.py \
+            --prompt-catalog omni_flow/examples/hunyuan_image3_pipeline/ci/cases/diffusion_v2_prompts.txt -- \
+            env "PROMPT={prompt}" "SEED={request_id}" STEPS=50 H=1024 W=1024 \
+            "OUTPUT_MEDIA={request_dir}/generated.png" \
+            "RESULT_JSON={request_dir}/result.json" \
+            "SESSION_ID=hunyuan-diffusion-v2-ab-{request_id}" \
+            bash omni_flow/examples/hunyuan_image3_pipeline/e2e/request.sh t2i
+          ${OMNI_CI_PYTHON:-python3} -m omni_flow.ci.heterogeneous_batch \
+            --report "$OMNI_CI_OUTPUT_DIR/stress.json" --requests 4 --concurrency 4 \
+            --artifact-file generated.png --output "$OMNI_CI_OUTPUT_DIR/batch-isolation.json"
+        input_modalities: [text]
+        input_cardinality: {text: 1}
+        input_transport: raw
+        output_modalities: [image]
+        output_cardinality: {image: 1}
+        output_evidence_metrics: {image: generated_media_bytes}
+        case_type: accuracy
+        timeout_s: 14400
+        assertions:
+          output_modalities: [image]
+          image_openable: true
+          image_reject_blank: true
+          evaluators:
+            - id: hunyuan_image3_diffusion_v2_ab
+              kind: vision_pairwise_judge
+              prompt_profile: qwen_vl_pairwise_v1
+              baseline_manifest: "${HUNYUAN_IMAGE3_CI_IMAGE_AB_BASELINE:-omni_flow/examples/hunyuan_image3_pipeline/ci/baselines/pairwise/text_to_image/baseline/artifacts.json}"
+              pairwise_sample_count: 4
+              pairwise_min_candidate_win_rate: 0.5
+              all_media: true
+              concurrency: 4
+              blocking: true
+              quality_dimensions: [prompt_alignment, visual_quality]
+        performance:
+          warmup: {minimum_successes: 1}
+          timing_identity: rust-client-send-to-drain-v1
+          baseline: "omni_flow/examples/hunyuan_image3_pipeline/ci/baselines/promoted/performance/{baseline_key}.json"
+          blocking: true
+          missing_baseline: record
+          result_path: "${OMNI_CI_OUTPUT_DIR}/stress.json"
+          field_map: {request_throughput_rps: request_throughput_rps, request_duration_ms: request_duration_ms}
+          metrics:
+            generated_media_bytes: {path: generated_media_bytes, direction: neutral, unit: bytes, minimum: 1}
+          max_throughput_drop_ratio: 0.10
+          max_p50_increase_ratio: 0.10
+          max_p95_increase_ratio: 0.15
+          max_p99_increase_ratio: 0.20
+          absolute_slack: {request_duration_ms: 500.0}
+  - id: diffusion_v2_generation_functional
+    trigger: pr
+    level: smoke
+    deployment: local
+    runs:
+      - id: text_to_image_c4_distinct
+        profile_preserve_generation_dimensions: true
+        command: |
+          set -euo pipefail
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.ci.benchmark.exported_native:prepare --prepare-options '{"evaluate":"omni_flow.examples.hunyuan_image3_pipeline.e2e.request_client:evaluate_exported","catalog":true}' \
+            --requests 4 --concurrency 4 --warmup 0 --command-timeout-s 3600 \
+            --output "$OMNI_CI_OUTPUT_DIR/functional.json" --protocol ndjson --require-stdout \
+            --require-file "{request_dir}/generated.png" \
+            --require-file "{request_dir}/result.json" \
+            --require-file "{request_dir}/prompt.txt" -- \
+            ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/catalog_command.py \
+            --prompt-catalog omni_flow/examples/hunyuan_image3_pipeline/ci/cases/diffusion_v2_prompts.txt -- \
+            env "PROMPT={prompt}" "SEED={request_id}" STEPS=8 H=1024 W=1024 \
+            "OUTPUT_MEDIA={request_dir}/generated.png" \
+            "RESULT_JSON={request_dir}/result.json" \
+            "SESSION_ID=hunyuan-diffusion-v2-functional-{request_id}" \
+            bash omni_flow/examples/hunyuan_image3_pipeline/e2e/request.sh t2i
+          ${OMNI_CI_PYTHON:-python3} -m omni_flow.ci.heterogeneous_batch \
+            --report "$OMNI_CI_OUTPUT_DIR/functional.json" --requests 4 --concurrency 4 \
+            --artifact-file generated.png --output "$OMNI_CI_OUTPUT_DIR/batch-isolation.json"
+        input_modalities: [text]
+        input_cardinality: {text: 1}
+        input_transport: raw
+        output_modalities: [image]
+        output_cardinality: {image: 1}
+        case_type: functional
+        timeout_s: 14400
+        assertions:
+          output_modalities: [image]
+          image_openable: true
+          image_reject_blank: true
+          evaluators:
+            - id: hunyuan_image3_diffusion_v2_functional_vision
+              tolerance: {absolute_floor: "${HUNYUAN_IMAGE3_CI_MEDIA_JUDGE_FLOOR:-0.60}"}
+              kind: vision_judge
+              metric: numeric
+              all_media: true
+              concurrency: 4
+              blocking: true
+              quality_dimensions: [prompt_alignment, visual_quality]
+  - id: diffusion_v2_heterogeneous_ab
+    trigger: nightly
+    level: quality
+    deployment: local
+    runs:
+      - id: mixed_t2i_ti2i_c4
+        profile_preserve_generation_dimensions: true
+        command: |
+          set -euo pipefail
+          # Quality baselines follow the official HunyuanImage-3 demo at 50
+          # steps. All four distinct cases remain C4; the service deadline must
+          # include time spent in the shared deployment admission queue.
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.ci.benchmark.exported_native:prepare --prepare-options '{"evaluate":"omni_flow.examples.hunyuan_image3_pipeline.e2e.request_client:evaluate_exported"}' \
+            --requests 4 --concurrency 4 --warmup 1 --warmup-override steps=8 \
+            --command-timeout-s 7200 \
+            --allow-partial-metrics \
+            --output "$OMNI_CI_OUTPUT_DIR/stress.json" --protocol ndjson --require-stdout \
+            --require-file "{request_dir}/generated.png" \
+            --require-file "{request_dir}/result.json" \
+            --require-file "{request_dir}/prompt.txt" \
+            --require-file "{request_dir}/task.txt" \
+            --metrics-file "{request_dir}/result.json" --metric generated_media_bytes=media_bytes -- \
+            ${OMNI_CI_PYTHON:-python3} \
+            omni_flow/examples/hunyuan_image3_pipeline/ci/tools/heterogeneous_generation_command.py \
+            --cases omni_flow/examples/hunyuan_image3_pipeline/ci/cases/diffusion_v2_heterogeneous_cases.json \
+            --steps 50 --height 1024 --width 1024 \
+            --request-timeout-s 7200 \
+            --session-prefix hunyuan-diffusion-v2-heterogeneous-ab
+          ${OMNI_CI_PYTHON:-python3} -m omni_flow.ci.heterogeneous_batch \
+            --report "$OMNI_CI_OUTPUT_DIR/stress.json" --requests 4 --concurrency 4 \
+            --identity-file task.txt --artifact-file generated.png \
+            --output "$OMNI_CI_OUTPUT_DIR/batch-isolation.json"
+        input_modalities: [text, image]
+        input_cardinality: {text: 1, image: 3}
+        input_transport: raw
+        output_modalities: [image]
+        output_cardinality: {image: 1}
+        output_evidence_metrics: {image: generated_media_bytes}
+        case_type: accuracy
+        timeout_s: 28800
+        assertions:
+          output_modalities: [image]
+          image_openable: true
+          image_reject_blank: true
+          evaluators:
+            - id: hunyuan_image3_heterogeneous_diffusion_v2_ab
+              kind: vision_pairwise_judge
+              prompt_profile: qwen_vl_pairwise_v1
+              baseline_manifest: "${HUNYUAN_IMAGE3_CI_HETEROGENEOUS_AB_BASELINE:-omni_flow/examples/hunyuan_image3_pipeline/ci/baselines/pairwise/heterogeneous_generation/baseline/artifacts.json}"
+              pairwise_sample_count: 4
+              pairwise_min_candidate_win_rate: 0.5
+              all_media: true
+              concurrency: 4
+              blocking: true
+              quality_dimensions: [prompt_alignment, content_preservation, edit_fidelity, visual_quality]
+        performance:
+          warmup: {minimum_successes: 1}
+          timing_identity: rust-client-send-to-drain-v1
+          baseline: "omni_flow/examples/hunyuan_image3_pipeline/ci/baselines/promoted/performance/{baseline_key}.json"
+          blocking: true
+          missing_baseline: record
+          result_path: "${OMNI_CI_OUTPUT_DIR}/stress.json"
+          field_map: {request_throughput_rps: request_throughput_rps, request_duration_ms: request_duration_ms}
+          metrics:
+            generated_media_bytes: {path: generated_media_bytes, direction: neutral, unit: bytes, minimum: 1}
+          max_throughput_drop_ratio: 0.10
+          max_p50_increase_ratio: 0.10
+          max_p95_increase_ratio: 0.15
+          max_p99_increase_ratio: 0.20
+          absolute_slack: {request_duration_ms: 500.0}
+  - id: diffusion_v2_heterogeneous_functional
+    trigger: pr
+    level: smoke
+    deployment: local
+    runs:
+      - id: mixed_t2i_ti2i_c4
+        profile_preserve_generation_dimensions: true
+        command: |
+          set -euo pipefail
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.ci.benchmark.exported_native:prepare --prepare-options '{"evaluate":"omni_flow.examples.hunyuan_image3_pipeline.e2e.request_client:evaluate_exported"}' \
+            --requests 4 --concurrency 4 --warmup 0 --command-timeout-s 7200 \
+            --allow-partial-metrics \
+            --output "$OMNI_CI_OUTPUT_DIR/functional.json" --protocol ndjson --require-stdout \
+            --require-file "{request_dir}/generated.png" \
+            --require-file "{request_dir}/result.json" \
+            --require-file "{request_dir}/prompt.txt" \
+            --require-file "{request_dir}/task.txt" -- \
+            ${OMNI_CI_PYTHON:-python3} \
+            omni_flow/examples/hunyuan_image3_pipeline/ci/tools/heterogeneous_generation_command.py \
+            --cases omni_flow/examples/hunyuan_image3_pipeline/ci/cases/diffusion_v2_heterogeneous_cases.json \
+            --steps 8 --height 1024 --width 1024 \
+            --request-timeout-s 7200 \
+            --session-prefix hunyuan-diffusion-v2-heterogeneous-functional
+          ${OMNI_CI_PYTHON:-python3} -m omni_flow.ci.heterogeneous_batch \
+            --report "$OMNI_CI_OUTPUT_DIR/functional.json" --requests 4 --concurrency 4 \
+            --identity-file task.txt --artifact-file generated.png \
+            --output "$OMNI_CI_OUTPUT_DIR/batch-isolation.json"
+        input_modalities: [text, image]
+        input_cardinality: {text: 1, image: 3}
+        input_transport: raw
+        output_modalities: [image]
+        output_cardinality: {image: 1}
+        case_type: functional
+        timeout_s: 28800
+        assertions:
+          output_modalities: [image]
+          image_openable: true
+          image_reject_blank: true
+          evaluators:
+            - id: hunyuan_image3_heterogeneous_functional_vision
+              tolerance: {absolute_floor: "${HUNYUAN_IMAGE3_CI_MEDIA_JUDGE_FLOOR:-0.60}"}
+              kind: vision_judge
+              metric: numeric
+              all_media: true
+              concurrency: 4
+              blocking: true
+              quality_dimensions: [prompt_alignment, content_preservation, edit_fidelity, visual_quality]

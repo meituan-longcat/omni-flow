@@ -11,6 +11,7 @@
 # limitations under the License.
 # ==============================================================================
 
+import os
 import random
 from collections import defaultdict
 from copy import deepcopy
@@ -24,7 +25,7 @@ import torch
 import torch.nn.functional as F
 from diffusers.utils import BaseOutput
 
-from transformers.tokenization_utils_fast import PreTrainedTokenizerFast
+from transformers import PreTrainedTokenizerFast
 
 
 def default(value, default_value):
@@ -541,6 +542,18 @@ class HunyuanImage3TokenizerFast(PreTrainedTokenizerFast):
     This tokenizer extends the PreTrainedTokenizerFast from Hugging Face Transformers
     for multimodal tasks.
     """
+    @classmethod
+    def convert_to_native_format(cls, trust_remote_code=False, **kwargs):
+        fast_tokenizer_file = kwargs.get("tokenizer_file")
+        if fast_tokenizer_file is not None and os.path.isfile(fast_tokenizer_file):
+            from tokenizers import Tokenizer as TokenizerFast
+
+            local_kwargs = dict(kwargs)
+            local_kwargs.pop("tokenizer_file", None)
+            local_kwargs["tokenizer_object"] = TokenizerFast.from_file(fast_tokenizer_file)
+            return local_kwargs
+        return super().convert_to_native_format(trust_remote_code=trust_remote_code, **kwargs)
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         # A convenience mapping for special tokens

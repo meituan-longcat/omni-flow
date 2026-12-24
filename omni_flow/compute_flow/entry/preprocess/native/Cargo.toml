@@ -1,0 +1,20 @@
+[package]
+name = "omni-flow-preprocess-rust"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+
+[lib]
+name = "omni_flow_preprocess_rust"
+crate-type = ["cdylib"]
+
+[dependencies]
+omni-native-runtime = { workspace = true, features = ["python"] }
+pyo3 = { workspace = true, features = ["extension-module"] }
+rayon = "1.12"
+blake2 = { workspace = true }
+sha2 = { workspace = true }
+tokio = { workspace = true, features = ["sync"] }
+libc = { workspace = true }
+serde_json = { workspace = true, features = ["preserve_order", "float_roundtrip"] }
+omni-flow-compute-entry = { workspace = true }

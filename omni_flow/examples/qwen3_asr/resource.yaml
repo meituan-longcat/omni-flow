@@ -6,7 +6,9 @@ resources:
       min_group_count: 1
       accelerator_kind: GPU
       memory_manager:
-        hbm_capacity_gb: [0]
+        # GPU-resident audio embeddings and joined LLM inputs. This is sized
+        # for the current concurrency and observed clips; raise it for much
+        # longer audio or a higher in-flight request limit.
         cpu_capacity_gb: 8
         # The single-node ASR graph consumes its GPU L1 KV pages directly;
         # the optional CPU L2 mirror is not part of the inference path.

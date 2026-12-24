@@ -7,7 +7,9 @@ import re
 from .manifest import Manifest, RunSpec, WorkloadBudgetSpec
 
 
-WORKLOAD_PROFILES = ("standard", "quick", "release")
+WORKLOAD_PROFILES = ("quick", "release")
+# The public CI entry points accept only the full acceptance workload.
+CI_WORKLOAD_PROFILES = ("release",)
 
 
 # Target-model CI keeps one deployment resident and submits every selected
@@ -35,17 +37,25 @@ def apply_workload_profile(
     a C8 performance contract into several unrelated C1 smoke streams and
     makes its baseline incomparable with the manifest.
     """
-    if profile == "standard":
-        return manifest
-    if profile not in {"quick", "release"}:
+    if profile not in WORKLOAD_PROFILES:
         raise ValueError(f"unknown workload profile: {profile!r}")
     if manifest.profiles is None:
         raise ValueError(
             f"manifest {manifest.name!r} must declare example-owned quick/release profiles"
         )
+    if profile == "quick" and not manifest.profiles.quick_enabled:
+        raise ValueError(f"quick workload profile is disabled for {manifest.name!r}")
+    if profile == "quick" and manifest.profiles.quick is None:
+        raise ValueError(f"quick workload profile is not declared for {manifest.name!r}")
     budget = getattr(manifest.profiles, profile)
 
     selected = set(suite_ids or ())
+    deployment_run_counts: dict[str, int] = {}
+    for suite in manifest.suites:
+        if (not selected or suite.id in selected) and suite.restart_policy != "per_run":
+            deployment_run_counts[suite.deployment] = (
+                deployment_run_counts.get(suite.deployment, 0) + len(suite.runs)
+            )
     for suite in manifest.suites:
         if selected and suite.id not in selected:
             continue
@@ -54,7 +64,18 @@ def apply_workload_profile(
             # aggregate owns the blocking wall-time/throughput regression;
             # individual performance runs remain useful diagnostics but must
             # not independently fail on stale or missing legacy baselines.
-            if manifest.execution.batch_performance is not None and run.performance:
+            # A nonblocking batch cannot replace an explicit workload gate.
+            # Per-run restarts never produce that aggregate: each independent
+            # deployment retains its own blocking comparison.
+            if (
+                manifest.execution.batch_performance is not None
+                and manifest.execution.batch_performance.blocking
+                and manifest.execution.schedule == "mixed"
+                and manifest.execution.max_parallel_runs > 1
+                and suite.restart_policy != "per_run"
+                and deployment_run_counts[suite.deployment] > 1
+                and run.performance
+            ):
                 run.performance.blocking = False
                 run.performance.missing_baseline = "record"
             explicit_quick_requests = (
@@ -93,7 +114,10 @@ def apply_workload_profile(
                     budget,
                     concurrency_limit=per_run_concurrency,
                     request_limit=request_budget,
+                    strip_min_duration=(profile == "quick"),
                 )
+            elif run.command and profile == "quick":
+                run.command = _strip_min_duration_flag(run.command)
             for evaluator in run.assertions.evaluators:
                 evaluator.concurrency = min(
                     evaluator.concurrency, budget.concurrency
@@ -154,8 +178,6 @@ def _preserve_candidate_workload(run: RunSpec) -> bool:
 
 def profile_parallelism(profile: str) -> int:
     """Return the global mixed-stream budget for one deployment."""
-    if profile == "standard":
-        return 1
     try:
         return _MIXED_STREAM_LIMITS[profile]
     except KeyError as error:
@@ -169,12 +191,27 @@ def _profile_command(
     *,
     concurrency_limit: int,
     request_limit: int | None = None,
+    strip_min_duration: bool = False,
 ) -> str:
+    if strip_min_duration:
+        command = _strip_min_duration_flag(command)
     explicit_request_limit = request_limit is not None
     request_budget = request_limit or _request_budget(run, budget)
     generated_media = bool(
         set(run.output_modalities) & {"audio", "image", "video"}
     )
+    protected_segments: list[tuple[str, str]] = []
+    if "command_stress.py" in command:
+        def _protect_stress_child(match: re.Match[str]) -> str:
+            placeholder = f"__OMNI_CI_STRESS_CHILD_{len(protected_segments)}__"
+            protected_segments.append((placeholder, match.group(2)))
+            return f"{match.group(1)}{placeholder}"
+
+        command = re.sub(
+            r"(command_stress\.py\b[\s\S]*?\s--\s+)((?:\\\n|[^\n;])*)",
+            _protect_stress_child,
+            command,
+        )
 
     concurrency = _numeric_flag(command, "concurrency")
     if concurrency is not None:
@@ -212,6 +249,9 @@ def _profile_command(
         ):
             target = max(target, 2 * concurrency)
         command = _replace_numeric_assignment(command, "measured_requests", target)
+
+    for placeholder, original in protected_segments:
+        command = command.replace(placeholder, original, 1)
 
     if set(run.output_modalities) & {"image", "video"}:
         steps = _numeric_flag(command, "steps")
@@ -316,6 +356,14 @@ def _numeric_flag_pattern(flag: str) -> re.Pattern[str]:
         rf"(?P<quote>[\"']?)"
         rf"(?:\$\{{[A-Za-z_][A-Za-z0-9_]*:-(?P<default>\d+)\}}|"
         rf"(?P<literal>\d+))(?P=quote)"
+    )
+
+
+def _strip_min_duration_flag(command: str) -> str:
+    return re.sub(
+        r"(?<!\S)--min-duration-s\s+[\"']?(?:\$\{[A-Za-z_][A-Za-z0-9_]*:-[0-9.]+\}|[0-9.]+)[\"']?\s*",
+        "",
+        command,
     )
 
 

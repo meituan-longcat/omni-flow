@@ -16,12 +16,13 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from omni_flow.utils import logging
+from omni_flow.deploy.launch.defaults import (
+    DAEMON_GRACEFUL_SHUTDOWN_TIMEOUT_S as _GRACEFUL_SHUTDOWN_TIMEOUT,
+    DAEMON_STARTUP_TIMEOUT_S as _DAEMON_STARTUP_TIMEOUT,
+    ENV_DAEMON_LOG_FILE as _DAEMON_LOG_FILE_ENV,
+    ENV_LAUNCH_KWARGS_FILE as _LAUNCH_KWARGS_FILE_ENV,
+)
 logger = logging.getLogger('omni_flow.daemon')
-
-_LAUNCH_KWARGS_FILE_ENV   = "OMNI_FLOW_LAUNCH_KWARGS_FILE"
-_DAEMON_LOG_FILE_ENV      = "OMNI_FLOW_DAEMON_LOG_FILE"
-_DAEMON_STARTUP_TIMEOUT   = 3   # seconds
-_GRACEFUL_SHUTDOWN_TIMEOUT = 30  # seconds；需覆盖 Monitor/MM 的优雅清理
 
 
 # ---------------------------------------------------------------------------
@@ -101,51 +102,45 @@ def _run_daemon_process(graph_config, resource_config: str):  # graph_config: st
             logger.warning(f"Failed to parse launch kwargs: {e}")
 
     result = None
+    from omni_flow.deploy.launch.log_relay import AsyncLogRelay
+    with AsyncLogRelay() as log_relay:
+        def _shutdown(signum, _frame):
+            raise KeyboardInterrupt(f"signal {signum}")
 
-    def _shutdown(signum, _frame):
-        logger.info(f"Signal {signum} – shutting down...")
+        signal.signal(signal.SIGTERM, _shutdown)
+        signal.signal(signal.SIGINT, _shutdown)
+
         try:
+            from omni_flow.deploy.launch.launch import launch
+            result = launch(graph_config, resource_config, **extra_kwargs)
+            logger.info(f"Launch complete: {len(result.get('roles', {}))} role(s), "
+                        f"{len(result.get('monitors', []))} monitor(s)")
+            # role 日志默认写到 /tmp，显式设置 OMNI_FLOW_LOG_DIR 时与 worker
+            # 使用同一个目录。
+            configured_log_dir = os.environ.get("OMNI_FLOW_LOG_DIR")
+            roles_log_dir = (
+                Path(configured_log_dir)
+                if configured_log_dir
+                else Path(tempfile.gettempdir())
+                / 'omni-flow'
+                / f'user-{os.getuid()}'
+                / 'roles'
+            )
+            logger.info(f"Role logs: {roles_log_dir}/<role>_replica<N>_rank<N>.log")
+            logger.info("Daemon running. Use 'omni-flow shutdown' to stop.")
+            while True:
+                time.sleep(60)
+        except (KeyboardInterrupt, SystemExit):
+            logger.info("Daemon received shutdown signal – cleaning up.")
             from omni_flow.deploy.launch.launch import shutdown_launch_result
             shutdown_launch_result(result)
-        except Exception:
-            logger.error("Failed to clean up daemon launch resources", exc_info=True)
-        _remove_pid()
-        sys.exit(0)
-
-    signal.signal(signal.SIGTERM, _shutdown)
-    signal.signal(signal.SIGINT, _shutdown)
-
-    try:
-        from omni_flow.deploy.launch.launch import launch
-        result = launch(graph_config, resource_config, **extra_kwargs)
-        logger.info(f"Launch complete: {len(result.get('roles', {}))} role(s), "
-                    f"{len(result.get('monitors', []))} monitor(s)")
-        # role 日志默认写到 /tmp，显式设置 OMNI_FLOW_LOG_DIR 时与 worker
-        # 使用同一个目录。
-        configured_log_dir = os.environ.get("OMNI_FLOW_LOG_DIR")
-        roles_log_dir = (
-            Path(configured_log_dir)
-            if configured_log_dir
-            else Path(tempfile.gettempdir())
-            / 'omni-flow'
-            / f'user-{os.getuid()}'
-            / 'roles'
-        )
-        logger.info(f"Role logs: {roles_log_dir}/<role>_replica<N>_rank<N>.log")
-        logger.info("Daemon running. Use 'omni-flow shutdown' to stop.")
-        while True:
-            time.sleep(60)
-    except KeyboardInterrupt:
-        logger.info("KeyboardInterrupt – shutting down.")
-        from omni_flow.deploy.launch.launch import shutdown_launch_result
-        shutdown_launch_result(result)
-        _remove_pid()
-    except Exception as e:
-        logger.error(f"Daemon error: {e}", exc_info=True)
-        from omni_flow.deploy.launch.launch import shutdown_launch_result
-        shutdown_launch_result(result)
-        _remove_pid()
-        sys.exit(1)
+            _remove_pid()
+        except Exception as e:
+            logger.error(f"Daemon error: {e}", exc_info=True)
+            from omni_flow.deploy.launch.launch import shutdown_launch_result
+            shutdown_launch_result(result)
+            _remove_pid()
+            sys.exit(1)
 
 
 # ---------------------------------------------------------------------------
@@ -270,8 +265,8 @@ def stop_daemon(timeout: float = _GRACEFUL_SHUTDOWN_TIMEOUT) -> int:
     for pid in pids:
         try:
             os.kill(pid, signal.SIGTERM)
-            start = time.time()
-            while time.time() - start < timeout:
+            deadline = time.monotonic() + float(timeout)
+            while time.monotonic() < deadline:
                 try:
                     os.kill(pid, 0)
                     time.sleep(0.1)
@@ -279,10 +274,21 @@ def stop_daemon(timeout: float = _GRACEFUL_SHUTDOWN_TIMEOUT) -> int:
                     stopped += 1
                     break
             else:
+                # Daemon starts with start_new_session=True, so kill the full
+                # process group on SIGKILL escalation to prevent orphan workers/MMs.
                 try:
-                    os.kill(pid, signal.SIGKILL)
+                    pgid = os.getpgid(pid)
+                    if pgid != os.getpgid(0):
+                        os.killpg(pgid, signal.SIGKILL)
+                    else:
+                        os.kill(pid, signal.SIGKILL)
                 except ProcessLookupError:
                     pass
+                except Exception:
+                    try:
+                        os.kill(pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
                 stopped += 1
         except ProcessLookupError:
             pass

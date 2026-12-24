@@ -8,10 +8,10 @@ from typing import Any
 
 import torch
 
-from omni_flow.compute_flow.diffusion_v2.backends.torch.flow_match import (
+from omni_flow.compute_flow.diffusion.backends.torch.flow_match import (
     TorchFlowMatchSchedulerV2,
 )
-from omni_flow.compute_flow.diffusion_v2.migration import (
+from omni_flow.compute_flow.diffusion.migration import (
     MigrationWave,
     ModelMigrationSpec,
     PrefixStrategy,

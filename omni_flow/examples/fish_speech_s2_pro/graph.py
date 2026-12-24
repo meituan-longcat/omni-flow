@@ -1,125 +1,53 @@
-"""Fish Speech S2-Pro: join input -> native SGLang AR -> audio decoder."""
+"""Fish Speech S2-Pro: native Entry prompt planning -> SGLang prefill/decode AR -> audio decoder."""
 
-from omni_flow.control_flow.graph.graph_define import (
-    BatchingStrategy,
-    GlobalParameters,
-    Placeholder,
-    Role,
-    SessionLoadBalance,
-)
+from omni_flow.control_flow.sdk.graph import GlobalParameters, Placeholder, Role, SessionLoadBalance
 
-kv_cache = GlobalParameters(equivalent="kv_cache", recomputable=True)
-talker = Role(launch_order=0)
-audio_decoder = Role(launch_order=1)
+kv_cache = GlobalParameters(equivalent="kv_cache")
+talker = Role(launch_order=1, needs_kv_pool_barrier=True)
+audio_decoder = Role(launch_order=0)
 entry = Role(launch_order=2)
 tts_request = Placeholder()
 
 (
+    full_text_ids,
     request_step,
     parsed_request,
     request_hash,
     max_new_tokens,
     sampling_params,
     input_extra_infos,
-) = talker.parse_request(
+) = entry.parse_request(
     inputs_or=[[tts_request]],
-    config={"join_mode": True},
-    load_balance=SessionLoadBalance(),
-)
-
-(
-    full_text_ids,
-    modality_emb,
-    modality_offset,
-    modality_source_length,
-    pad_token_id,
-    hash_id,
-    modality_count,
-) = talker.prepare_conditioning(
-    inputs=[parsed_request, request_hash],
-    input_name_map={"parsed_request": "tts_request"},
-    batching_strategy=BatchingStrategy.DynamicBatching,
-)
-
-(
-    joined_input_ids,
-    joined_hash_ids,
-    joined_emb,
-    joined_modality_mask,
-    prefill_len,
-    only_prefill,
-    need_decode,
-    joined_max_new_tokens,
-    joined_sampling_params,
-    joined_input_extra_infos,
-) = talker.join_input(
-    inputs_or=[
-        [
-            modality_emb,
-            modality_offset,
-            modality_source_length,
-            pad_token_id,
-            hash_id,
-        ],
-        [
-            full_text_ids,
-            modality_count,
-            request_step,
-            max_new_tokens,
-            sampling_params,
-            input_extra_infos,
-        ],
-    ],
-    activate_by_count={
-        "modality_emb": modality_count,
-        "full_text_ids": 1,
-    },
-    passthrough_keys={
-        "sampling_params": {},
-        "input_extra_infos": {},
-    },
-    output_name_map={
-        "max_new_tokens": "joined_max_new_tokens",
-        "sampling_params": "joined_sampling_params",
-        "input_extra_infos": "joined_input_extra_infos",
+    config={
+        "join_mode": True,
+        "request_parser": {
+            "implementation": "fish_speech.parse_request",
+            "class": (
+                "omni_flow.examples.fish_speech_s2_pro.role_impl."
+                "talker_request.FishSpeechS2ProTalkerRequestParser"
+            ),
+            "source_role": "talker",
+        },
     },
     load_balance=SessionLoadBalance(),
 )
 
-(
-    audio_codes,
-    sequence_no,
-    is_final,
-    frame_count,
-    generation_id,
-    decoder_context,
-) = talker.generate(
-    inputs_or=[
-        [
-            prefill_len,
-            joined_input_ids,
-            joined_hash_ids,
-            joined_emb,
-            joined_max_new_tokens,
-            joined_sampling_params,
-            joined_input_extra_infos,
+audio_codes, sequence_no, is_final, frame_count, generation_id, decoder_context = (
+    talker.generate(
+        global_parameters=[kv_cache],
+        load_balance=SessionLoadBalance(),
+        inputs_or=[
+            [
+                full_text_ids,
+                request_step,
+                max_new_tokens,
+                sampling_params,
+                input_extra_infos,
+            ],
         ],
-        [
-            prefill_len,
-            joined_input_ids,
-            joined_hash_ids,
-            joined_emb,
-            only_prefill,
-            joined_input_extra_infos,
-        ],
-    ],
-    input_name_map={
-        "joined_max_new_tokens": "max_new_tokens",
-        "joined_sampling_params": "sampling_params",
-        "joined_input_extra_infos": "input_extra_infos",
-    },
-    global_parameters=[kv_cache],
-    load_balance=SessionLoadBalance(),
+        passthrough_keys={"sampling_params": {}, "input_extra_infos": {}},
+        config={"assemble_input": True},
+    )
 )
 
 (

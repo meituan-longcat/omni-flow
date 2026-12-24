@@ -9,17 +9,20 @@ serial mark：
 """
 
 from pathlib import Path
+import os
 
 import pytest
 
-from omni_flow.compute_flow.utils.sglang_runtime import prepend_import_path
+from omni_flow.compute_flow.llm.backends.sglang.runtime import prepend_import_path
 
 
 # Test collection imports model modules in an order that is intentionally not
 # coupled to role startup.  Select the repository's patched SGLang before any
 # test can import a system installation; this mirrors production bootstrap and
 # prevents one pytest process from mixing two incompatible runtimes.
-_REPOSITORY_ROOT = Path(__file__).resolve().parent
+# Frozen validation trees may symlink unchanged files to an older snapshot.
+# Resolve the explicitly selected logical source root, not this backing file.
+_REPOSITORY_ROOT = Path(os.environ.get("OMNI_FLOW_SOURCE_DIR", Path(__file__).absolute().parent))
 _BUNDLED_SGLANG = _REPOSITORY_ROOT / "sglang" / "python"
 if not (_BUNDLED_SGLANG / "sglang").is_dir():
     raise RuntimeError(f"bundled SGLang test runtime is missing: {_BUNDLED_SGLANG}")
@@ -44,3 +47,6 @@ def pytest_collection_modifyitems(items):
     serial_items = [item for item in items if item.get_closest_marker("serial")]
     non_serial_items = [item for item in items if not item.get_closest_marker("serial")]
     items[:] = non_serial_items + serial_items
+
+# Archived backend snapshots are not supported test suites.
+collect_ignore = ["_disabled"]

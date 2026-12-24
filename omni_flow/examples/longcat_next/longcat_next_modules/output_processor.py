@@ -5,7 +5,9 @@ from .state_machine import StateEnum, StateMachine, StateMachineInput
 from sglang.srt.managers.schedule_batch import Req
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 from sglang.srt.model_executor.forward_batch_info import ForwardBatch, ForwardMode, CaptureHiddenMode
-from sglang.srt.layers.dp_attention import get_attention_tp_rank
+from sglang.srt.distributed.parallel_state import (
+    get_attn_tensor_model_parallel_rank as get_attention_tp_rank,
+)
 
 # from sglang.srt.models.extensible import capture
 from .special_token import init_spt, get_spt
@@ -181,8 +183,8 @@ class LongcatOOverEmbOutputProcessor():
         sample_hidden_states = text_logits_output.hidden_states
         sample_hidden_states = sample_hidden_states.reshape(forward_batch.batch_size, 1, sample_hidden_states.shape[-1])
         
-        for req in forward_batch.reqs:
-            req.output_extra_info = {}
+        # Framework publication receipts and output ranges share request
+        # metadata. Sampling does not own or reset their lifecycle.
         
         NUM_CODEBOOKS = len(self.codebook_sizes)
         forward_batch.temp_multi_ids = torch.full(

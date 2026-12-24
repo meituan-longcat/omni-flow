@@ -16,43 +16,69 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
 import json
-import math
-import mimetypes
 import os
 import re
-import threading
 import time
 import uuid
 from pathlib import Path
 from typing import Any, AsyncIterator, Dict, Optional, Tuple
-from urllib.parse import quote, unquote, urlencode, urlparse
+from urllib.parse import unquote, urlencode, urljoin, urlparse
 
 from .catalog import CatalogIssue, ModelDefinition, ServiceDefinition
 from .catalog.entry_backend import EntryCatalogBackend
+from .security import (
+    extract_auth_token,
+    is_auth_valid,
+    is_cross_site_request,
+    is_target_allowed,
+    parse_allowlist,
+    parse_bool_env,
+    resolve_fixed_path_target,
+    validate_origin_url,
+)
 
-import aiohttp
-import numpy as np
+from omni_flow.utils.client import http as native_http
 from fastapi import FastAPI, File, Form, Request, UploadFile, WebSocket
 from fastapi.websockets import WebSocketDisconnect
-from omni_flow.compute_flow.entry.stream_protocol import (
-    StreamProtocolError,
-    validate_frame,
-)
+from omni_flow.compute_flow.entry.stream_protocol import StreamProtocolError
 from omni_flow.utils import logging
-from omni_flow.utils.openai_shim import log_openai_request
+from omni_flow.compute_flow.entry.openai_shim import log_openai_request
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 
 logger = logging.getLogger(__name__)
 
-BACKEND_URL = os.environ.get("OMNI_BACKEND_URL", "http://127.0.0.1:8181").rstrip("/")
+from omni_flow.deploy.webui.defaults import (
+    CLIENT_NAMESPACE_HEADER as _CLIENT_NAMESPACE_HEADER,
+    DEFAULT_ALLOW_ENTRY_SWITCH,
+    DEFAULT_AUDIO_FETCH_TIMEOUT_S,
+    DEFAULT_AUDIO_MAX_REDIRECTS,
+    DEFAULT_BACKEND_URL,
+    DEFAULT_ENTRY_TIMEOUT_S,
+    DEFAULT_MAX_ASR_UPLOAD_BYTES,
+    DEFAULT_MAX_UPLOAD_BYTES,
+    DEFAULT_PROFILER_DIR,
+    DEFAULT_PROXY_ALLOWED_HOSTS,
+    DEFAULT_REALTIME_CONNECT_TIMEOUT_S,
+    DEFAULT_REALTIME_MAX_MESSAGE_BYTES,
+    DEFAULT_REALTIME_WS_HEARTBEAT_S,
+    DEFAULT_SESSION_BINDING_MAX_ENTRIES,
+    DEFAULT_SESSION_BINDING_TTL_S,
+    DEFAULT_TIMELINE_PROFILE_DIR,
+    DEFAULT_WEBUI_PORT,
+    MIN_SESSION_BINDING_MAX_ENTRIES,
+    MIN_SESSION_BINDING_TTL_S,
+)
+
+BACKEND_URL = os.environ.get("OMNI_BACKEND_URL", DEFAULT_BACKEND_URL).rstrip("/")
 MAX_ASR_UPLOAD_BYTES = max(
     1,
     int(
         os.environ.get(
-            "OMNI_WEBUI_MAX_ASR_UPLOAD_BYTES", str(25 * 1024 * 1024)
+            "OMNI_WEBUI_MAX_ASR_UPLOAD_BYTES", str(DEFAULT_MAX_ASR_UPLOAD_BYTES)
         )
     ),
 )
@@ -64,33 +90,32 @@ REPO_ROOT = WEBUI_DIR.parent.parent.parent
 ASSETS_DIR = REPO_ROOT / "assets"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
-# Function traces contain source paths and request identifiers.  Keep their
-# filesystem surface deliberately smaller than the generic upload endpoint:
-# callers select a trace id, never an arbitrary server-side path.
-FUNCTION_TRACE_DIR = Path(
-    os.environ.get("OMNI_WEBUI_FUNCTION_TRACE_DIR")
-    or os.environ.get("OMNI_FLOW_FUNCTION_TRACE_DIR")
-    or REPO_ROOT / "function_traces"
-).resolve()
-_FUNCTION_TRACE_ID_RE = re.compile(r"^[A-Za-z0-9_.-]{1,160}$")
+PROFILER_DIR = Path(os.environ.get(
+    "OMNI_WEBUI_PROFILER_DIR", DEFAULT_PROFILER_DIR
+)).expanduser().resolve()
 
 catalog_backend = EntryCatalogBackend(
     backend_url=BACKEND_URL,
-    timeout_seconds=float(os.environ.get("OMNI_WEBUI_ENTRY_TIMEOUT", "2.0")),
+    timeout_seconds=float(os.environ.get("OMNI_WEBUI_ENTRY_TIMEOUT", str(DEFAULT_ENTRY_TIMEOUT_S))),
 )
 
-_DEFAULT_PROXY_ALLOWED_HOSTS = ["127.0.0.1", "localhost", "::1"]
-_backend_host = (urlparse(BACKEND_URL).hostname or "").strip().lower()
-if _backend_host:
+_DEFAULT_PROXY_ALLOWED_HOSTS = list(DEFAULT_PROXY_ALLOWED_HOSTS)
+_backend_host = (urlparse(catalog_backend.entry_url).hostname or "").strip().lower()
+if _backend_host and _backend_host not in _DEFAULT_PROXY_ALLOWED_HOSTS:
     _DEFAULT_PROXY_ALLOWED_HOSTS.append(_backend_host)
-_PROXY_ALLOWED_HOSTS = [
-    item.strip().lower()
-    for item in (
-        os.environ.get("OMNI_WEBUI_PROXY_ALLOWED_HOSTS")
-        or ",".join(_DEFAULT_PROXY_ALLOWED_HOSTS)
-    ).split(",")
-    if item.strip()
-]
+_PROXY_ALLOWED_HOSTS = parse_allowlist(
+    os.environ.get("OMNI_WEBUI_PROXY_ALLOWED_HOSTS"),
+    default=_DEFAULT_PROXY_ALLOWED_HOSTS,
+)
+_RAW_ENTRY_ALLOWED_HOSTS = (os.environ.get("OMNI_WEBUI_ENTRY_ALLOWED_HOSTS") or "").strip()
+_ENTRY_ALLOWED_HOSTS: Optional[list[str]] = (
+    parse_allowlist(_RAW_ENTRY_ALLOWED_HOSTS) if _RAW_ENTRY_ALLOWED_HOSTS else None
+)
+_ALLOW_ENTRY_SWITCH = parse_bool_env(
+    "OMNI_WEBUI_ALLOW_ENTRY_SWITCH", default=DEFAULT_ALLOW_ENTRY_SWITCH
+)
+_AUTH_TOKEN = (os.environ.get("OMNI_WEBUI_AUTH_TOKEN") or "").strip()
+_MUTATING_HTTP_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
 _ROUTE_FORBIDDEN_FIELDS = {
     "backend",
@@ -103,112 +128,24 @@ _ROUTE_FORBIDDEN_FIELDS = {
     "service_id",
     "service_url",
 }
-_ROUTE_FORBIDDEN_EXTRA_FIELDS = {
-    "backend",
-    "backend_id",
-    "backend_url",
-    "base_url",
-    "project",
-    "project_id",
-    "service",
-    "service_id",
-    "service_url",
-}
-
-# Only these model controls cross the OpenAI/WebUI-to-graph boundary.  Graph
-# selection is kept separate: ``graph_name`` is supplied by the selected
-# model's trusted request defaults, consumed by this adapter, and never sent
-# to a compute role as model input.
-_GRAPH_INPUT_FIELDS = {
-    "task",
-    "mode",
-    "height",
-    "width",
-    "video_height",
-    "video_width",
-    "num_inference_steps",
-    "steps",
-    "seed",
-    "num_frames",
-    "fps",
-    "resolution",
-    "guidance_scale",
-    "negative_prompt",
-    "flow_shift",
-    "domain_name",
-    "domain_id",
-    "action",
-    "action_chunk_size",
-    "raw_action_dim",
-    "model_variant",
-    "cfg_text_scale",
-    "cfg_img_scale",
-    "cfg_vit_scale",
-    "cfg_interval",
-    "cfg_renorm_min",
-    "cfg_renorm_type",
-    "timestep_shift",
-    "think",
-}
-_GRAPH_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.-]{0,127}$")
-
-_GRAPH_ARTIFACT_SUFFIXES = {
-    ".gif": "image",
-    ".jpeg": "image",
-    ".jpg": "image",
-    ".png": "image",
-    ".webp": "image",
-    ".m4v": "video",
-    ".mov": "video",
-    ".mp4": "video",
-    ".webm": "video",
-}
-
-
-def _artifact_roots() -> tuple[Path, ...]:
-    """Return explicit or conventional graph-output roots.
-
-    A path is never exposed merely because a graph returned it: it must also
-    live below one of these roots.  ``OMNI_WEBUI_ARTIFACT_ROOTS`` is a
-    path-separator-delimited override/addition for deployments whose decoder
-    writes outside the repository examples.
-    """
-
-    configured = [
-        item.strip()
-        for item in os.environ.get("OMNI_WEBUI_ARTIFACT_ROOTS", "").split(os.pathsep)
-        if item.strip()
-    ]
-    decoder_root = os.environ.get("OMNI_FLOW_MOT_OUTPUT_DIR", "").strip()
-    if decoder_root:
-        configured.append(decoder_root)
-    examples_root = REPO_ROOT / "omni_flow" / "examples"
-    configured.extend(str(path) for path in examples_root.glob("*/output"))
-    roots = {Path(value).expanduser().resolve() for value in configured}
-    return tuple(sorted(roots, key=str))
-
-
-_GRAPH_ARTIFACT_TTL_SECONDS = max(
-    60, int(os.environ.get("OMNI_WEBUI_ARTIFACT_TTL_SECONDS", "3600"))
-)
-_GRAPH_ARTIFACT_MAX_ENTRIES = max(
-    32, int(os.environ.get("OMNI_WEBUI_ARTIFACT_MAX_ENTRIES", "2048"))
-)
-# token -> (resolved path, expiry, model id, session id)
-_GRAPH_ARTIFACTS: Dict[str, tuple[Path, float, str, str]] = {}
-_GRAPH_ARTIFACTS_LOCK = threading.Lock()
+_ROUTE_FORBIDDEN_EXTRA_FIELDS = _ROUTE_FORBIDDEN_FIELDS
 
 _SESSION_SERVICE_BINDINGS: Dict[Tuple[str, str], Dict[str, Any]] = {}
 _SESSION_BINDINGS_LOCK = asyncio.Lock()
+_ACTIVE_SESSION_CANCELS: Dict[Tuple[str, str], set[asyncio.Event]] = {}
+_ACTIVE_SESSION_CANCELS_LOCK = asyncio.Lock()
+MAX_UPLOAD_BYTES = max(
+    1,
+    int(os.environ.get("OMNI_WEBUI_MAX_UPLOAD_BYTES", str(DEFAULT_MAX_UPLOAD_BYTES))),
+)
 _SESSION_BINDING_TTL_SECONDS = max(
-    60,
-    int(os.environ.get("OMNI_WEBUI_SESSION_STICKY_TTL_SECONDS", "1800")),
+    MIN_SESSION_BINDING_TTL_S,
+    int(os.environ.get("OMNI_WEBUI_SESSION_STICKY_TTL_SECONDS", str(DEFAULT_SESSION_BINDING_TTL_S))),
 )
 _SESSION_BINDING_MAX_ENTRIES = max(
-    100,
-    int(os.environ.get("OMNI_WEBUI_SESSION_MAX_BINDINGS", "10000")),
+    MIN_SESSION_BINDING_MAX_ENTRIES,
+    int(os.environ.get("OMNI_WEBUI_SESSION_MAX_BINDINGS", str(DEFAULT_SESSION_BINDING_MAX_ENTRIES))),
 )
-_CLIENT_NAMESPACE_HEADER = "x-omni-client-id"
 
 
 class SessionOwnershipError(ValueError):
@@ -219,6 +156,35 @@ app = FastAPI(title="omni_flow webui")
 
 @app.middleware("http")
 async def disable_webui_cache(request: Request, call_next):
+    path = request.url.path
+    method = request.method.upper()
+    is_api_route = path.startswith("/api/") or path.startswith("/v1/")
+    if is_api_route:
+        if method in _MUTATING_HTTP_METHODS and is_cross_site_request(request.headers):
+            return JSONResponse(
+                {"ok": False, "error": "Cross-site state-changing request rejected"},
+                status_code=403,
+            )
+        is_public_probe = (
+            method == "GET"
+            and (
+                path == "/api/health"
+                or (path == "/api/entry" and "entry_url" not in request.query_params)
+                or path.startswith("/api/artifacts/")
+            )
+        )
+        if _AUTH_TOKEN and not is_public_probe:
+            provided = extract_auth_token(request.headers)
+            if not is_auth_valid(provided, _AUTH_TOKEN):
+                return JSONResponse(
+                    {
+                        "ok": False,
+                        "error": "WebUI authentication required",
+                        "auth_required": True,
+                    },
+                    status_code=401,
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
     response = await call_next(request)
     if request.url.path == "/" or request.url.path.startswith("/static/"):
         response.headers["Cache-Control"] = (
@@ -240,25 +206,15 @@ async def index() -> FileResponse:
 
 
 def _is_proxy_target_allowed(target: str) -> bool:
-    entry_url = getattr(catalog_backend, "entry_url", "")
-    target_origin = urlparse(target)
-    entry_origin = urlparse(entry_url)
-    if (entry_origin.scheme, entry_origin.netloc) == (
-        target_origin.scheme,
-        target_origin.netloc,
-    ):
-        return True
-    if _PROXY_ALLOWED_HOSTS == ["*"]:
-        return True
-    parsed = urlparse(target)
-    if parsed.scheme not in {"http", "https"}:
+    return is_target_allowed(target, _PROXY_ALLOWED_HOSTS)
+
+
+def _is_entry_target_allowed(target: str) -> bool:
+    if not _is_proxy_target_allowed(target):
         return False
-    if parsed.username or parsed.password:
-        return False
-    host = (parsed.hostname or "").strip().lower()
-    if not host:
-        return False
-    return host in _PROXY_ALLOWED_HOSTS
+    if _ENTRY_ALLOWED_HOSTS is not None:
+        return is_target_allowed(target, _ENTRY_ALLOWED_HOSTS)
+    return True
 
 
 def _openai_error_payload(
@@ -430,6 +386,43 @@ async def _get_bound_service_id(session_id: str, client_namespace: str = "") -> 
         return str(binding.get("service_id") or "").strip()
 
 
+async def _register_session_cancel(
+    session_id: str, client_namespace: str
+) -> Optional[Tuple[Tuple[str, str], asyncio.Event]]:
+    key = _session_binding_key(session_id, client_namespace)
+    if not key[1]:
+        return None
+    event = asyncio.Event()
+    async with _ACTIVE_SESSION_CANCELS_LOCK:
+        _ACTIVE_SESSION_CANCELS.setdefault(key, set()).add(event)
+    return key, event
+
+
+async def _unregister_session_cancel(
+    token: Optional[Tuple[Tuple[str, str], asyncio.Event]]
+) -> None:
+    if token is None:
+        return
+    key, event = token
+    async with _ACTIVE_SESSION_CANCELS_LOCK:
+        bucket = _ACTIVE_SESSION_CANCELS.get(key)
+        if bucket is not None:
+            bucket.discard(event)
+            if not bucket:
+                _ACTIVE_SESSION_CANCELS.pop(key, None)
+
+
+async def _trigger_session_cancels(session_id: str, client_namespace: str) -> int:
+    key = _session_binding_key(session_id, client_namespace)
+    if not key[1]:
+        return 0
+    async with _ACTIVE_SESSION_CANCELS_LOCK:
+        events = list(_ACTIVE_SESSION_CANCELS.get(key, ()))
+    for ev in events:
+        ev.set()
+    return len(events)
+
+
 def _apply_request_defaults(
     payload: Dict[str, Any],
     *,
@@ -446,223 +439,27 @@ def _apply_request_defaults(
 
 
 def _is_asr_service(service: ServiceDefinition) -> bool:
-    return service.extra.get("_entry_api") == "asr_ndjson"
+    return service.extra.get("_entry_api") == "openai_audio_transcriptions"
 
 
 def _is_tts_service(service: ServiceDefinition) -> bool:
-    return service.extra.get("_entry_api") == "tts_audio"
+    return service.extra.get("_entry_api") == "openai_audio_speech"
 
 
 def _is_graph_service(service: ServiceDefinition) -> bool:
-    return service.extra.get("_entry_api") == "graph_ndjson"
+    return _is_graph_route(service)
 
 
 def _is_vla_service(service: ServiceDefinition) -> bool:
-    return service.extra.get("_entry_api") == "vla_ndjson"
+    return _is_graph_route(service)
 
 
 def _is_graph_route(service: ServiceDefinition) -> bool:
-    return _is_graph_service(service) or _is_vla_service(service)
+    return service.extra.get("_entry_api") == "openai_chat"
 
 
 def _is_realtime_only_service(service: ServiceDefinition) -> bool:
-    return service.extra.get("_entry_api") == "realtime_only"
-
-
-def _build_graph_request(payload: Dict[str, Any]) -> Dict[str, Any]:
-    """Translate one OpenAI chat request to EntryImpl's graph envelope."""
-
-    messages = payload.get("messages")
-    if not isinstance(messages, list):
-        raise ValueError("messages must be an array")
-    session_id = _extract_session_id(payload) or uuid.uuid4().hex
-    messages = _prepare_graph_messages(
-        messages,
-        model_id=str(payload.get("model") or "").strip(),
-        session_id=session_id,
-    )
-
-    sampling_params = payload.get("sampling_params")
-    sampling_params = dict(sampling_params) if isinstance(sampling_params, dict) else {}
-    aliases = {
-        "max_tokens": "max_new_tokens",
-        "temperature": "temperature",
-        "top_p": "top_p",
-        "top_k": "top_k",
-        "min_p": "min_p",
-        "repetition_penalty": "repetition_penalty",
-        "frequency_penalty": "frequency_penalty",
-        "presence_penalty": "presence_penalty",
-    }
-    for source, target in aliases.items():
-        value = payload.get(source)
-        if value is not None and target not in sampling_params:
-            sampling_params[target] = value
-
-    input_request: Dict[str, Any] = {
-        "messages": messages,
-        "sampling_params": sampling_params,
-        "input_extra_infos": (
-            dict(payload["input_extra_infos"])
-            if isinstance(payload.get("input_extra_infos"), dict)
-            else {}
-        ),
-    }
-    for key in ("raw_text", "step"):
-        if key in payload:
-            input_request[key] = payload[key]
-    for key in _GRAPH_INPUT_FIELDS:
-        if key in payload:
-            input_request[key] = payload[key]
-    action = input_request.get("action")
-    if isinstance(action, str) and action.strip():
-        try:
-            input_request["action"] = json.loads(action)
-        except json.JSONDecodeError as exc:
-            raise ValueError(f"action must be a JSON [T,D] array: {exc}") from exc
-
-    # Nested diffusion controls are useful for existing graph models, but do
-    # not turn this adapter into an arbitrary payload tunnel.  Apply the same
-    # fixed allow-list used for top-level controls.
-    diffusion_params = payload.get("diffusion_params")
-    if isinstance(diffusion_params, dict):
-        allowed_diffusion_params = {
-            key: value
-            for key, value in diffusion_params.items()
-            if key in _GRAPH_INPUT_FIELDS
-        }
-        if allowed_diffusion_params:
-            input_request["diffusion_params"] = allowed_diffusion_params
-
-    graph_name = str(payload.get("graph_name") or "send_request").strip()
-    if not _GRAPH_NAME_RE.fullmatch(graph_name):
-        raise ValueError("graph_name must be a valid graph call name")
-
-    request_body: Dict[str, Any] = {
-        "name": graph_name,
-        "meta": {"session_id": session_id},
-        "input_params": {"input_request": input_request},
-    }
-    if payload.get("timeout") is not None:
-        request_body["timeout"] = payload["timeout"]
-    return request_body
-
-
-def _parse_vla_state(value: Any, *, expected_dim: int) -> list[float]:
-    if isinstance(value, str):
-        stripped = value.strip()
-        if stripped.startswith("["):
-            try:
-                value = json.loads(stripped)
-            except json.JSONDecodeError as exc:
-                raise ValueError(
-                    f"state must be a JSON array or numeric list: {exc}"
-                ) from exc
-        else:
-            value = [part for part in re.split(r"[\s,]+", stripped) if part]
-    if not isinstance(value, (list, tuple)):
-        raise ValueError("state must be an array or comma/space-separated numeric list")
-    if any(isinstance(item, bool) for item in value):
-        raise ValueError("state must contain only numbers")
-    try:
-        state = [float(item) for item in value]
-    except (TypeError, ValueError) as exc:
-        raise ValueError("state must contain only numbers") from exc
-    if any(not math.isfinite(item) for item in state):
-        raise ValueError("state must contain only finite numbers")
-    if len(state) != expected_dim:
-        raise ValueError(f"state must contain exactly {expected_dim} values")
-    return state
-
-
-def _latest_vla_observation(messages: Any) -> tuple[str, list[str]]:
-    if not isinstance(messages, list):
-        raise ValueError("messages must be an array")
-    for message in reversed(messages):
-        if not isinstance(message, dict) or message.get("role") != "user":
-            continue
-        content = message.get("content")
-        if isinstance(content, str):
-            task = content.strip()
-            images: list[str] = []
-        elif isinstance(content, list):
-            task_parts: list[str] = []
-            images = []
-            for part in content:
-                if not isinstance(part, dict):
-                    continue
-                if part.get("type") == "text" and str(part.get("text") or "").strip():
-                    task_parts.append(str(part["text"]).strip())
-                if part.get("type") == "image_url":
-                    image = part.get("image_url")
-                    url = (
-                        str(image.get("url") or "").strip()
-                        if isinstance(image, dict)
-                        else ""
-                    )
-                    if url:
-                        images.append(url)
-            task = "\n".join(task_parts)
-        else:
-            continue
-        if not task:
-            raise ValueError("VLA request requires a task in the latest user message")
-        return task, images
-    raise ValueError("VLA request requires a latest user message")
-
-
-def _build_vla_request(
-    payload: Dict[str, Any], model: ModelDefinition
-) -> Dict[str, Any]:
-    """Translate the WebUI form into the canonical one-observation VLA ABI."""
-
-    task, image_urls = _latest_vla_observation(payload.get("messages"))
-    config = model.extra.get("vla")
-    if not isinstance(config, dict):
-        raise ValueError("selected model has no VLA WebUI contract")
-    camera_names = config.get("camera_names")
-    if (
-        not isinstance(camera_names, list)
-        or not camera_names
-        or any(not isinstance(name, str) or not name.strip() for name in camera_names)
-    ):
-        raise ValueError("VLA WebUI contract has invalid camera_names")
-    camera_names = [name.strip() for name in camera_names]
-    if len(image_urls) != len(camera_names):
-        raise ValueError(
-            f"{model.model_id} requires {len(camera_names)} images in this order: "
-            + ", ".join(camera_names)
-        )
-    state_dim = int(config.get("state_dim") or 0)
-    if state_dim <= 0:
-        raise ValueError("VLA WebUI contract has invalid state_dim")
-    state = _parse_vla_state(payload.get("state"), expected_dim=state_dim)
-    input_request: Dict[str, Any] = {
-        "model": model.model_id,
-        "observation": {
-            "task": task,
-            "state": state,
-            "images": dict(zip(camera_names, image_urls)),
-        },
-    }
-    for key in ("unnorm_key", "seed", "reset"):
-        value = payload.get(key)
-        if value is not None and value != "":
-            input_request[key] = value
-    inference = payload.get("inference")
-    if isinstance(inference, dict) and inference:
-        input_request["inference"] = dict(inference)
-    graph_name = str(payload.get("graph_name") or "predict_action").strip()
-    if graph_name != "predict_action":
-        raise ValueError("VLA WebUI supports only the predict_action graph call")
-    request_body: Dict[str, Any] = {
-        "name": graph_name,
-        "meta": {"session_id": _extract_session_id(payload) or uuid.uuid4().hex},
-        "input_params": {"input_request": input_request},
-    }
-    if payload.get("timeout") is not None:
-        request_body["timeout"] = payload["timeout"]
-    return request_body
+    return service.extra.get("_entry_api") == "openai_realtime"
 
 
 def _extract_tts_text(messages: Any) -> str:
@@ -774,10 +571,10 @@ def _openai_audio_chunk(
 async def _request_tts_audio(
     target_url: str, payload: Dict[str, Any]
 ) -> Tuple[int, bytes, str]:
-    timeout = aiohttp.ClientTimeout(total=None, sock_read=None, sock_connect=10)
+    timeout = native_http.ClientTimeout(total=None, sock_read=None, sock_connect=10)
     request_body = _build_tts_request(payload)
-    async with aiohttp.ClientSession(timeout=timeout) as sess:
-        async with sess.post(target_url, json=request_body) as resp:
+    async with native_http.ClientSession(timeout=timeout) as sess:
+        async with sess.post(target_url, json=request_body, allow_redirects=False) as resp:
             return (
                 resp.status,
                 await resp.read(),
@@ -790,10 +587,10 @@ async def _stream_tts_completion(
 ) -> AsyncIterator[bytes]:
     """Forward native TTS PCM chunks as OpenAI-compatible audio SSE deltas."""
     try:
-        timeout = aiohttp.ClientTimeout(total=None, sock_read=None, sock_connect=10)
+        timeout = native_http.ClientTimeout(total=None, sock_read=None, sock_connect=10)
         request_body = _build_tts_request(payload, stream=True)
-        async with aiohttp.ClientSession(timeout=timeout) as sess:
-            async with sess.post(target_url, json=request_body) as resp:
+        async with native_http.ClientSession(timeout=timeout) as sess:
+            async with sess.post(target_url, json=request_body, allow_redirects=False) as resp:
                 if resp.status != 200:
                     error = await resp.read()
                     yield _openai_error_sse(
@@ -844,7 +641,7 @@ async def _stream_tts_completion(
         yield _openai_error_sse(
             str(exc), error_type="invalid_request_error", code="invalid_tts_request"
         )
-    except aiohttp.ClientError as exc:
+    except native_http.ClientError as exc:
         yield _openai_error_sse(
             f"TTS backend connection failed: {exc}",
             error_type="api_connection_error",
@@ -852,447 +649,128 @@ async def _stream_tts_completion(
         )
 
 
-def _build_asr_request(payload: Dict[str, Any]) -> Dict[str, Any]:
-    messages = payload.get("messages")
-    if not isinstance(messages, list):
-        raise ValueError("messages must be an array")
+async def _request_standard_transcription(
+    target_url: str, payload: Dict[str, Any]
+) -> Tuple[int, Dict[str, Any]]:
+    """Send chat-attached audio to the backend's OpenAI transcription route."""
 
-    has_audio = False
-    for message in messages:
-        if not isinstance(message, dict):
-            continue
-        content = message.get("content")
-        if not isinstance(content, list):
-            continue
-        for part in content:
-            if not isinstance(part, dict) or part.get("type") != "audio_url":
-                continue
-            audio_url = part.get("audio_url")
-            if isinstance(audio_url, dict) and str(audio_url.get("url") or "").strip():
-                has_audio = True
-                break
-    if not has_audio:
-        raise ValueError("ASR request requires at least one audio_url input")
-
-    sampling_params = payload.get("sampling_params")
-    if not isinstance(sampling_params, dict):
-        sampling_params = {}
+    source = ""
+    for message in payload.get("messages", []):
+        for part in message.get("content", []) if isinstance(message, dict) else []:
+            if isinstance(part, dict) and part.get("type") == "audio_url":
+                node = part.get("audio_url")
+                source = str(node.get("url") or "") if isinstance(node, dict) else ""
+                if source:
+                    break
+        if source:
+            break
+    if not source:
+        raise ValueError("ASR request requires an audio_url input")
+    mime = "audio/wav"
+    if source.startswith("data:"):
+        header, encoded = source.split(",", 1)
+        if ";base64" not in header:
+            raise ValueError("audio data URL must use base64 encoding")
+        mime = header[5:].split(";", 1)[0] or mime
+        audio = base64.b64decode(encoded, validate=True)
     else:
-        sampling_params = dict(sampling_params)
-    if "max_tokens" in payload and "max_new_tokens" not in sampling_params:
-        sampling_params["max_new_tokens"] = payload["max_tokens"]
-
-    input_request: Dict[str, Any] = {
-        "messages": messages,
-        "sampling_params": sampling_params,
-        "input_extra_infos": (
-            dict(payload["input_extra_infos"])
-            if isinstance(payload.get("input_extra_infos"), dict)
-            else {}
-        ),
-    }
-    for key in ("language", "task"):
-        value = payload.get(key)
-        if value is not None and value != "":
-            input_request[key] = value
-
-    request_body: Dict[str, Any] = {
-        "name": "send_request",
-        "meta": {"session_id": _extract_session_id(payload) or uuid.uuid4().hex},
-        "input_params": {"input_request": input_request},
-    }
-    timeout = payload.get("timeout")
-    if timeout is not None:
-        request_body["timeout"] = timeout
-    return request_body
-
-
-def _ndjson_output_text(chunk: Dict[str, Any], emitted_text: str) -> str:
-    data = chunk.get("data")
-    if not isinstance(data, dict):
-        return ""
-    if chunk.get("kind") == "wait":
-        return str(data.get("output_text") or "")
-    if chunk.get("kind") != "finish":
-        return ""
-    full_text = str(data.get("full_output_text") or "")
-    if not emitted_text:
-        return full_text
-    if full_text.startswith(emitted_text):
-        return full_text[len(emitted_text) :]
-    return ""
+        parsed = urlparse(source)
+        if parsed.scheme == "file":
+            upload_root = UPLOAD_DIR.resolve()
+            candidate = Path(unquote(parsed.path)).resolve()
+            if not candidate.is_relative_to(upload_root) or not candidate.is_file():
+                raise ValueError("file:// audio_url must reference a file under WebUI uploads")
+            audio = await asyncio.to_thread(candidate.read_bytes)
+        elif parsed.scheme in {"http", "https"} and _is_proxy_target_allowed(source):
+            audio, mime = await _fetch_allowed_audio(source, default_mime=mime)
+        else:
+            raise ValueError("audio_url must be a data URL or an allowed local URL")
+    if not audio:
+        raise ValueError("audio file is empty")
+    if len(audio) > MAX_ASR_UPLOAD_BYTES:
+        raise ValueError(f"audio file exceeds {MAX_ASR_UPLOAD_BYTES}-byte limit")
+    form = native_http.FormData()
+    form.add_field("file", audio, filename="audio.wav", content_type=mime)
+    form.add_field("model", str(payload.get("model") or ""))
+    language = str(payload.get("language") or "").strip()
+    if language and language.lower() != "auto":
+        form.add_field("language", language)
+    temperature = payload.get("temperature")
+    if temperature is None and isinstance(payload.get("sampling_params"), dict):
+        temperature = payload["sampling_params"].get("temperature")
+    if temperature is not None:
+        form.add_field("temperature", str(temperature))
+    timeout = native_http.ClientTimeout(total=None, sock_read=None, sock_connect=10)
+    async with native_http.ClientSession(timeout=timeout) as session:
+        async with session.post(target_url, data=form, allow_redirects=False) as response:
+            result = await response.json(content_type=None)
+            return response.status, result
 
 
-def _ndjson_output_action(chunk: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    """Decode one canonical VLA result without converting it to display text."""
+async def _fetch_allowed_audio(source: str, *, default_mime: str) -> Tuple[bytes, str]:
+    timeout = native_http.ClientTimeout(
+        total=DEFAULT_AUDIO_FETCH_TIMEOUT_S, sock_connect=10
+    )
+    current_url = source
+    async with native_http.ClientSession(timeout=timeout) as session:
+        for _ in range(DEFAULT_AUDIO_MAX_REDIRECTS + 1):
+            if not _is_proxy_target_allowed(current_url):
+                raise ValueError("audio_url redirect target is blocked by proxy allowlist")
+            async with session.get(current_url, allow_redirects=False) as response:
+                if response.status in {301, 302, 303, 307, 308}:
+                    location = str(response.headers.get("Location") or "").strip()
+                    if not location:
+                        raise ValueError("audio_url redirect missing Location header")
+                    current_url = urljoin(current_url, location)
+                    continue
+                response.raise_for_status()
+                chunks: list[bytes] = []
+                total = 0
+                content = getattr(response, "content", None)
+                if content is not None and hasattr(content, "iter_any"):
+                    async for chunk in content.iter_any():
+                        total += len(chunk)
+                        if total > MAX_ASR_UPLOAD_BYTES:
+                            raise ValueError(
+                                f"audio file exceeds {MAX_ASR_UPLOAD_BYTES}-byte limit"
+                            )
+                        chunks.append(chunk)
+                    audio = b"".join(chunks)
+                else:
+                    audio = await response.read()
+                    if len(audio) > MAX_ASR_UPLOAD_BYTES:
+                        raise ValueError(
+                            f"audio file exceeds {MAX_ASR_UPLOAD_BYTES}-byte limit"
+                        )
+                mime = response.headers.get("Content-Type", default_mime).split(";", 1)[0]
+                return audio, mime
+    raise ValueError("audio_url exceeded maximum redirect hops")
 
-    if chunk.get("kind") != "wait":
-        return None
-    data = chunk.get("data")
-    if not isinstance(data, dict) or "action_response" not in data:
-        return None
-    value = data["action_response"]
-    if isinstance(value, str):
-        try:
-            value = json.loads(value)
-        except json.JSONDecodeError as exc:
-            raise StreamProtocolError(
-                f"action_response is not valid JSON: {exc}"
-            ) from exc
-    if not isinstance(value, dict):
-        raise StreamProtocolError("action_response must be an object")
-    actions = value.get("actions")
-    if not isinstance(actions, list) or not actions:
-        raise StreamProtocolError(
-            "action_response.actions must be a non-empty [H,D] array"
-        )
-    rows: list[list[float]] = []
-    action_dim: Optional[int] = None
-    for row in actions:
-        if not isinstance(row, list) or not row:
-            raise StreamProtocolError(
-                "action_response.actions must be a rectangular [H,D] array"
+
+async def _proxy_audio_transcription(
+    target_url: str,
+    *,
+    audio: bytes,
+    filename: str,
+    mime_type: str,
+    model: str,
+    language: str,
+    temperature: float,
+) -> Tuple[int, bytes, str]:
+    form = native_http.FormData()
+    form.add_field("file", audio, filename=filename, content_type=mime_type)
+    form.add_field("model", model)
+    form.add_field("language", language)
+    form.add_field("response_format", "json")
+    form.add_field("temperature", str(temperature))
+    timeout = native_http.ClientTimeout(total=None, sock_read=None, sock_connect=10)
+    async with native_http.ClientSession(timeout=timeout) as session:
+        async with session.post(target_url, data=form, allow_redirects=False) as response:
+            return (
+                response.status,
+                await response.read(),
+                response.headers.get("Content-Type", "application/json"),
             )
-        if any(
-            isinstance(item, bool) or not isinstance(item, (int, float)) for item in row
-        ):
-            raise StreamProtocolError(
-                "action_response.actions must contain only numbers"
-            )
-        numbers = [float(item) for item in row]
-        if any(not math.isfinite(item) for item in numbers):
-            raise StreamProtocolError(
-                "action_response.actions must contain only finite numbers"
-            )
-        action_dim = len(numbers) if action_dim is None else action_dim
-        if len(numbers) != action_dim:
-            raise StreamProtocolError(
-                "action_response.actions must be a rectangular [H,D] array"
-            )
-        rows.append(numbers)
-    declared_horizon = value.get("action_horizon", len(rows))
-    declared_dim = value.get("action_dim", action_dim)
-    if (
-        isinstance(declared_horizon, bool)
-        or not isinstance(declared_horizon, int)
-        or isinstance(declared_dim, bool)
-        or not isinstance(declared_dim, int)
-    ):
-        raise StreamProtocolError(
-            "action_response shape metadata must contain integer dimensions"
-        )
-    if declared_horizon != len(rows) or declared_dim != action_dim:
-        raise StreamProtocolError(
-            "action_response shape metadata does not match actions"
-        )
-    metadata = value.get("metadata")
-    if metadata is None:
-        metadata = {}
-    if not isinstance(metadata, dict):
-        raise StreamProtocolError("action_response.metadata must be an object")
-    normalized = value.get("normalized", False)
-    if not isinstance(normalized, bool):
-        raise StreamProtocolError("action_response.normalized must be a boolean")
-    return {
-        "actions": rows,
-        "model": str(value.get("model") or ""),
-        "action_horizon": len(rows),
-        "action_dim": action_dim,
-        "normalized": normalized,
-        "metadata": metadata,
-    }
-
-
-def _path_within_artifact_root(path: Path) -> bool:
-    # Resolve lazily so a launcher or embedding process may configure an
-    # artifact root after importing this module but before serving a result.
-    return any(path.is_relative_to(root) for root in _artifact_roots())
-
-
-def _prune_graph_artifacts(now: float) -> None:
-    expired = [
-        token
-        for token, (
-            _path,
-            expires_at,
-            _model_id,
-            _session_id,
-        ) in _GRAPH_ARTIFACTS.items()
-        if expires_at <= now
-    ]
-    for token in expired:
-        _GRAPH_ARTIFACTS.pop(token, None)
-    overflow = len(_GRAPH_ARTIFACTS) - _GRAPH_ARTIFACT_MAX_ENTRIES
-    if overflow > 0:
-        oldest = sorted(
-            _GRAPH_ARTIFACTS,
-            key=lambda token: _GRAPH_ARTIFACTS[token][1],
-        )[:overflow]
-        for token in oldest:
-            _GRAPH_ARTIFACTS.pop(token, None)
-
-
-def _register_graph_artifact(
-    raw_path: Any, *, model_id: str, session_id: str
-) -> Optional[Dict[str, Any]]:
-    """Register one graph-produced media path and return an OpenAI part.
-
-    Returning an arbitrary path in graph NDJSON is insufficient: the resolved
-    file must exist, have a supported media suffix, and be contained by a
-    configured artifact root.  The browser receives only an opaque, expiring
-    token rather than the filesystem path.
-    """
-
-    if not isinstance(raw_path, str) or not raw_path.strip():
-        return None
-    value = raw_path.strip()
-    if value.startswith("file://"):
-        parsed = urlparse(value)
-        if parsed.netloc not in {"", "localhost"}:
-            return None
-        value = unquote(parsed.path)
-    elif "://" in value:
-        # Remote and data URLs were not produced by the local decoder and do
-        # not need (or receive) filesystem proxy privileges.
-        return None
-    try:
-        path = Path(value).expanduser().resolve(strict=True)
-    except (OSError, RuntimeError):
-        return None
-    media_kind = _GRAPH_ARTIFACT_SUFFIXES.get(path.suffix.lower())
-    if not media_kind or not path.is_file() or not _path_within_artifact_root(path):
-        return None
-
-    now = time.time()
-    token = uuid.uuid4().hex
-    with _GRAPH_ARTIFACTS_LOCK:
-        _prune_graph_artifacts(now)
-        _GRAPH_ARTIFACTS[token] = (
-            path,
-            now + _GRAPH_ARTIFACT_TTL_SECONDS,
-            model_id,
-            session_id,
-        )
-    encoded_name = quote(path.name, safe="")
-    url = f"/api/artifacts/{token}/{encoded_name}"
-    return {
-        "type": f"{media_kind}_url",
-        f"{media_kind}_url": {"url": url},
-        "omni_artifact_id": token,
-    }
-
-
-def _resolve_graph_artifact_ref(
-    token: str, *, media_kind: str, model_id: str, session_id: str
-) -> str:
-    if not re.fullmatch(r"[0-9a-f]{32}", token):
-        raise ValueError("invalid graph artifact reference")
-    now = time.time()
-    with _GRAPH_ARTIFACTS_LOCK:
-        _prune_graph_artifacts(now)
-        record = _GRAPH_ARTIFACTS.get(token)
-    if record is None:
-        raise ValueError("graph artifact reference is missing or expired")
-    path, expires_at, bound_model_id, bound_session_id = record
-    expected_kind = _GRAPH_ARTIFACT_SUFFIXES.get(path.suffix.lower())
-    try:
-        current = path.resolve(strict=True)
-    except (OSError, RuntimeError):
-        current = None
-    if (
-        expires_at <= now
-        or expected_kind != media_kind
-        or bound_model_id != model_id
-        or bound_session_id != session_id
-        or not path.is_file()
-        or current != path
-        or not _path_within_artifact_root(path)
-    ):
-        raise ValueError(
-            "graph artifact reference does not belong to this model/session"
-        )
-    # BAGEL's common image loader accepts either a path or file URI, but
-    # Lance passes this value directly to PIL/decord.  Both Lance loaders need
-    # a normal filesystem path, so keep the validated absolute path here.
-    return str(path)
-
-
-def _prepare_graph_messages(
-    messages: list[Any], *, model_id: str, session_id: str
-) -> list[Any]:
-    """Resolve opaque chained-media references for the selected route."""
-
-    prepared: list[Any] = []
-    for message in messages:
-        if not isinstance(message, dict):
-            prepared.append(message)
-            continue
-        row = dict(message)
-        content = row.get("content")
-        if not isinstance(content, list):
-            prepared.append(row)
-            continue
-        prepared_content = []
-        for raw_part in content:
-            if not isinstance(raw_part, dict):
-                prepared_content.append(raw_part)
-                continue
-            part = dict(raw_part)
-            artifact_id = str(part.pop("omni_artifact_id", "") or "").strip()
-            if artifact_id:
-                part_type = str(part.get("type") or "")
-                if part_type not in {"image_url", "video_url"}:
-                    raise ValueError(
-                        "graph artifact references are only valid for image/video parts"
-                    )
-                media_kind = part_type.removesuffix("_url")
-                node = part.get(part_type)
-                node = dict(node) if isinstance(node, dict) else {}
-                node["url"] = _resolve_graph_artifact_ref(
-                    artifact_id,
-                    media_kind=media_kind,
-                    model_id=model_id,
-                    session_id=session_id,
-                )
-                part[part_type] = node
-            prepared_content.append(part)
-        row["content"] = prepared_content
-        prepared.append(row)
-    return prepared
-
-
-def _response_artifact_paths(value: Any) -> list[str]:
-    """Extract decoder paths from the deliberately narrow response schema."""
-
-    if isinstance(value, str):
-        stripped = value.strip()
-        if stripped[:1] in {"{", "["}:
-            try:
-                return _response_artifact_paths(json.loads(stripped))
-            except json.JSONDecodeError:
-                pass
-        return [stripped] if stripped else []
-    if isinstance(value, (list, tuple)):
-        paths: list[str] = []
-        for item in value:
-            paths.extend(_response_artifact_paths(item))
-        return paths
-    if isinstance(value, dict):
-        paths = []
-        for key in (
-            "path",
-            "output_path",
-            "image_path",
-            "video_path",
-            "image_url",
-            "video_url",
-        ):
-            if key in value:
-                paths.extend(_response_artifact_paths(value[key]))
-        return paths
-    return []
-
-
-def _ndjson_output_media(
-    chunk: Dict[str, Any], *, model_id: str, session_id: str
-) -> list[Dict[str, Any]]:
-    if chunk.get("kind") != "wait":
-        return []
-    data = chunk.get("data")
-    if not isinstance(data, dict):
-        return []
-    parts = []
-    seen = set()
-    # Older image/video graphs wrap decoder results in response_json, while
-    # explicit world-model graphs expose their typed wait output directly.
-    for key in ("response_json", "image_response", "video_response"):
-        if key not in data:
-            continue
-        for path in _response_artifact_paths(data[key]):
-            if path in seen:
-                continue
-            seen.add(path)
-            part = _register_graph_artifact(
-                path, model_id=model_id, session_id=session_id
-            )
-            if part is not None:
-                parts.append(part)
-    return parts
-
-
-async def _iter_ndjson_lines(content: Any) -> AsyncIterator[bytes]:
-    """Read NDJSON records without aiohttp's per-line size limit.
-
-    ``StreamReader.__aiter__`` delegates to ``readline()`` and rejects a line
-    once it exceeds the reader high-water mark (normally 64 KiB). Graph audio
-    frames can legitimately be much larger because Entry serializes normalized
-    PCM as a JSON array. Reading transport chunks and splitting them locally
-    preserves streaming while allowing those records through.
-    """
-
-    pending = bytearray()
-    async for block in content.iter_any():
-        if not block:
-            continue
-        pending.extend(block)
-        while True:
-            newline = pending.find(b"\n")
-            if newline < 0:
-                break
-            line = bytes(pending[:newline]).strip()
-            del pending[: newline + 1]
-            if line:
-                yield line
-    line = bytes(pending).strip()
-    if line:
-        yield line
-
-
-def _ndjson_output_audio(chunk: Dict[str, Any]) -> Optional[Tuple[bytes, int]]:
-    """Convert one graph wait frame's normalized PCM into mono s16le."""
-
-    if chunk.get("kind") != "wait":
-        return None
-    data = chunk.get("data")
-    if not isinstance(data, dict):
-        return None
-    audio = data.get("audio")
-    if isinstance(audio, dict) and audio.get("data") is not None:
-        fmt = str(audio.get("format") or "pcm_s16le")
-        if fmt != "pcm_s16le":
-            raise ValueError(f"unsupported graph audio format {fmt!r}")
-        sample_rate = int(audio.get("sample_rate") or data.get("sample_rate") or 24000)
-        if sample_rate <= 0:
-            raise ValueError("graph audio sample_rate must be positive")
-        try:
-            pcm = base64.b64decode(str(audio["data"]), validate=True)
-        except (ValueError, TypeError) as exc:
-            raise ValueError("graph audio data must be valid base64 PCM") from exc
-        return pcm, sample_rate
-    if data.get("audio_parts") is None:
-        return None
-    sample_rate = int(data.get("sample_rate") or 24000)
-    if sample_rate <= 0:
-        raise ValueError("graph audio sample_rate must be positive")
-    parts = data["audio_parts"]
-    # Entry's JSON adapter turns a single tensor into one flat sample list.
-    # Keep nested lists working for graph implementations that return several
-    # PCM parts in one wait frame.
-    if isinstance(parts, (list, tuple)) and (
-        not parts or isinstance(parts[0], (int, float))
-    ):
-        parts = [parts]
-    elif not isinstance(parts, (list, tuple)):
-        parts = [parts]
-    output = []
-    for part in parts:
-        samples = np.asarray(part, dtype=np.float32).reshape(-1)
-        output.append((np.clip(samples, -1.0, 1.0) * 32767.0).astype("<i2").tobytes())
-    return b"".join(output), sample_rate
-
-
-# Compatibility name retained for the ASR adapter tests and external imports.
-_asr_output_text = _ndjson_output_text
 
 
 def _openai_text_chunk(model_id: str, text: str, *, finish: bool = False) -> bytes:
@@ -1310,439 +788,6 @@ def _openai_text_chunk(model_id: str, text: str, *, finish: bool = False) -> byt
         ],
     }
     return ("data: " + json.dumps(payload, ensure_ascii=False) + "\n\n").encode("utf-8")
-
-
-def _openai_media_chunk(model_id: str, part: Dict[str, Any]) -> bytes:
-    payload = {
-        "id": f"chatcmpl-{uuid.uuid4().hex}",
-        "object": "chat.completion.chunk",
-        "created": int(time.time()),
-        "model": model_id,
-        "choices": [
-            {
-                "index": 0,
-                "delta": {"content": [part]},
-                "finish_reason": None,
-            }
-        ],
-    }
-    return ("data: " + json.dumps(payload, ensure_ascii=False) + "\n\n").encode("utf-8")
-
-
-def _openai_action_chunk(model_id: str, action: Dict[str, Any]) -> bytes:
-    return _openai_media_chunk(
-        model_id,
-        {"type": "action", "action": action},
-    )
-
-
-async def _stream_asr_completion(
-    target_url: str,
-    payload: Dict[str, Any],
-    model_id: str,
-) -> AsyncIterator[bytes]:
-    timeout = aiohttp.ClientTimeout(total=None, sock_read=None, sock_connect=10)
-    emitted_text = ""
-    try:
-        request_body = _build_asr_request(payload)
-        async with aiohttp.ClientSession(timeout=timeout) as sess:
-            async with sess.post(target_url, json=request_body) as resp:
-                if resp.status != 200:
-                    body = await resp.text()
-                    yield _openai_error_sse(
-                        f"ASR backend status={resp.status}: {body}",
-                        error_type="backend_error",
-                        code="backend_error",
-                    )
-                    return
-                async for raw_line in resp.content:
-                    line = raw_line.strip()
-                    if not line:
-                        continue
-                    try:
-                        chunk = json.loads(line)
-                    except json.JSONDecodeError as exc:
-                        yield _openai_error_sse(
-                            f"invalid ASR NDJSON chunk: {exc}",
-                            error_type="backend_error",
-                            code="invalid_backend_response",
-                        )
-                        return
-                    if not isinstance(chunk, dict):
-                        continue
-                    if chunk.get("kind") == "error":
-                        yield _openai_error_sse(
-                            str(chunk.get("data") or "ASR request failed"),
-                            error_type="backend_error",
-                            code="backend_error",
-                        )
-                        return
-                    text_delta = _ndjson_output_text(chunk, emitted_text)
-                    if text_delta:
-                        emitted_text += text_delta
-                        yield _openai_text_chunk(model_id, text_delta)
-        yield _openai_text_chunk(model_id, "", finish=True)
-        yield b"data: [DONE]\n\n"
-    except ValueError as exc:
-        yield _openai_error_sse(
-            str(exc), error_type="invalid_request_error", code="invalid_asr_request"
-        )
-    except aiohttp.ClientError as exc:
-        yield _openai_error_sse(
-            f"ASR backend connection failed: {exc}",
-            error_type="api_connection_error",
-            code="api_connection_error",
-        )
-
-
-async def _request_asr_completion(
-    target_url: str,
-    payload: Dict[str, Any],
-    model_id: str,
-) -> Tuple[int, Dict[str, Any]]:
-    timeout = aiohttp.ClientTimeout(total=None, sock_read=None, sock_connect=10)
-    emitted_text = ""
-    request_body = _build_asr_request(payload)
-    async with aiohttp.ClientSession(timeout=timeout) as sess:
-        async with sess.post(target_url, json=request_body) as resp:
-            if resp.status != 200:
-                return resp.status, _openai_error_payload(
-                    f"ASR backend status={resp.status}: {await resp.text()}",
-                    error_type="backend_error",
-                    code="backend_error",
-                )
-            async for raw_line in resp.content:
-                line = raw_line.strip()
-                if not line:
-                    continue
-                chunk = json.loads(line)
-                if isinstance(chunk, dict):
-                    if chunk.get("kind") == "error":
-                        return 502, _openai_error_payload(
-                            str(chunk.get("data") or "ASR request failed"),
-                            error_type="backend_error",
-                            code="backend_error",
-                        )
-                    emitted_text += _ndjson_output_text(chunk, emitted_text)
-    return 200, {
-        "id": f"chatcmpl-{uuid.uuid4().hex}",
-        "object": "chat.completion",
-        "created": int(time.time()),
-        "model": model_id,
-        "choices": [
-            {
-                "index": 0,
-                "message": {"role": "assistant", "content": emitted_text},
-                "finish_reason": "stop",
-            }
-        ],
-    }
-
-
-async def _stream_graph_completion(
-    target_url: str,
-    payload: Dict[str, Any],
-    model_id: str,
-) -> AsyncIterator[bytes]:
-    """Translate Entry graph NDJSON into OpenAI-compatible text/audio SSE."""
-
-    timeout = aiohttp.ClientTimeout(total=None, sock_read=None, sock_connect=10)
-    emitted_text = ""
-    emitted_action = False
-    try:
-        request_body = _build_graph_request(payload)
-        session_id = str(request_body["meta"]["session_id"])
-        async with aiohttp.ClientSession(timeout=timeout) as sess:
-            async with sess.post(target_url, json=request_body) as resp:
-                if resp.status != 200:
-                    body = await resp.text()
-                    yield _openai_error_sse(
-                        f"graph backend status={resp.status}: {body}",
-                        error_type="backend_error",
-                        code="backend_error",
-                    )
-                    return
-                async for raw_line in _iter_ndjson_lines(resp.content):
-                    line = raw_line.strip()
-                    if not line:
-                        continue
-                    try:
-                        chunk = json.loads(line)
-                    except json.JSONDecodeError as exc:
-                        yield _openai_error_sse(
-                            f"invalid graph NDJSON chunk: {exc}",
-                            error_type="backend_error",
-                            code="invalid_backend_response",
-                        )
-                        return
-                    if not isinstance(chunk, dict):
-                        continue
-                    if chunk.get("kind") == "error":
-                        yield _openai_error_sse(
-                            str(chunk.get("data") or "graph request failed"),
-                            error_type="backend_error",
-                            code="backend_error",
-                        )
-                        return
-                    text_delta = _ndjson_output_text(chunk, emitted_text)
-                    if text_delta:
-                        emitted_text += text_delta
-                        yield _openai_text_chunk(model_id, text_delta)
-                    audio_delta = _ndjson_output_audio(chunk)
-                    if audio_delta is not None:
-                        pcm, sample_rate = audio_delta
-                        if pcm:
-                            yield _openai_audio_chunk(
-                                model_id,
-                                pcm,
-                                mime_type="audio/pcm",
-                                sample_rate=sample_rate,
-                                channels=1,
-                                bit_depth=16,
-                            )
-                    for media_part in _ndjson_output_media(
-                        chunk, model_id=model_id, session_id=session_id
-                    ):
-                        yield _openai_media_chunk(model_id, media_part)
-                    action = _ndjson_output_action(chunk)
-                    if action is not None:
-                        if emitted_action:
-                            raise StreamProtocolError(
-                                "graph returned more than one action chunk"
-                            )
-                        emitted_action = True
-                        yield _openai_action_chunk(model_id, action)
-        yield _openai_text_chunk(model_id, "", finish=True)
-        yield b"data: [DONE]\n\n"
-    except ValueError as exc:
-        yield _openai_error_sse(
-            str(exc),
-            error_type="invalid_request_error",
-            code="invalid_graph_request",
-        )
-    except aiohttp.ClientError as exc:
-        yield _openai_error_sse(
-            f"graph backend connection failed: {exc}",
-            error_type="api_connection_error",
-            code="api_connection_error",
-        )
-
-
-async def _request_graph_completion(
-    target_url: str,
-    payload: Dict[str, Any],
-    model_id: str,
-) -> Tuple[int, Dict[str, Any]]:
-    timeout = aiohttp.ClientTimeout(total=None, sock_read=None, sock_connect=10)
-    emitted_text = ""
-    media_parts: list[Dict[str, Any]] = []
-    action: Optional[Dict[str, Any]] = None
-    request_body = _build_graph_request(payload)
-    session_id = str(request_body["meta"]["session_id"])
-    async with aiohttp.ClientSession(timeout=timeout) as sess:
-        async with sess.post(target_url, json=request_body) as resp:
-            if resp.status != 200:
-                return resp.status, _openai_error_payload(
-                    f"graph backend status={resp.status}: {await resp.text()}",
-                    error_type="backend_error",
-                    code="backend_error",
-                )
-            async for raw_line in _iter_ndjson_lines(resp.content):
-                line = raw_line.strip()
-                if not line:
-                    continue
-                chunk = json.loads(line)
-                if not isinstance(chunk, dict):
-                    continue
-                if chunk.get("kind") == "error":
-                    return 502, _openai_error_payload(
-                        str(chunk.get("data") or "graph request failed"),
-                        error_type="backend_error",
-                        code="backend_error",
-                    )
-                emitted_text += _ndjson_output_text(chunk, emitted_text)
-                media_parts.extend(
-                    _ndjson_output_media(
-                        chunk, model_id=model_id, session_id=session_id
-                    )
-                )
-                candidate = _ndjson_output_action(chunk)
-                if candidate is not None:
-                    if action is not None:
-                        raise StreamProtocolError(
-                            "graph returned more than one action chunk"
-                        )
-                    action = candidate
-    content: Any = emitted_text
-    if media_parts:
-        content = []
-        if emitted_text:
-            content.append({"type": "text", "text": emitted_text})
-        content.extend(media_parts)
-    if action is not None:
-        if not isinstance(content, list):
-            content = ([{"type": "text", "text": content}] if content else [])
-        content.append({"type": "action", "action": action})
-    return 200, {
-        "id": f"chatcmpl-{uuid.uuid4().hex}",
-        "object": "chat.completion",
-        "created": int(time.time()),
-        "model": model_id,
-        "choices": [
-            {
-                "index": 0,
-                "message": {"role": "assistant", "content": content},
-                "finish_reason": "stop",
-            }
-        ],
-    }
-
-
-async def _stream_vla_completion(
-    target_url: str,
-    payload: Dict[str, Any],
-    model: ModelDefinition,
-) -> AsyncIterator[bytes]:
-    """Translate graph NDJSON into one structured action content part."""
-
-    try:
-        request_body = _build_vla_request(payload, model)
-    except ValueError as exc:
-        yield _openai_error_sse(
-            str(exc), error_type="invalid_request_error", code="invalid_vla_request"
-        )
-        return
-
-    timeout = aiohttp.ClientTimeout(total=None, sock_read=None, sock_connect=10)
-    try:
-        emitted = False
-        finish_seen = False
-        frame_number = 0
-        async with aiohttp.ClientSession(timeout=timeout) as sess:
-            async with sess.post(target_url, json=request_body) as resp:
-                if resp.status != 200:
-                    yield _openai_error_sse(
-                        f"VLA backend status={resp.status}: {await resp.text()}",
-                        error_type="backend_error",
-                        code="backend_error",
-                    )
-                    return
-                async for raw_line in _iter_ndjson_lines(resp.content):
-                    line = raw_line.strip()
-                    if not line:
-                        continue
-                    frame_number += 1
-                    chunk = validate_frame(json.loads(line), line_number=frame_number)
-                    if finish_seen:
-                        raise StreamProtocolError(
-                            "VLA graph returned a frame after finish"
-                        )
-                    if chunk.get("kind") == "error":
-                        raise StreamProtocolError(
-                            str(chunk.get("data") or "VLA request failed")
-                        )
-                    if chunk.get("kind") == "finish":
-                        finish_seen = True
-                        continue
-                    action = _ndjson_output_action(chunk)
-                    if action is not None:
-                        if emitted:
-                            raise StreamProtocolError(
-                                "VLA graph returned more than one action chunk"
-                            )
-                        emitted = True
-                        yield _openai_action_chunk(model.model_id, action)
-        if not finish_seen:
-            raise StreamProtocolError("VLA graph completed without a finish frame")
-        if not emitted:
-            raise StreamProtocolError("VLA graph completed without an action_response")
-        yield _openai_text_chunk(model.model_id, "", finish=True)
-        yield b"data: [DONE]\n\n"
-    except (json.JSONDecodeError, StreamProtocolError) as exc:
-        yield _openai_error_sse(
-            f"invalid VLA backend response: {exc}",
-            error_type="backend_error",
-            code="invalid_backend_response",
-        )
-    except aiohttp.ClientError as exc:
-        yield _openai_error_sse(
-            f"VLA backend connection failed: {exc}",
-            error_type="api_connection_error",
-            code="api_connection_error",
-        )
-
-
-async def _request_vla_completion(
-    target_url: str,
-    payload: Dict[str, Any],
-    model: ModelDefinition,
-) -> Tuple[int, Dict[str, Any]]:
-    timeout = aiohttp.ClientTimeout(total=None, sock_read=None, sock_connect=10)
-    request_body = _build_vla_request(payload, model)
-    action: Optional[Dict[str, Any]] = None
-    finish_seen = False
-    frame_number = 0
-    async with aiohttp.ClientSession(timeout=timeout) as sess:
-        async with sess.post(target_url, json=request_body) as resp:
-            if resp.status != 200:
-                return resp.status, _openai_error_payload(
-                    f"VLA backend status={resp.status}: {await resp.text()}",
-                    error_type="backend_error",
-                    code="backend_error",
-                )
-            async for raw_line in _iter_ndjson_lines(resp.content):
-                line = raw_line.strip()
-                if not line:
-                    continue
-                frame_number += 1
-                try:
-                    chunk = validate_frame(json.loads(line), line_number=frame_number)
-                except json.JSONDecodeError as exc:
-                    raise StreamProtocolError(
-                        f"invalid VLA NDJSON chunk: {exc}"
-                    ) from exc
-                if finish_seen:
-                    raise StreamProtocolError("VLA graph returned a frame after finish")
-                if chunk.get("kind") == "error":
-                    return 502, _openai_error_payload(
-                        str(chunk.get("data") or "VLA request failed"),
-                        error_type="backend_error",
-                        code="backend_error",
-                    )
-                if chunk.get("kind") == "finish":
-                    finish_seen = True
-                    continue
-                candidate = _ndjson_output_action(chunk)
-                if candidate is not None:
-                    if action is not None:
-                        raise StreamProtocolError(
-                            "VLA graph returned more than one action chunk"
-                        )
-                    action = candidate
-    if not finish_seen:
-        raise StreamProtocolError("VLA graph completed without a finish frame")
-    if action is None:
-        return 502, _openai_error_payload(
-            "VLA graph completed without an action_response",
-            error_type="backend_error",
-            code="invalid_backend_response",
-        )
-    return 200, {
-        "id": f"chatcmpl-{uuid.uuid4().hex}",
-        "object": "chat.completion",
-        "created": int(time.time()),
-        "model": model.model_id,
-        "choices": [
-            {
-                "index": 0,
-                "message": {
-                    "role": "assistant",
-                    "content": [{"type": "action", "action": action}],
-                },
-                "finish_reason": "stop",
-            }
-        ],
-    }
 
 
 def _route_issue_to_error(
@@ -1768,11 +813,22 @@ def _route_issue_to_error(
 
 
 async def _fetch_backend_models() -> Tuple[int, Dict[str, Any]]:
-    timeout = aiohttp.ClientTimeout(total=10)
+    timeout = native_http.ClientTimeout(total=10)
     entry_url = catalog_backend.entry_url
+    target = f"{entry_url}/v1/models"
+    if not _is_proxy_target_allowed(target):
+        return (
+            403,
+            {
+                "error": {
+                    "message": "Entry target blocked by allowlist",
+                    "type": "invalid_request_error",
+                }
+            },
+        )
     try:
-        async with aiohttp.ClientSession(timeout=timeout) as sess:
-            async with sess.get(f"{entry_url}/v1/models") as resp:
+        async with native_http.ClientSession(timeout=timeout) as sess:
+            async with sess.get(target, allow_redirects=False) as resp:
                 payload = await resp.json(content_type=None)
                 return resp.status, payload
     except Exception as exc:
@@ -1804,12 +860,13 @@ async def _catalog_models_payload() -> Dict[str, Any]:
 
 
 async def _stream_openai_completion(
-    target_url: str, payload: Dict[str, Any]
+    target_url: str,
+    payload: Dict[str, Any],
 ) -> AsyncIterator[bytes]:
-    timeout = aiohttp.ClientTimeout(total=None, sock_read=None, sock_connect=10)
+    timeout = native_http.ClientTimeout(total=None, sock_read=None, sock_connect=10)
     try:
-        async with aiohttp.ClientSession(timeout=timeout) as sess:
-            async with sess.post(target_url, json=payload) as resp:
+        async with native_http.ClientSession(timeout=timeout) as sess:
+            async with sess.post(target_url, json=payload, allow_redirects=False) as resp:
                 if resp.status != 200:
                     body = await resp.text()
                     try:
@@ -1833,7 +890,7 @@ async def _stream_openai_completion(
                 async for chunk in resp.content.iter_any():
                     if chunk:
                         yield chunk
-    except aiohttp.ClientError as exc:
+    except native_http.ClientError as exc:
         yield _openai_error_sse(
             f"backend connection failed: {exc}",
             error_type="api_connection_error",
@@ -1841,34 +898,53 @@ async def _stream_openai_completion(
         )
 
 
+async def _cancelable_stream(
+    stream: AsyncIterator[bytes],
+    cancel_token: Optional[Tuple[Tuple[str, str], asyncio.Event]],
+) -> AsyncIterator[bytes]:
+    cancel_event = cancel_token[1] if cancel_token is not None else None
+    stream_iter = stream.__aiter__()
+    try:
+        while True:
+            if cancel_event is not None and cancel_event.is_set():
+                return
+            next_task = asyncio.create_task(stream_iter.__anext__())
+            if cancel_event is None:
+                try:
+                    chunk = await next_task
+                except StopAsyncIteration:
+                    return
+            else:
+                cancel_task = asyncio.create_task(cancel_event.wait())
+                done, pending = await asyncio.wait(
+                    {next_task, cancel_task},
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+                for task in pending:
+                    task.cancel()
+                await asyncio.gather(*pending, return_exceptions=True)
+                if cancel_task in done and cancel_event.is_set():
+                    return
+                try:
+                    chunk = next_task.result()
+                except StopAsyncIteration:
+                    return
+            yield chunk
+    finally:
+        aclose = getattr(stream_iter, "aclose", None)
+        if callable(aclose):
+            await aclose()
+        await _unregister_session_cancel(cancel_token)
+
+
 async def _request_openai_completion(
     target_url: str, payload: Dict[str, Any]
 ) -> Tuple[int, bytes, str]:
-    timeout = aiohttp.ClientTimeout(total=None, sock_read=None, sock_connect=10)
-    async with aiohttp.ClientSession(timeout=timeout) as sess:
-        async with sess.post(target_url, json=payload) as resp:
+    timeout = native_http.ClientTimeout(total=None, sock_read=None, sock_connect=10)
+    async with native_http.ClientSession(timeout=timeout) as sess:
+        async with sess.post(target_url, json=payload, allow_redirects=False) as resp:
             body = await resp.read()
             return resp.status, body, resp.content_type or "application/json"
-
-
-async def _request_interrupt(
-    target_url: str, body: Dict[str, Any]
-) -> Tuple[int, list[str]]:
-    timeout = aiohttp.ClientTimeout(total=10)
-    async with aiohttp.ClientSession(timeout=timeout) as sess:
-        async with sess.post(target_url, json=body) as resp:
-            lines = []
-            async for raw in resp.content:
-                lines.append(raw.decode("utf-8", errors="replace"))
-            return resp.status, lines
-
-
-def _build_interrupt_request(session_id: str) -> Dict[str, Any]:
-    return {
-        "name": "interrupt_or_abort",
-        "meta": {"session_id": session_id},
-        "input_params": {"interrupt": True},
-    }
 
 
 @app.get("/api/models")
@@ -1882,17 +958,23 @@ async def api_models() -> JSONResponse:
 
 
 @app.get("/api/health")
-async def health() -> JSONResponse:
+async def health(request: Request) -> JSONResponse:
+    if _AUTH_TOKEN and not is_auth_valid(extract_auth_token(request.headers), _AUTH_TOKEN):
+        return JSONResponse({"ok": True, "auth_required": True})
     backend_ok = False
     entry_url = catalog_backend.entry_url
     detail: Dict[str, Any] = {"entry_url": entry_url}
+    target = f"{entry_url}/health"
+    if not _is_proxy_target_allowed(target):
+        detail["error"] = "Entry target blocked by allowlist"
+        return JSONResponse({"ok": True, "backend_ok": False, **detail})
     try:
-        timeout = aiohttp.ClientTimeout(total=1.5)
-        async with aiohttp.ClientSession(timeout=timeout) as sess:
-            async with sess.get(f"{entry_url}/health") as resp:
+        timeout = native_http.ClientTimeout(total=1.5)
+        async with native_http.ClientSession(timeout=timeout) as sess:
+            async with sess.get(target, allow_redirects=False) as resp:
                 backend_ok = resp.status == 200
                 if backend_ok:
-                    detail["backend"] = await resp.json()
+                    detail["backend"] = await resp.json(content_type=None)
     except Exception as e:
         detail["error"] = str(e)
 
@@ -1908,7 +990,23 @@ async def health() -> JSONResponse:
 
 async def _set_entry_url(entry_url: str) -> JSONResponse:
     try:
-        normalized = await catalog_backend.set_entry_url(entry_url)
+        candidate = EntryCatalogBackend.normalize_entry_url(entry_url)
+    except (ValueError, TypeError) as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    current_entry = getattr(catalog_backend, "entry_url", "").rstrip("/")
+    if not _ALLOW_ENTRY_SWITCH and candidate != current_entry:
+        return JSONResponse(
+            {
+                "error": "Changing Entry URL at runtime is disabled (OMNI_WEBUI_ALLOW_ENTRY_SWITCH=0)"
+            },
+            status_code=403,
+        )
+    if not _is_entry_target_allowed(candidate):
+        return JSONResponse(
+            {"error": "Entry target blocked by allowlist"}, status_code=403
+        )
+    try:
+        normalized = await catalog_backend.set_entry_url(candidate)
     except (ValueError, TypeError) as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
     catalog = await catalog_backend.get_catalog(force_reload=True)
@@ -1923,11 +1021,19 @@ async def _set_entry_url(entry_url: str) -> JSONResponse:
 
 @app.get("/api/entry")
 async def api_entry(entry_url: Optional[str] = None) -> JSONResponse:
-    # GET query form works through ingress layers that reject PUT/POST. With no
-    # query this remains the read-only discovery endpoint used by older UIs.
     if entry_url is None:
-        return JSONResponse({"entry_url": catalog_backend.entry_url})
-    return await _set_entry_url(entry_url)
+        return JSONResponse(
+            {
+                "entry_url": catalog_backend.entry_url,
+                "allow_entry_switch": _ALLOW_ENTRY_SWITCH,
+                "auth_required": bool(_AUTH_TOKEN),
+            }
+        )
+    return JSONResponse(
+        {"error": "Use POST or PUT /api/entry to change entry_url"},
+        status_code=405,
+        headers={"Allow": "GET, POST, PUT"},
+    )
 
 
 @app.post("/api/entry")
@@ -2061,6 +1167,21 @@ async def api_realtime(websocket: WebSocket) -> None:
     """
 
     await websocket.accept()
+    if _AUTH_TOKEN:
+        ws_headers = getattr(websocket, "headers", None) or {}
+        provided_token = extract_auth_token(
+            ws_headers, websocket.query_params, allow_query=True
+        )
+        if not is_auth_valid(provided_token, _AUTH_TOKEN):
+            await websocket.send_json(
+                {
+                    "type": "error",
+                    "message": "WebUI authentication required",
+                    "fatal": True,
+                }
+            )
+            await websocket.close(code=1008, reason="authentication required")
+            return
     model_id = str(websocket.query_params.get("model") or "").strip()
     if not model_id:
         await websocket.send_json(
@@ -2095,21 +1216,29 @@ async def api_realtime(websocket: WebSocket) -> None:
         await websocket.close(code=1008, reason="realtime route rejected")
         return
 
-    timeout = aiohttp.ClientTimeout(
+    timeout = native_http.ClientTimeout(
         total=None,
-        connect=float(os.environ.get("OMNI_WEBUI_REALTIME_CONNECT_TIMEOUT", "10")),
+        connect=float(
+            os.environ.get(
+                "OMNI_WEBUI_REALTIME_CONNECT_TIMEOUT", str(DEFAULT_REALTIME_CONNECT_TIMEOUT_S)
+            )
+        ),
         sock_connect=float(
-            os.environ.get("OMNI_WEBUI_REALTIME_CONNECT_TIMEOUT", "10")
+            os.environ.get(
+                "OMNI_WEBUI_REALTIME_CONNECT_TIMEOUT", str(DEFAULT_REALTIME_CONNECT_TIMEOUT_S)
+            )
         ),
     )
     max_message_size = int(
-        os.environ.get("OMNI_WEBUI_REALTIME_MAX_MESSAGE_BYTES", str(24 * 1024 * 1024))
+        os.environ.get(
+            "OMNI_WEBUI_REALTIME_MAX_MESSAGE_BYTES", str(DEFAULT_REALTIME_MAX_MESSAGE_BYTES)
+        )
     )
     try:
-        async with aiohttp.ClientSession(timeout=timeout) as session:
+        async with native_http.ClientSession(timeout=timeout) as session:
             async with session.ws_connect(
                 target,
-                heartbeat=20.0,
+                heartbeat=DEFAULT_REALTIME_WS_HEARTBEAT_S,
                 max_msg_size=max_message_size,
                 autoclose=True,
                 autoping=True,
@@ -2130,14 +1259,14 @@ async def api_realtime(websocket: WebSocket) -> None:
 
                 async def backend_to_browser() -> None:
                     async for message in backend_ws:
-                        if message.type == aiohttp.WSMsgType.TEXT:
+                        if message.type == native_http.WSMsgType.TEXT:
                             await websocket.send_text(message.data)
-                        elif message.type == aiohttp.WSMsgType.BINARY:
+                        elif message.type == native_http.WSMsgType.BINARY:
                             await websocket.send_bytes(message.data)
                         elif message.type in {
-                            aiohttp.WSMsgType.CLOSE,
-                            aiohttp.WSMsgType.CLOSED,
-                            aiohttp.WSMsgType.ERROR,
+                            native_http.WSMsgType.CLOSE,
+                            native_http.WSMsgType.CLOSED,
+                            native_http.WSMsgType.ERROR,
                         }:
                             return
 
@@ -2161,7 +1290,7 @@ async def api_realtime(websocket: WebSocket) -> None:
                         raise exception
     except WebSocketDisconnect:
         return
-    except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
+    except (native_http.ClientError, asyncio.TimeoutError) as exc:
         logger.warning("Realtime backend connection failed for %s: %s", model_id, exc)
         try:
             await websocket.send_json(
@@ -2332,7 +1461,7 @@ async def api_chat(request: Request):
                 error_type="invalid_request_error",
                 code="invalid_tts_request",
             )
-        except aiohttp.ClientError as exc:
+        except native_http.ClientError as exc:
             return _openai_error_response(
                 f"TTS backend request failed: {exc}",
                 status_code=502,
@@ -2368,16 +1497,9 @@ async def api_chat(request: Request):
             }
         )
     if _is_asr_service(service):
-        target_url = f"{service.base_url}/request"
-        if stream:
-            return StreamingResponse(
-                _stream_asr_completion(target_url, payload, model.model_id),
-                media_type="text/event-stream",
-                headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
-            )
         try:
-            status_code, result = await _request_asr_completion(
-                target_url, payload, model.model_id
+            status_code, result = await _request_standard_transcription(
+                f"{service.base_url}/v1/audio/transcriptions", payload
             )
         except ValueError as exc:
             return _openai_error_response(
@@ -2386,89 +1508,79 @@ async def api_chat(request: Request):
                 error_type="invalid_request_error",
                 code="invalid_asr_request",
             )
-        except (aiohttp.ClientError, json.JSONDecodeError, StreamProtocolError) as exc:
+        except (native_http.ClientError, json.JSONDecodeError, StreamProtocolError) as exc:
             return _openai_error_response(
                 f"ASR backend request failed: {exc}",
                 status_code=502,
                 error_type="api_connection_error",
                 code="api_connection_error",
             )
-        return JSONResponse(result, status_code=status_code)
-    if _is_vla_service(service):
-        target_url = f"{service.base_url}/request"
+        if status_code != 200:
+            return JSONResponse(result, status_code=status_code)
+        text = str(result.get("text") or "")
+        completion = {
+            "id": f"chatcmpl-{uuid.uuid4().hex}",
+            "object": "chat.completion",
+            "created": int(time.time()),
+            "model": model.model_id,
+            "choices": [{
+                "index": 0,
+                "message": {"role": "assistant", "content": text},
+                "finish_reason": "stop",
+            }],
+        }
         if stream:
+            async def transcription_events() -> AsyncIterator[bytes]:
+                yield _openai_text_chunk(model.model_id, text)
+                yield _openai_text_chunk(model.model_id, "", finish=True)
+                yield b"data: [DONE]\n\n"
             return StreamingResponse(
-                _stream_vla_completion(target_url, payload, model),
-                media_type="text/event-stream",
+                transcription_events(), media_type="text/event-stream",
                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
             )
-        try:
-            status_code, result = await _request_vla_completion(
-                target_url, payload, model
-            )
-        except ValueError as exc:
-            return _openai_error_response(
-                str(exc),
-                status_code=400,
-                error_type="invalid_request_error",
-                code="invalid_vla_request",
-            )
-        except (aiohttp.ClientError, json.JSONDecodeError, StreamProtocolError) as exc:
-            return _openai_error_response(
-                f"VLA backend request failed: {exc}",
-                status_code=502,
-                error_type="api_connection_error",
-                code="api_connection_error",
-            )
-        return JSONResponse(result, status_code=status_code)
-    if _is_graph_service(service):
-        target_url = f"{service.base_url}/request"
-        if stream:
-            return StreamingResponse(
-                _stream_graph_completion(target_url, payload, model.model_id),
-                media_type="text/event-stream",
-                headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
-            )
-        try:
-            status_code, result = await _request_graph_completion(
-                target_url, payload, model.model_id
-            )
-        except ValueError as exc:
-            return _openai_error_response(
-                str(exc),
-                status_code=400,
-                error_type="invalid_request_error",
-                code="invalid_graph_request",
-            )
-        except (aiohttp.ClientError, json.JSONDecodeError) as exc:
-            return _openai_error_response(
-                f"graph backend request failed: {exc}",
-                status_code=502,
-                error_type="api_connection_error",
-                code="api_connection_error",
-            )
-        return JSONResponse(result, status_code=status_code)
-
+        return JSONResponse(completion)
     target_url = f"{service.base_url}/v1/chat/completions"
 
     if stream:
+        cancel_token = await _register_session_cancel(session_id, _client_namespace(request))
         return StreamingResponse(
-            _stream_openai_completion(target_url, payload),
+            _cancelable_stream(_stream_openai_completion(target_url, payload), cancel_token),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
 
+    cancel_token = await _register_session_cancel(session_id, _client_namespace(request))
     try:
-        status_code, body, content_type = await _request_openai_completion(
-            target_url, payload
-        )
-    except aiohttp.ClientError as exc:
+        if cancel_token is None:
+            status_code, body, content_type = await _request_openai_completion(
+                target_url, payload
+            )
+        else:
+            req_task = asyncio.create_task(_request_openai_completion(target_url, payload))
+            cancel_task = asyncio.create_task(cancel_token[1].wait())
+            done, pending = await asyncio.wait(
+                {req_task, cancel_task}, return_when=asyncio.FIRST_COMPLETED
+            )
+            for task in pending:
+                task.cancel()
+            await asyncio.gather(*pending, return_exceptions=True)
+            if cancel_task in done and cancel_token[1].is_set():
+                return _openai_error_response(
+                    "request interrupted by client",
+                    status_code=499,
+                    error_type="request_cancelled",
+                    code="interrupted",
+                )
+            status_code, body, content_type = req_task.result()
+    except native_http.ClientError as exc:
         return _openai_error_response(
             f"backend connection failed: {exc}",
             status_code=502,
             error_type="api_connection_error",
             code="api_connection_error",
         )
+    finally:
+        await _unregister_session_cancel(cancel_token)
 
     return Response(content=body, status_code=status_code, media_type=content_type)
 
@@ -2571,57 +1683,28 @@ async def api_audio_transcriptions(
             param="file",
         )
     mime_type = (file.content_type or "audio/wav").split(";", 1)[0].strip()
-    audio_url = (
-        f"data:{mime_type};base64," + base64.b64encode(audio).decode("ascii")
-    )
-    payload: Dict[str, Any] = {
-        "model": resolved_model.model_id,
-        "messages": [
-            {
-                "role": "user",
-                "content": [
-                    {"type": "audio_url", "audio_url": {"url": audio_url}}
-                ],
-            }
-        ],
-        "stream": False,
-        "task": "transcribe",
-        "language": normalized_language,
-        "sampling_params": {
-            "temperature": float(temperature),
-        },
-        "input_extra_infos": {},
-    }
     try:
-        status_code, result = await _request_asr_completion(
-            f"{service.base_url}/request", payload, resolved_model.model_id
+        status_code, body, content_type = await _proxy_audio_transcription(
+            f"{service.base_url}/v1/audio/transcriptions",
+            audio=audio,
+            filename=file.filename or "audio.wav",
+            mime_type=mime_type,
+            model=resolved_model.model_id,
+            language=normalized_language,
+            temperature=float(temperature),
         )
-    except ValueError as exc:
-        return _openai_error_response(
-            str(exc),
-            status_code=400,
-            error_type="invalid_request_error",
-            code="invalid_asr_request",
+        return Response(
+            content=body,
+            status_code=status_code,
+            media_type=content_type.split(";", 1)[0],
         )
-    except (aiohttp.ClientError, json.JSONDecodeError, StreamProtocolError) as exc:
+    except native_http.ClientError as exc:
         return _openai_error_response(
             f"ASR backend request failed: {exc}",
             status_code=502,
             error_type="api_connection_error",
             code="api_connection_error",
         )
-    if status_code != 200:
-        return JSONResponse(result, status_code=status_code)
-    try:
-        transcript = result["choices"][0]["message"]["content"]
-    except (KeyError, IndexError, TypeError):
-        return _openai_error_response(
-            "ASR backend response has no transcript",
-            status_code=502,
-            error_type="backend_error",
-            code="invalid_backend_response",
-        )
-    return JSONResponse({"text": str(transcript)})
 
 
 @app.post("/api/interrupt")
@@ -2692,34 +1775,235 @@ async def api_interrupt(request: Request) -> JSONResponse:
                 {"ok": False, "error": str(exc)}, status_code=409
             )
 
-    body = _build_interrupt_request(session_id)
-    target_url = f"{service.base_url}/request"
-
-    try:
-        status_code, lines = await _request_interrupt(target_url, body)
-    except Exception as exc:
-        return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
-
+    cancelled_count = await _trigger_session_cancels(session_id, client_namespace)
     return JSONResponse(
-        {"ok": status_code == 200, "service_id": service.service_id, "lines": lines}
+        {
+            "ok": True,
+            "service_id": service.service_id,
+            "session_id": session_id,
+            "cancelled_requests": cancelled_count,
+        }
     )
 
 
 _DEFAULT_TIMELINE_URL = f"{BACKEND_URL}/timeline"
+_TIMELINE_PROFILE_DIR = Path(
+    os.environ.get("OMNI_WEBUI_TIMELINE_PROFILE_DIR", DEFAULT_TIMELINE_PROFILE_DIR)
+)
+
+
+def _resolve_entry_base(entry_url: Optional[str] = None) -> str:
+    raw = (entry_url or "").strip()
+    for _ in range(3):
+        decoded = unquote(raw)
+        if decoded == raw:
+            break
+        raw = decoded
+    raw = raw.strip()
+    if not raw:
+        return catalog_backend.entry_url.rstrip("/")
+    return validate_origin_url(raw, allow_port_shorthand=False)
+
+
+async def _proxy_entry_resource_get(
+    path: str,
+    *,
+    entry_url: Optional[str] = None,
+    require_schema: Optional[str] = None,
+    unavailable_error: Optional[str] = None,
+    timeout_s: float = 10.0,
+) -> JSONResponse:
+    try:
+        base = _resolve_entry_base(entry_url)
+    except ValueError:
+        return JSONResponse({"ok": False, "error": "Entry target blocked by proxy allowlist"}, status_code=403)
+    target = base + path
+    if not _is_proxy_target_allowed(target):
+        return JSONResponse({"ok": False, "error": "Entry target blocked by proxy allowlist"}, status_code=403)
+    try:
+        async with native_http.ClientSession(timeout=native_http.ClientTimeout(total=timeout_s)) as session:
+            async with session.get(target, allow_redirects=False) as response:
+                data = await response.json(content_type=None)
+                schema_ok = require_schema is None or (isinstance(data, dict) and data.get("schema") == require_schema)
+                ok = response.status == 200 and isinstance(data, dict) and schema_ok and data.get("success") is True
+                if not ok and unavailable_error:
+                    return JSONResponse({"ok": False, "error": unavailable_error, "entry_url": base}, status_code=502)
+                return JSONResponse(
+                    {"ok": ok, "entry_url": base, "data": data},
+                    status_code=200 if ok else 502,
+                    headers={"Cache-Control": "no-store"},
+                )
+    except Exception as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=502)
+
+
+async def _proxy_entry_resource_post(
+    request: Request,
+    path: str,
+    *,
+    ok_statuses: Tuple[int, ...] = (200,),
+    default_error: str = "request failed",
+    timeout_s: float = 10.0,
+) -> JSONResponse:
+    try:
+        payload = await request.json()
+    except Exception as exc:
+        return JSONResponse({"ok": False, "error": f"invalid JSON: {exc}"}, status_code=400)
+    if not isinstance(payload, dict):
+        return JSONResponse({"ok": False, "error": "request body must be an object"}, status_code=400)
+    try:
+        base = _resolve_entry_base(payload.pop("entry_url", None))
+    except ValueError:
+        return JSONResponse({"ok": False, "error": "Entry target blocked by proxy allowlist"}, status_code=403)
+    target = base + path
+    if not _is_proxy_target_allowed(target):
+        return JSONResponse({"ok": False, "error": "Entry target blocked by proxy allowlist"}, status_code=403)
+    try:
+        async with native_http.ClientSession(timeout=native_http.ClientTimeout(total=timeout_s)) as session:
+            async with session.post(target, json=payload, allow_redirects=False) as response:
+                data = await response.json(content_type=None)
+                ok = response.status in ok_statuses and isinstance(data, dict) and data.get("success") is True
+                status = response.status if ok else (response.status if 400 <= response.status < 600 else 502)
+                return JSONResponse(
+                    {
+                        "ok": ok,
+                        "entry_url": base,
+                        "data": data,
+                        "error": None if ok else (data.get("error") if isinstance(data, dict) else default_error),
+                    },
+                    status_code=status,
+                    headers={"Cache-Control": "no-store"},
+                )
+    except Exception as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=502)
+
+
+@app.get("/api/resources")
+async def api_resources(entry_url: Optional[str] = None) -> JSONResponse:
+    """Thin proxy to any reachable Entry's native resource monitor."""
+    return await _proxy_entry_resource_get(
+        "/resources/snapshot",
+        entry_url=entry_url,
+        require_schema="resources/v1",
+        unavailable_error="Entry resource monitor unavailable",
+    )
+
+
+@app.post("/api/resources/convert")
+async def api_resources_convert(request: Request) -> JSONResponse:
+    """Submit a dynamic role conversion plan to any reachable Entry."""
+    return await _proxy_entry_resource_post(
+        request,
+        "/resources/convert",
+        ok_statuses=(200, 202),
+        default_error="conversion failed",
+        timeout_s=15.0,
+    )
+
+
+@app.get("/api/resources/operations")
+async def api_resources_operations(entry_url: Optional[str] = None) -> JSONResponse:
+    """Query active/recent resource conversion operations via any reachable Entry."""
+    return await _proxy_entry_resource_get("/resources/operations", entry_url=entry_url)
+
+
+@app.post("/api/resources/operations/control")
+async def api_resources_operations_control(request: Request) -> JSONResponse:
+    """Control an active resource conversion (force_teardown / abort) via Entry."""
+    return await _proxy_entry_resource_post(
+        request, "/resources/operations", default_error="operation control failed"
+    )
+
+
+@app.get("/api/resources/scheduling")
+async def api_resources_scheduling_get(entry_url: Optional[str] = None) -> JSONResponse:
+    """Read active cluster scheduling / load-vs-affinity configuration from Entry."""
+    return await _proxy_entry_resource_get("/resources/scheduling", entry_url=entry_url)
+
+
+@app.post("/api/resources/scheduling")
+async def api_resources_scheduling_post(request: Request) -> JSONResponse:
+    """Update cluster scheduling / load-vs-affinity configuration via Entry."""
+    return await _proxy_entry_resource_post(
+        request, "/resources/scheduling", default_error="scheduling update failed"
+    )
+
+
+@app.get("/api/resources/cluster-policy")
+async def api_resources_cluster_policy_get(entry_url: Optional[str] = None) -> JSONResponse:
+    """Read active cluster pool & ratio allocation policy from Entry."""
+    return await _proxy_entry_resource_get("/resources/cluster_policy", entry_url=entry_url)
+
+
+@app.post("/api/resources/cluster-policy")
+async def api_resources_cluster_policy_post(request: Request) -> JSONResponse:
+    """Update cluster allocation mode (manual / ratio_auto), grace window, and group quotas via Entry."""
+    return await _proxy_entry_resource_post(
+        request, "/resources/cluster_policy", default_error="cluster policy update failed"
+    )
+
+
+@app.get("/api/resources/versions")
+async def api_resources_versions_get(entry_url: Optional[str] = None) -> JSONResponse:
+    """Read cluster multi-version rolling-update status via Entry."""
+    return await _proxy_entry_resource_get("/resources/versions", entry_url=entry_url)
+
+
+@app.post("/api/resources/versions/transition")
+async def api_resources_versions_transition(request: Request) -> JSONResponse:
+    """Transition or purge a registered service version via Entry."""
+    return await _proxy_entry_resource_post(
+        request, "/resources/versions/transition", default_error="version transition failed"
+    )
+
+
+def _timeline_profile_file(name: str) -> Optional[Path]:
+    if not name or "/" in name or "\\" in name or ".." in name:
+        return None
+    if not (name.endswith(".json") or name.endswith(".txt")):
+        return None
+    root = _TIMELINE_PROFILE_DIR.resolve()
+    candidate = (root / name).resolve()
+    if not candidate.is_relative_to(root) or not candidate.is_file():
+        return None
+    return candidate
+
+
+def _parse_json_object_response(text: str, status: int) -> Dict[str, Any]:
+    try:
+        parsed = json.loads(text)
+    except Exception:
+        return {
+            "success": False,
+            "error": f"upstream returned non-JSON response (http {status})",
+        }
+    if not isinstance(parsed, dict):
+        return {
+            "success": False,
+            "error": f"upstream returned unexpected JSON payload (http {status})",
+        }
+    return parsed
 
 
 @app.get("/api/timeline")
 async def api_timeline(url: Optional[str] = None) -> JSONResponse:
-    target = (url or "").strip()
-    for _ in range(3):
-        decoded = unquote(target)
-        if decoded == target:
-            break
-        target = decoded
-    if target.startswith("/"):
-        target = f"{BACKEND_URL}{target}"
-    if not target:
-        target = _DEFAULT_TIMELINE_URL
+    entry_base = _resolve_entry_base()
+    try:
+        target = resolve_fixed_path_target(
+            url,
+            entry_base=entry_base,
+            endpoint_path="/timeline",
+            accepted_paths=("/", "/timeline"),
+        )
+    except ValueError:
+        return JSONResponse(
+            {
+                "ok": False,
+                "error": "timeline target is blocked by OMNI_WEBUI_PROXY_ALLOWED_HOSTS",
+                "url": str(url or ""),
+            },
+            status_code=403,
+        )
     if not _is_proxy_target_allowed(target):
         return JSONResponse(
             {
@@ -2729,18 +2013,15 @@ async def api_timeline(url: Optional[str] = None) -> JSONResponse:
             },
             status_code=403,
         )
-    timeout = aiohttp.ClientTimeout(total=10)
+    timeout = native_http.ClientTimeout(total=10)
     try:
-        async with aiohttp.ClientSession(timeout=timeout) as sess:
+        async with native_http.ClientSession(timeout=timeout) as sess:
             async with sess.get(target, allow_redirects=False) as resp:
                 text = await resp.text()
-                try:
-                    data = json.loads(text)
-                except Exception:
-                    data = {"success": False, "raw": text}
+                data = _parse_json_object_response(text, resp.status)
                 return JSONResponse(
                     {
-                        "ok": resp.status == 200,
+                        "ok": resp.status == 200 and data.get("success") is not False,
                         "status": resp.status,
                         "url": target,
                         "data": data,
@@ -2754,20 +2035,24 @@ async def api_timeline(url: Optional[str] = None) -> JSONResponse:
 async def api_timeline_request(
     trace_id: str = "", url: Optional[str] = None
 ) -> JSONResponse:
+    entry_base = _resolve_entry_base()
     trace_id = trace_id.strip()
-    target = (url or "").strip()
-    for _ in range(3):
-        decoded = unquote(target)
-        if decoded == target:
-            break
-        target = decoded
-    if target.startswith("/"):
-        target = f"{BACKEND_URL}{target}"
-    if not target:
-        target = f"{_DEFAULT_TIMELINE_URL}/request"
-    target = target.rstrip("/")
-    if not target.endswith("/request"):
-        target = f"{target}/request"
+    try:
+        target = resolve_fixed_path_target(
+            url,
+            entry_base=entry_base,
+            endpoint_path="/timeline/request",
+            accepted_paths=("/", "/timeline", "/timeline/request"),
+        )
+    except ValueError:
+        return JSONResponse(
+            {
+                "ok": False,
+                "error": "request timeline target is blocked by OMNI_WEBUI_PROXY_ALLOWED_HOSTS",
+                "url": str(url or ""),
+            },
+            status_code=403,
+        )
     if not _is_proxy_target_allowed(target):
         return JSONResponse(
             {
@@ -2777,19 +2062,16 @@ async def api_timeline_request(
             },
             status_code=403,
         )
-    timeout = aiohttp.ClientTimeout(total=10)
+    timeout = native_http.ClientTimeout(total=10)
     try:
-        async with aiohttp.ClientSession(timeout=timeout) as sess:
+        async with native_http.ClientSession(timeout=timeout) as sess:
             async with sess.get(
                 target,
                 params={"trace_id": trace_id},
                 allow_redirects=False,
             ) as resp:
                 text = await resp.text()
-                try:
-                    data = json.loads(text)
-                except Exception:
-                    data = {"success": False, "raw": text}
+                data = _parse_json_object_response(text, resp.status)
                 return JSONResponse(
                     {
                         "ok": resp.status == 200 and bool(data.get("success")),
@@ -2804,28 +2086,38 @@ async def api_timeline_request(
 
 @app.post("/api/timeline/profile")
 async def api_timeline_profile(request: Request) -> JSONResponse:
-    body = await request.json()
+    entry_base = _resolve_entry_base()
+    try:
+        body = await request.json()
+    except Exception as exc:
+        return JSONResponse({"ok": False, "error": f"invalid JSON: {exc}"}, status_code=400)
+    if not isinstance(body, dict):
+        return JSONResponse({"ok": False, "error": "request body must be an object"}, status_code=400)
     output_path = None
     if str(body.get("action") or "").lower() == "stop":
-        output_dir = "/tmp/omni_flow_timeline_profiles"
+        output_dir = str(_TIMELINE_PROFILE_DIR)
         output_path = str(
             Path(output_dir)
             / f"timeline-{int(time.time() * 1000)}-{uuid.uuid4().hex[:8]}.json"
         )
         body["output_path"] = output_path
-    target = str(body.pop("url", "") or "").strip()
-    for _ in range(3):
-        decoded = unquote(target)
-        if decoded == target:
-            break
-        target = decoded
-    if target.startswith("/"):
-        target = f"{BACKEND_URL}{target}"
-    if not target:
-        target = _DEFAULT_TIMELINE_URL
-    target = target.rstrip("/")
-    if not target.endswith("/profile"):
-        target = f"{target}/profile"
+    raw_url = str(body.pop("url", "") or "").strip()
+    try:
+        target = resolve_fixed_path_target(
+            raw_url,
+            entry_base=entry_base,
+            endpoint_path="/timeline/profile",
+            accepted_paths=("/", "/timeline", "/timeline/profile"),
+        )
+    except ValueError:
+        return JSONResponse(
+            {
+                "ok": False,
+                "error": "timeline target is blocked by OMNI_WEBUI_PROXY_ALLOWED_HOSTS",
+                "url": raw_url,
+            },
+            status_code=403,
+        )
     if not _is_proxy_target_allowed(target):
         return JSONResponse(
             {
@@ -2835,18 +2127,16 @@ async def api_timeline_profile(request: Request) -> JSONResponse:
             },
             status_code=403,
         )
-    timeout = aiohttp.ClientTimeout(total=30)
+    timeout = native_http.ClientTimeout(total=30)
     try:
-        async with aiohttp.ClientSession(timeout=timeout) as sess:
+        async with native_http.ClientSession(timeout=timeout) as sess:
             async with sess.post(target, json=body, allow_redirects=False) as resp:
                 text = await resp.text()
-                try:
-                    data = json.loads(text)
-                except Exception:
-                    data = {"success": False, "raw": text}
+                data = _parse_json_object_response(text, resp.status)
                 if output_path:
                     data["output_path"] = output_path
                     data["output_dir"] = str(Path(output_path).parent)
+                    data["download_url"] = f"api/timeline/profile/download/{Path(output_path).name}"
                 return JSONResponse(
                     {
                         "ok": resp.status == 200 and bool(data.get("success")),
@@ -2859,330 +2149,43 @@ async def api_timeline_profile(request: Request) -> JSONResponse:
         return JSONResponse({"ok": False, "error": str(e)}, status_code=502)
 
 
+@app.get("/api/timeline/profile/download/{filename}")
+async def api_timeline_profile_download(filename: str):
+    path = await asyncio.to_thread(_timeline_profile_file, filename)
+    if path is None:
+        return JSONResponse({"error": "timeline report not found"}, status_code=404)
+    return FileResponse(path, filename=path.name, media_type="application/json")
+
+
 @app.get("/api/timeline/default")
 async def api_timeline_default() -> JSONResponse:
-    return JSONResponse({"url": _DEFAULT_TIMELINE_URL})
-
-
-def _function_trace_files() -> list[Path]:
-    """Return regular JSON files contained by the configured trace root."""
-    if not FUNCTION_TRACE_DIR.is_dir():
-        return []
-    files: list[Path] = []
-    for path in FUNCTION_TRACE_DIR.glob("*.json"):
-        try:
-            resolved = path.resolve(strict=True)
-            resolved.relative_to(FUNCTION_TRACE_DIR)
-        except (OSError, ValueError):
-            continue
-        if resolved.is_file():
-            files.append(resolved)
-    return sorted(files)
-
-
-def _function_trace_capture_target(url: str) -> str:
-    """Build the fixed capture route from the active Connect URL."""
-    target = url.strip()
-    for _ in range(3):
-        decoded = unquote(target)
-        if decoded == target:
-            break
-        target = decoded
-    if not target:
-        target = catalog_backend.entry_url
-    elif target.startswith("/"):
-        target = f"{catalog_backend.entry_url.rstrip('/')}{target}"
-    target = target.rstrip("/")
-    fixed_path = "/function-trace/capture"
-    if not target.endswith(fixed_path):
-        target = f"{target}{fixed_path}"
-    return target
-
-
-def _read_function_trace(path: Path) -> tuple[dict[str, Any], dict[str, Any]]:
-    with path.open(encoding="utf-8") as handle:
-        payload = json.load(handle)
-    if not isinstance(payload, dict) or not isinstance(
-        payload.get("traceEvents"), list
-    ):
-        raise ValueError("traceEvents must be an array")
-    metadata: dict[str, Any] = {}
-    metadata_count = 0
-    process_role = ""
-    for event in payload["traceEvents"]:
-        if not isinstance(event, dict) or event.get("ph") != "M":
-            continue
-        if event.get("name") == "trace_metadata":
-            metadata_count += 1
-            args = event.get("args")
-            if isinstance(args, dict):
-                metadata = dict(args)
-        elif event.get("name") == "process_name":
-            process_args = event.get("args")
-            process_name = (
-                str(process_args.get("name") or "")
-                if isinstance(process_args, dict)
-                else ""
-            )
-            if process_name.startswith("omni-flow-"):
-                process_role = process_name.removeprefix("omni-flow-")
-    # Per-process recorder files contain exactly one trace_metadata event.
-    # This also prevents an already merged output from being merged a second time.
-    if metadata_count != 1 or not metadata.get("trace_id"):
-        raise ValueError("expected one per-process trace_metadata event")
-    if process_role:
-        metadata.setdefault("role", process_role)
-    return payload, metadata
-
-
-def _trace_id_from_file(path: Path, metadata: dict[str, Any]) -> str:
-    trace_id = str(metadata.get("trace_id") or "")
-    if trace_id:
-        return trace_id
-    # Files are <trace_id>.<role>.<pid>.json.  rsplit preserves dots in trace_id.
-    parts = path.name.rsplit(".", 3)
-    return parts[0] if len(parts) == 4 else ""
-
-
-def _is_visible_trace_event(event: dict[str, Any]) -> bool:
-    if event.get("ph") != "X":
-        return True
-    try:
-        return float(event.get("dur") or 0) > 0
-    except (TypeError, ValueError):
-        return False
-
-
-def _load_function_trace(trace_id: str) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    if not _FUNCTION_TRACE_ID_RE.fullmatch(trace_id):
-        raise ValueError("invalid function trace id")
-    events: list[dict[str, Any]] = []
-    sources: list[dict[str, Any]] = []
-    for path in _function_trace_files():
-        try:
-            payload, metadata = _read_function_trace(path)
-        except (OSError, ValueError, json.JSONDecodeError) as exc:
-            logger.warning("[webui] skip invalid function trace %s: %s", path, exc)
-            continue
-        if _trace_id_from_file(path, metadata) != trace_id:
-            continue
-        file_events = [
-            event for event in payload["traceEvents"] if isinstance(event, dict)
-        ]
-        events.extend(event for event in file_events if _is_visible_trace_event(event))
-        sources.append(
-            {
-                "name": path.name,
-                "size_bytes": path.stat().st_size,
-                "event_count": len(file_events),
-                "role": str(metadata.get("role") or path.name.rsplit(".", 3)[-3]),
-                "dropped_events": int(metadata.get("dropped_events") or 0),
-            }
-        )
-    if not sources:
-        raise FileNotFoundError(trace_id)
-    return {"traceEvents": events, "displayTimeUnit": "ms"}, sources
-
-
-@app.get("/api/function-traces")
-async def api_function_traces() -> JSONResponse:
-    grouped: dict[str, dict[str, Any]] = {}
-    invalid_files = 0
-    for path in _function_trace_files():
-        try:
-            payload, metadata = _read_function_trace(path)
-            trace_id = _trace_id_from_file(path, metadata)
-            if not _FUNCTION_TRACE_ID_RE.fullmatch(trace_id):
-                raise ValueError("invalid trace id")
-        except (OSError, ValueError, json.JSONDecodeError) as exc:
-            invalid_files += 1
-            logger.warning("[webui] skip invalid function trace %s: %s", path, exc)
-            continue
-        stat = path.stat()
-        item = grouped.setdefault(
-            trace_id,
-            {
-                "trace_id": trace_id,
-                "roles": set(),
-                "pids": set(),
-                "files": 0,
-                "event_count": 0,
-                "size_bytes": 0,
-                "modified_at": 0.0,
-                "dropped_events": 0,
-            },
-        )
-        role = str(metadata.get("role") or path.name.rsplit(".", 3)[-3])
-        if role:
-            item["roles"].add(role)
-        for event in payload["traceEvents"]:
-            if isinstance(event, dict) and event.get("pid") is not None:
-                item["pids"].add(str(event["pid"]))
-        item["files"] += 1
-        item["event_count"] += len(payload["traceEvents"])
-        item["size_bytes"] += stat.st_size
-        item["modified_at"] = max(item["modified_at"], stat.st_mtime)
-        item["dropped_events"] += int(metadata.get("dropped_events") or 0)
-    traces = []
-    for item in grouped.values():
-        item["roles"] = sorted(item["roles"])
-        item["processes"] = len(item.pop("pids"))
-        traces.append(item)
-    traces.sort(key=lambda item: item["modified_at"], reverse=True)
-    return JSONResponse(
-        {
-            "ok": True,
-            "trace_dir": str(FUNCTION_TRACE_DIR),
-            "traces": traces,
-            "invalid_files": invalid_files,
-        }
-    )
-
-
-@app.post("/api/function-traces/capture")
-async def api_function_trace_capture(request: Request) -> JSONResponse:
-    try:
-        body = await request.json()
-    except Exception:
-        body = {}
-    action = str((body or {}).get("action") or "arm").strip().lower()
-    if action not in {"arm", "cancel"}:
-        return JSONResponse(
-            {"ok": False, "error": "action must be arm or cancel"}, status_code=400
-        )
-    target = _function_trace_capture_target(str((body or {}).get("url") or ""))
-    if not _is_proxy_target_allowed(target):
-        return JSONResponse(
-            {"ok": False, "error": "function trace target is blocked"}, status_code=403
-        )
-    timeout = aiohttp.ClientTimeout(total=10)
-    try:
-        async with aiohttp.ClientSession(timeout=timeout) as session:
-            async with session.post(
-                target, json={"action": action}, allow_redirects=False
-            ) as response:
-                data = await response.json(content_type=None)
-                return JSONResponse(
-                    {
-                        "ok": response.status == 200 and bool(data.get("success")),
-                        "status": response.status,
-                        "url": target,
-                        "data": data,
-                    },
-                    status_code=200 if response.status == 200 else 502,
-                )
-    except Exception as exc:
-        return JSONResponse(
-            {"ok": False, "error": str(exc), "url": target}, status_code=502
-        )
-
-
-@app.get("/api/function-traces/capture")
-async def api_function_trace_capture_status(url: Optional[str] = None) -> JSONResponse:
-    target = _function_trace_capture_target(url or "")
-    if not _is_proxy_target_allowed(target):
-        return JSONResponse(
-            {"ok": False, "error": "function trace target is blocked"}, status_code=403
-        )
-    timeout = aiohttp.ClientTimeout(total=10)
-    try:
-        async with aiohttp.ClientSession(timeout=timeout) as session:
-            async with session.get(target, allow_redirects=False) as response:
-                data = await response.json(content_type=None)
-                return JSONResponse(
-                    {
-                        "ok": response.status == 200 and bool(data.get("success")),
-                        "status": response.status,
-                        "url": target,
-                        "data": data,
-                    },
-                    status_code=200 if response.status == 200 else 502,
-                )
-    except Exception as exc:
-        return JSONResponse(
-            {"ok": False, "error": str(exc), "url": target}, status_code=502
-        )
-
-
-@app.get("/api/function-traces/{trace_id}")
-async def api_function_trace(trace_id: str, download: bool = False) -> Response:
-    try:
-        payload, sources = _load_function_trace(trace_id)
-    except ValueError as exc:
-        return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
-    except FileNotFoundError:
-        return JSONResponse(
-            {"ok": False, "error": "function trace not found"}, status_code=404
-        )
-    body = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
-    headers = {
-        "Cache-Control": "no-store",
-        "X-Omni-Trace-Sources": str(len(sources)),
-    }
-    if download:
-        headers["Content-Disposition"] = (
-            f'attachment; filename="{trace_id}.merged.json"'
-        )
-    return Response(body, media_type="application/json", headers=headers)
-
-
-@app.get("/api/artifacts/{token}/{filename}")
-async def api_graph_artifact(token: str, filename: str) -> Response:
-    """Serve only files previously observed in a graph response."""
-
-    if not re.fullmatch(r"[0-9a-f]{32}", token):
-        return JSONResponse({"error": "artifact not found"}, status_code=404)
-    now = time.time()
-    with _GRAPH_ARTIFACTS_LOCK:
-        _prune_graph_artifacts(now)
-        record = _GRAPH_ARTIFACTS.get(token)
-    if record is None:
-        return JSONResponse({"error": "artifact not found"}, status_code=404)
-    path, expires_at, _model_id, _session_id = record
-    if path.name != filename:
-        return JSONResponse({"error": "artifact not found"}, status_code=404)
-    try:
-        current = path.resolve(strict=True)
-    except (OSError, RuntimeError):
-        current = None
-    if (
-        expires_at <= now
-        or current != path
-        or not path.is_file()
-        or not _path_within_artifact_root(path)
-        or path.suffix.lower() not in _GRAPH_ARTIFACT_SUFFIXES
-    ):
-        with _GRAPH_ARTIFACTS_LOCK:
-            _GRAPH_ARTIFACTS.pop(token, None)
-        return JSONResponse({"error": "artifact not found"}, status_code=404)
-    media_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
-    return FileResponse(
-        path,
-        media_type=media_type,
-        headers={
-            # The opaque token is the read capability. Avoid sharing browser
-            # caches and prevent the resource from being embedded cross-site.
-            "Cache-Control": "private, max-age=60",
-            "Cross-Origin-Resource-Policy": "same-origin",
-            "Referrer-Policy": "no-referrer",
-            "X-Content-Type-Options": "nosniff",
-        },
-    )
-
+    return JSONResponse({"url": f"{_resolve_entry_base()}/timeline"})
 
 @app.post("/api/upload")
 async def api_upload(
     file: UploadFile = File(...), kind: str = Form("file")
 ) -> JSONResponse:
-    suffix = Path(file.filename or "").suffix or _suffix_for_kind(kind)
+    raw_suffix = Path(file.filename or "").suffix
+    suffix = raw_suffix if re.fullmatch(r"\.[A-Za-z0-9]{1,12}", raw_suffix) else _suffix_for_kind(kind)
     name = f"{int(time.time() * 1000)}-{uuid.uuid4().hex[:8]}{suffix}"
     target = UPLOAD_DIR / name
-    with target.open("wb") as f:
+    total_bytes = 0
+    chunks: list[bytes] = []
+    try:
         while True:
             chunk = await file.read(1 << 20)
             if not chunk:
                 break
-            f.write(chunk)
+            total_bytes += len(chunk)
+            if total_bytes > MAX_UPLOAD_BYTES:
+                return JSONResponse(
+                    {"ok": False, "error": f"upload exceeds {MAX_UPLOAD_BYTES}-byte limit"},
+                    status_code=413,
+                )
+            chunks.append(chunk)
+    finally:
+        await file.close()
+    await asyncio.to_thread(target.write_bytes, b"".join(chunks))
     return JSONResponse(
         {
             "ok": True,
@@ -3203,6 +2206,12 @@ def _suffix_for_kind(kind: str) -> str:
     }.get(kind, "")
 
 
+from .video_api import install_video_routes
+import sys
+
+install_video_routes(app, sys.modules[__name__])
+
+
 def _build_gradio_app():
     try:
         import gradio as gr
@@ -3220,10 +2229,10 @@ def _build_gradio_app():
             if isinstance(h, dict) and h.get("role") and h.get("content"):
                 msgs.append(h)
         msgs.append({"role": "user", "content": message})
-        timeout = aiohttp.ClientTimeout(total=None, sock_read=None, sock_connect=10)
-        async with aiohttp.ClientSession(timeout=timeout) as sess:
+        timeout = native_http.ClientTimeout(total=None, sock_read=None, sock_connect=10)
+        async with native_http.ClientSession(timeout=timeout) as sess:
             if not gradio_model:
-                async with sess.get(f"{BACKEND_URL}/v1/models") as models_resp:
+                async with sess.get(f"{BACKEND_URL}/v1/models", allow_redirects=False) as models_resp:
                     models_body = await models_resp.json(content_type=None)
                 models = models_body.get("data") or []
                 if not models:
@@ -3239,7 +2248,7 @@ def _build_gradio_app():
                 "metadata": {"session_id": session_id_state},
             }
             async with sess.post(
-                f"{BACKEND_URL}/v1/chat/completions", json=payload
+                f"{BACKEND_URL}/v1/chat/completions", json=payload, allow_redirects=False
             ) as resp:
                 result = await resp.json(content_type=None)
         if result.get("error"):
@@ -3273,8 +2282,95 @@ if _gradio_demo is not None:
     app = gr.mount_gradio_app(app, _gradio_demo, path="/gradio")
 
 
+def _profiler_trace_files():
+    root = PROFILER_DIR.resolve()
+    files = {}
+    if root.is_dir():
+        for path in root.rglob("*"):
+            if not (path.name.endswith(".json") or path.name.endswith(".json.gz")):
+                continue
+            resolved = path.resolve()
+            if not resolved.is_relative_to(root) or not resolved.is_file():
+                continue
+            relative = str(path.relative_to(root))
+            trace_id = hashlib.sha256(relative.encode()).hexdigest()[:24]
+            files[trace_id] = (resolved, relative)
+    return files
+
+
+@app.get("/api/profiler/traces")
+async def api_profiler_traces():
+    def listing():
+        rows = []
+        for trace_id, (path, relative) in _profiler_trace_files().items():
+            try:
+                stat = path.stat()
+            except OSError:
+                continue
+            rows.append({"id": trace_id, "name": relative,
+                         "size": stat.st_size, "modified": stat.st_mtime})
+        return sorted(rows, key=lambda row: row["modified"], reverse=True)
+    return {"traces": await asyncio.to_thread(listing), "directory": str(PROFILER_DIR)}
+
+
+@app.get("/api/profiler/traces/{trace_id}")
+async def api_profiler_trace(trace_id: str):
+    item = (await asyncio.to_thread(_profiler_trace_files)).get(trace_id)
+    if item is None:
+        return JSONResponse({"error": "trace not found"}, status_code=404)
+    path, _ = item
+    return FileResponse(path, filename=path.name, media_type="application/octet-stream")
+
+
+@app.post("/api/profiler/control")
+async def api_profiler_control(request: Request):
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"ok": False, "error": "invalid JSON"}, status_code=400)
+    if not isinstance(body, dict) or body.get("action") not in ("start", "stop"):
+        return JSONResponse({"ok": False, "error": "action must be start or stop"}, status_code=400)
+    action = body["action"]
+    try:
+        base = _resolve_entry_base(body.get("url"))
+    except ValueError:
+        return JSONResponse({"ok": False, "error": "invalid Entry URL"}, status_code=400)
+    parsed = urlparse(base)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc or parsed.query or parsed.fragment:
+        return JSONResponse({"ok": False, "error": "invalid Entry URL"}, status_code=400)
+    target = base + "/profiler"
+    if not _is_proxy_target_allowed(target):
+        return JSONResponse({"ok": False, "error": "Entry target blocked by proxy allowlist"}, status_code=403)
+    session_id = body.get("session")
+    if action == "start" and not session_id:
+        session_id = "profiler-" + uuid.uuid4().hex
+    if not isinstance(session_id, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", session_id):
+        return JSONResponse({"ok": False, "error": "valid session is required"}, status_code=400)
+    options = {"action": action, "session": session_id}
+    if action == "start":
+        duration = body.get("duration_s", 10)
+        activities = body.get("activities", ["CPU", "GPU"])
+        if type(duration) not in (int, float) or not 0 < duration <= 120:
+            return JSONResponse({"ok": False, "error": "duration_s must be > 0 and <= 120"}, status_code=400)
+        if not isinstance(activities, list) or not activities or any(a not in ("CPU", "GPU", "NPU") for a in activities):
+            return JSONResponse({"ok": False, "error": "activities must contain CPU, GPU, and/or NPU"}, status_code=400)
+        options = {**options, "duration_s": duration, "activities": activities,
+                   "with_stack": False, "record_shapes": False,
+                   "output_dir": str(PROFILER_DIR),
+                   "profile_prefix": "webui-" + uuid.uuid4().hex}
+    try:
+        async with native_http.ClientSession(timeout=native_http.ClientTimeout(total=270)) as session:
+            async with session.post(target, json=options, allow_redirects=False) as response:
+                data = await response.json(content_type=None)
+                ok = response.status == 200 and isinstance(data, dict) and data.get("success") is True
+                return JSONResponse({"ok": ok, "data": data, "directory": str(PROFILER_DIR)},
+                                    status_code=200 if ok else 502)
+    except Exception as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=502)
+
+
 if __name__ == "__main__":
     import uvicorn
 
-    port = int(os.environ.get("OMNI_WEBUI_PORT", "7860"))
+    port = int(os.environ.get("OMNI_WEBUI_PORT", str(DEFAULT_WEBUI_PORT)))
     uvicorn.run(app, host="0.0.0.0", port=port)

@@ -49,14 +49,6 @@ register a `DeviceBackend` without changing modality roles.
 | `fish_speech_s2_pro` | reference codec hook | no | no | hook contract is tested; production graph currently conditions inside `talker` |
 | diffusion split (`example_flux`) | no | no | text | common text role + SGLang hook; CUDA/NPU entries |
 
-`longcat_lion` intentionally remains outside these common role interfaces. Its
-chunk graph has separate vision and audio roles backed by the checkpoint's
-native preprocessing runtime; both return `ext_emb` plus the full
-`ext_input_ids` sequence needed to retain video timestamp tokens. Its
-standalone `vit_encoder` consumes Triton's packed byte/size/config protocol
-rather than a single graph image/video payload. Their scheduling and public
-interfaces are different from the hook-backed modality roles; model utilities
-remain local to that example instead of leaking into `compute_flow`.
 
 ## Extension rule
 

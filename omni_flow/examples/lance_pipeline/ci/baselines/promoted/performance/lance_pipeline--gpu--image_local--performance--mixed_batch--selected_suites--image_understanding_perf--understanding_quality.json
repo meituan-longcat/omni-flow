@@ -1,0 +1,191 @@
+{
+  "baseline_key": "lance_pipeline--gpu--image_local--performance--mixed_batch--selected_suites--image_understanding_perf--understanding_quality",
+  "dimensions": {
+    "batch_parallel_runs": 3,
+    "batch_scope": [
+      "selected_suites",
+      "image_understanding_perf",
+      "understanding_quality"
+    ],
+    "batch_suites": [
+      "image_understanding_perf",
+      "understanding_quality"
+    ],
+    "batch_workload": [
+      {
+        "declared_samples": 12,
+        "iteration": 1,
+        "run": "realworldqa_load",
+        "suite": "image_understanding_perf"
+      },
+      {
+        "declared_samples": 12,
+        "iteration": 1,
+        "run": "mmmu_scored_subset",
+        "suite": "understanding_quality"
+      },
+      {
+        "declared_samples": 100,
+        "iteration": 1,
+        "run": "realworldqa_scored_subset",
+        "suite": "understanding_quality"
+      }
+    ],
+    "datasets": {
+      "mmmu": {
+        "checksum": null,
+        "content_files": {},
+        "limit": 64,
+        "receipt": ".omni-flow-source-receipt.json",
+        "revision": "98e6ac0cb9b7b2cd2c991b85a50762edc4aedc68",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/benchmark/MMMU"
+      },
+      "realworldqa": {
+        "checksum": null,
+        "content_files": {},
+        "limit": 100,
+        "receipt": ".omni-flow-source-receipt.json",
+        "revision": "17e7f75e092e47169732462ea3cdfebe911105dd",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/benchmark/RealWorldQA"
+      }
+    },
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "lance_pipeline",
+    "model_revision": "unconfigured",
+    "platform": "gpu",
+    "run_ids": [
+      "all_benchmarks"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "mixed_batch",
+    "topology": "image_local",
+    "variant": "image_local",
+    "workload_profile": "release"
+  },
+  "git_sha": "bf5c40970d6c23852d9588822645f776be4b3d70",
+  "kind": "performance",
+  "metadata": {
+    "accuracy_baseline_changed": false,
+    "authorization": "2026-10-16: baseline数据缺失或不一致就直接覆盖和更新掉",
+    "git_sha_role": "source base revision; source includes uncommitted correctness fixes",
+    "initialization": "user_authorized_workload_refresh",
+    "mismatch": "mixed batch baseline batch_workload differs from current workload",
+    "previous_baseline_sha256": "64cd280959bb9db577ca58711125502ca12ad7bc4d624a75e0db13a5e54116a0",
+    "protected_master_eligible": false,
+    "reason": "RealWorldQA quality sample count changed from 12 to 100",
+    "source_artifact": "artifacts/ci/diffusion-perf-20261015-lance_pipeline-group-6e76563fc8-full-group-r1/models/lance_pipeline/lance_pipeline-image_local-1dafe3545d/diffusion-perf-20261015-lance_pipeline-group-6e76563fc8-full-group-r1.lance_pipeline-image_local-1dafe3545d/aggregate/mixed_batch/image_local.json",
+    "source_artifact_sha256": "77795911a8ffe5dfb739e7812b32ef2e6e18d00de7351e776658762ba6f34f46",
+    "source_git_sha": "bf5c40970d6c23852d9588822645f776be4b3d70",
+    "source_run_id": "diffusion-perf-20261015-lance_pipeline-group-6e76563fc8-full-group-r1",
+    "source_worktree_dirty": true,
+    "thresholds_changed": false,
+    "validation_status": "independent_rerun_passed",
+    "verification_run_id": "diffusion-perf-20261015-lance_pipeline-group-6e76563fc8-baseline-refresh-verify-r2",
+    "verification_summary": "artifacts/ci/diffusion-perf-20261015-lance_pipeline-group-6e76563fc8-baseline-refresh-verify-r2/summary.json",
+    "verification_summary_sha256": "1ac9e4722664b54e172b8b106a8c0c7df15c4f8abad491a7a0eed480d4527267"
+  },
+  "metric_policies": {
+    "mixed_batch_duration_ms": {
+      "direction": "lower",
+      "required": true,
+      "statistic": "p50"
+    },
+    "mixed_batch_output_throughput_tokens_s": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "value"
+    },
+    "mixed_batch_throughput_requests_s": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "p50"
+    },
+    "success_rate": {
+      "direction": "neutral",
+      "minimum": 1.0,
+      "required": true,
+      "statistic": "value"
+    }
+  },
+  "metrics": {
+    "mixed_batch_duration_ms": {
+      "count": 1,
+      "max": 30230.713449418545,
+      "mean": 30230.713449418545,
+      "min": 30230.713449418545,
+      "p50": 30230.713449418545,
+      "p95": 30230.713449418545,
+      "p99": 30230.713449418545,
+      "value": 30230.713449418545
+    },
+    "mixed_batch_output_throughput_tokens_s": {
+      "count": 1,
+      "max": 20.87281205108762,
+      "mean": 20.87281205108762,
+      "min": 20.87281205108762,
+      "p50": 20.87281205108762,
+      "p95": 20.87281205108762,
+      "p99": 20.87281205108762,
+      "value": 20.87281205108762
+    },
+    "mixed_batch_output_token_requests": {
+      "count": 1,
+      "max": 124.0,
+      "mean": 124.0,
+      "min": 124.0,
+      "p50": 124.0,
+      "p95": 124.0,
+      "p99": 124.0,
+      "value": 124.0
+    },
+    "mixed_batch_output_tokens": {
+      "count": 1,
+      "max": 631.0,
+      "mean": 631.0,
+      "min": 631.0,
+      "p50": 631.0,
+      "p95": 631.0,
+      "p99": 631.0,
+      "value": 631.0
+    },
+    "mixed_batch_throughput_requests_s": {
+      "count": 1,
+      "max": 4.10178873904099,
+      "mean": 4.10178873904099,
+      "min": 4.10178873904099,
+      "p50": 4.10178873904099,
+      "p95": 4.10178873904099,
+      "p99": 4.10178873904099,
+      "value": 4.10178873904099
+    },
+    "success_rate": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    }
+  },
+  "schema_version": "2.0"
+}

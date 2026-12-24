@@ -1,0 +1,152 @@
+{
+  "baseline_key": "deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu--performance--remote_pd_p2d1--pd_stress",
+  "dimensions": {
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.9",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "pd-local-prefill",
+        "node": "orchestrator",
+        "platform": "gpu",
+        "runtime_version": null
+      },
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": null,
+        "device": "NVIDIA H20-3e",
+        "driver_version": null,
+        "dtype": null,
+        "machine_id": "pd-remote-decode",
+        "node": "remote_decode",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "deepseek_v2_llm_only",
+    "model_revision": "unconfigured",
+    "platform": "gpu",
+    "run_ids": [
+      "pd_stress"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 8,
+      "policy": "fifo"
+    },
+    "strategy": "distributed",
+    "suite": "remote_pd_p2d1",
+    "timing_identity": {
+      "pd_stress": "rust-client-send-to-drain-v1"
+    },
+    "topology": "remote_pd_2node_4gpu",
+    "variant": "remote_pd_2node_4gpu_p2d1",
+    "workload_profile": "release"
+  },
+  "git_sha": "facf68133bb3f308e9c20ffb851736f8fdf0588e",
+  "kind": "performance",
+  "metadata": {
+    "materialized_from_passed_ci_result": true,
+    "refresh_reason": "Refresh remote PD performance baseline with rust-client-send-to-drain-v1 timing_identity and PeerSession/L1Block(P) PD optimizations (2x-14x speedup vs legacy baseline).",
+    "source_aggregate": "artifacts/ci/f3b6-w39w42-deepseek-remote-pd/models/deepseek_v2_llm_only/deepseek_v2_llm_only-abff438a7f/f3b6-w39w42-deepseek-remote-pd.deepseek_v2_llm_only-abff438a7f/aggregate/remote_pd_p2d1/performance.json",
+    "source_aggregate_sha256": "d667361c08a95ee8d4f435f3faaed16c0115c132f3f906bc5a4f6b912091a2a7",
+    "source_run_id": "f3b6-w39w42-deepseek-remote-pd",
+    "source_summary": "artifacts/ci/f3b6-w39w42-deepseek-remote-pd/summary.json",
+    "source_summary_sha256": "ff1bc3862845b0635bde1ff9b8bdd943ef3abeb75963ee032060376dc34b65f9"
+  },
+  "metrics": {
+    "e2e_ms": {
+      "avg": 1045.6296368710937,
+      "count": 512,
+      "max": 1673.861084,
+      "min": 814.159945,
+      "p50": 997.1556955000001,
+      "p95": 1295.58711595,
+      "p99": 1365.4871024000001
+    },
+    "output_throughput_tokens_s": {
+      "count": 1,
+      "max": 977.3999615172895,
+      "mean": 977.3999615172895,
+      "min": 977.3999615172895,
+      "p50": 977.3999615172895,
+      "p95": 977.3999615172895,
+      "p99": 977.3999615172895,
+      "value": 977.3999615172895
+    },
+    "output_tokens": {
+      "count": 1,
+      "max": 65536.0,
+      "mean": 65536.0,
+      "min": 65536.0,
+      "p50": 65536.0,
+      "p95": 65536.0,
+      "p99": 65536.0,
+      "value": 65536.0
+    },
+    "request_duration_ms": {
+      "count": 512,
+      "max": 1673.861084,
+      "mean": 1045.6296368710937,
+      "min": 814.159945,
+      "p50": 997.1556955000001,
+      "p95": 1295.58711595,
+      "p99": 1365.4871024000001,
+      "unit": "ms"
+    },
+    "request_throughput_rps": {
+      "count": 1,
+      "max": 7.635937199353824,
+      "mean": 7.635937199353824,
+      "min": 7.635937199353824,
+      "p50": 7.635937199353824,
+      "p95": 7.635937199353824,
+      "p99": 7.635937199353824,
+      "value": 7.635937199353824
+    },
+    "tpot_missing_requests": {
+      "count": 1,
+      "max": 0.0,
+      "mean": 0.0,
+      "min": 0.0,
+      "p50": 0.0,
+      "p95": 0.0,
+      "p99": 0.0,
+      "value": 0.0
+    },
+    "tpot_ms": {
+      "avg": 6.686255035030025,
+      "count": 512,
+      "max": 9.3948499658915,
+      "min": 5.03597871994409,
+      "p50": 6.458666732930762,
+      "p95": 8.438765113865296,
+      "p99": 8.98870698696985
+    },
+    "tpot_observed_requests": {
+      "count": 1,
+      "max": 512.0,
+      "mean": 512.0,
+      "min": 512.0,
+      "p50": 512.0,
+      "p95": 512.0,
+      "p99": 512.0,
+      "value": 512.0
+    },
+    "ttft_ms": {
+      "avg": 183.62414485546876,
+      "count": 512,
+      "max": 704.828174,
+      "min": 89.204788,
+      "p50": 153.606234,
+      "p95": 344.66969059999997,
+      "p99": 498.71169081999994
+    }
+  },
+  "schema_version": "2.0"
+}

@@ -1,23 +1,18 @@
 from __future__ import annotations
 
-import asyncio
 import base64
 import json
-import time
 import wave
 from pathlib import Path
-from types import SimpleNamespace
 
-import aiohttp
 import numpy as np
 import pytest
 
 from omni_flow.examples.personaplex import request
 from omni_flow.examples.personaplex.request import FRAME_SAMPLES, SAMPLE_RATE, print_timing
-
+from omni_flow.ci.benchmark.test_native_websocket import websocket_endpoint
 
 SHARED_AUDIO = Path(__file__).parents[2] / "longcat_next" / "assets"
-
 
 def _write_pcm16_wav(
     path: Path, *, sample_rate: int, channels: int, frame_count: int
@@ -109,81 +104,6 @@ def test_print_timing_reports_duplex_milestones_and_rtf(capsys):
     assert "graph_frames=12 input_frames=11" in output
 
 
-class _Message:
-    def __init__(self, event):
-        self.type = aiohttp.WSMsgType.TEXT
-        self.data = json.dumps(event)
-
-
-class _WebSocket:
-    def __init__(self, events, *, remain_open=False):
-        self.events = iter(_Message(event) for event in events)
-        self.remain_open = remain_open
-        self.sent = []
-        self.closed = False
-
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *_args):
-        self.closed = True
-
-    async def receive_json(self, *, timeout):
-        assert timeout > 0
-        return {
-            "type": "session.created",
-            "sample_rate": SAMPLE_RATE,
-            "frame_samples": FRAME_SAMPLES,
-        }
-
-    async def send_json(self, value):
-        self.sent.append(value)
-
-    def __aiter__(self):
-        return self
-
-    async def __anext__(self):
-        try:
-            return next(self.events)
-        except StopIteration as error:
-            if self.remain_open:
-                await asyncio.Event().wait()
-            raise StopAsyncIteration from error
-
-    def exception(self):
-        return None
-
-
-class _ClientSession:
-    def __init__(self, websocket, *, timeout):
-        self.websocket = websocket
-        self.timeout = timeout
-
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *_args):
-        return None
-
-    def ws_connect(self, *_args, **_kwargs):
-        return self.websocket
-
-
-def _args():
-    return SimpleNamespace(
-        session_id="session-1",
-        generation_id="generation-1",
-        url="ws://127.0.0.1:8181/v1/realtime",
-        connect_timeout=2.0,
-        request_timeout=5.0,
-        post_flush_grace=0.01,
-        persona="helpful",
-        voice="voice.pt",
-        pace=False,
-        raw_events=False,
-    )
-
-
 def test_post_flush_grace_is_optional_and_configurable():
     defaults = request.parse_args(["--input", "mock.wav"])
     configured = request.parse_args(
@@ -211,292 +131,125 @@ def test_output_text_reference_requires_nonempty_text_contract():
     assert configured.reference is None
 
 
-def test_mock_websocket_records_only_observed_duplex_metrics(monkeypatch):
-    output = np.linspace(-0.1, 0.1, 240, dtype="<f4")
-    websocket = _WebSocket([
-        {"type": "response.text.delta", "text": "hello"},
-        {
-            "type": "response.audio.delta",
-            "format": "pcm_f32le",
-            "sample_rate": SAMPLE_RATE,
-            "audio": base64.b64encode(output.tobytes()).decode("ascii"),
-        },
-        {"type": "response.frame.done", "operation": "frame"},
-        {"type": "response.frame.done", "operation": "frame"},
-        {"type": "response.frame.done", "operation": "flush"},
-    ])
-    monkeypatch.setattr(
-        request.aiohttp,
-        "ClientSession",
-        lambda *, timeout: _ClientSession(websocket, timeout=timeout),
-    )
-    timing = {"request_started": time.perf_counter()}
-
-    audio, text = asyncio.run(
-        request.converse(_args(), np.zeros(FRAME_SAMPLES, dtype=np.float32), timing)
-    )
-    timing["request_finished"] = time.perf_counter()
-    payload = request.result_payload(
-        timing,
-        input_samples=FRAME_SAMPLES,
-        output_path=Path("reply.wav"),
-        passed=True,
-        error=None,
-    )
-
-    assert text == "hello"
-    assert np.array_equal(audio, output)
-    assert timing["frames_sent"] == 1
-    assert timing["frames_done"] == 3
-    assert timing["generated_frames_done"] == 2
-    assert payload["metrics"]["output_audio_frames"] == 1
-    assert payload["metrics"]["output_audio_samples"] == output.size
-    assert payload["metrics"]["output_audio_duration_s"] == output.size / SAMPLE_RATE
-    assert payload["metrics"]["text_length_chars"] == 5
-    assert payload["metrics"]["ttfa_ms"] >= 0
-    assert payload["metrics"]["e2e_ms"] >= payload["metrics"]["ttfa_ms"]
-    assert payload["metrics"]["observed_frame_period_ms"] >= 0
-    assert payload["metrics"]["observed_frame_rate_hz"] > 0
-    assert "transport and scheduling overhead" in payload["measurement_policy"][
-        "observed_frame_cadence"
-    ]
-    assert all(
-        isinstance(value, (int, float)) and not isinstance(value, bool)
-        for value in payload["metrics"].values()
-    )
-    assert any(item["type"] == "input_audio_buffer.commit" for item in websocket.sent)
+def test_native_cli_writes_observed_duplex_metrics_and_audio(tmp_path, websocket_endpoint):
+    url,calls=websocket_endpoint
+    source=tmp_path/"input.wav"
+    _write_pcm16_wav(source,sample_rate=SAMPLE_RATE,channels=1,frame_count=FRAME_SAMPLES*2)
+    destination=tmp_path/"reply.wav"
+    result_path=tmp_path/"metrics.json"
+    assert request.main(["--input",str(source),"--output",str(destination),"--result-json",str(result_path),
+        "--url",url,"--tail-seconds","0","--no-pace","--post-flush-grace","0.01","--require-text"])==0
+    payload=json.loads(result_path.read_text())
+    assert payload["passed"] and payload["error"] is None
+    assert payload["timing_identity"]=="rust-client-send-to-drain-v1"
+    metrics=payload["metrics"]
+    assert metrics["output_audio_frames"]==2
+    assert metrics["output_audio_samples"]==FRAME_SAMPLES*2
+    assert metrics["text_length_chars"]==10
+    assert metrics["e2e_ms"]>=metrics["ttfa_ms"]>=0
+    assert payload["audio_timing"]["chunk_count"]==2
+    assert destination.is_file() and not list(tmp_path.glob(".metrics.json.*.tmp"))
+    assert sum(frame["type"]=="input_audio_buffer.commit" for _,frame in calls)==1
 
 
-def _install_websocket(monkeypatch, events, *, remain_open=False):
-    websocket = _WebSocket(events, remain_open=remain_open)
-    monkeypatch.setattr(
-        request.aiohttp,
-        "ClientSession",
-        lambda *, timeout: _ClientSession(websocket, timeout=timeout),
-    )
-    return websocket
+def test_native_offline_audio_intervals_ignore_frame_done(tmp_path):
+    from omni_flow.examples.personaplex.native_benchmark import prepare
+    source=tmp_path/"input.wav"
+    _write_pcm16_wav(source,sample_rate=SAMPLE_RATE,channels=1,frame_count=FRAME_SAMPLES)
+    prepared=prepare({"argv":["python","request.py","--input",str(source),"--output",str(tmp_path/"reply.wav"),"--tail-seconds","0"]},1,0,directory=tmp_path/"native")
+    def event(at,value):
+        return {"observed_ns":100_000_000_000+at*1_000_000,"data_base64":base64.b64encode(json.dumps(value).encode()).decode()}
+    def audio(size):
+        return dict(type="response.audio.delta",format="pcm_f32le",sample_rate=SAMPLE_RATE,
+            audio=base64.b64encode(np.zeros(size,dtype="<f4").tobytes()).decode())
+    row=dict(id="0",lane=0,start_ns=100_000_000_000,drained_ns=100_600_000_000,error=None,
+        protocol_metadata={"native-input-frames":"1","native-commit-ns":"100550000000"},events=[
+            event(100,dict(type="response.text.delta",text="hello")),event(200,audio(0)),event(300,audio(2400)),
+            event(350,dict(type="response.frame.done",operation="frame")),event(500,audio(4800)),
+            event(550,dict(type="response.frame.done",operation="frame")),event(600,dict(type="response.frame.done",operation="flush"))])
+    value=prepared.evaluate(row,tmp_path)
+    assert value["metrics"]["ttfa_ms"]==pytest.approx(300)
+    assert value["audio_timing"]["audio_request_mean_gap_ms"]==pytest.approx(200)
+    assert value["audio_timing"]["playback_stall_total_ms"]==pytest.approx(100)
+    assert value["metrics"]["graph_frames_done"]==3
+    assert value["audio_timing"]["chunk_count"]==2
 
 
-def test_protocol_accepts_session_update_and_open_socket_after_flush(monkeypatch):
-    websocket = _install_websocket(
-        monkeypatch,
-        [
-            {"type": "session.updated", "persona": "helpful", "voice": "voice.pt"},
-            {"type": "response.frame.done", "operation": "open"},
-            {"type": "response.frame.done", "operation": "flush"},
-        ],
-        remain_open=True,
-    )
-
-    audio, text = asyncio.run(
-        request.converse(_args(), np.zeros(FRAME_SAMPLES, dtype=np.float32))
-    )
-
-    assert audio.size == 0
-    assert text == ""
-    assert websocket.closed is True
-
-
-def test_protocol_rejects_unknown_event_before_flush(monkeypatch):
-    websocket = _install_websocket(
-        monkeypatch,
-        [{"type": "response.future.delta", "value": "unsupported"}],
-    )
-
-    try:
-        asyncio.run(
-            request.converse(_args(), np.zeros(FRAME_SAMPLES, dtype=np.float32))
-        )
-    except RuntimeError as exc:
-        assert "unexpected server event type" in str(exc)
-    else:
-        raise AssertionError("unknown server event must fail closed")
-
-    assert {"type": "response.cancel"} in websocket.sent
-
-
-def test_protocol_rejects_error_during_post_flush_grace(monkeypatch):
-    websocket = _install_websocket(
-        monkeypatch,
-        [
-            {"type": "response.frame.done", "operation": "flush"},
-            {"type": "error", "message": "late graph failure"},
-        ],
-    )
-
-    try:
-        asyncio.run(
-            request.converse(_args(), np.zeros(FRAME_SAMPLES, dtype=np.float32))
-        )
-    except RuntimeError as exc:
-        assert "late graph failure" in str(exc)
-    else:
-        raise AssertionError("post-flush error must fail the request")
-
-    assert {"type": "response.cancel"} in websocket.sent
+@pytest.fixture
+def protocol_endpoint():
+    import asyncio
+    import threading
+    from aiohttp import web, WSMsgType
+    loop=asyncio.new_event_loop()
+    ready=threading.Event()
+    port=[]
+    calls=[]
+    pcm=base64.b64encode(np.zeros(240,dtype="<f4").tobytes()).decode()
+    async def handler(incoming):
+        ws=web.WebSocketResponse()
+        await ws.prepare(incoming)
+        mode=incoming.query.get("mode")
+        await ws.send_json(dict(type="session.created",sample_rate=SAMPLE_RATE,frame_samples=FRAME_SAMPLES))
+        async for message in ws:
+            if message.type!=WSMsgType.TEXT: break
+            frame=json.loads(message.data)
+            calls.append(frame)
+            if frame["type"]=="session.update":
+                await ws.send_json(dict(type="session.updated"))
+            elif frame["type"]=="input_audio_buffer.append":
+                if mode=="unknown-before": await ws.send_json(dict(type="response.future.delta"));continue
+                if mode=="invalid-operation": await ws.send_json(dict(type="response.frame.done",operation="future"));continue
+                if mode!="audio-only": await ws.send_json(dict(type="response.text.delta",text="hello"))
+                await ws.send_json(dict(type="response.audio.delta",format="pcm_f32le",sample_rate=SAMPLE_RATE,audio=pcm))
+                await ws.send_json(dict(type="response.frame.done",operation="frame"))
+            elif frame["type"]=="input_audio_buffer.commit":
+                await ws.send_json(dict(type="response.frame.done",operation="flush"))
+                if mode=="late-error": await ws.send_json(dict(type="error",message="late graph failure"))
+                if mode=="late-unknown": await ws.send_json(dict(type="response.future.done"))
+                if mode=="legal-late":
+                    await ws.send_json(dict(type="session.updated"))
+                    await ws.send_json(dict(type="response.text.delta",text="late"))
+                    await ws.send_json(dict(type="response.audio.delta",format="pcm_f32le",sample_rate=SAMPLE_RATE,audio=pcm))
+                    await ws.send_json(dict(type="response.frame.done",operation="reset"))
+        return ws
+    async def setup():
+        app=web.Application();app.router.add_get("/realtime",handler)
+        runner=web.AppRunner(app);await runner.setup()
+        site=web.TCPSite(runner,"127.0.0.1",0);await site.start()
+        port.append(site._server.sockets[0].getsockname()[1]);ready.set()
+        return runner
+    holder=[]
+    def serve():
+        asyncio.set_event_loop(loop)
+        holder.append(loop.run_until_complete(setup()))
+        loop.run_forever()
+        loop.run_until_complete(holder[0].cleanup());loop.close()
+    thread=threading.Thread(target=serve);thread.start();assert ready.wait(5)
+    try: yield f"ws://127.0.0.1:{port[0]}/realtime",calls
+    finally:
+        loop.call_soon_threadsafe(loop.stop);thread.join(5);assert not thread.is_alive()
 
 
-def test_protocol_rejects_unknown_event_during_post_flush_grace(monkeypatch):
-    _install_websocket(
-        monkeypatch,
-        [
-            {"type": "response.frame.done", "operation": "flush"},
-            {"type": "response.unexpected.done"},
-        ],
-    )
-
-    try:
-        asyncio.run(
-            request.converse(_args(), np.zeros(FRAME_SAMPLES, dtype=np.float32))
-        )
-    except RuntimeError as exc:
-        assert "unexpected server event type" in str(exc)
-    else:
-        raise AssertionError("post-flush unknown event must fail closed")
-
-
-def test_protocol_accepts_legal_events_during_post_flush_grace(monkeypatch):
-    output = np.linspace(-0.1, 0.1, 16, dtype="<f4")
-    _install_websocket(
-        monkeypatch,
-        [
-            {"type": "response.frame.done", "operation": "flush"},
-            {"type": "session.updated", "persona": "helpful", "voice": "voice.pt"},
-            {"type": "response.text.delta", "text": "late"},
-            {
-                "type": "response.audio.delta",
-                "format": "pcm_f32le",
-                "sample_rate": SAMPLE_RATE,
-                "audio": base64.b64encode(output.tobytes()).decode("ascii"),
-            },
-            {"type": "response.frame.done", "operation": "reset"},
-        ],
-    )
-
-    audio, text = asyncio.run(
-        request.converse(_args(), np.zeros(FRAME_SAMPLES, dtype=np.float32))
-    )
-
-    assert np.array_equal(audio, output)
-    assert text == "late"
-
-
-def test_protocol_rejects_invalid_frame_done_operation(monkeypatch):
-    _install_websocket(
-        monkeypatch,
-        [{"type": "response.frame.done", "operation": "future-operation"}],
-    )
-
-    try:
-        asyncio.run(
-            request.converse(_args(), np.zeros(FRAME_SAMPLES, dtype=np.float32))
-        )
-    except RuntimeError as exc:
-        assert "invalid operation" in str(exc)
-    else:
-        raise AssertionError("invalid frame operation must fail closed")
-
-
-def test_main_atomically_writes_success_result_json(tmp_path, monkeypatch):
-    async def fake_converse(_args, _pcm, timing):
-        timing.update({
-            "first_audio": time.perf_counter(),
-            "committed": time.perf_counter(),
-            "flush_done": time.perf_counter(),
-            "frames_sent": 1,
-            "frames_done": 1,
-            "output_audio_frames": 1,
-            "output_audio_samples": 240,
-            "text_length_chars": 2,
-        })
-        return np.ones(240, dtype=np.float32) * 0.1, "ok"
-
-    monkeypatch.setattr(
-        request,
-        "load_input",
-        lambda *_args, **_kwargs: np.zeros(FRAME_SAMPLES, dtype=np.float32),
-    )
-    monkeypatch.setattr(request, "converse", fake_converse)
-    result_json = tmp_path / "metrics.json"
-    output = tmp_path / "reply.wav"
-
-    result = request.main([
-        "--input", str(tmp_path / "mock.wav"),
-        "--output", str(output),
-        "--result-json", str(result_json),
-        "--tail-seconds", "0",
-        "--no-pace",
-    ])
-
-    payload = json.loads(result_json.read_text(encoding="utf-8"))
-    assert result == 0
-    assert payload["passed"] is True
-    assert payload["error"] is None
-    assert payload["metrics"]["ttfa_ms"] >= 0
-    assert payload["metrics"]["output_audio_frames"] == 1
-    assert output.is_file()
+@pytest.mark.parametrize("mode,passed,error",[
+    ("open-after-flush",True,None),("legal-late",True,None),
+    ("unknown-before",False,"unexpected duplex event"),
+    ("invalid-operation",False,"invalid frame completion operation"),
+    ("late-error",False,"late graph failure"),("late-unknown",False,"unexpected duplex event"),
+    ("audio-only",False,"missing effective duplex audio/text output"),
+])
+def test_native_protocol_and_post_flush_validation(tmp_path,protocol_endpoint,mode,passed,error):
+    url,calls=protocol_endpoint
+    source=tmp_path/"input.wav"
+    _write_pcm16_wav(source,sample_rate=SAMPLE_RATE,channels=1,frame_count=FRAME_SAMPLES)
+    result_path=tmp_path/"metrics.json"
+    output=tmp_path/"reply.wav"
+    code=request.main(["--input",str(source),"--output",str(output),"--result-json",str(result_path),
+        "--url",url+"?mode="+mode,"--tail-seconds","0","--no-pace","--post-flush-grace","0.03","--require-text"])
+    result=json.loads(result_path.read_text())
+    assert code==(0 if passed else 1)
+    assert result["passed"] is passed
+    assert output.exists() is passed
     assert not list(tmp_path.glob(".metrics.json.*.tmp"))
-
-
-def test_main_atomically_writes_failure_with_no_fabricated_ttfa(tmp_path, monkeypatch):
-    async def failed_converse(_args, _pcm, timing):
-        timing.update({"frames_sent": 1, "frames_done": 0})
-        raise RuntimeError("mock websocket failure")
-
-    monkeypatch.setattr(
-        request,
-        "load_input",
-        lambda *_args, **_kwargs: np.zeros(FRAME_SAMPLES, dtype=np.float32),
-    )
-    monkeypatch.setattr(request, "converse", failed_converse)
-    result_json = tmp_path / "failed.json"
-
-    result = request.main([
-        "--input", str(tmp_path / "mock.wav"),
-        "--output", str(tmp_path / "reply.wav"),
-        "--result-json", str(result_json),
-        "--tail-seconds", "0",
-        "--no-pace",
-    ])
-
-    payload = json.loads(result_json.read_text(encoding="utf-8"))
-    assert result == 1
-    assert payload["passed"] is False
-    assert "mock websocket failure" in payload["error"]
-    assert payload["metrics"]["input_frames_sent"] == 1
-    assert "ttfa_ms" not in payload["metrics"]
-    assert not list(tmp_path.glob(".failed.json.*.tmp"))
-
-
-def test_main_require_text_rejects_audio_only_response(tmp_path, monkeypatch):
-    async def audio_only(_args, _pcm, timing):
-        timing.update({
-            "first_audio": time.perf_counter(),
-            "output_audio_frames": 1,
-            "output_audio_samples": 240,
-        })
-        return np.ones(240, dtype=np.float32) * 0.1, "   "
-
-    monkeypatch.setattr(
-        request,
-        "load_input",
-        lambda *_args, **_kwargs: np.zeros(FRAME_SAMPLES, dtype=np.float32),
-    )
-    monkeypatch.setattr(request, "converse", audio_only)
-    result_json = tmp_path / "audio-only.json"
-
-    result = request.main([
-        "--input", str(tmp_path / "mock.wav"),
-        "--output", str(tmp_path / "reply.wav"),
-        "--result-json", str(result_json),
-        "--require-text",
-        "--tail-seconds", "0",
-        "--no-pace",
-    ])
-
-    payload = json.loads(result_json.read_text(encoding="utf-8"))
-    assert result == 1
-    assert payload["passed"] is False
-    assert payload["metrics"]["text_length_chars"] == 0
-    assert "no output text" in payload["error"]
-    assert not (tmp_path / "reply.wav").exists()
+    if error: assert error in result["error"]
+    if mode=="legal-late":
+        assert result["text"]=="hellolate" and result["metrics"]["output_audio_frames"]==2

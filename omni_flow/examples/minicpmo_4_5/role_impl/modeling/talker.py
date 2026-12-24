@@ -15,9 +15,9 @@ from omni_flow.compute_flow.llm.modeling_base import (
 )
 from omni_flow.compute_flow.llm.tts.conditioning import TTS_CONDITION_TOKEN_ID
 from omni_flow.compute_flow.llm.tts.modeling import resolve_decode_feedback_embeddings
-from omni_flow.compute_flow.utils.gen_page_ids import (
-    HISTORY_INPUT_EMBS_KEY,
-    HISTORY_INPUT_HASH_IDS_KEY,
+from omni_flow.data_flow.client.sequence.identity import (
+    SEQUENCE_INPUT_EMBS_KEY,
+    SEQUENCE_INPUT_HASH_IDS_KEY,
 )
 from omni_flow.examples.minicpmo_4_5.role_impl.layout import (
     MINICPM_TALKER_INPUT_BOUNDARY,
@@ -38,8 +38,8 @@ from sglang.srt.layers.vocab_parallel_embedding import VocabParallelEmbedding
 from sglang.srt.layers.quantization.base_config import QuantizationConfig
 from sglang.srt.model_executor.forward_batch_info import ForwardBatch
 from sglang.srt.models.llama import LlamaForCausalLM
-from sglang.srt.server_args import get_global_server_args
-from sglang.srt.utils import add_prefix
+from sglang.srt.runtime_context import get_model
+from sglang.srt.layers.utils.common import add_prefix
 
 
 MINICPM_TTS_BACKBONE_VOCAB_SIZE = 32000
@@ -49,6 +49,16 @@ class MiniCPMO45SglangTalker(MultimodalEmbeddingOverlayMixin, LlamaForCausalLM):
     """Run the official MiniCPM TTS condition through SGLang paged KV."""
 
     multimodal_pad_token_ids = (TTS_CONDITION_TOKEN_ID,)
+
+    def get_input_token_domain(self):
+        """Codec IDs and the typed conditioning marker are distinct inputs.
+
+        Text IDs and semantic states arrive through RequestCache companion
+        fields; they do not enlarge the scheduler's codec input namespace.
+        """
+        from omni_flow.compute_flow.llm.input_tokens import InputTokenDomain
+        return InputTokenDomain(((0, int(self.config.vocab_size)),
+                                 (TTS_CONDITION_TOKEN_ID, TTS_CONDITION_TOKEN_ID + 1)))
 
     def __init__(
         self,
@@ -89,7 +99,7 @@ class MiniCPMO45SglangTalker(MultimodalEmbeddingOverlayMixin, LlamaForCausalLM):
         self.tts_config = tts
         self.emb_text = nn.Embedding(int(tts.num_text_tokens), int(tts.hidden_size))
         projector_class = official_component(
-            get_global_server_args().model_path, "MultiModalProjector"
+            get_model().model_path, "MultiModalProjector"
         )
         self.projector_semantic = projector_class(
             int(tts.llm_dim), int(tts.hidden_size)
@@ -146,9 +156,9 @@ class MiniCPMO45SglangTalker(MultimodalEmbeddingOverlayMixin, LlamaForCausalLM):
         """Project typed prompt rows inside the scheduled prefill forward."""
 
         inputs = getattr(forward_batch, "request_cache_input", {}) or {}
-        base = inputs.get(HISTORY_INPUT_EMBS_KEY, input_embeds)
+        base = inputs.get(SEQUENCE_INPUT_EMBS_KEY, input_embeds)
         if base is None:
-            raise RuntimeError("MiniCPM Talker prefill requires history_input_embs")
+            raise RuntimeError("MiniCPM Talker prefill requires input_embs")
         expected = (input_ids.numel(), int(self.tts_config.hidden_size))
         if tuple(base.shape) != expected:
             raise RuntimeError(
@@ -241,7 +251,7 @@ class MiniCPMO45SglangTalker(MultimodalEmbeddingOverlayMixin, LlamaForCausalLM):
 
     def capture_one_decode(self, forward_batch, model_runner) -> None:
         del model_runner
-        forward_batch.request_cache_input[HISTORY_INPUT_EMBS_KEY].zero_()
+        forward_batch.request_cache_input[SEQUENCE_INPUT_EMBS_KEY].zero_()
         steps = getattr(self, "_request_cache_generation_steps", None)
         if steps is None:
             steps = {}
@@ -352,8 +362,8 @@ class MiniCPMO45SglangTalker(MultimodalEmbeddingOverlayMixin, LlamaForCausalLM):
         codes[sampled == self.codec_eos_id] = -1
         return sampled, {
             "audio_codes": codes,
-            HISTORY_INPUT_EMBS_KEY: feedback,
-            HISTORY_INPUT_HASH_IDS_KEY: feedback_hash_ids,
+            SEQUENCE_INPUT_EMBS_KEY: feedback,
+            SEQUENCE_INPUT_HASH_IDS_KEY: feedback_hash_ids,
         }
 
     def load_weights(self, weights: Iterable[Tuple[str, torch.Tensor]]):

@@ -1,0 +1,21 @@
+#[path="daemon/config.rs"] pub mod config;
+#[path="daemon/observability.rs"] pub mod observability;
+#[path="daemon/models.rs"] pub mod models;
+#[path="daemon/registry.rs"] pub mod registry;
+#[path="daemon/capacity.rs"] pub mod capacity;
+#[path="daemon/tiering.rs"] pub mod tiering;
+#[path="global/remote.rs"] pub mod remote;
+#[path="daemon/client.rs"] pub mod client;
+#[path="daemon/cleanup.rs"] mod cleanup;
+#[path="daemon/protocol.rs"] pub mod protocol;
+#[path="daemon/owner.rs"] pub mod owner;
+#[path="global/producer.rs"] pub mod producer;
+#[path="global/reader.rs"] pub mod reader;
+#[path="daemon/runtime.rs"] pub mod runtime;
+pub mod server;
+#[path="tensors/tmp.rs"] pub mod tmp;
+#[path="tensors/weights.rs"] pub mod weights;
+#[path="global/transfers.rs"] pub mod transfers;
+#[path="global/global.rs"] pub mod global;
+
+#[path="global/resource_prepare.rs"] pub mod resource_prepare;

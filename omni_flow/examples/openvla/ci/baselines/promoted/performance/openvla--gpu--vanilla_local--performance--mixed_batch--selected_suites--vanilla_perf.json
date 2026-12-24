@@ -1,0 +1,130 @@
+{
+  "baseline_key": "openvla--gpu--vanilla_local--performance--mixed_batch--selected_suites--vanilla_perf",
+  "dimensions": {
+    "batch_parallel_runs": 1,
+    "batch_scope": [
+      "selected_suites",
+      "vanilla_perf"
+    ],
+    "batch_suites": [
+      "vanilla_perf"
+    ],
+    "batch_workload": [
+      {
+        "declared_samples": 12,
+        "iteration": 1,
+        "run": "fixed_bridge_observation",
+        "suite": "vanilla_perf"
+      }
+    ],
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 1,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "openvla",
+    "model_revision": "47a0ec7fc4ec123775a391911046cf33cf9ed83f;oft=c2d0f9fbbd82674683b397ff923168a12f6a307b",
+    "platform": "gpu",
+    "run_ids": [
+      "all_benchmarks"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "mixed_batch",
+    "topology": "vanilla_local",
+    "variant": "vanilla_local",
+    "workload_profile": "release"
+  },
+  "git_sha": "f3afd34bc5bd61e76e340e7d06ffda5e0a81ccba",
+  "kind": "performance",
+  "metadata": {
+    "run_instance_ids": [
+      "vanilla_perf.fixed_bridge_observation.001"
+    ],
+    "schedule": "execution/schedule.json",
+    "scope": "mixed_batch"
+  },
+  "metric_policies": {
+    "mixed_batch_duration_ms": {
+      "direction": "lower",
+      "max_regression_ratio": 0.2,
+      "required": true,
+      "statistic": "p50"
+    },
+    "mixed_batch_output_throughput_tokens_s": {
+      "direction": "higher",
+      "max_regression_ratio": 0.2,
+      "required": false,
+      "statistic": "value"
+    },
+    "mixed_batch_output_token_requests": {
+      "direction": "neutral",
+      "required": false,
+      "statistic": "value"
+    },
+    "mixed_batch_output_tokens": {
+      "direction": "neutral",
+      "required": false,
+      "statistic": "value"
+    },
+    "mixed_batch_throughput_requests_s": {
+      "direction": "higher",
+      "max_regression_ratio": 0.2,
+      "required": true,
+      "statistic": "p50"
+    },
+    "success_rate": {
+      "direction": "neutral",
+      "minimum": 1.0,
+      "required": true,
+      "statistic": "value"
+    }
+  },
+  "metrics": {
+    "mixed_batch_duration_ms": {
+      "count": 1,
+      "max": 8238.469235599041,
+      "mean": 8238.469235599041,
+      "min": 8238.469235599041,
+      "p50": 8238.469235599041,
+      "p95": 8238.469235599041,
+      "p99": 8238.469235599041,
+      "value": 8238.469235599041
+    },
+    "mixed_batch_throughput_requests_s": {
+      "count": 1,
+      "max": 1.4565812721794364,
+      "mean": 1.4565812721794364,
+      "min": 1.4565812721794364,
+      "p50": 1.4565812721794364,
+      "p95": 1.4565812721794364,
+      "p99": 1.4565812721794364,
+      "value": 1.4565812721794364
+    },
+    "success_rate": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    }
+  },
+  "schema_version": "2.0"
+}

@@ -1,0 +1,247 @@
+{
+  "baseline_key": "qwen3_omni--gpu--streaming_c1--performance--streaming_audio--image_audio_c1",
+  "dimensions": {
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.9",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "qwen3_omni",
+    "model_revision": "26291f793822fb6be9555850f06dfe95f2d7e695",
+    "platform": "gpu",
+    "run_ids": [
+      "image_audio_c1"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 16,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "streaming_audio",
+    "timing_identity": {
+      "image_audio_c1": "rust-client-send-to-drain-v1"
+    },
+    "topology": "streaming_c1",
+    "variant": "streaming_c1",
+    "workload_profile": "release"
+  },
+  "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+  "kind": "performance",
+  "metadata": {
+    "hardware": [
+      {
+        "attributes": {
+          "accelerator_count": "2",
+          "accelerator_model": "NVIDIA H20-3e",
+          "accelerator_type": "gpu",
+          "cuda_version": "12.9",
+          "device_ids": "0,1",
+          "driver_version": "550.127.08",
+          "machine_id": "local-h20",
+          "pd": "supported",
+          "pool": "multimodal"
+        },
+        "host": "127.0.0.1",
+        "node": "service"
+      }
+    ],
+    "run_id": "image_audio_c1",
+    "run_instance_ids": [
+      "streaming_audio.image_audio_c1.001"
+    ]
+  },
+  "metric_policies": {
+    "audio_duration_ms": {
+      "direction": "neutral",
+      "required": true,
+      "statistic": "p50"
+    },
+    "audio_gap_max_ms": {
+      "direction": "lower",
+      "required": true,
+      "statistic": "p50"
+    },
+    "audio_gap_p95_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    },
+    "audio_gap_p99_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    },
+    "audio_tpot_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    },
+    "audio_ttft_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    },
+    "playback_stall_count": {
+      "direction": "neutral",
+      "required": true,
+      "statistic": "mean"
+    },
+    "request_duration_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    },
+    "request_throughput_rps": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "p50"
+    },
+    "text_ttft_ms": {
+      "direction": "neutral",
+      "required": true,
+      "statistic": "p50"
+    }
+  },
+  "metrics": {
+    "audio_duration_ms": {
+      "count": 74,
+      "max": 20056.875,
+      "mean": 18084.983108108107,
+      "min": 15736.875,
+      "p50": 18136.875,
+      "p95": 19816.875,
+      "p99": 19940.075,
+      "total": 1338288.75,
+      "unit": "ms"
+    },
+    "audio_gap_max_ms": {
+      "count": 74,
+      "max": 169.18692737817764,
+      "mean": 130.86624574419614,
+      "min": 79.67367023229599,
+      "p50": 131.09179586172104,
+      "p95": 139.36273530125615,
+      "p99": 158.5592702031135,
+      "total": 9684.102185070515,
+      "unit": "ms"
+    },
+    "audio_gap_p95_ms": {
+      "count": 74,
+      "max": 18.079617246985435,
+      "mean": 16.52773230059727,
+      "min": 15.623529255390167,
+      "p50": 16.260318644344807,
+      "p95": 17.768655829131603,
+      "p99": 18.046506982296705,
+      "total": 1223.0521902441978,
+      "unit": "ms"
+    },
+    "audio_gap_p99_ms": {
+      "count": 74,
+      "max": 69.95965629816016,
+      "mean": 62.46697462692449,
+      "min": 54.999887868761846,
+      "p50": 62.33406361192469,
+      "p95": 67.78057054430222,
+      "p99": 69.57754416018697,
+      "total": 4622.556122392412,
+      "unit": "ms"
+    },
+    "audio_tpot_ms": {
+      "count": 74,
+      "max": 18.320199744454747,
+      "mean": 16.818014491036678,
+      "min": 16.429032055804363,
+      "p50": 16.737283194933074,
+      "p95": 17.56118826248787,
+      "p99": 17.868841723295862,
+      "total": 1244.5330723367142,
+      "unit": "ms"
+    },
+    "audio_ttft_ms": {
+      "count": 74,
+      "max": 636.1758634448051,
+      "mean": 544.3788324860302,
+      "min": 529.5205786824226,
+      "p50": 542.0475006103516,
+      "p95": 559.5795895904303,
+      "p99": 589.734785556793,
+      "total": 40284.033603966236,
+      "unit": "ms"
+    },
+    "playback_stall_count": {
+      "count": 74,
+      "max": 0.0,
+      "mean": 0.0,
+      "min": 0.0,
+      "p50": 0.0,
+      "p95": 0.0,
+      "p99": 0.0,
+      "total": 0.0,
+      "unit": "count"
+    },
+    "request_duration_ms": {
+      "count": 74,
+      "max": 2701.951499,
+      "mean": 2451.6812788243246,
+      "min": 2210.693815,
+      "p50": 2454.102841,
+      "p95": 2602.53706285,
+      "p99": 2694.50444853,
+      "unit": "ms"
+    },
+    "request_throughput_rps": {
+      "count": 1,
+      "max": 0.4074577647383347,
+      "mean": 0.4074577647383347,
+      "min": 0.4074577647383347,
+      "p50": 0.4074577647383347,
+      "p95": 0.4074577647383347,
+      "p99": 0.4074577647383347,
+      "value": 0.4074577647383347
+    },
+    "text_ttft_ms": {
+      "count": 74,
+      "max": 363.22271078824997,
+      "mean": 338.4539871602445,
+      "min": 331.0655653476715,
+      "p50": 337.2485674917698,
+      "p95": 348.00300374627113,
+      "p99": 356.0383710265159,
+      "total": 25045.595049858093,
+      "unit": "ms"
+    }
+  },
+  "schema_version": "2.0"
+}

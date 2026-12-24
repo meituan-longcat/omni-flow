@@ -4,24 +4,29 @@ import asyncio
 import ast
 import base64
 import os
+import threading
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 import torch
 import yaml
 
 from omni_flow.compute_flow.entry import EntryImpl
-from omni_flow.compute_flow.encoder.audio_encoder.base import AudioReferenceArtifact
+from omni_flow.compute_flow.encoder.audio_encoder.base import (
+    AudioEncoderResult,
+    AudioReferenceArtifact,
+)
+from omni_flow.compute_flow.encoder.role import (
+    BatchedEncoderRoleBase,
+    EncoderBatchMember,
+)
+from omni_flow.control_flow.sdk.batching import DynamicBatchAdmission
 from omni_flow.deploy.webui.catalog.types import ServiceDefinition
 from omni_flow.deploy.webui.server import _is_realtime_only_service
 
-from omni_flow.examples.personaplex.role_impl.alignment import (
-    AgentDelayState,
-    align_agent,
-    align_user,
-    code_row,
-)
+from omni_flow.examples.personaplex.role_impl.alignment import code_row
 from omni_flow.examples.personaplex.role_impl.model_contract import (
     validate_sample_tensors,
 )
@@ -31,6 +36,7 @@ from omni_flow.examples.personaplex.role_impl.conditioning import (
 )
 from omni_flow.examples.personaplex.role_impl.mimi import (
     PersonaPlexMimiDecoderHook,
+    PersonaPlexMimiEncoderHook,
     _pcm_frame,
 )
 from omni_flow.examples.personaplex.role_impl.encoder import PersonaPlexMimiEncoderRole
@@ -52,78 +58,111 @@ from omni_flow.examples.personaplex.role_impl.policy import AUDIO_INITIAL_TOKEN
 ROOT = Path(__file__).parents[1]
 
 
-def test_user_and_agent_rows_use_the_documented_delay_direction():
-    previous_user = torch.arange(10, 18)
-    current_user = torch.arange(20, 28)
-    assert align_user(current_user, previous_user).tolist() == [20, 11, 12, 13, 14, 15, 16, 17]
-
-    current_agent = torch.arange(30, 38)
-    successor_agent = torch.arange(40, 48)
-    assert align_agent(current_agent, successor_agent).tolist() == [30, 41, 42, 43, 44, 45, 46, 47]
 
 
 def test_mimi_user_codes_use_inline_transport_instead_of_mm_copy():
     role = object.__new__(PersonaPlexMimiEncoderRole)
-    frame = {}
-    role._publish_reference(
+    role.memory_manager = SimpleNamespace(
+        get_real_tensor=lambda value: value,
+        create_outputs=lambda specs: [] if not specs else pytest.fail("inline codes allocated MM outputs"),
+        wrap_output_for_return=lambda value: value,
+    )
+    member = role._prepare_member({
+        "audio": "same-frame.wav", "stream_id": "stream", "frame_sequence_no": 1,
+    })
+    assert member.cache_key is None
+    frame = role._wrap_result(
+        SimpleNamespace(),
         AudioReferenceArtifact(
             tensors={"user_codes": torch.arange(8, dtype=torch.int64)},
             kind="personaplex_user_codes",
             token_count=1,
             frame_count=1,
         ),
-        SimpleNamespace(),
-        frame,
     )
     assert frame == {"user_codes": list(range(8))}
 
 
-def test_live_join_completes_pending_tail_without_adding_a_position():
-    raw, effective, aligned = PersonaPlexMoshiRole._complete_pending_audio_rows(
-        model_codes=torch.arange(30, 38),
-        previous_user_codes=torch.arange(10, 18),
-        current_user_codes=torch.arange(20, 28),
-        pending_from_first_frame=False,
+def test_mimi_admission_awaits_base_without_preparing_stream_state(monkeypatch):
+    role = object.__new__(PersonaPlexMimiEncoderRole)
+    role._request_stream_lock = threading.RLock()
+    role._request_streams = {}
+    role.hook = SimpleNamespace(
+        prepare_in_admission=PersonaPlexMimiEncoderHook.prepare_in_admission,
+        prepare=lambda *_args: pytest.fail("stateful prepare ran at admission"),
     )
-    assert raw.tolist() == list(range(30, 38))
-    assert effective.tolist() == list(range(30, 38))
-    assert aligned.tolist() == [20, 11, 12, 13, 14, 15, 16, 17]
-
-
-def test_live_join_preserves_initial_delayed_codebooks_for_first_pending_row():
-    raw, effective, aligned = PersonaPlexMoshiRole._complete_pending_audio_rows(
-        model_codes=torch.arange(30, 38),
-        previous_user_codes=torch.arange(10, 18),
-        current_user_codes=torch.arange(20, 28),
-        pending_from_first_frame=True,
+    member = EncoderBatchMember("frame.wav", {"stream_id": "stream-a"}, None)
+    monkeypatch.setattr(
+        BatchedEncoderRoleBase,
+        "_prepare_dynamic_batch_async",
+        AsyncMock(return_value=DynamicBatchAdmission.enqueue(member)),
     )
-    assert raw.tolist() == list(range(30, 38))
-    assert effective.tolist() == [30] + [AUDIO_INITIAL_TOKEN] * 7
-    assert aligned.tolist() == [20] + [AUDIO_INITIAL_TOKEN] * 7
+    meta = SimpleNamespace(session_id="session", gc_id="request")
+
+    admission = asyncio.run(role._prepare_dynamic_batch("encode", meta, {}))
+
+    assert admission is not None and not admission.completed
+    assert admission.input_params is member
+    assert role._request_streams[("session", "request")] == "stream-a"
 
 
-def test_first_agent_frame_is_warmup_and_successor_releases_it():
-    state = AgentDelayState()
-    assert state.push(torch.arange(8)) is None
-    sequence_no, codes = state.push(torch.arange(10, 18))
-    assert sequence_no == 0
-    assert codes.tolist() == [0, 11, 12, 13, 14, 15, 16, 17]
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_mimi_batch_preserves_owner_and_cleans_stream_tracking(monkeypatch, fails):
+    role = object.__new__(PersonaPlexMimiEncoderRole)
+    role._request_stream_lock = threading.RLock()
+    role._request_streams = {("session", "request"): "stream"}
+    batch = {"dispatch": (SimpleNamespace(session_id="session", gc_id="request"), {})}
+    owner = object()
+    async def encode(self, received, batch_rid):
+        assert received is batch and batch_rid is owner
+        if fails:
+            raise RuntimeError("compute failed")
+        return {"dispatch": {"user_codes": [0] * 8}}
+    monkeypatch.setattr(BatchedEncoderRoleBase, "_encode_dynamic_batch", encode)
+    if fails:
+        with pytest.raises(RuntimeError, match="compute failed"):
+            asyncio.run(role._encode_dynamic_batch(batch, owner))
+    else:
+        assert asyncio.run(role._encode_dynamic_batch(batch, owner))["dispatch"]["user_codes"] == [0] * 8
+    assert not role._request_streams
 
 
-def test_delay_state_owns_rows_instead_of_aliasing_transport_memory():
-    transport_slot = torch.arange(8)
-    owned = code_row(transport_slot)
-    state = AgentDelayState()
-    assert state.push(transport_slot) is None
+def test_mimi_inline_reference_keeps_ordinary_output_in_pool():
+    allocations = []
+    role = object.__new__(PersonaPlexMimiEncoderRole)
+    role.output_name = "audio_emb"
+    role.memory_manager = SimpleNamespace(
+        has_local_tmp_pool=lambda device: torch.device(device).type == "cpu",
+        create_outputs=lambda specs: [
+            allocations.append(spec["param_name"])
+            or torch.empty(spec["shape"], dtype=spec["dtype"])
+            for spec in specs
+        ],
+        wrap_output_for_return=lambda value: value,
+    )
+    result = AudioEncoderResult(
+        embedding=torch.ones(2, 3), token_count=2,
+        reference_artifact=AudioReferenceArtifact(
+            tensors={"user_codes": torch.arange(8, dtype=torch.int64)},
+            kind="personaplex_user_codes",
+        ),
+    )
+    meta = SimpleNamespace(session_id="session", gc_id="request")
 
-    # Simulate the transport pool reusing its output slot after the graph call.
-    transport_slot.fill_(777)
-    assert owned.tolist() == list(range(8))
+    frame = role._wrap_result(meta, result)
 
-    released = state.push(torch.arange(10, 18))
-    assert released is not None
-    _, codes = released
-    assert codes.tolist() == [0, 11, 12, 13, 14, 15, 16, 17]
+    assert allocations == ["audio_emb"]
+    torch.testing.assert_close(frame["audio_emb"], result.embedding)
+    assert frame["user_codes"] == list(range(8))
+
+
+
+
+
+
+
+
 
 
 def test_flush_inserts_a_real_silence_successor():
@@ -161,8 +200,7 @@ def test_sample_contract_has_two_rows_on_one_batch_position():
         "moshi_user_codes": torch.zeros(2, 8, dtype=torch.long),
         "moshi_model_codes": torch.ones(2, 8, dtype=torch.long),
         "audio_codes": torch.ones(2, 8, dtype=torch.long),
-        "history_input_embs": torch.zeros(2, 16),
-        "history_input_hash_ids": torch.zeros(2, dtype=torch.long),
+        "sequence_hash_ids": torch.zeros(2, dtype=torch.long),
     }
     validate_sample_tensors(values, batch_size=2, hidden_size=16)
     with pytest.raises(ValueError, match="moshi_user_codes"):
@@ -173,61 +211,27 @@ def test_sample_contract_has_two_rows_on_one_batch_position():
         )
 
 
-def test_mixed_session_first_frame_patch_is_row_local():
-    model = object.__new__(OmniPersonaPlexForCausalLM)
-    torch.nn.Module.__init__(model)
-    user_cb0 = torch.nn.Embedding(32, 2)
-    with torch.no_grad():
-        values = torch.arange(32, dtype=torch.float32)
-        user_cb0.weight.copy_(torch.stack((values, values * 2), dim=1))
-    object.__setattr__(
-        model,
-        "input_embeddings",
-        SimpleNamespace(audio_emb=[None] * CODEBOOKS + [user_cb0]),
-    )
-    feedback = torch.zeros(2, 2)
-    current = torch.zeros(2, CODEBOOKS, dtype=torch.long)
-    previous = torch.zeros_like(current)
-    current[:, 0] = torch.tensor([7, 10])
-    previous[:, 0] = torch.tensor([3, 1])
-    first = torch.tensor([True, False])
-
-    patched = model._patch_live_user_feedback(
-        feedback, current, previous, first
-    )
-
-    assert patched[0].tolist() == [0.0, 0.0]
-    assert patched[1].tolist() == [9.0, 18.0]
-
-
-def test_code_rows_returns_host_first_frame_predicate():
+def test_code_rows_returns_only_current_user_codes():
     batch = SimpleNamespace(
         reqs=[
             SimpleNamespace(
                 input_extra_infos={
                     "moshi_current_user_codes": [1] * CODEBOOKS,
-                    "moshi_previous_user_codes": [2] * CODEBOOKS,
-                    "moshi_first_live_frame": False,
                 }
             ),
             SimpleNamespace(
                 input_extra_infos={
                     "moshi_current_user_codes": [3] * CODEBOOKS,
-                    "moshi_previous_user_codes": [4] * CODEBOOKS,
-                    "moshi_first_live_frame": True,
                 }
             ),
         ]
     )
 
-    current, previous, first, any_first = (
+    current = (
         OmniPersonaPlexForCausalLM._code_rows(batch, torch.device("cpu"))
     )
 
     assert current.tolist() == [[1] * CODEBOOKS, [3] * CODEBOOKS]
-    assert previous.tolist() == [[2] * CODEBOOKS, [4] * CODEBOOKS]
-    assert first.tolist() == [False, True]
-    assert any_first is True
 
 
 def test_personaplex_batches_sessions_without_speculative_schedule_overlap():
@@ -235,13 +239,9 @@ def test_personaplex_batches_sessions_without_speculative_schedule_overlap():
     params = config["moshi"]["backend_params"]
 
     assert params["max_running_requests"] == 16
-    assert params["max_total_tokens"] == 2 * params["context_length"]
-    assert params["page_size"] == 64
-    assert params["history_info_page_count"] == (
-        "${OMNI_FLOW_PERSONAPLEX_HISTORY_PAGE_COUNT}"
-    )
-    start = (ROOT / "start.sh").read_text(encoding="utf-8")
-    assert 'OMNI_FLOW_PERSONAPLEX_HISTORY_PAGE_COUNT:=32768' in start
+    assert "max_total_tokens" not in params
+    assert params["page_size"] == 128
+    assert "history_info_page_count" not in params
     assert params["disable_overlap_schedule"] is True
 
 
@@ -252,37 +252,6 @@ def test_personaplex_normalizes_environment_expanded_history_page_count():
             _positive_config_int(invalid, name="history_info_page_count")
 
 
-def test_personaplex_serializes_embedding_lookups_across_sessions():
-    class Engine:
-        def __init__(self):
-            self.active = 0
-            self.maximum_active = 0
-
-        async def embedding_lookup(self, *, rid, **kwargs):
-            self.active += 1
-            self.maximum_active = max(self.maximum_active, self.active)
-            await asyncio.sleep(0)
-            await asyncio.sleep(0)
-            self.active -= 1
-            return {"rid": rid, **kwargs}
-
-    async def scenario():
-        role = object.__new__(PersonaPlexMoshiRole)
-        role._embedding_lookup_lock = asyncio.Lock()
-        role.engine = Engine()
-        results = await asyncio.gather(
-            *(
-                role._embedding_lookup(rid=f"request-{index}", input_ids_list=[[index]])
-                for index in range(8)
-            )
-        )
-        return role.engine.maximum_active, results
-
-    maximum_active, results = asyncio.run(scenario())
-    assert maximum_active == 1
-    assert [item["rid"] for item in results] == [
-        f"request-{index}" for index in range(8)
-    ]
 
 
 def test_personaplex_tmp_pool_uses_four_gib_transfer_boundaries():
@@ -290,22 +259,17 @@ def test_personaplex_tmp_pool_uses_four_gib_transfer_boundaries():
     memory = resource["resources"]["resource_groups"][0]["memory_manager"]
 
     assert memory["cpu_capacity_gb"] == 4
-    assert memory["transfer_engine_chunk_size_limit_gb"] == 4
+    assert "transfer_engine_chunk_size_limit_gb" not in memory
 
 
-def test_personaplex_concurrent_kv_offload_has_bounded_completion_headroom():
+def test_personaplex_kv_capacity_wait_keeps_physical_transfer_deadline():
     config = yaml.safe_load((ROOT / "config.yaml").read_text(encoding="utf-8"))
     resource = yaml.safe_load((ROOT / "resource.yaml").read_text(encoding="utf-8"))
-    allocation_timeout = config["moshi"]["backend_params"][
-        "kv_allocation_timeout"
-    ]
-    offload_timeout = resource["resources"]["resource_groups"][0][
+    assert "kv_allocation_timeout" not in config["moshi"]["backend_params"]
+    memory = resource["resources"]["resource_groups"][0][
         "memory_manager"
-    ]["offload_timeout_s"]
-
-    assert allocation_timeout == 60
-    assert offload_timeout == 30
-    assert allocation_timeout > offload_timeout
+    ]
+    assert "offload_timeout_s" not in memory
 
 
 def test_full_duplex_ci_declares_all_fixed16_audio_outputs():
@@ -324,6 +288,10 @@ def test_full_duplex_ci_declares_all_fixed16_audio_outputs():
     assert run["output_cardinality"] == {"text": 1, "audio": 16}
     assert "--limit \"${PERSONAPLEX_CI_FULL_DUPLEX_LIMIT:-16}\"" in run["command"]
     assert "--concurrency 8" in run["command"]
+    assert "--event-timing-v2" in run["command"]
+    score = next(e for e in run["assertions"]["evaluators"]
+                 if e["id"] == "full_duplex_bench_v1_audio_timing")
+    assert score["score_field"] == "fdb_v1_audio_timing_score"
 
 
 def test_personaplex_declares_complete_history_feedback_schema():
@@ -337,66 +305,92 @@ def test_personaplex_declares_complete_history_feedback_schema():
     }
 
     assert layout == {
-        "history_input_ids": ("int32", 1),
-        "history_input_hash_ids": ("int32", 1),
-        "history_input_embs": ("bfloat16", 4096),
+        "sequence_input_ids": ("int32", 1),
+        "sequence_hash_ids": ("int32", 1),
+        "input_embs": ("bfloat16", 4096),
     }
     assert cache["request_cache_input_names"] == [
-        "history_input_ids",
-        "history_input_embs",
+        "sequence_input_ids",
+        "input_embs",
     ]
     assert cache["request_cache_output_names"] == [
-        "history_input_ids",
-        "history_input_hash_ids",
-        "history_input_embs",
+        "sequence_input_ids",
+        "sequence_hash_ids",
     ]
     assert cache["request_cache_server_output_names"] == []
-    assert cache["request_cache_feedback_names"] == ["history_input_embs"]
+    from omni_flow.data_flow.client.protocol.sequence_schema import next_decode_input_names
+    assert "input_embs" not in next_decode_input_names(cache)
+
+
+
+def test_personaplex_exports_only_decoder_codes_and_keeps_replay_fields_in_history():
+    from omni_flow.examples.personaplex.role_impl.moshi import PersonaPlexMoshiRole
+    from omni_flow.data_flow.client.protocol.sequence_schema import next_decode_input_names
+    config = yaml.safe_load((ROOT / "config.yaml").read_text(encoding="utf-8"))
+    cache = config["moshi"]["backend_params"]["request_cache_config"]
+    from omni_flow.compute_flow.llm.llm_backend import register_history_cache_fields
+    register_history_cache_fields(cache, "bfloat16", 4096)
+    PersonaPlexMoshiRole._configure_request_cache_config(
+        None, cache, model_hidden_size=4096, model_dtype="bfloat16")
+    assert cache["request_cache_server_output_names"] == ["audio_codes"]
+    assert set(next_decode_input_names(cache)) == {
+        "moshi_user_codes", "moshi_model_codes"}
 
 
 def test_graph_is_finite_and_uses_framework_termination():
     source = (ROOT / "graph.py").read_text(encoding="utf-8")
     ast.parse(source)
     assert 'name="duplex_step"' in source
-    assert "history_info = GlobalParameters()" in source
-    assert "kv_cache = GlobalParameters(recomputable=True)" in source
+    assert "history_info = GlobalParameters()" not in source
+    assert "kv_cache = GlobalParameters()" in source
     assert "wait_outputs_or=" in source
-    assert "moshi.join_input(" in source
-    assert "prefill_len, kv_prefix_len, actual_prefill" in source
+    calls = [node for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Call)]
+    generate = next(node for node in calls if isinstance(node.func, ast.Attribute)
+                    and isinstance(node.func.value, ast.Name)
+                    and node.func.value.id == "moshi" and node.func.attr == "generate")
+    config = next(item.value for item in generate.keywords if item.arg == "config")
+    assert ast.literal_eval(config) == {"assemble_input": True}
     for removed in ("run_session", "join_step", "finish_flags_or"):
         assert removed not in source
 
 
-def test_entry_queues_same_session_frames_without_pre_cancel():
-    source = (ROOT / "entry.py").read_text(encoding="utf-8")
-    assert "cancel_pre_call: bool = False" in source
-    assert "cancel_pre_call=cancel_pre_call" in source
-    # A distributed graph wrapper can consume CancelledError while draining
-    # terminal ACKs. The old runner still needs a local epoch fence before it
-    # mutates opened/reset_pending for the newly admitted epoch.
-    assert "if work.epoch != frames.epoch:" in source
+def test_entry_native_route_preserves_explicit_subclass_and_instance_overrides():
+    from omni_flow.examples.personaplex.entry import PersonaPlexEntry
+    from omni_flow.compute_flow.entry.native_route import RustHttpRoute
+
+    assert isinstance(PersonaPlexEntry._handle_realtime, RustHttpRoute)
+    assert PersonaPlexEntry.SERIALIZE_GRAPH_CALLS is True
+    assert PersonaPlexEntry.DEFAULT_CANCEL_PRE_CALL is False
+    class CustomEntry(PersonaPlexEntry):
+        async def _handle_realtime(self, request):
+            return request
+    instance = object.__new__(CustomEntry)
+    assert instance._handle_realtime.__func__ is CustomEntry._handle_realtime
+    instance = object.__new__(PersonaPlexEntry)
+    callback = lambda request: request
+    instance._handle_realtime = callback
+    assert instance._handle_realtime is callback
 
 
-def test_entry_serializes_realtime_sessions_without_chat_or_a_service_wide_lock():
-    source = (ROOT / "entry.py").read_text(encoding="utf-8")
-    assert "_duplex_session_locks" in source
-    assert "release_global_cache" not in source
-    assert "GRAPH_HTTP_SESSION_PAGE_NAMES" not in source
-    assert "self._forget_realtime_session(session_id)" in source
-    assert "_duplex_replica_lock" not in source
-    assert "_chat_session_locks" not in source
-    assert '"/v1/chat/completions"' not in source
-    assert 'WEBUI_API = "realtime_only"' in source
+def test_entry_native_route_rejects_graph_override_instead_of_silently_bypassing_it():
+    from omni_flow.examples.personaplex.entry import PersonaPlexEntry
+    class CustomEntry(PersonaPlexEntry):
+        async def graph_call_with_cancel(self, *args, **kwargs):
+            raise AssertionError("must not bypass this business override")
+    instance = object.__new__(CustomEntry)
+    with pytest.raises(TypeError, match="cannot preserve Python override graph_call_with_cancel"):
+        instance._handle_realtime
 
 
 def test_roles_reuse_native_compute_flow_backends():
-    moshi = (ROOT / "role_impl" / "moshi.py").read_text(encoding="utf-8")
-    decoder = (ROOT / "role_impl" / "decoder.py").read_text(encoding="utf-8")
     resource = (ROOT / "resource.yaml").read_text(encoding="utf-8")
-    encoder = (ROOT / "role_impl" / "encoder.py").read_text(encoding="utf-8")
-    assert "class PersonaPlexMoshiRole(SglangBackend):" in moshi
-    assert "class PersonaPlexMimiDecoderRole(TtsAudioDecoderRole):" in decoder
-    assert "class PersonaPlexMimiEncoderRole(BatchedAudioEncoderRole):" in encoder
+    from omni_flow.compute_flow.llm.llm_backend import SglangBackend
+    assert issubclass(PersonaPlexMoshiRole, SglangBackend)
+    from omni_flow.compute_flow.decoder.audio_decoder.omni_role import TtsAudioDecoderRole
+    from omni_flow.compute_flow.encoder.audio_encoder.role import BatchedAudioEncoderRole
+    from omni_flow.examples.personaplex.role_impl.decoder import PersonaPlexMimiDecoderRole
+    assert issubclass(PersonaPlexMimiDecoderRole, TtsAudioDecoderRole)
+    assert issubclass(PersonaPlexMimiEncoderRole, BatchedAudioEncoderRole)
     assert "role_impl.encoder.PersonaPlexMimiEncoderRole" in resource
 
 
@@ -428,18 +422,28 @@ def test_local_model_package_owns_temporal_depformer_and_feedback():
         "USER_CODES_KEY",
         "MODEL_CODES_KEY",
         "AUDIO_CODES_KEY",
-        "HISTORY_INPUT_EMBS_KEY",
+        "SEQUENCE_INPUT_EMBS_KEY",
     ):
         assert field in source
 
 
-def test_realtime_entry_has_independent_capture_and_graph_worker():
-    source = (ROOT / "entry.py").read_text(encoding="utf-8")
-    assert '"/v1/realtime"' in source
-    assert "OrderedRealtimeGraphQueue(" in source
-    assert "PcmFrameBuffer(" in source
-    assert "RealtimeJsonWriter(" in source
-    assert '"response.cancel"' in source
+def test_realtime_entry_mounts_explicit_native_policy(monkeypatch):
+    from omni_flow.examples.personaplex.entry import PersonaPlexEntry
+    entry = object.__new__(PersonaPlexEntry)
+    bindings, routes = [], []
+    native = SimpleNamespace(require_native_framework=lambda: None)
+    def bind(implementation, config, *, graph_names):
+        bindings.append((implementation, config, graph_names))
+        return native
+    entry.bind_rust_implementation = bind
+    monkeypatch.setattr(EntryImpl, "mount_webui_http", lambda *args, **kwargs: None)
+    server = SimpleNamespace(register_route=lambda *args: routes.append(args))
+    entry.mount_webui_http(server)
+    entry.mount_webui_http(server)
+    assert bindings == [("personaplex.realtime.v1", None, ("duplex_step",))]
+    assert routes == [("GET", "/v1/realtime", native)] * 2
+    # Real socket tests in test_realtime_backpressure verify heartbeat during
+    # active compute, ordered frames, cancellation and physical completion.
 
 
 def test_example_has_no_other_omni_runtime_or_hub_download_imports():
@@ -494,7 +498,7 @@ def test_webui_catalog_marks_personaplex_as_realtime_only():
         service_id="personaplex-local",
         base_url="http://127.0.0.1:8181",
         source="http://127.0.0.1:8181/webui/config",
-        extra={"_entry_managed": True, "_entry_api": "realtime_only"},
+        extra={"_entry_managed": True, "_entry_api": "openai_realtime"},
     )
     assert _is_realtime_only_service(service)
 
@@ -505,6 +509,107 @@ def test_original_moshiko_checkpoint_does_not_require_voice_bundle(tmp_path):
     (tmp_path / "tokenizer_spm_32k_3.model").touch()
     assert optional_voice_embeddings(str(tmp_path), "NATF2.pt") is None
     ids = prefill_placeholder_ids(
-        str(tmp_path), "NATF2.pt", "", prompt_token_ids=[10, 11]
+        str(tmp_path), "NATF2.pt", prompt_token_ids=[10, 11]
     )
     assert len(ids) == 1
+
+
+@pytest.mark.parametrize("batch_size", [1, 3, 8, 16])
+def test_depformer_capture_covers_partial_streaming_batches(monkeypatch, batch_size):
+    from omni_flow.compute_flow.decoder import DepthTransformerBucket
+
+    captured = []
+    model = SimpleNamespace(
+        enable_depformer_cuda_graph=True,
+        config=SimpleNamespace(hidden_size=4),
+        depformer=torch.nn.Linear(4, 4),
+        depformer_graph_runner=SimpleNamespace(
+            capture=lambda bucket, inputs, forward: captured.append((bucket, inputs))
+        ),
+    )
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    batch = SimpleNamespace(batch_size=batch_size, request_cache_input={"embs": torch.ones(batch_size, 4)})
+    OmniPersonaPlexForCausalLM.capture_one_decode(model, batch, None)
+    assert captured[0][0] == DepthTransformerBucket("personaplex", "audio", batch_size)
+    assert captured[0][1]["hidden"].shape == (batch_size, 1, 4)
+    assert captured[0][1]["text_token"].shape == (batch_size,)
+    assert not batch.request_cache_input["embs"].any()
+
+
+def test_depformer_sample_normalizes_native_sampler_dtype_without_changing_output():
+    from omni_flow.compute_flow.decoder import DepthTransformerBucket
+
+    batch_size = 3
+    parameter = torch.nn.Parameter(torch.zeros(4, 4))
+    seen = []
+
+    def depformer(text, hidden):
+        assert text.dtype == torch.int64
+        return torch.zeros(batch_size, 8, dtype=torch.long)
+
+    def run(bucket, inputs, forward):
+        assert bucket == DepthTransformerBucket("personaplex", "audio", batch_size)
+        # These are the tensor signatures captured by capture_one_decode.
+        assert inputs["text_token"].dtype == torch.int64
+        assert inputs["hidden"].dtype == parameter.dtype
+        seen.append(inputs["text_token"].clone())
+        return forward(inputs)
+
+    model = SimpleNamespace(
+        depformer=depformer,
+        depformer_graph_runner=SimpleNamespace(run=run),
+        _code_rows=lambda batch, device: torch.zeros(batch_size, 8, dtype=torch.long),
+        input_embeddings=lambda codes: pytest.fail("sample must only emit codes"),
+    )
+    for dtype in (torch.int64, torch.int32, torch.int64):
+        tokens = torch.arange(batch_size, dtype=dtype)
+        result, outputs = OmniPersonaPlexForCausalLM.sample(
+            model, SimpleNamespace(), lambda *args: tokens,
+            SimpleNamespace(hidden_states=torch.zeros(batch_size, 4)),
+        )
+        assert "input_embs" not in outputs
+        assert result.dtype == dtype
+        assert torch.equal(result, tokens)
+    assert len(seen) == 3
+
+
+
+
+
+def test_completed_multiframe_history_replay_does_not_apply_current_frame_patch(monkeypatch):
+    from omni_flow.examples.personaplex.role_impl.modeling.personaplex import LlamaForCausalLM
+    model = object.__new__(OmniPersonaPlexForCausalLM)
+    torch.nn.Module.__init__(model)
+    def fail_patch(*args):
+        pytest.fail('completed historical rows must not depend on the current frame codes')
+    model._code_rows = fail_patch
+    monkeypatch.setattr(LlamaForCausalLM, 'forward', lambda self, ids, positions, batch, *, input_embeds: input_embeds)
+    stored = torch.arange(24.).reshape(6, 4)
+    codes = torch.arange(48).reshape(6, 8)
+    codes[0] = -1  # Continuous prompt, followed by five audio positions.
+    seen = []
+    def embed(stack):
+        seen.append(stack.clone())
+        return stack.sum(dim=1, keepdim=True).expand(-1, 1, 4).float()
+    model.input_embeddings = embed
+    batch = SimpleNamespace(request_cache_input={'input_embs': stored,
+        'moshi_model_codes': codes, 'moshi_user_codes': codes + 1},
+        reqs=[SimpleNamespace(input_extra_infos={'moshi_current_user_codes': [99]*8})])
+    result = model.forward(torch.arange(6), torch.arange(6), batch)
+    torch.testing.assert_close(result[0], stored[0])
+    expected = torch.arange(6) + codes.sum(1) + (codes + 1).sum(1)
+    torch.testing.assert_close(result[1:], expected[1:, None].expand(-1, 4).float())
+    assert len(seen) == 1
+
+
+@pytest.mark.parametrize('sample_embedding', [False, True])
+def test_history_bootstrap_preserves_declared_model_outputs(sample_embedding):
+    from omni_flow.compute_flow.llm.llm_backend import register_history_cache_fields
+    from omni_flow.data_flow.client.protocol.sequence_schema import next_decode_input_names
+    config = {'request_cache_output_names': ['input_embs'] if sample_embedding else []}
+    for _ in range(2):
+        register_history_cache_fields(config, 'bfloat16', 16)
+    assert config['request_cache_output_names'].count('sequence_input_ids') == 1
+    assert config['request_cache_output_names'].count('sequence_hash_ids') == 1
+    assert ('input_embs' in next_decode_input_names(config)) is sample_embedding
+    assert len(config['request_cache_name_dtype_dim']) == 3

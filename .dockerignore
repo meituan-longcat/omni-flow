@@ -1,0 +1,29 @@
+# Local CI outputs and source-control metadata are not runtime inputs.
+artifacts/
+.git
+**/.git
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/.coverage
+**/.coverage.*
+**/htmlcov
+**/.venv
+**/.venvs
+**/.runtime
+**/.venv-*
+**/venv
+**/.tox
+**/.nox
+**/*.egg-info
+# Rebuild Rust extensions using the image's Python and system libraries.
+**/target
+# Keep tracked model configs, CI fixtures, baseline media and installer wheels.
+
+# Build host-native artifacts inside the image against its Torch/CUDA ABI.
+**/*.so
+
+# The image fetches its pinned SGLang source once and links the app to it.
+sglang/

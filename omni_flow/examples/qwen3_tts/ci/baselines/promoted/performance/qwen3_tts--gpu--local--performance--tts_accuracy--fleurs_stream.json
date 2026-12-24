@@ -1,0 +1,244 @@
+{
+  "baseline_key": "qwen3_tts--gpu--local--performance--tts_accuracy--fleurs_stream",
+  "dimensions": {
+    "datasets": {
+      "fleurs_en_zh": {
+        "checksum": null,
+        "content_files": {
+          "data/cmn_hans_cn/audio/test.tar.gz": "sha256:09d19ad18f5d7e91076880807e866cd16abd924c7052b55f71cdae91714fc166",
+          "data/cmn_hans_cn/test.tsv": "sha256:5734461648f816181d7dab5fc79204b18c4b9bc2cd5138225b25c72d18385d21",
+          "data/en_us/audio/test.tar.gz": "sha256:d9c2e37b41aacd41bc283554a0a82b5476b36887049774ecb2819dcaaa55a356",
+          "data/en_us/test.tsv": "sha256:74c046239374deeb60fa63f258f907388093a32bcaa3140965f70ef05c79f7ca"
+        },
+        "limit": 128,
+        "receipt": null,
+        "revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/mllminfer-hub/omni-flow/benchmark/FLEURS-en-zh"
+      }
+    },
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 1,
+        "cuda_version": "12.9",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "qwen3_tts",
+    "model_revision": "0c0e3051f131929182e2c023b9537f8b1c68adfe",
+    "platform": "gpu",
+    "run_ids": [
+      "fleurs_stream"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 8,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "tts_accuracy",
+    "timing_identity": {
+      "fleurs_stream": "rust-client-send-to-drain-v1"
+    },
+    "topology": "local",
+    "variant": "local",
+    "workload_profile": "release"
+  },
+  "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+  "kind": "performance",
+  "metadata": {
+    "hardware": [
+      {
+        "attributes": {
+          "accelerator_count": "1",
+          "accelerator_model": "NVIDIA H20-3e",
+          "accelerator_type": "gpu",
+          "cuda_version": "12.9",
+          "device_ids": "0",
+          "driver_version": "550.127.08",
+          "machine_id": "local-h20",
+          "pd": "supported",
+          "pool": "multimodal"
+        },
+        "host": "127.0.0.1",
+        "node": "service"
+      }
+    ],
+    "run_id": "fleurs_stream",
+    "run_instance_ids": [
+      "tts_accuracy.fleurs_stream.001"
+    ]
+  },
+  "metric_policies": {
+    "audio_chunks": {
+      "direction": "neutral",
+      "required": true,
+      "statistic": "p50"
+    },
+    "audio_duration_s": {
+      "direction": "neutral",
+      "required": true,
+      "statistic": "p50"
+    },
+    "audio_rtf": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    },
+    "audio_throughput_s_per_s": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "p50"
+    },
+    "e2e_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    },
+    "inter_chunk_gap_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    },
+    "inter_chunk_jitter_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    },
+    "request_duration_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    },
+    "request_throughput_rps": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "p50"
+    }
+  },
+  "metrics": {
+    "audio_chunks": {
+      "count": 348,
+      "max": 36.0,
+      "mean": 11.617816091954023,
+      "min": 4.0,
+      "p50": 11.0,
+      "p95": 19.0,
+      "p99": 29.0,
+      "total": 4043.0,
+      "unit": "chunks"
+    },
+    "audio_duration_s": {
+      "count": 348,
+      "max": 32.24,
+      "mean": 10.855172413793102,
+      "min": 3.92,
+      "p50": 10.2,
+      "p95": 17.84,
+      "p99": 26.54159999999998,
+      "total": 3777.6,
+      "unit": "s"
+    },
+    "audio_rtf": {
+      "count": 348,
+      "max": 0.22122009795918365,
+      "mean": 0.19288572761094225,
+      "min": 0.17768355077160491,
+      "p50": 0.19235640223488013,
+      "p95": 0.20172095244735663,
+      "p99": 0.20982733285015812,
+      "total": 67.1242332086079,
+      "unit": "x"
+    },
+    "audio_throughput_s_per_s": {
+      "count": 1,
+      "max": 20.84194595628115,
+      "mean": 20.84194595628115,
+      "min": 20.84194595628115,
+      "p50": 20.84194595628115,
+      "p95": 20.84194595628115,
+      "p99": 20.84194595628115,
+      "value": 20.84194595628115
+    },
+    "e2e_ms": {
+      "count": 348,
+      "max": 5944.59054,
+      "mean": 2077.122420077586,
+      "min": 857.943023,
+      "p50": 1956.1945245000002,
+      "p95": 3330.708810099999,
+      "p99": 4893.9072974799965,
+      "total": 722838.602187,
+      "unit": "ms"
+    },
+    "inter_chunk_gap_ms": {
+      "count": 348,
+      "max": 428.110361,
+      "mean": 379.85830457758624,
+      "min": 322.459674,
+      "p50": 377.549858,
+      "p95": 407.92384745,
+      "p99": 418.49028977999996,
+      "total": 132190.689993,
+      "unit": "ms"
+    },
+    "inter_chunk_jitter_ms": {
+      "count": 348,
+      "max": 178.93692480863538,
+      "mean": 163.00899101210038,
+      "min": 123.01823080167033,
+      "p50": 164.021586433388,
+      "p95": 175.21044343447954,
+      "p99": 178.53654286061726,
+      "total": 56727.12887221093,
+      "unit": "ms"
+    },
+    "request_duration_ms": {
+      "count": 348,
+      "max": 5944.59054,
+      "mean": 2077.122420077586,
+      "min": 857.943023,
+      "p50": 1956.1945245000002,
+      "p95": 3330.708810099999,
+      "p99": 4893.9072974799965,
+      "unit": "ms"
+    },
+    "request_throughput_rps": {
+      "count": 1,
+      "max": 1.9200013746256461,
+      "mean": 1.9200013746256461,
+      "min": 1.9200013746256461,
+      "p50": 1.9200013746256461,
+      "p95": 1.9200013746256461,
+      "p99": 1.9200013746256461,
+      "value": 1.9200013746256461
+    }
+  },
+  "schema_version": "2.0"
+}

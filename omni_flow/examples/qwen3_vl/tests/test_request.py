@@ -1,3 +1,5 @@
+import io
+import json
 from pathlib import Path
 
 import pytest
@@ -6,7 +8,7 @@ from omni_flow.examples.qwen3_vl.request import (
     build_request,
     normalize_image_location,
     normalize_media_location,
-    post_stream,
+    post_completion,
 )
 
 
@@ -14,7 +16,6 @@ def test_local_launcher_allows_the_deferred_judge_port_override():
     example_root = Path(__file__).resolve().parents[1]
     launcher = (example_root / "start.sh").read_text(encoding="utf-8")
     resource = (example_root / "resource.yaml").read_text(encoding="utf-8")
-
     assert 'OMNI_FLOW_VL_HTTP_PORT="${OMNI_FLOW_VL_HTTP_PORT:-8181}"' in launcher
     assert "OMNI_FLOW_VL_HTTP_PORT: ${OMNI_FLOW_VL_HTTP_PORT}" in resource
 
@@ -26,19 +27,19 @@ def test_normalize_remote_image_url_is_unchanged():
 
 def test_normalize_local_image_path_to_file_uri(tmp_path: Path):
     image = tmp_path / "image.png"
-    image.write_bytes(b"not decoded by the request builder")
+    image.write_bytes(b"fixture")
     assert normalize_image_location(str(image)) == image.resolve().as_uri()
 
 
 def test_normalize_local_video_keeps_absolute_path(tmp_path: Path):
     video = tmp_path / "motion.mp4"
-    video.write_bytes(b"not decoded by the request builder")
+    video.write_bytes(b"fixture")
     assert normalize_media_location(str(video), modality="video") == str(
         video.resolve()
     )
 
 
-def test_build_request_uses_openai_image_content_and_graph_envelope():
+def test_build_request_is_openai_chat_completions():
     payload = build_request(
         image="https://example.com/image.png",
         prompt="what is this?",
@@ -48,18 +49,22 @@ def test_build_request_uses_openai_image_content_and_graph_envelope():
         temperature=0.0,
         top_p=1.0,
         top_k=1,
+        stream=True,
     )
-    assert payload["name"] == "send_request"
-    assert payload["meta"]["session_id"] == "session-1"
-    request = payload["input_params"]["input_request"]
-    assert request["messages"][0]["content"][0] == {
+    assert payload["model"] == "qwen3-vl"
+    assert payload["messages"][0]["content"][0] == {
         "type": "image_url",
         "image_url": {"url": "https://example.com/image.png"},
     }
-    assert request["sampling_params"]["max_new_tokens"] == 64
+    assert payload["max_tokens"] == 64
+    assert payload["stream"] is True
+    assert payload["metadata"] == {"session_id": "session-1"}
+    assert payload["extra_body"] == {"top_k": 1, "timeout": 30}
+    assert "name" not in payload
+    assert "input_params" not in payload
 
 
-def test_build_request_uses_openai_video_content_and_rejects_ambiguous_media():
+def test_build_request_supports_video_and_rejects_ambiguous_media():
     payload = build_request(
         video="/tmp/synthetic-motion.mp4",
         prompt="which way?",
@@ -70,7 +75,7 @@ def test_build_request_uses_openai_video_content_and_rejects_ambiguous_media():
         top_p=1.0,
         top_k=1,
     )
-    assert payload["input_params"]["input_request"]["messages"][0]["content"][0] == {
+    assert payload["messages"][0]["content"][0] == {
         "type": "video_url",
         "video_url": {"url": "/tmp/synthetic-motion.mp4"},
     }
@@ -79,7 +84,7 @@ def test_build_request_uses_openai_video_content_and_rejects_ambiguous_media():
             image="image.png",
             video="video.mp4",
             prompt="invalid",
-            session_id="session-invalid",
+            session_id="bad",
             timeout=30,
             max_new_tokens=32,
             temperature=0.0,
@@ -88,100 +93,67 @@ def test_build_request_uses_openai_video_content_and_rejects_ambiguous_media():
         )
 
 
-def test_smoke_request_rejects_empty_finish(monkeypatch):
-    class Response:
-        def __enter__(self):
-            return iter([
-                b'{"kind":"finish","data":{"full_output_text":""}}\n'
-            ])
+class _Response:
+    def __init__(self, body: bytes):
+        self._body = io.BytesIO(body)
 
-        def __exit__(self, *_args):
-            return False
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        return False
+
+    def __iter__(self):
+        return iter(self._body)
+
+    def read(self, *args):
+        return self._body.read(*args)
+
+
+def test_post_completion_reads_standard_nonstream_response(monkeypatch):
+    body = json.dumps(
+        {"choices": [{"message": {"role": "assistant", "content": "a beach"}}]}
+    ).encode()
+    monkeypatch.setattr(
+        "omni_flow.examples.qwen3_vl.request.open_response",
+        lambda *_args, **_kwargs: _Response(body),
+    )
+    assert post_completion(
+        "http://127.0.0.1:8181/v1/chat/completions",
+        {"stream": False},
+        timeout=1,
+        raw=False,
+        require_output=True,
+    ) == "a beach"
+
+
+def test_post_completion_reads_standard_sse_and_requires_done(monkeypatch):
+    stream = (
+        b'data: {"choices":[{"delta":{"content":"a "},"finish_reason":null}]}\n\n'
+        b'data: {"choices":[{"delta":{"content":"beach"},"finish_reason":null}]}\n\n'
+        b'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n'
+        b'data: [DONE]\n\n'
+    )
+    monkeypatch.setattr(
+        "omni_flow.examples.qwen3_vl.request.open_response",
+        lambda *_args, **_kwargs: _Response(stream),
+    )
+    assert post_completion(
+        "http://127.0.0.1:8181/v1/chat/completions",
+        {"stream": True},
+        timeout=1,
+        raw=False,
+        require_output=True,
+    ) == "a beach"
 
     monkeypatch.setattr(
-        "omni_flow.examples.qwen3_vl.request.urllib.request.urlopen",
-        lambda *_args, **_kwargs: Response(),
+        "omni_flow.examples.qwen3_vl.request.open_response",
+        lambda *_args, **_kwargs: _Response(stream.split(b"data: [DONE]")[0]),
     )
-
-    with pytest.raises(RuntimeError, match="without generated text"):
-        post_stream(
-            "http://127.0.0.1:8181/request",
-            {},
+    with pytest.raises(RuntimeError, match=r"\[DONE\]"):
+        post_completion(
+            "http://127.0.0.1:8181/v1/chat/completions",
+            {"stream": True},
             timeout=1,
             raw=True,
-            require_output=True,
         )
-
-
-def test_smoke_request_rejects_early_eof_after_wait(monkeypatch):
-    class Response:
-        def __enter__(self):
-            return iter([b'{"kind":"wait","data":{"output_text":"partial"}}\n'])
-
-        def __exit__(self, *_args):
-            return False
-
-    monkeypatch.setattr(
-        "omni_flow.examples.qwen3_vl.request.urllib.request.urlopen",
-        lambda *_args, **_kwargs: Response(),
-    )
-    with pytest.raises(RuntimeError, match="exactly one finish"):
-        post_stream(
-            "http://127.0.0.1:8181/request",
-            {},
-            timeout=1,
-            raw=False,
-            require_output=True,
-        )
-
-
-def test_smoke_request_rejects_error_and_post_finish_frames(monkeypatch):
-    class ErrorResponse:
-        def __enter__(self):
-            return iter([b'{"kind":"error","data":{"message":"decode failed"}}\n'])
-
-        def __exit__(self, *_args):
-            return False
-
-    monkeypatch.setattr(
-        "omni_flow.examples.qwen3_vl.request.urllib.request.urlopen",
-        lambda *_args, **_kwargs: ErrorResponse(),
-    )
-    with pytest.raises(RuntimeError, match="decode failed"):
-        post_stream("http://127.0.0.1:8181/request", {}, timeout=1, raw=True)
-
-    class TrailingResponse:
-        def __enter__(self):
-            return iter([
-                b'{"kind":"finish","data":{"full_output_text":"ok"}}\n',
-                b'{"kind":"ack","data":{}}\n',
-            ])
-
-        def __exit__(self, *_args):
-            return False
-
-    monkeypatch.setattr(
-        "omni_flow.examples.qwen3_vl.request.urllib.request.urlopen",
-        lambda *_args, **_kwargs: TrailingResponse(),
-    )
-    with pytest.raises(RuntimeError, match="must terminate"):
-        post_stream("http://127.0.0.1:8181/request", {}, timeout=1, raw=True)
-
-
-def test_smoke_request_rejects_non_object_wait_data(monkeypatch):
-    class Response:
-        def __enter__(self):
-            return iter([
-                b'{"kind":"wait","data":[]}\n',
-                b'{"kind":"finish","data":{"full_output_text":"fake"}}\n',
-            ])
-
-        def __exit__(self, *_args):
-            return False
-
-    monkeypatch.setattr(
-        "omni_flow.examples.qwen3_vl.request.urllib.request.urlopen",
-        lambda *_args, **_kwargs: Response(),
-    )
-    with pytest.raises(RuntimeError, match="non-object data"):
-        post_stream("http://127.0.0.1:8181/request", {}, timeout=1, raw=True)

@@ -1,0 +1,24 @@
+resources:
+  ray:
+    address: local
+    local_num_cpus: 8
+    object_store_memory_bytes: 134217728
+    connect_existing: false
+  resource_groups:
+    - name: minimal_control_flow
+      cpu_affinity: {enabled: false}
+      memory_manager:
+        hbm_capacity_gb: []
+        cpu_capacity_gb: 0
+        global_params_namespace: minimal-control-flow
+      roles:
+        - name: worker
+          role_class: benchmark.control_flow.roles.ConstantRole
+          resource: {replicas: 1, cpu: 2}
+        - name: entry
+          role_class: benchmark.control_flow.roles.Entry
+          resource: {replicas: 1, cpu: 2}
+          ray_actor_options:
+            env_vars:
+              OMNI_FLOW_ENTRY_HOST: "127.0.0.1"
+              OMNI_FLOW_ENTRY_PORT: "${MINIMAL_GRAPH_HTTP_PORT}"

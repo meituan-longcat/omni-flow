@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import torch
 from PIL import Image
 
@@ -91,3 +93,47 @@ def test_resampler_position_cache_reuses_sufficient_table():
     original = _sincos_2d(16, 4, 5)
 
     assert _expand_sincos_2d(original, 16, 3, 5) is original
+
+
+def test_audio_compile_warmup_reuses_real_encoder_layout_and_batches():
+    from omni_flow.compute_flow.encoder.audio_encoder.role import BatchedAudioEncoderRole
+    from omni_flow.examples.minicpmo_4_5.role_impl.modeling.encoders import MiniCPMWhisperEncoder
+
+    config = SimpleNamespace(
+        d_model=8, num_mel_bins=4, max_source_positions=64, encoder_layers=1,
+        encoder_attention_heads=2, encoder_ffn_dim=16, activation_function="gelu",
+    )
+    tower = MiniCPMWhisperEncoder(config, device="cpu", dtype=torch.float32).eval()
+    for parameter in tower.parameters():
+        torch.nn.init.normal_(parameter, std=0.03)
+    tower.requires_grad_(False)
+    hook = SimpleNamespace(apm=tower, audio_config=config, config={"compile_transformer_tokens": 11})
+    graphs = []
+
+    def backend(graph, _inputs):
+        graphs.append(graph)
+        return graph.forward
+
+    role = SimpleNamespace(
+        device=torch.device("cpu"),
+        hook=SimpleNamespace(compile_specs=lambda: encoders.MiniCPMO45AudioEncoderHook.compile_specs(hook)),
+    )
+    eager = tower.forward_transformer
+    with torch.enable_grad():
+        BatchedAudioEncoderRole._initialize_compile_runtime(
+            role, {"enabled": True, "backend": backend, "dynamic": True, "fallback_to_eager": False}, {},
+        )
+    warmed_graphs = len(graphs)
+    assert warmed_graphs > 0
+    with torch.inference_mode():
+        for batch, feature_frames in ((1, 21), (2, 21), (3, 25)):
+            features = torch.randn(batch, 4, feature_frames)
+            tokens = (feature_frames + 1) // 2
+            mask = torch.zeros(batch, 1, tokens, tokens)
+            actual = tower(features, mask)
+            compiled = tower._transformer
+            tower.install_transformer(eager)
+            expected = tower(features, mask)
+            tower.install_transformer(compiled)
+            torch.testing.assert_close(actual, expected)
+            assert len(graphs) == warmed_graphs, "first request recompiled after startup warmup"

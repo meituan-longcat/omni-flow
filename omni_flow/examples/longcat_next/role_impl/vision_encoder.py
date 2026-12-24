@@ -93,7 +93,7 @@ class LongcatNextVisionEncoderHook(VisionEncoderHook):
         if not os.path.isfile(os.path.join(config_path, "config.json")):
             config_path = self.model_path
         hf_config = OmniConfig.from_pretrained(config_path)
-        tp_context = TensorParallelContext.from_torch_distributed()
+        tp_context = self.model_parallel_context
         attention_backend = str(self.config.get("attention_backend", "sdpa"))
 
         def prepare(model):

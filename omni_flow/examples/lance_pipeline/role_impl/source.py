@@ -86,34 +86,37 @@ def request_payload(
 
 
 def _materialize_data_uri_media(request: Mapping[str, Any]):
-    """Give Lance's path-only dataset a short-lived file for data URIs."""
-
+    """Give the path-only dataset scratch files for bytes and data URIs."""
     normalized = dict(request)
     temporary_paths = []
-    for key, default_suffix in (("image", ".png"), ("video", ".mp4")):
-        value = normalized.get(key)
-        if not isinstance(value, str) or not value.startswith("data:"):
-            continue
-        header, separator, encoded = value.partition(",")
-        if not separator or ";base64" not in header:
-            raise ValueError(f"Lance {key} data URI must be base64 encoded")
-        mime = header[5:].split(";", 1)[0].lower()
-        suffix = {
-            "image/jpeg": ".jpg",
-            "image/png": ".png",
-            "image/webp": ".webp",
-            "video/mp4": ".mp4",
-        }.get(mime, default_suffix)
-        try:
-            payload = base64.b64decode(encoded, validate=True)
-        except ValueError as exc:
-            raise ValueError(f"Lance {key} data URI contains invalid base64") from exc
-        stream = tempfile.NamedTemporaryFile(suffix=suffix, delete=False)
-        with stream:
-            stream.write(payload)
-        normalized[key] = stream.name
-        temporary_paths.append(Path(stream.name))
-    return normalized, temporary_paths
+    try:
+        for key, default_suffix in (("image", ".png"), ("video", ".mp4")):
+            value = normalized.get(key)
+            suffix = default_suffix
+            if isinstance(value, (bytes, bytearray, memoryview)):
+                payload = value
+            elif isinstance(value, str) and value.startswith("data:"):
+                header, separator, encoded = value.partition(",")
+                if not separator or ";base64" not in header:
+                    raise ValueError(f"Lance {key} data URI must be base64 encoded")
+                mime = header[5:].split(";", 1)[0].lower()
+                suffix = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "video/mp4": ".mp4"}.get(mime, default_suffix)
+                try:
+                    payload = base64.b64decode(encoded, validate=True)
+                except ValueError as exc:
+                    raise ValueError(f"Lance {key} data URI contains invalid base64") from exc
+            else:
+                continue
+            stream = tempfile.NamedTemporaryFile(suffix=suffix, delete=False)
+            temporary_paths.append(Path(stream.name))
+            with stream:
+                stream.write(payload)
+            normalized[key] = stream.name
+        return normalized, temporary_paths
+    except BaseException:
+        for path in temporary_paths:
+            path.unlink(missing_ok=True)
+        raise
 
 
 def _message_content(messages):
@@ -274,9 +277,10 @@ def build_request_batch(
     )
 
     request, temporary_media = _materialize_data_uri_media(request)
-    model_args, data_args, inference_args = build_arguments(model_path, request, config)
-    prompt_path = _write_prompt(request, str(request["_normalized_task"]))
+    prompt_path = None
     try:
+        model_args, data_args, inference_args = build_arguments(model_path, request, config)
+        prompt_path = _write_prompt(request, str(request["_normalized_task"]))
         dataset_config = DataConfig.from_yaml(prompt_path)
         dataset_config.vit_patch_size = model_args.vit_patch_size
         dataset_config.vit_patch_size_temporal = model_args.vit_patch_size_temporal
@@ -310,7 +314,8 @@ def build_request_batch(
         )
         return simple_custom_collate([dataset[0]]).to_dict(), model_args, inference_args
     finally:
-        Path(prompt_path).unlink(missing_ok=True)
+        if prompt_path is not None:
+            Path(prompt_path).unlink(missing_ok=True)
         for path in temporary_media:
             path.unlink(missing_ok=True)
 

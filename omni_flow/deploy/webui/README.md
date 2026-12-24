@@ -4,7 +4,7 @@ A single-page UI that connects to one OmniFlow Entry. The Entry URL defaults
 to `http://127.0.0.1:8181` and can be changed from the page.
 
 ```
-browser ──▶ WebUI GET /api/entry?entry_url=…
+browser ──▶ WebUI POST /api/entry {"entry_url": "…"}
               │
               ├── poll Entry /health
               ├── load Entry /webui/config after it starts
@@ -125,13 +125,16 @@ one. It also supports `--status`, `--stop`, and `--foreground`.
 - optional `webui/model.yaml` loading and strict schema validation
 - `mount_webui_http()` for Entries that create their HTTP server manually
 
-The default Entry API is OpenAI Chat Completions. ASR examples inherit the same `EntryImpl`, select the default graph NDJSON hooks,
-and declare `asr_ndjson` to the WebUI at runtime. This transport detail is not
-stored in `model.yaml`.
+`EntryImpl` resolves its UI config in order: `WEBUI_CONFIG_PATH` class attribute → `OMNI_FLOW_WEBUI_CONFIG` env var → `<concrete entry.py dir>/webui/model.yaml`. Malformed files fail Entry startup; missing files are optional (returning 404 on `/webui/config`). After a successful fetch, WebUI caches the catalog and polls only `/health` (retrying `/webui/config` while Entry is absent); switching the Entry URL clears cached catalog and session bindings.
+
+The default Entry API is OpenAI Chat Completions. ASR examples inherit the same
+`EntryImpl` and declare `openai_audio_transcriptions` to the WebUI at runtime.
+Model capabilities remain stored in `model.yaml`.
 
 ## WebUI API
 
-- `GET /api/entry?entry_url=...` — read/change the active Entry URL (POST/PUT remain compatible)
+- `GET /api/entry` — read-only discovery of the active Entry URL and runtime policy (`GET /api/entry?entry_url=...` returns `405`)
+- `POST /api/entry`, `PUT /api/entry` — validate and switch the active Entry URL within the startup allowlist
 - `GET /api/catalog` — cached config obtained from the Entry
 - `GET /api/catalog/status` — current Entry health
 - `GET /api/models`, `GET /v1/models` — active Entry model list
@@ -147,9 +150,20 @@ stored in `model.yaml`.
 - `GET /api/timeline` — proxy the connected Entry's `/timeline` report
 - `GET /api/timeline/request` — list/load retained request timelines
 - `POST /api/timeline/profile` — start/stop timeline profiling
-- `GET /api/function-traces` — list local per-process Chrome Trace files
-- `GET /api/function-traces/{trace_id}` — merge/view/download a function trace
-- `GET|POST /api/function-traces/capture` — inspect/arm the next-request capture
+- `GET /api/resources` — proxy Entry `/resources/snapshot` (`resources/v1` topology, load, KV utilization, capabilities)
+- `POST /api/resources/convert` — submit dynamic role conversion plan to Entry `/resources/convert`
+- `GET /api/resources/operations`, `POST /api/resources/operations/control` — inspect and control (`force_teardown` / `abort`) active conversions
+- `GET|POST /api/resources/scheduling` — read/update live cluster scheduling & cache-affinity balance settings
+- `GET|POST /api/resources/cluster-policy` — read/update cluster allocation mode (`manual` / `ratio_auto`), grace window, and group quotas
+
+All proxy routes strictly validate origins (`http`/`https`, canonical host, valid port, no path/query/fragment/credentials), constrain timeline/resource/profiler proxies to their fixed Entry paths, disable redirects by default, and enforce the startup-configured allowlist (`OMNI_WEBUI_PROXY_ALLOWED_HOSTS`, never dynamically widened by runtime Entry switches).
+
+## Security & developer configuration
+
+- `OMNI_WEBUI_PROXY_ALLOWED_HOSTS`: comma-separated startup allowlist (defaults to `127.0.0.1,localhost,::1` plus the `OMNI_BACKEND_URL` host). Supports exact hosts/IPs, `host:port`, `[ipv6]:port`, CIDR ranges (e.g. `10.20.0.0/16`), wildcard domain suffixes (`*.dev.internal`), and `*` (which still blocks cloud metadata / link-local ranges).
+- `OMNI_WEBUI_ENTRY_ALLOWED_HOSTS`: optional narrower allowlist applied to `POST`/`PUT /api/entry` (intersected with `OMNI_WEBUI_PROXY_ALLOWED_HOSTS`).
+- `OMNI_WEBUI_ALLOW_ENTRY_SWITCH`: defaults to `1` for local development convenience; set to `0` to prevent switching away from the startup `OMNI_BACKEND_URL` at runtime (idempotent reconnect to the same URL remains allowed).
+- `OMNI_WEBUI_AUTH_TOKEN`: optional shared secret (unset by default for local dev). When set, API routes require `Authorization: Bearer <token>` or `X-Omni-WebUI-Token: <token>` (and `GET /api/entry` without query params + `GET /api/health` remain available for readiness probes).
 
 Graph media paths are never exposed directly to the browser. The graph adapter
 accepts a decoder output only when it resolves beneath an allowed artifact
@@ -173,21 +187,44 @@ the user speaks; it never segments or commits the user's turn. Availability,
 VAD parameters, input/output modalities, and video support all come from the
 active Entry configuration.
 
-## Timeline and function trace
+## Timeline
 
-The Timeline, Request Timeline, and Function Trace tabs retain the existing
-top-bar layout. Remote observability routes always use the URL entered in
-**Connect** as their base and append fixed paths:
+The **Timeline** tab uses the Entry URL entered in **Connect**. Its scope
+selector defaults to **All requests** (aggregate statistics from `/timeline`).
+Select a retained `session_id:gc_id` to load that request's independent report
+and raw spans from `/timeline/request`. Search accepts session, graph call and
+business request IDs; it filters the list, not what is captured.
 
-- `/timeline`
-- `/timeline/request`
-- `/function-trace/capture`
+Both scopes share capture controls and table rendering. **Retain request details**
+controls bounded raw-span retention during capture. Without retained spans,
+request statistics cannot be reconstructed from the aggregate report. Shared
+batch entries remain separate, with links to their parent requests; their full
+duration is not added to each request's report. Request details load only on
+selection, and raw events render only when expanded.
 
-No separate full URL is required in these tabs. Function trace files are read
-from `OMNI_WEBUI_FUNCTION_TRACE_DIR`, falling back to
-`OMNI_FLOW_FUNCTION_TRACE_DIR` and then `<repo>/function_traces`. `start.sh`
-exports both directory variables to the same path. The trace API accepts trace
-IDs rather than arbitrary filesystem paths.
+The **Profiler** tab captures `CPU`, `GPU` (CUDA), and `NPU` (Ascend) activities across all registered
+Role processes (including diffusion v2, encoders and decoders), Memory Manager,
+and engine subprocesses. It opens Timeline / Request Timeline in the
+same session. Capture lasts for the selected duration (at most 120 seconds), or
+until **stop / export**. Stack, shape and memory-history recording are disabled by default.
+Unavailable accelerators are reported through each process's effective activities.
 
-Function tracing changes Python execution timing. Use it for call relationships
-and relative waits, not production TTFT, TPOT, latency, or throughput metrics.
+Every Entry mounts observability once via
+`self.mount_observability_http(self.outer_http_server)`; additional observability
+routes belong in this method, not in individual examples. `POST /profiler`
+accepts `action: start|stop|status`, a session ID, `duration_s`, and `activities`.
+A partial cluster start triggers a rollback; stale stops cannot stop newer
+sessions.
+
+Native capture requires PyTorch's `profile_all_threads` support. Unsupported
+versions return an explicit error; they do not silently capture only the HTTP
+thread. Importing the profiler module or opening the UI does not start a
+profiler, create worker threads, import torch, or add hooks to normal requests.
+
+Set `OMNI_WEBUI_PROFILER_DIR` (default `/tmp/omni_flow_profiler`) to a directory
+shared with backend hosts. View/download `.json` and `.json.gz` artifacts or
+import local files, and use **open in Perfetto** to inspect them. Files are per
+process; clocks across hosts are not automatically synchronized or merged.
+
+WebUI API: `POST /api/profiler/control`, `GET /api/profiler/traces`, and
+`GET /api/profiler/traces/{id}`.

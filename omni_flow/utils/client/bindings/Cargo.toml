@@ -1,0 +1,15 @@
+[package]
+name = "omni-flow-client-python"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "omni_flow_client_native"
+path = "lib.rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+omni-flow-client = { workspace = true, features = ["live-python"] }
+omni-native-runtime = { workspace = true, features = ["python", "io"] }
+pyo3 = { workspace = true, features = ["extension-module"] }

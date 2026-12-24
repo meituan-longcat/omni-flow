@@ -7,7 +7,6 @@ from typing import Any, Mapping, Sequence
 
 import torch
 
-from omni_flow.compute_flow.decoder import DecoderGraphBucket
 from omni_flow.compute_flow.decoder.audio_decoder import (
     AudioDecoderBatch,
     AudioDecoderGraphSpec,
@@ -18,6 +17,9 @@ from omni_flow.compute_flow.decoder.audio_decoder import (
 )
 from omni_flow.compute_flow.decoder.audio_decoder.overlap import StreamingOverlapBuffer
 from omni_flow.compute_flow.decoder.audio_decoder.tensor_utils import (
+    SlidingCodeWindow,
+    build_codec_graph_capture_specs,
+    codec_graph_key,
     codes_codebook_first,
     pcm_tensor,
 )
@@ -25,12 +27,19 @@ from omni_flow.compute_flow.decoder.audio_decoder.tensor_utils import (
 
 @dataclass
 class _FishDecoderState:
-    retained_codes: list[torch.Tensor] = field(default_factory=list)
     code_start_token: int = 0
     total_tokens: int = 0
     emitted_tokens: int = 0
     overlap_tokens: int = 20
     overlap: StreamingOverlapBuffer | None = None
+    window: SlidingCodeWindow = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.window = SlidingCodeWindow(left_context_frames=self.overlap_tokens)
+
+    @property
+    def retained_codes(self) -> list[torch.Tensor]:
+        return self.window.retained_codes
 
 
 @register_audio_decoder_hook(
@@ -139,17 +148,7 @@ class FishSpeechS2ProAudioDecoderHook(AudioDecoderHook):
             current_codec = (
                 current[1:] if current.shape[0] == self.num_codebooks + 1 else current
             )
-            retained = (
-                torch.cat(state.retained_codes, dim=1) if state.retained_codes else None
-            )
-            if retained is not None and retained.shape[1] > state.overlap_tokens:
-                retained = retained[:, -state.overlap_tokens :]
-            context_frames = 0 if retained is None else int(retained.shape[1])
-            window = (
-                current_codec
-                if retained is None
-                else torch.cat((retained, current_codec), dim=1)
-            )
+            window, context_frames = state.window.build_window(current_codec)
             windows.append(window)
             left_context.append(context_frames)
             new_frames.append(int(current_codec.shape[1]))
@@ -182,37 +181,27 @@ class FishSpeechS2ProAudioDecoderHook(AudioDecoderHook):
         )
 
     def _graph_key(self, batch_size: int, frames: int, dtype: torch.dtype):
-        return DecoderGraphBucket(
+        return codec_graph_key(
             self.model_family,
-            "audio_codec",
-            batch_size,
-            variant=(self.num_codebooks, frames, str(dtype)),
+            num_codebooks=self.num_codebooks,
+            batch_size=batch_size,
+            frames=frames,
+            dtype=dtype,
         )
 
     def cuda_graph_capture_specs(
         self, max_batch_size: int
     ) -> Sequence[AudioDecoderGraphSpec]:
-        if not self.enable_cuda_graph or self.device.type != "cuda":
+        if not self.enable_cuda_graph:
             return ()
-        specs = []
-        for batch_size in self.graph_batch_sizes:
-            if batch_size < 1 or batch_size > max_batch_size:
-                continue
-            for frames in self.graph_frame_sizes:
-                if frames < 1:
-                    continue
-                tensors = {
-                    "codes": torch.zeros(
-                        batch_size,
-                        self.num_codebooks,
-                        frames,
-                        dtype=torch.long,
-                        device=self.device,
-                    )
-                }
-                key = self._graph_key(batch_size, frames, tensors["codes"].dtype)
-                specs.append(AudioDecoderGraphSpec(key, tensors))
-        return tuple(specs)
+        return build_codec_graph_capture_specs(
+            model_family=self.model_family,
+            num_codebooks=self.num_codebooks,
+            device=self.device,
+            batch_sizes=self.graph_batch_sizes,
+            frame_sizes=self.graph_frame_sizes,
+            max_batch_size=max_batch_size,
+        )
 
     def graph_forward(self, tensors: Mapping[str, torch.Tensor]) -> torch.Tensor:
         return self.codec.from_indices(tensors["codes"])
@@ -252,15 +241,9 @@ class FishSpeechS2ProAudioDecoderHook(AudioDecoderHook):
             allow_semantic_row=True,
         )
         codec_codes = codes[1:] if codes.shape[0] == self.num_codebooks + 1 else codes
-        state.retained_codes.append(codec_codes)
-        state.total_tokens += int(codec_codes.shape[1])
+        state.window.commit(codec_codes)
+        state.total_tokens = state.window.total_frames
         state.emitted_tokens = state.total_tokens
-        retained = torch.cat(state.retained_codes, dim=1)
-        state.retained_codes = (
-            [retained[:, -state.overlap_tokens :].contiguous()]
-            if state.overlap_tokens
-            else []
-        )
         state.code_start_token = max(0, state.total_tokens - state.overlap_tokens)
         assert state.overlap is not None
         result.pcm = state.overlap.push(result.pcm, final=chunk.is_final).cpu()
@@ -273,6 +256,6 @@ class FishSpeechS2ProAudioDecoderHook(AudioDecoderHook):
         return AudioDecoderResult(tail.cpu(), self.sample_rate, {"flushed_tail": True})
 
     def abort(self, state: _FishDecoderState) -> None:
-        state.retained_codes.clear()
+        state.window.clear()
         if state.overlap is not None:
             state.overlap.clear()

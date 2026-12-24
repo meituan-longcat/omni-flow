@@ -1,0 +1,418 @@
+{
+  "action_values": {
+    "count": 4,
+    "max": 300.0,
+    "mean": 300.0,
+    "min": 300.0,
+    "p50": 300.0,
+    "p95": 300.0,
+    "p99": 300.0,
+    "total": 1200.0
+  },
+  "artifacts_dir": "artifacts/ci/smolvla-c4-perf-fixed-20260826/models/smolvla/smolvla-63cea9e327/smolvla-c4-perf-fixed-20260826.smolvla-63cea9e327/cases/smolvla/local/perf/diffusion_v2_action_perf/heterogeneous_c4/iteration-001/case/outputs/performance.requests/run-1787695606997376553-2252022",
+  "attempt_throughput_rps": 0.6566009399086392,
+  "command": [
+    "python3",
+    "omni_flow/examples/benchmark/catalog_command.py",
+    "--prompt-catalog",
+    "omni_flow/examples/smolvla/ci/cases/heterogeneous_tasks.txt",
+    "--",
+    "python3",
+    "omni_flow/examples/smolvla/request.py",
+    "--image",
+    "artifacts/ci/smolvla-c4-perf-fixed-20260826/models/smolvla/smolvla-63cea9e327/smolvla-c4-perf-fixed-20260826.smolvla-63cea9e327/cases/smolvla/local/perf/diffusion_v2_action_perf/heterogeneous_c4/iteration-001/case/outputs/inputs/image-{request_id}.png",
+    "--image",
+    "artifacts/ci/smolvla-c4-perf-fixed-20260826/models/smolvla/smolvla-63cea9e327/smolvla-c4-perf-fixed-20260826.smolvla-63cea9e327/cases/smolvla/local/perf/diffusion_v2_action_perf/heterogeneous_c4/iteration-001/case/outputs/inputs/image-{request_id}.png",
+    "--image",
+    "artifacts/ci/smolvla-c4-perf-fixed-20260826/models/smolvla/smolvla-63cea9e327/smolvla-c4-perf-fixed-20260826.smolvla-63cea9e327/cases/smolvla/local/perf/diffusion_v2_action_perf/heterogeneous_c4/iteration-001/case/outputs/inputs/image-{request_id}.png",
+    "--state",
+    "0",
+    "0",
+    "0",
+    "0",
+    "0",
+    "0",
+    "--task",
+    "{prompt}",
+    "--unnorm-key",
+    "so100",
+    "--seed",
+    "{request_id}",
+    "--num-steps",
+    "10",
+    "--result-json",
+    "{request_dir}/actions.json"
+  ],
+  "concurrency": 4,
+  "contract_version": 1,
+  "count": 4,
+  "failure_count": 0,
+  "measured_failure_count": 0,
+  "measurement_policy": {
+    "measured_concurrency": 4,
+    "measured_request_count": 4,
+    "warmup_excluded_from_samples": true,
+    "warmup_excluded_from_wall_time": true
+  },
+  "metric_coverage": {
+    "action_values": {
+      "complete": true,
+      "expected_count": 4,
+      "missing_request_ids": [],
+      "observed_count": 4
+    }
+  },
+  "metric_coverage_errors": [],
+  "passed": true,
+  "protocol": "auto",
+  "request_duration_ms": {
+    "count": 4,
+    "max": 6074.118869379163,
+    "mean": 6073.725528083742,
+    "min": 6073.150455951691,
+    "p50": 6073.816393502057,
+    "p95": 6074.108373839408,
+    "p99": 6074.116770271212
+  },
+  "request_throughput_rps": 0.6566009399086392,
+  "requests": 4,
+  "results": [
+    {
+      "command": [
+        "python3",
+        "omni_flow/examples/benchmark/catalog_command.py",
+        "--prompt-catalog",
+        "omni_flow/examples/smolvla/ci/cases/heterogeneous_tasks.txt",
+        "--",
+        "python3",
+        "omni_flow/examples/smolvla/request.py",
+        "--image",
+        "artifacts/ci/smolvla-c4-perf-fixed-20260826/models/smolvla/smolvla-63cea9e327/smolvla-c4-perf-fixed-20260826.smolvla-63cea9e327/cases/smolvla/local/perf/diffusion_v2_action_perf/heterogeneous_c4/iteration-001/case/outputs/inputs/image-0.png",
+        "--image",
+        "artifacts/ci/smolvla-c4-perf-fixed-20260826/models/smolvla/smolvla-63cea9e327/smolvla-c4-perf-fixed-20260826.smolvla-63cea9e327/cases/smolvla/local/perf/diffusion_v2_action_perf/heterogeneous_c4/iteration-001/case/outputs/inputs/image-0.png",
+        "--image",
+        "artifacts/ci/smolvla-c4-perf-fixed-20260826/models/smolvla/smolvla-63cea9e327/smolvla-c4-perf-fixed-20260826.smolvla-63cea9e327/cases/smolvla/local/perf/diffusion_v2_action_perf/heterogeneous_c4/iteration-001/case/outputs/inputs/image-0.png",
+        "--state",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "--task",
+        "{prompt}",
+        "--unnorm-key",
+        "so100",
+        "--seed",
+        "0",
+        "--num-steps",
+        "10",
+        "--result-json",
+        "artifacts/ci/smolvla-c4-perf-fixed-20260826/models/smolvla/smolvla-63cea9e327/smolvla-c4-perf-fixed-20260826.smolvla-63cea9e327/cases/smolvla/local/perf/diffusion_v2_action_perf/heterogeneous_c4/iteration-001/case/outputs/performance.requests/run-1787695606997376553-2252022/request-000000/actions.json"
+      ],
+      "duration_ms": 6073.583887889981,
+      "errors": [],
+      "metrics": {
+        "action_values": 300.0
+      },
+      "ok": true,
+      "phase": "measured",
+      "protocol_validation": {
+        "applicable": false,
+        "frame_count": 0,
+        "frames": [],
+        "mode": "auto",
+        "passed": true
+      },
+      "quality_expectations": [],
+      "request_dir": "artifacts/ci/smolvla-c4-perf-fixed-20260826/models/smolvla/smolvla-63cea9e327/smolvla-c4-perf-fixed-20260826.smolvla-63cea9e327/cases/smolvla/local/perf/diffusion_v2_action_perf/heterogeneous_c4/iteration-001/case/outputs/performance.requests/run-1787695606997376553-2252022/request-000000",
+      "request_id": 0,
+      "required_files": [
+        {
+          "bytes": 8746,
+          "exists": true,
+          "path": "artifacts/ci/smolvla-c4-perf-fixed-20260826/models/smolvla/smolvla-63cea9e327/smolvla-c4-perf-fixed-20260826.smolvla-63cea9e327/cases/smolvla/local/perf/diffusion_v2_action_perf/heterogeneous_c4/iteration-001/case/outputs/performance.requests/run-1787695606997376553-2252022/request-000000/actions.json"
+        }
+      ],
+      "return_code": 0,
+      "stderr_bytes": 0,
+      "stdout_bytes": 8495,
+      "timed_out": false
+    },
+    {
+      "command": [
+        "python3",
+        "omni_flow/examples/benchmark/catalog_command.py",
+        "--prompt-catalog",
+        "omni_flow/examples/smolvla/ci/cases/heterogeneous_tasks.txt",
+        "--",
+        "python3",
+        "omni_flow/examples/smolvla/request.py",
+        "--image",
+        "artifacts/ci/smolvla-c4-perf-fixed-20260826/models/smolvla/smolvla-63cea9e327/smolvla-c4-perf-fixed-20260826.smolvla-63cea9e327/cases/smolvla/local/perf/diffusion_v2_action_perf/heterogeneous_c4/iteration-001/case/outputs/inputs/image-1.png",
+        "--image",
+        "artifacts/ci/smolvla-c4-perf-fixed-20260826/models/smolvla/smolvla-63cea9e327/smolvla-c4-perf-fixed-20260826.smolvla-63cea9e327/cases/smolvla/local/perf/diffusion_v2_action_perf/heterogeneous_c4/iteration-001/case/outputs/inputs/image-1.png",
+        "--image",
+        "artifacts/ci/smolvla-c4-perf-fixed-20260826/models/smolvla/smolvla-63cea9e327/smolvla-c4-perf-fixed-20260826.smolvla-63cea9e327/cases/smolvla/local/perf/diffusion_v2_action_perf/heterogeneous_c4/iteration-001/case/outputs/inputs/image-1.png",
+        "--state",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "--task",
+        "{prompt}",
+        "--unnorm-key",
+        "so100",
+        "--seed",
+        "1",
+        "--num-steps",
+        "10",
+        "--result-json",
+        "artifacts/ci/smolvla-c4-perf-fixed-20260826/models/smolvla/smolvla-63cea9e327/smolvla-c4-perf-fixed-20260826.smolvla-63cea9e327/cases/smolvla/local/perf/diffusion_v2_action_perf/heterogeneous_c4/iteration-001/case/outputs/performance.requests/run-1787695606997376553-2252022/request-000001/actions.json"
+      ],
+      "duration_ms": 6074.118869379163,
+      "errors": [],
+      "metrics": {
+        "action_values": 300.0
+      },
+      "ok": true,
+      "phase": "measured",
+      "protocol_validation": {
+        "applicable": false,
+        "frame_count": 0,
+        "frames": [],
+        "mode": "auto",
+        "passed": true
+      },
+      "quality_expectations": [],
+      "request_dir": "artifacts/ci/smolvla-c4-perf-fixed-20260826/models/smolvla/smolvla-63cea9e327/smolvla-c4-perf-fixed-20260826.smolvla-63cea9e327/cases/smolvla/local/perf/diffusion_v2_action_perf/heterogeneous_c4/iteration-001/case/outputs/performance.requests/run-1787695606997376553-2252022/request-000001",
+      "request_id": 1,
+      "required_files": [
+        {
+          "bytes": 8864,
+          "exists": true,
+          "path": "artifacts/ci/smolvla-c4-perf-fixed-20260826/models/smolvla/smolvla-63cea9e327/smolvla-c4-perf-fixed-20260826.smolvla-63cea9e327/cases/smolvla/local/perf/diffusion_v2_action_perf/heterogeneous_c4/iteration-001/case/outputs/performance.requests/run-1787695606997376553-2252022/request-000001/actions.json"
+        }
+      ],
+      "return_code": 0,
+      "stderr_bytes": 0,
+      "stdout_bytes": 8613,
+      "timed_out": false
+    },
+    {
+      "command": [
+        "python3",
+        "omni_flow/examples/benchmark/catalog_command.py",
+        "--prompt-catalog",
+        "omni_flow/examples/smolvla/ci/cases/heterogeneous_tasks.txt",
+        "--",
+        "python3",
+        "omni_flow/examples/smolvla/request.py",
+        "--image",
+        "artifacts/ci/smolvla-c4-perf-fixed-20260826/models/smolvla/smolvla-63cea9e327/smolvla-c4-perf-fixed-20260826.smolvla-63cea9e327/cases/smolvla/local/perf/diffusion_v2_action_perf/heterogeneous_c4/iteration-001/case/outputs/inputs/image-2.png",
+        "--image",
+        "artifacts/ci/smolvla-c4-perf-fixed-20260826/models/smolvla/smolvla-63cea9e327/smolvla-c4-perf-fixed-20260826.smolvla-63cea9e327/cases/smolvla/local/perf/diffusion_v2_action_perf/heterogeneous_c4/iteration-001/case/outputs/inputs/image-2.png",
+        "--image",
+        "artifacts/ci/smolvla-c4-perf-fixed-20260826/models/smolvla/smolvla-63cea9e327/smolvla-c4-perf-fixed-20260826.smolvla-63cea9e327/cases/smolvla/local/perf/diffusion_v2_action_perf/heterogeneous_c4/iteration-001/case/outputs/inputs/image-2.png",
+        "--state",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "--task",
+        "{prompt}",
+        "--unnorm-key",
+        "so100",
+        "--seed",
+        "2",
+        "--num-steps",
+        "10",
+        "--result-json",
+        "artifacts/ci/smolvla-c4-perf-fixed-20260826/models/smolvla/smolvla-63cea9e327/smolvla-c4-perf-fixed-20260826.smolvla-63cea9e327/cases/smolvla/local/perf/diffusion_v2_action_perf/heterogeneous_c4/iteration-001/case/outputs/performance.requests/run-1787695606997376553-2252022/request-000002/actions.json"
+      ],
+      "duration_ms": 6074.048899114132,
+      "errors": [],
+      "metrics": {
+        "action_values": 300.0
+      },
+      "ok": true,
+      "phase": "measured",
+      "protocol_validation": {
+        "applicable": false,
+        "frame_count": 0,
+        "frames": [],
+        "mode": "auto",
+        "passed": true
+      },
+      "quality_expectations": [],
+      "request_dir": "artifacts/ci/smolvla-c4-perf-fixed-20260826/models/smolvla/smolvla-63cea9e327/smolvla-c4-perf-fixed-20260826.smolvla-63cea9e327/cases/smolvla/local/perf/diffusion_v2_action_perf/heterogeneous_c4/iteration-001/case/outputs/performance.requests/run-1787695606997376553-2252022/request-000002",
+      "request_id": 2,
+      "required_files": [
+        {
+          "bytes": 8830,
+          "exists": true,
+          "path": "artifacts/ci/smolvla-c4-perf-fixed-20260826/models/smolvla/smolvla-63cea9e327/smolvla-c4-perf-fixed-20260826.smolvla-63cea9e327/cases/smolvla/local/perf/diffusion_v2_action_perf/heterogeneous_c4/iteration-001/case/outputs/performance.requests/run-1787695606997376553-2252022/request-000002/actions.json"
+        }
+      ],
+      "return_code": 0,
+      "stderr_bytes": 0,
+      "stdout_bytes": 8579,
+      "timed_out": false
+    },
+    {
+      "command": [
+        "python3",
+        "omni_flow/examples/benchmark/catalog_command.py",
+        "--prompt-catalog",
+        "omni_flow/examples/smolvla/ci/cases/heterogeneous_tasks.txt",
+        "--",
+        "python3",
+        "omni_flow/examples/smolvla/request.py",
+        "--image",
+        "artifacts/ci/smolvla-c4-perf-fixed-20260826/models/smolvla/smolvla-63cea9e327/smolvla-c4-perf-fixed-20260826.smolvla-63cea9e327/cases/smolvla/local/perf/diffusion_v2_action_perf/heterogeneous_c4/iteration-001/case/outputs/inputs/image-3.png",
+        "--image",
+        "artifacts/ci/smolvla-c4-perf-fixed-20260826/models/smolvla/smolvla-63cea9e327/smolvla-c4-perf-fixed-20260826.smolvla-63cea9e327/cases/smolvla/local/perf/diffusion_v2_action_perf/heterogeneous_c4/iteration-001/case/outputs/inputs/image-3.png",
+        "--image",
+        "artifacts/ci/smolvla-c4-perf-fixed-20260826/models/smolvla/smolvla-63cea9e327/smolvla-c4-perf-fixed-20260826.smolvla-63cea9e327/cases/smolvla/local/perf/diffusion_v2_action_perf/heterogeneous_c4/iteration-001/case/outputs/inputs/image-3.png",
+        "--state",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "--task",
+        "{prompt}",
+        "--unnorm-key",
+        "so100",
+        "--seed",
+        "3",
+        "--num-steps",
+        "10",
+        "--result-json",
+        "artifacts/ci/smolvla-c4-perf-fixed-20260826/models/smolvla/smolvla-63cea9e327/smolvla-c4-perf-fixed-20260826.smolvla-63cea9e327/cases/smolvla/local/perf/diffusion_v2_action_perf/heterogeneous_c4/iteration-001/case/outputs/performance.requests/run-1787695606997376553-2252022/request-000003/actions.json"
+      ],
+      "duration_ms": 6073.150455951691,
+      "errors": [],
+      "metrics": {
+        "action_values": 300.0
+      },
+      "ok": true,
+      "phase": "measured",
+      "protocol_validation": {
+        "applicable": false,
+        "frame_count": 0,
+        "frames": [],
+        "mode": "auto",
+        "passed": true
+      },
+      "quality_expectations": [],
+      "request_dir": "artifacts/ci/smolvla-c4-perf-fixed-20260826/models/smolvla/smolvla-63cea9e327/smolvla-c4-perf-fixed-20260826.smolvla-63cea9e327/cases/smolvla/local/perf/diffusion_v2_action_perf/heterogeneous_c4/iteration-001/case/outputs/performance.requests/run-1787695606997376553-2252022/request-000003",
+      "request_id": 3,
+      "required_files": [
+        {
+          "bytes": 8845,
+          "exists": true,
+          "path": "artifacts/ci/smolvla-c4-perf-fixed-20260826/models/smolvla/smolvla-63cea9e327/smolvla-c4-perf-fixed-20260826.smolvla-63cea9e327/cases/smolvla/local/perf/diffusion_v2_action_perf/heterogeneous_c4/iteration-001/case/outputs/performance.requests/run-1787695606997376553-2252022/request-000003/actions.json"
+        }
+      ],
+      "return_code": 0,
+      "stderr_bytes": 0,
+      "stdout_bytes": 8594,
+      "timed_out": false
+    }
+  ],
+  "success_count": 4,
+  "success_rate": 1.0,
+  "successful_request_duration_ms": {
+    "count": 4,
+    "max": 6074.118869379163,
+    "mean": 6073.725528083742,
+    "min": 6073.150455951691,
+    "p50": 6073.816393502057,
+    "p95": 6074.108373839408,
+    "p99": 6074.116770271212
+  },
+  "tool": "omni_flow_command_stress",
+  "wall_time_s": 6.091980313882232,
+  "warmup": 1,
+  "warmup_duration_ms": {
+    "count": 1,
+    "max": 4420.983266085386,
+    "mean": 4420.983266085386,
+    "min": 4420.983266085386,
+    "p50": 4420.983266085386,
+    "p95": 4420.983266085386,
+    "p99": 4420.983266085386
+  },
+  "warmup_failure_count": 0,
+  "warmup_results": [
+    {
+      "command": [
+        "python3",
+        "omni_flow/examples/benchmark/catalog_command.py",
+        "--prompt-catalog",
+        "omni_flow/examples/smolvla/ci/cases/heterogeneous_tasks.txt",
+        "--",
+        "python3",
+        "omni_flow/examples/smolvla/request.py",
+        "--image",
+        "artifacts/ci/smolvla-c4-perf-fixed-20260826/models/smolvla/smolvla-63cea9e327/smolvla-c4-perf-fixed-20260826.smolvla-63cea9e327/cases/smolvla/local/perf/diffusion_v2_action_perf/heterogeneous_c4/iteration-001/case/outputs/inputs/image-0.png",
+        "--image",
+        "artifacts/ci/smolvla-c4-perf-fixed-20260826/models/smolvla/smolvla-63cea9e327/smolvla-c4-perf-fixed-20260826.smolvla-63cea9e327/cases/smolvla/local/perf/diffusion_v2_action_perf/heterogeneous_c4/iteration-001/case/outputs/inputs/image-0.png",
+        "--image",
+        "artifacts/ci/smolvla-c4-perf-fixed-20260826/models/smolvla/smolvla-63cea9e327/smolvla-c4-perf-fixed-20260826.smolvla-63cea9e327/cases/smolvla/local/perf/diffusion_v2_action_perf/heterogeneous_c4/iteration-001/case/outputs/inputs/image-0.png",
+        "--state",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "--task",
+        "{prompt}",
+        "--unnorm-key",
+        "so100",
+        "--seed",
+        "0",
+        "--num-steps",
+        "10",
+        "--result-json",
+        "artifacts/ci/smolvla-c4-perf-fixed-20260826/models/smolvla/smolvla-63cea9e327/smolvla-c4-perf-fixed-20260826.smolvla-63cea9e327/cases/smolvla/local/perf/diffusion_v2_action_perf/heterogeneous_c4/iteration-001/case/outputs/performance.requests/run-1787695606997376553-2252022/warmup-000000/actions.json"
+      ],
+      "duration_ms": 4420.983266085386,
+      "errors": [],
+      "metrics": {
+        "action_values": 300.0
+      },
+      "ok": true,
+      "phase": "warmup",
+      "protocol_validation": {
+        "applicable": false,
+        "frame_count": 0,
+        "frames": [],
+        "mode": "auto",
+        "passed": true
+      },
+      "quality_expectations": [],
+      "request_dir": "artifacts/ci/smolvla-c4-perf-fixed-20260826/models/smolvla/smolvla-63cea9e327/smolvla-c4-perf-fixed-20260826.smolvla-63cea9e327/cases/smolvla/local/perf/diffusion_v2_action_perf/heterogeneous_c4/iteration-001/case/outputs/performance.requests/run-1787695606997376553-2252022/warmup-000000",
+      "request_id": 0,
+      "required_files": [
+        {
+          "bytes": 8746,
+          "exists": true,
+          "path": "artifacts/ci/smolvla-c4-perf-fixed-20260826/models/smolvla/smolvla-63cea9e327/smolvla-c4-perf-fixed-20260826.smolvla-63cea9e327/cases/smolvla/local/perf/diffusion_v2_action_perf/heterogeneous_c4/iteration-001/case/outputs/performance.requests/run-1787695606997376553-2252022/warmup-000000/actions.json"
+        }
+      ],
+      "return_code": 0,
+      "stderr_bytes": 0,
+      "stdout_bytes": 8495,
+      "timed_out": false
+    }
+  ],
+  "warmup_success_count": 1
+}

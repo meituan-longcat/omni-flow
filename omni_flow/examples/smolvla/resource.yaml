@@ -6,11 +6,9 @@ resources:
       min_group_count: 1
       accelerator_kind: GPU
       memory_manager:
-        hbm_capacity_gb: [1, 1]
         cpu_capacity_gb: 8
         # This host rejects a single 8-GiB RDMA registration; 64-MiB chunks
         # preserve the arena capacity and match the verified provider limit.
-        transfer_engine_chunk_size_limit_gb: 0.0625
         global_params_cpu_radio: 0.0
         global_params_ssd_radio: 0.0
         global_params_model_path: ${OMNI_FLOW_MODEL_ROOT}

@@ -1,0 +1,23 @@
+[package]
+name = "omni-flow-personaplex-generate"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "omni_personaplex_generate_native"
+path = "lib.rs"
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+serde_json = { workspace = true }
+
+serde = { workspace = true, features = ["derive"] }
+blake2 = { workspace = true }
+omni-native-runtime = { workspace = true, features = ["sentencepiece"] }
+omni-flow-llm-engine = { workspace = true }
+omni-flow-data-flow-v2 = { workspace = true }
+pyo3 = { workspace = true, features = ["extension-module"], optional = true }
+
+[features]
+python = ["dep:pyo3", "omni-native-runtime/python"]

@@ -1,0 +1,44 @@
+{
+  "modality": "audio",
+  "sample_count": 4,
+  "samples": [
+    {
+      "path": "files/000000-request-000000.wav",
+      "prompt": "A red panda plays a tiny piano in a wooden cabin, then looks at the camera and clearly says: Hello from OmniFlow one.",
+      "reference": "Hello from OmniFlow one.",
+      "sample_id": "request-000000",
+      "sha256": "22fe3c18d4b35a9a91a6aaa7a02f4872427752b428cfa3bb5e8640247503cba6",
+      "size_bytes": 143438,
+      "source_sha256": "22fe3c18d4b35a9a91a6aaa7a02f4872427752b428cfa3bb5e8640247503cba6"
+    },
+    {
+      "path": "files/000001-request-000001.wav",
+      "prompt": "A small robot taps a drum in a quiet studio, then faces the camera and clearly says: Hello from OmniFlow two.",
+      "reference": "Hello from OmniFlow two.",
+      "sample_id": "request-000001",
+      "sha256": "d96f003cb78ed7bd26dc7318c590f16684a635fe74158e7a8025f30a38bb35a1",
+      "size_bytes": 143438,
+      "source_sha256": "d96f003cb78ed7bd26dc7318c590f16684a635fe74158e7a8025f30a38bb35a1"
+    },
+    {
+      "path": "files/000002-request-000002.wav",
+      "prompt": "A woman waters flowers in a sunny greenhouse, then looks at the camera and clearly says: Hello from OmniFlow three.",
+      "reference": "Hello from OmniFlow three.",
+      "sample_id": "request-000002",
+      "sha256": "3c5220b489ed75545e5af23dd2be6d404b56b038dd13117cc2651929168febdc",
+      "size_bytes": 143438,
+      "source_sha256": "3c5220b489ed75545e5af23dd2be6d404b56b038dd13117cc2651929168febdc"
+    },
+    {
+      "path": "files/000003-request-000003.wav",
+      "prompt": "A sailor stands beside a blue boat at sunrise, then faces the camera and clearly says: Hello from OmniFlow four.",
+      "reference": "Hello from OmniFlow four.",
+      "sample_id": "request-000003",
+      "sha256": "e345eacce48d1282dac5551f3e9f8a72ecbe0f3e2631c106c76b5f6a2468d9b1",
+      "size_bytes": 143438,
+      "source_sha256": "e345eacce48d1282dac5551f3e9f8a72ecbe0f3e2631c106c76b5f6a2468d9b1"
+    }
+  ],
+  "schema_version": "1.0",
+  "source_run_id": "diffusion-v2-capture-20260825-c4-baseline2.minimax_h3_pipeline-b7fb2958c4"
+}

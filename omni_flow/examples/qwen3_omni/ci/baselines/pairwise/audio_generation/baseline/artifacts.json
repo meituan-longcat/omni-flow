@@ -1,0 +1,152 @@
+{
+  "modality": "audio",
+  "sample_count": 16,
+  "samples": [
+    {
+      "path": "files/000000-request-000000.wav",
+      "prompt": "Reply in spoken English with exactly this sentence: Audio baseline sample zero is ready.",
+      "reference": "Audio baseline sample zero is ready.",
+      "sample_id": "request-000000",
+      "sha256": "e82343d8411de3a71f00b5c9fe78aa12e345ee905bedc5b740d0c8bd81ddc62a",
+      "size_bytes": 110294,
+      "source_sha256": "e82343d8411de3a71f00b5c9fe78aa12e345ee905bedc5b740d0c8bd81ddc62a"
+    },
+    {
+      "path": "files/000001-request-000001.wav",
+      "prompt": "Reply in spoken English with exactly this sentence: Audio baseline sample one is ready.",
+      "reference": "Audio baseline sample one is ready.",
+      "sample_id": "request-000001",
+      "sha256": "414a3a6056c6f1b47e8708d1a20dccadddf5a7abaf151386be6092b87edc0be0",
+      "size_bytes": 102614,
+      "source_sha256": "414a3a6056c6f1b47e8708d1a20dccadddf5a7abaf151386be6092b87edc0be0"
+    },
+    {
+      "path": "files/000002-request-000002.wav",
+      "prompt": "Reply in spoken English with exactly this sentence: Audio baseline sample two is ready.",
+      "reference": "Audio baseline sample two is ready.",
+      "sample_id": "request-000002",
+      "sha256": "003ab904a6ac96a5e55b6c2c8cc0cc1579d0007d7c7d8d8b078712e4d1e3058f",
+      "size_bytes": 114134,
+      "source_sha256": "003ab904a6ac96a5e55b6c2c8cc0cc1579d0007d7c7d8d8b078712e4d1e3058f"
+    },
+    {
+      "path": "files/000003-request-000003.wav",
+      "prompt": "Reply in spoken English with exactly this sentence: Audio baseline sample three is ready.",
+      "reference": "Audio baseline sample three is ready.",
+      "sample_id": "request-000003",
+      "sha256": "1688deae0e83f8d81182b262df8c265899c29f532ea2a63ab834f01f1d52f08d",
+      "size_bytes": 121814,
+      "source_sha256": "1688deae0e83f8d81182b262df8c265899c29f532ea2a63ab834f01f1d52f08d"
+    },
+    {
+      "path": "files/000004-request-000004.wav",
+      "prompt": "Reply in spoken English with exactly this sentence: Audio baseline sample four is ready.",
+      "reference": "Audio baseline sample four is ready.",
+      "sample_id": "request-000004",
+      "sha256": "0d67cbdc84ad6e235f614f7c44d330b7314c9df7be669c7d1f2a886a8899ae67",
+      "size_bytes": 110294,
+      "source_sha256": "0d67cbdc84ad6e235f614f7c44d330b7314c9df7be669c7d1f2a886a8899ae67"
+    },
+    {
+      "path": "files/000005-request-000005.wav",
+      "prompt": "Reply in spoken English with exactly this sentence: Audio baseline sample five is ready.",
+      "reference": "Audio baseline sample five is ready.",
+      "sample_id": "request-000005",
+      "sha256": "9b9e320f1d8d9bcba16a8f346b7889bf266bc8d78a362405f8bc0cfc7a614ad4",
+      "size_bytes": 114134,
+      "source_sha256": "9b9e320f1d8d9bcba16a8f346b7889bf266bc8d78a362405f8bc0cfc7a614ad4"
+    },
+    {
+      "path": "files/000006-request-000006.wav",
+      "prompt": "Reply in spoken English with exactly this sentence: Audio baseline sample six is ready.",
+      "reference": "Audio baseline sample six is ready.",
+      "sample_id": "request-000006",
+      "sha256": "c03a602caa6ea1b035fb67b645aaee34850941ebd3ed185136177985f76309e6",
+      "size_bytes": 102614,
+      "source_sha256": "c03a602caa6ea1b035fb67b645aaee34850941ebd3ed185136177985f76309e6"
+    },
+    {
+      "path": "files/000007-request-000007.wav",
+      "prompt": "Reply in spoken English with exactly this sentence: Audio baseline sample seven is ready.",
+      "reference": "Audio baseline sample seven is ready.",
+      "sample_id": "request-000007",
+      "sha256": "a5177f7a0ed4ffbdee7275fc6519d84fea386fed9e1a06c84c44323a4c39f1b2",
+      "size_bytes": 117974,
+      "source_sha256": "a5177f7a0ed4ffbdee7275fc6519d84fea386fed9e1a06c84c44323a4c39f1b2"
+    },
+    {
+      "path": "files/000008-request-000008.wav",
+      "prompt": "Reply in spoken English with exactly this sentence: Audio baseline sample eight is ready.",
+      "reference": "Audio baseline sample eight is ready.",
+      "sample_id": "request-000008",
+      "sha256": "049d7b835bc5289b4265015d331946e2f41c6196256f72af0183eebc3f93ba79",
+      "size_bytes": 125654,
+      "source_sha256": "049d7b835bc5289b4265015d331946e2f41c6196256f72af0183eebc3f93ba79"
+    },
+    {
+      "path": "files/000009-request-000009.wav",
+      "prompt": "Reply in spoken English with exactly this sentence: Audio baseline sample nine is ready.",
+      "reference": "Audio baseline sample nine is ready.",
+      "sample_id": "request-000009",
+      "sha256": "c26c3ff91630d894a2cd978a12b375fae9afe615b25b3e677350884ea1ca0d49",
+      "size_bytes": 117974,
+      "source_sha256": "c26c3ff91630d894a2cd978a12b375fae9afe615b25b3e677350884ea1ca0d49"
+    },
+    {
+      "path": "files/000010-request-000010.wav",
+      "prompt": "Reply in spoken English with exactly this sentence: Audio baseline sample ten is ready.",
+      "reference": "Audio baseline sample ten is ready.",
+      "sample_id": "request-000010",
+      "sha256": "79a286998dd73e2a7546024fec236d7b88c4e6032e34c5c4567a13138bbef77c",
+      "size_bytes": 117974,
+      "source_sha256": "79a286998dd73e2a7546024fec236d7b88c4e6032e34c5c4567a13138bbef77c"
+    },
+    {
+      "path": "files/000011-request-000011.wav",
+      "prompt": "Reply in spoken English with exactly this sentence: Audio baseline sample eleven is ready.",
+      "reference": "Audio baseline sample eleven is ready.",
+      "sample_id": "request-000011",
+      "sha256": "fb0d97c98fdadca2a89bf4c08abfc357e774c05c5edb46787725e9c0928f9cee",
+      "size_bytes": 133334,
+      "source_sha256": "fb0d97c98fdadca2a89bf4c08abfc357e774c05c5edb46787725e9c0928f9cee"
+    },
+    {
+      "path": "files/000012-request-000012.wav",
+      "prompt": "Reply in spoken English with exactly this sentence: Audio baseline sample twelve is ready.",
+      "reference": "Audio baseline sample twelve is ready.",
+      "sample_id": "request-000012",
+      "sha256": "58dc82b1e508a26008586cc08f797720347c93147518728850865d96ea79cbba",
+      "size_bytes": 102614,
+      "source_sha256": "58dc82b1e508a26008586cc08f797720347c93147518728850865d96ea79cbba"
+    },
+    {
+      "path": "files/000013-request-000013.wav",
+      "prompt": "Reply in spoken English with exactly this sentence: Audio baseline sample thirteen is ready.",
+      "reference": "Audio baseline sample thirteen is ready.",
+      "sample_id": "request-000013",
+      "sha256": "74af98294a9b48bad39af00bb0319df79f91b28017ece84841e5769433e1fcaf",
+      "size_bytes": 114134,
+      "source_sha256": "74af98294a9b48bad39af00bb0319df79f91b28017ece84841e5769433e1fcaf"
+    },
+    {
+      "path": "files/000014-request-000014.wav",
+      "prompt": "Reply in spoken English with exactly this sentence: Audio baseline sample fourteen is ready.",
+      "reference": "Audio baseline sample fourteen is ready.",
+      "sample_id": "request-000014",
+      "sha256": "3a6f38ebac602be5be12fc1e55516275dd5ec3d5815374df1b94921cd0f7bb94",
+      "size_bytes": 121814,
+      "source_sha256": "3a6f38ebac602be5be12fc1e55516275dd5ec3d5815374df1b94921cd0f7bb94"
+    },
+    {
+      "path": "files/000015-request-000015.wav",
+      "prompt": "Reply in spoken English with exactly this sentence: Audio baseline sample fifteen is ready.",
+      "reference": "Audio baseline sample fifteen is ready.",
+      "sample_id": "request-000015",
+      "sha256": "390c7ff730b2819b9f4be270da50b8b840871b25def6f1413ef31f0c8c78dfe8",
+      "size_bytes": 137174,
+      "source_sha256": "390c7ff730b2819b9f4be270da50b8b840871b25def6f1413ef31f0c8c78dfe8"
+    }
+  ],
+  "schema_version": "1.0",
+  "source_run_id": "qwen3-omni-audio-ab-fixed16c8-20260826"
+}

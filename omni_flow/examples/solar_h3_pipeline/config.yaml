@@ -1,0 +1,33 @@
+request_parser:
+  max_running_requests: auto
+  backend_params:
+    max_frames: 9600
+encoder:
+  max_running_requests: auto
+  backend_params:
+    model_path: ${SOLAR_H3_BASE}
+    device: cuda:0
+diffusion:
+  # Do not set this to 1: camera and credit interfaces must remain runnable.
+  max_running_requests: auto
+  backend_params:
+    model_path: ${SOLAR_H3_BASE}
+    stage2_path: ${SOLAR_H3_STAGE2}
+    silence_path: ${SOLAR_H3_SILENCE}
+    weight_source: ema
+    expected_step: 1200
+    device: cuda:0
+    max_inflight_chunks: 2
+    attention_backend: flash
+decoder:
+  max_running_requests: auto
+  backend_params:
+    model_path: ${SOLAR_H3_BASE}
+    device: cuda:0
+    max_sessions: 8
+    session_ttl_seconds: 1800
+muxer:
+  max_running_requests: auto
+entry:
+  max_running_requests: 32
+  max_video_sessions: 4

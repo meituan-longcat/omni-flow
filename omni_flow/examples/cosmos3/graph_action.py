@@ -1,13 +1,6 @@
 """Cosmos3 policy/inverse-dynamics graph returning a continuous action chunk."""
 
-from omni_flow.control_flow.graph.graph_define import (
-    BatchingStrategy,
-    GlobalParametersRef,
-    Placeholder,
-    Role,
-    RoleRef,
-    SessionLoadBalance,
-)
+from omni_flow.control_flow.sdk.graph import KeyedLoadBalance, BatchingStrategy, GlobalParametersRef, Placeholder, Role, RoleRef, SessionLoadBalance
 from omni_flow.examples.cosmos3.generator_prefix import build_generator_prefix
 
 vae_encoder = RoleRef()
@@ -21,6 +14,7 @@ action_decoder = Role(launch_order=0)
 
 input_request = Placeholder()
 (
+    hash_id,
     condition_video,
     condition_video_count,
     condition_action,
@@ -30,10 +24,11 @@ input_request = Placeholder()
     llm_decode_context,
     prefix_hash_ids,
     negative_input_ids_after_prefill,
-) = build_generator_prefix(llm, input_request, kv_cache)
+) = build_generator_prefix(entry, llm, input_request, kv_cache)
 
 condition_latents, condition_shape = vae_encoder.encode(
-    inputs_or=[[condition_video, diffusion_params]],
+    inputs_or=[[condition_video, diffusion_params, hash_id]],
+    load_balance=KeyedLoadBalance(input_key_name="hash_id"),
     input_name_map={"condition_video": "video"},
     batching_strategy=BatchingStrategy.DynamicBatching,
 )

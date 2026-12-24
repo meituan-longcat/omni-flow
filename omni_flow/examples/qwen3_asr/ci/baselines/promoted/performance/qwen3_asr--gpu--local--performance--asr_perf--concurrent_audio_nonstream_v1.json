@@ -1,0 +1,125 @@
+{
+  "baseline_key": "qwen3_asr--gpu--local--performance--asr_perf--concurrent_audio_nonstream_v1",
+  "dimensions": {
+    "datasets": {
+      "librispeech_asr": {
+        "checksum": null,
+        "content_files": {
+          "clean/test/0000.parquet": "sha256:7113aa4c3cf963fb54697145719a7725f984c8836d1c494a554cbb9f1a017df0"
+        },
+        "limit": 16,
+        "receipt": null,
+        "revision": "71cacbfb7e2354c4226d01e70d77d5fca3d04ba1",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/mllminfer-hub/omni-flow/benchmark/LibriSpeech-ASR"
+      }
+    },
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 1,
+        "cuda_version": "12.9",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "qwen3_asr",
+    "model_revision": "unconfigured",
+    "platform": "gpu",
+    "run_ids": [
+      "concurrent_audio_nonstream_v1"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "asr_perf",
+    "timing_identity": {
+      "concurrent_audio_nonstream_v1": "rust-client-send-to-drain-v1"
+    },
+    "topology": "local",
+    "variant": "local",
+    "workload_profile": "release"
+  },
+  "git_sha": "17554d4f7",
+  "kind": "performance",
+  "metadata": {
+    "materialized_from_passed_ci_result": true,
+    "source_aggregate": "artifacts/ci/ops-s6-q3asr/models/qwen3_asr/qwen3_asr-local-827807f558/ops-s6-q3asr.qwen3_asr-local-827807f558/aggregate/asr_perf/performance.json",
+    "source_aggregate_sha256": "defe1f79c1e7bf971e1c4215a299e8f862ea76b9bbe8ad756f233f7307a88dec",
+    "source_git_sha": "17554d4f7",
+    "source_run_id": "ops-s6-q3asr",
+    "source_summary": "artifacts/ci/ops-s6-q3asr/summary.json",
+    "source_summary_sha256": "cd65519eb8717e4bb86b710d4c8dacc47ea2709129cf566cd61eebb9659da4ba"
+  },
+  "metric_policies": {},
+  "metrics": {
+    "audio_rtf": {
+      "avg": 0.0758908125,
+      "count": 16,
+      "max": 0.151076,
+      "min": 0.024946,
+      "p50": 0.074881,
+      "p95": 0.1503335,
+      "p99": 0.1509275,
+      "unit": "ratio"
+    },
+    "audio_rtf_coverage": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    },
+    "output_text_characters": {
+      "avg": 109.5,
+      "count": 16,
+      "max": 399.0,
+      "min": 34.0,
+      "p50": 81.0,
+      "p95": 318.0,
+      "p99": 382.79999999999995,
+      "unit": "characters"
+    },
+    "request_duration_ms": {
+      "count": 16,
+      "max": 714.646625,
+      "mean": 415.5660639375,
+      "min": 171.89936,
+      "p50": 435.837322,
+      "p95": 643.59155225,
+      "p99": 700.4356104499999,
+      "unit": "ms"
+    },
+    "request_throughput_rps": {
+      "count": 1,
+      "max": 16.9767402488246,
+      "mean": 16.9767402488246,
+      "min": 16.9767402488246,
+      "p50": 16.9767402488246,
+      "p95": 16.9767402488246,
+      "p99": 16.9767402488246,
+      "value": 16.9767402488246
+    },
+    "success_rate": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    }
+  },
+  "schema_version": "2.0"
+}

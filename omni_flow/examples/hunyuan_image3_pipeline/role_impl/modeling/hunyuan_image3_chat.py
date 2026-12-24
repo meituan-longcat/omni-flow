@@ -1,22 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""HunyuanImage-3 chat-template and conditional-image helpers.
+"""Startup assets and media-metadata adapters for Hunyuan serving prompts.
 
-These helpers are owned by the Hunyuan LLM preprocess path:
-
-  1. Loading the upstream ``HunyuanImage3TokenizerFast`` (BPE patch
-     for transformers 5.x compat) + the ad-hoc image_processor stub
-     that exposes ``vae_reso_group`` / ``build_gen_image_info``.
-  2. Synthesizing ``CondImage`` stubs from cond-image metadata so
-     ``apply_chat_template(batch_message_list=..., batch_cond_images=...)``
-     can emit the right number of ``<boi><img>×N<eoi>`` placeholder runs.
-  3. Driving ``apply_chat_template`` in ``mode="gen_image"`` for the
-     generate path.
-
-The e2e graph pipes user requests through ``llm.parse_request`` (which
-internally calls ``_messages_to_prompt_ids``); when the request's
-``input_extra_infos.mode == "gen_image"`` the LLM Role uses these
-helpers to produce the model input IDs. Entry does not import model assets or
-interpret media.
+Generation, CoT AR and understanding token rows/encoder spans are compiled by
+native_entry/src/compiler.rs. Python exports immutable vocabulary/conversation
+assets once and prepares image metadata. Image-size IO and the graph parser
+owner are still migration items; this module is not a fully native Entry.
 """
 from __future__ import annotations
 
@@ -124,6 +112,15 @@ class MiniImageProcessor:
         # here would create inconsistent VAE/ViT metadata for a joint image.
         self.vae_reso_group = _build_resolution_group(conditioning_base_size)
         self.gen_vae_reso_group = _build_resolution_group(generation_base_size)
+        from omni_flow.control_flow import native
+        self._native_gen_resolution = native().RustImplementation("hunyuan.resolution", {
+            "table": [(int(r.height), int(r.width)) for r in self.gen_vae_reso_group],
+            "factors": [vae_h_factor, vae_w_factor],
+        })
+        self._native_cond_resolution = native().RustImplementation("hunyuan.resolution", {
+            "table": [(int(r.height), int(r.width)) for r in self.vae_reso_group],
+            "factors": [vae_h_factor, vae_w_factor],
+        })
         patch_size = int(self._cfg.get("patch_size") or 1)
         self.vae_info = type(
             "_VAEInfo", (),
@@ -147,10 +144,11 @@ class MiniImageProcessor:
 
     def build_gen_image_info(self, image_size, add_guidance_token=False, add_timestep_r_token=False):
         h, w = int(image_size[0]), int(image_size[1])
-        image_width, image_height = self.gen_vae_reso_group.get_target_size(w, h)
-        token_height = image_height // self.vae_info.h_factor
-        token_width = image_width // self.vae_info.w_factor
-        base_size, ratio_idx = self.gen_vae_reso_group.get_base_size_and_ratio_index(w, h)
+        selected = self._native_gen_resolution.transform({"size": [h, w]})
+        image_width, image_height = selected["width"], selected["height"]
+        token_height = selected["token_height"]
+        token_width = selected["token_width"]
+        base_size, ratio_idx = self.gen_vae_reso_group.base_size, selected["index"]
         return self._ImageInfo(
             image_type="gen_image", image_width=image_width, image_height=image_height,
             token_width=token_width, token_height=token_height,
@@ -266,7 +264,7 @@ def build_cond_image_stub(
     cond_image_type: str = "vae_vit",
     base_size: Optional[int] = None,
     ratio_index: Optional[int] = None,
-    add_cond_timestep_token: bool = False,
+    add_cond_timestep_token: bool = True,
 ):
     """Synthesize a stub `CondImage`-shaped object for one cond image.
 
@@ -297,12 +295,6 @@ def build_cond_image_stub(
         # image inherits this flag from the VAE info (JointImageInfo). The raw
         # learned embedding of <timestep> is never used — the model overwrites
         # that position with timestep_emb(t=0); see HunyuanImage3ForCausalLM.
-        #
-        # Scoped to the understand path only (add_cond_timestep_token). The
-        # DiT/gen path (tokenize_for_gen_image) leaves it False: its forward
-        # runs in dit_mode where the cond-timestep scatter is intentionally
-        # skipped, so emitting the token there would leave it with a raw
-        # (wrong) embedding. Keeping gen/auto byte-for-byte unchanged.
         add_timestep_token=bool(add_cond_timestep_token),
         add_image_shape_token=True,
         use_front_boi_token=True,
@@ -408,7 +400,8 @@ def _extract_cond_image_urls(messages: List[Dict[str, Any]]) -> List[str]:
             url_obj = chunk.get("image_url") or {}
             url = url_obj.get("url") if isinstance(url_obj, dict) else url_obj
             if url:
-                urls.append(str(url))
+                # Preserve consumer-local media authority carried by str subclasses.
+                urls.append(url if isinstance(url, str) else str(url))
     return urls
 
 
@@ -444,13 +437,8 @@ def build_cond_images_meta_from_messages(
         # as "pixelated". The decoder Role's ``_resize_for_vae`` resizes to the
         # SAME ``get_target_size`` so placeholder count == actual latent count.
         if image_processor is not None:
-            tgt_w, tgt_h = image_processor.vae_reso_group.get_target_size(
-                img_w, img_h,
-            )
-            h_factor = int(getattr(image_processor.vae_info, "h_factor", 16))
-            w_factor = int(getattr(image_processor.vae_info, "w_factor", 16))
-            vae_th = int(tgt_h) // h_factor
-            vae_tw = int(tgt_w) // w_factor
+            selected = image_processor._native_cond_resolution.transform({"size": [img_h, img_w]})
+            vae_th, vae_tw = selected["token_height"], selected["token_width"]
         else:
             vae_th, vae_tw = vae_token_count_for_size(img_h, img_w)
         m: Dict[str, int] = {
@@ -459,13 +447,8 @@ def build_cond_images_meta_from_messages(
             "image_h": img_h, "image_w": img_w,
         }
         if image_processor is not None:
-            base_size, ratio_index = (
-                image_processor.vae_reso_group.get_base_size_and_ratio_index(
-                    img_w, img_h,
-                )
-            )
-            m["base_size"] = int(base_size)
-            m["ratio_index"] = int(ratio_index)
+            m["base_size"] = int(image_processor.vae_reso_group.base_size)
+            m["ratio_index"] = selected["index"]
         meta.append(m)
     return urls, meta
 
@@ -492,10 +475,13 @@ def resolve_image_size_from_ratio_token(
         all_ids = None
 
     if all_ids is not None:
-        ratio_index = {
-            int(token_id): index for index, token_id in enumerate(all_ids)
-        }.get(int(ratio_token_id))
-        if ratio_index is None:
+        try:
+            height, width = image_processor._native_gen_resolution.transform({
+                "ratio_ids": [int(value) for value in all_ids],
+                "tokens": [int(ratio_token_id)],
+            })
+            return int(height), int(width)
+        except ValueError:
             return None
     else:
         # Fallback: contiguous main range anchored at start_ratio_token_id,
@@ -537,457 +523,85 @@ def resolve_image_size_from_ratio_token(
     return h, w
 
 
-def tokenize_for_gen_image(
-    *,
-    tokenizer,
-    image_processor: MiniImageProcessor,
-    messages: List[Dict[str, Any]],
-    height: int,
-    width: int,
-    bot_task: str = "image",
-    cfg_factor: int = 1,
-    system_prompt: Optional[str] = None,
-    cond_image_type: Optional[str] = None,
-    cot_text: Optional[str] = None,
-) -> Tuple[List[List[int]], Any, List[Dict[str, int]], List[Dict[str, int]]]:
-    """Apply chat template in mode=gen_image with cond images.
+def native_prompt_compiler_assets(tokenizer):
+    conversation = tokenizer.conversation
+    ids = {name: int(getattr(tokenizer, name + "_token_id"))
+           for name in ("bos", "pad", "img", "boi", "eoi", "cfg", "timestep", "joint_img_sep")}
+    return {
+        "tokenizer_json": tokenizer.backend_tokenizer.to_str(), "ids": ids,
+        "sizes": {str(size): int(tokenizer.size_token_id(size)) for size in (512, 768, 1024)},
+        "ratios": [int(token) for token in tokenizer.get_all_ratio_token_ids()],
+        "user_prefix": conversation.get_role_prefix(conversation.roles[0]),
+        "assistant_prefix": conversation.get_role_prefix(conversation.roles[1]),
+        "separator": conversation.sep,
+    }
 
-    Returns ``(rows, gen_image_info, cond_image_meta, row0_segments)`` where:
-      - rows: list-of-lists of int ids (length == cfg_factor)
-      - gen_image_info: ImageInfo describing the gen_image block
-      - cond_image_meta: per-cond-image {vae_token_h/w, vit_token_count,
-        image_h/w} — caller uses to compute total vae_token_lengths
-      - row0_segments: ordered list of ``{kind, start, end}`` covering
-        the first row's image-bearing spans. In ``vae_vit + joint_full``
-        mode VAE, separator and ViT are represented by one
-        ``cond_joint_image`` segment; other modes use separate
-        ``cond_vae_image`` / ``cond_vit_image`` segments. The generated
-        image uses ``gen_trailing``;
-        ``[start, end)`` are token indices into ``rows[0]``. Lets
-        downstream preprocess split the prompt into runs without
-        re-classifying ``<img>`` tokens by id (which conflates
-        cond image and DiT trailing in HunyuanImage-3 — both share
-        ``img_token_id``).
-    """
-    cond_image_type = cond_image_type or image_processor.cond_image_type
 
-    # Extract user-text (joining all user-text chunks across messages
-    # preserves chat content while letting cond image stubs ride in
-    # batch_cond_images instead of as inline image chunks).
-    user_text_parts: List[str] = []
-    for m in messages or []:
-        if not isinstance(m, dict) or m.get("role") != "user":
+def native_prompt_compiler(tokenizer):
+    """Export immutable checkpoint assets once, during Entry startup."""
+    from omni_flow.control_flow import native
+    compiler = getattr(tokenizer, "_omni_native_prompt_compiler", None)
+    if compiler is None:
+        compiler = native().RustImplementation("hunyuan.compile_prompt", native_prompt_compiler_assets(tokenizer))
+        tokenizer._omni_native_prompt_compiler = compiler
+    return compiler
+
+
+def _compile_native_prompt(tokenizer, image_processor, messages, *, mode, bot_task,
+                           cfg_factor, system_prompt, cond_image_type, height=1024,
+                           width=1024, cot_text=None, cond_timestep=True, joint=True,
+                           cond_as_assistant_turn=False):
+    """Thin asset/metadata bridge to the example Rust serving compiler."""
+    compiler = native_prompt_compiler(tokenizer)
+    parts = []
+    for message in messages or []:
+        if not isinstance(message, dict) or message.get("role") != "user":
             continue
-        c = m.get("content")
-        if isinstance(c, str):
-            user_text_parts.append(c)
-        elif isinstance(c, list):
-            for chunk in c:
-                if isinstance(chunk, dict) and chunk.get("type") == "text":
-                    user_text_parts.append(chunk.get("text", ""))
-    prompt = "".join(user_text_parts)
-
-    _urls, cond_meta = build_cond_images_meta_from_messages(
-        messages, default_h=height, default_w=width,
-        image_processor=image_processor,
-    )
-    stub_objs = [
-        build_cond_image_stub(
-            vae_token_h=ci["vae_token_h"], vae_token_w=ci["vae_token_w"],
-            vit_token_count=ci["vit_token_count"],
-            image_h=ci["image_h"], image_w=ci["image_w"],
-            cond_image_type=cond_image_type,
-            base_size=ci.get("base_size"), ratio_index=ci.get("ratio_index"),
-        )
-        for ci in cond_meta
-    ]
-
-    gen_image_info = image_processor.build_gen_image_info(
-        (height, width),
-        add_guidance_token=False,
-        add_timestep_r_token=False,
-    )
-
-    kwargs = dict(
-        batch_prompt=[prompt],
-        mode="gen_image",
-        batch_gen_image_info=[gen_image_info],
-        batch_system_prompt=[system_prompt] if system_prompt else [None],
-        max_length=None,
-        bot_task=bot_task,
-        image_base_size=image_processor.gen_vae_reso_group.base_size,
-        sequence_template="instruct",
-        cfg_factor=cfg_factor,
-    )
-    if cot_text:
-        # AR-generated think/recaption injected as an assistant CoT message
-        # so the DiT conditions on the rewritten caption (HF parity, see
-        # tokenization_hunyuan_image_3.py:1523-1524 / get_cot_sections).
-        kwargs["batch_cot_text"] = [cot_text]
-    if stub_objs:
-        kwargs["batch_cond_images"] = [stub_objs]
-
-    out = tokenizer.apply_chat_template(**kwargs)
-    tok_out = out["output"]
-    tokens = tok_out.tokens
-    pad_id = int(getattr(tokenizer, "pad_token_id", 0) or 0)
-    rows: List[List[int]] = []
-    for r in range(tokens.shape[0]):
-        ids = tokens[r].tolist()
-        while ids and ids[-1] == pad_id:
-            ids.pop()
-        rows.append(ids)
-
-    # Extract row[0]'s image-bearing segments from the tokenizer's
-    # slices side-output (the source of truth: tokenizer knows which
-    # <img>-id tokens are cond vae vs cond vit vs gen trailing because
-    # it placed them itself). row0_len caps the range — pad tokens past
-    # it have already been stripped from ids. Each segment also carries
-    # the (token_height, token_width) HF uses to drive 2D mRoPE.
-    #
-    # ``apply_chat_template`` batches per-row outputs by appending each
-    # row's slice list into a parent list (tokenization_hunyuan_image_3.py
-    # L1672-1673), so ``tok_out.<X>_image_slices`` is ``list[list[slice]]``.
-    # We only consume row 0 (cfg cond row) here.
-    row0_len = len(rows[0]) if rows else 0
-
-    def _row0_in_range(s: slice) -> bool:
-        return s is not None and 0 <= int(s.start) < row0_len
-
-    def _row0_slices(attr: str) -> List[slice]:
-        v = getattr(tok_out, attr, None)
-        if not v:
-            return []
-        # Batched layout: list[list[slice]] (one inner list per row).
-        if v and isinstance(v[0], list):
-            return list(v[0])
-        # Single-row layout: list[slice].
-        return list(v)
-
-    segments: List[Dict[str, int]] = []
-    # cond_vae / cond_vit shapes come from per-image cond_meta in the
-    # order that the chat-template emitted them (joint mode appends
-    # vae then vit per image; vit-only mode skips vae; vae-only skips vit).
-    vae_shape_iter = iter([
-        (int(ci["vae_token_h"]), int(ci["vae_token_w"]))
-        for ci in cond_meta
-    ])
-    vit_shape_iter = iter([
-        # ViT side is 1×N (single row of N visual tokens), matching the
-        # ImageInfo built in ``build_cond_image_stub`` (token_height=1,
-        # token_width=vit_token_count).
-        (1, int(ci["vit_token_count"]))
-        for ci in cond_meta
-    ])
-    gen_shape = (
-        int(gen_image_info.token_height),
-        int(gen_image_info.token_width),
-    )
-    for kind, attr in (
-        ("cond_vae_image", "vae_image_slices"),
-        ("cond_vit_image", "vit_image_slices"),
-        ("gen_trailing",   "gen_image_slices"),
-    ):
-        for s in _row0_slices(attr):
-            if not _row0_in_range(s):
-                continue
-            start = int(s.start)
-            end = min(int(s.stop), row0_len)
-            if end <= start:
-                continue
-            if kind == "cond_vae_image":
-                shape = next(vae_shape_iter, gen_shape)
-            elif kind == "cond_vit_image":
-                shape = next(vit_shape_iter, gen_shape)
-            else:
-                shape = gen_shape
-            segments.append({
-                "kind": kind, "start": start, "end": end,
-                "token_h": int(shape[0]), "token_w": int(shape[1]),
-            })
-    segments.sort(key=lambda d: d["start"])
-
-    # ``vae_vit + joint_full`` must be one composite prefix frame, exactly
-    # like the CoT/understand path below. Keeping VAE and ViT as independent
-    # frames lets the one-token separator participate in join_input while
-    # the two encoder outputs arrive on different graph activations. The
-    # resulting DiT prefix then contains neither conditional-image embedding.
-    if (
-        cond_image_type == "vae_vit"
-        and image_processor.cond_token_attn_type == "joint_full"
-    ):
-        vae_segments = [s for s in segments if s["kind"] == "cond_vae_image"]
-        vit_segments = [s for s in segments if s["kind"] == "cond_vit_image"]
-        other_segments = [
-            s for s in segments
-            if s["kind"] not in ("cond_vae_image", "cond_vit_image")
-        ]
-        if len(vae_segments) != len(vit_segments):
-            raise ValueError(
-                "gen_image joint segment count mismatch: "
-                f"vae={len(vae_segments)} vit={len(vit_segments)}"
-            )
-        joint_segments: List[Dict[str, int]] = []
-        for vae_seg, vit_seg in zip(vae_segments, vit_segments):
-            if int(vae_seg["end"]) >= int(vit_seg["start"]):
-                raise ValueError(
-                    "gen_image joint segment order is invalid: "
-                    f"vae={vae_seg} vit={vit_seg}"
-                )
-            joint_segments.append({
-                "kind": "cond_joint_image",
-                "start": int(vae_seg["start"]),
-                "end": int(vit_seg["end"]),
-                "vae_start": int(vae_seg["start"]),
-                "vae_end": int(vae_seg["end"]),
-                "vit_start": int(vit_seg["start"]),
-                "vit_end": int(vit_seg["end"]),
-                "vae_token_h": int(vae_seg["token_h"]),
-                "vae_token_w": int(vae_seg["token_w"]),
-                "vit_token_h": int(vit_seg["token_h"]),
-                "vit_token_w": int(vit_seg["token_w"]),
-            })
-        segments = sorted(other_segments + joint_segments, key=lambda d: d["start"])
-
-    return rows, gen_image_info, cond_meta, segments
+        content = message.get("content")
+        if isinstance(content, str):
+            parts.append(content)
+        elif isinstance(content, list):
+            parts.extend(chunk.get("text", "") for chunk in content
+                         if isinstance(chunk, dict) and chunk.get("type") == "text")
+    _, metadata = build_cond_images_meta_from_messages(
+        messages, default_h=height, default_w=width, image_processor=image_processor)
+    generation = (image_processor.build_gen_image_info((height, width),
+        add_guidance_token=False, add_timestep_r_token=False) if mode == "gen_image" else None)
+    generation_fields = ({name: int(getattr(generation, name)) for name in
+        ("token_height", "token_width", "base_size", "ratio_index")} if generation else None)
+    result = compiler.transform({"prompt": "".join(parts), "images": metadata,
+        "mode": mode, "bot_task": bot_task, "cfg_factor": cfg_factor,
+        "system_prompt": system_prompt, "cond_image_type": cond_image_type or image_processor.cond_image_type,
+        "cond_timestep": cond_timestep, "joint": joint, "cot_text": cot_text,
+        "generation": generation_fields, "cond_as_assistant_turn": cond_as_assistant_turn})
+    return result["rows"], generation, metadata, result["segments"]
 
 
-def tokenize_for_cot_ar(
-    *,
-    tokenizer,
-    image_processor: MiniImageProcessor,
-    messages: List[Dict[str, Any]],
-    bot_task: str = "think_recaption",
-    cfg_factor: int = 1,
-    system_prompt: Optional[str] = None,
-    cond_image_type: Optional[str] = None,
-    emit_joint_segment: bool = False,
-    add_cond_timestep_token: bool = False,
-    cond_as_assistant_turn: bool = False,
-) -> Tuple[List[List[int]], List[Dict[str, int]], List[Dict[str, int]]]:
-    """Apply chat template in ``mode="gen_text"`` for the auto-path AR
-    (chain-of-thought) stage.
-
-    Builds the prompt ``[system][user(+cond image stubs)][<bot_prefix>]``
-    where the assistant prefix is ``<think>`` / ``<recaption>`` per
-    ``first_bot_task = bot_task.split("_")[0]`` (mirrors HF
-    modeling_hunyuan_image_3.py:3281 / tokenization L1432-1438). Unlike
-    ``tokenize_for_gen_image`` there is NO gen_image trailing block — the
-    model AR-generates think→recaption→ratio over this prompt, and the
-    real gen_image (DiT) prompt is rebuilt later by generate's
-    ``_on_trigger_token`` hook at the model-predicted ratio size.
-
-    Returns ``(rows, cond_image_meta, row0_segments)``; ``row0_segments``
-    covers only the cond-image spans (``cond_vae_image`` / ``cond_vit_image``).
-    """
-    cond_image_type = cond_image_type or image_processor.cond_image_type
-    first_bot_task = (bot_task or "think").split("_")[0]
-
-    user_text_parts: List[str] = []
-    for m in messages or []:
-        if not isinstance(m, dict) or m.get("role") != "user":
-            continue
-        c = m.get("content")
-        if isinstance(c, str):
-            user_text_parts.append(c)
-        elif isinstance(c, list):
-            for chunk in c:
-                if isinstance(chunk, dict) and chunk.get("type") == "text":
-                    user_text_parts.append(chunk.get("text", ""))
-    prompt = "".join(user_text_parts)
-
-    _urls, cond_meta = build_cond_images_meta_from_messages(
-        messages, default_h=1024, default_w=1024,
-        image_processor=image_processor,
-    )
-    stub_objs = [
-        build_cond_image_stub(
-            vae_token_h=ci["vae_token_h"], vae_token_w=ci["vae_token_w"],
-            vit_token_count=ci["vit_token_count"],
-            image_h=ci["image_h"], image_w=ci["image_w"],
-            cond_image_type=cond_image_type,
-            base_size=ci.get("base_size"), ratio_index=ci.get("ratio_index"),
-            add_cond_timestep_token=add_cond_timestep_token,
-        )
-        for ci in cond_meta
-    ]
-
-    if cond_as_assistant_turn and stub_objs:
-        # Understand path: render each cond image as its own LEADING
-        # assistant turn (role="assistant"), with the user's question in a
-        # SEPARATE following user turn — matching the official inference path
-        # (modeling_hunyuan_image_3.py prepare_message_list:2593 reassigns
-        # input images to role="assistant"). The convenience
-        # batch_prompt+batch_cond_images path instead inlines the image into
-        # the user turn (apply_chat_template:1515-1521 → role="user"), a
-        # layout the released checkpoint was not trained on for TI2T.
-        message_list: List[Dict[str, Any]] = []
-        if system_prompt:
-            message_list.append(
-                dict(role="system", type="text", content=system_prompt)
-            )
-        for stub in stub_objs:
-            message_list.append(
-                dict(role="assistant", type=stub.section_type, content=stub.i)
-            )
-        message_list.append(dict(role="user", type="text", content=prompt))
-        kwargs = dict(
-            batch_message_list=[message_list],
-            mode="gen_text",
-            max_length=None,
-            bot_task=first_bot_task,
-            add_assistant_prefix=True,
-            image_base_size=image_processor.gen_vae_reso_group.base_size,
-            sequence_template="instruct",
-            cfg_factor=cfg_factor,
-        )
-    else:
-        kwargs = dict(
-            batch_prompt=[prompt],
-            mode="gen_text",
-            batch_gen_image_info=[None],
-            batch_system_prompt=[system_prompt] if system_prompt else [None],
-            max_length=None,
-            bot_task=first_bot_task,
-            add_assistant_prefix=True,
-            image_base_size=image_processor.gen_vae_reso_group.base_size,
-            sequence_template="instruct",
-            cfg_factor=cfg_factor,
-        )
-        if stub_objs:
-            kwargs["batch_cond_images"] = [stub_objs]
-
-    out = tokenizer.apply_chat_template(**kwargs)
-    tok_out = out["output"]
-    tokens = tok_out.tokens
-    pad_id = int(getattr(tokenizer, "pad_token_id", 0) or 0)
-    rows: List[List[int]] = []
-    for r in range(tokens.shape[0]):
-        ids = tokens[r].tolist()
-        while ids and ids[-1] == pad_id:
-            ids.pop()
-        rows.append(ids)
-
-    row0_len = len(rows[0]) if rows else 0
-
-    def _row0_in_range(s: slice) -> bool:
-        return s is not None and 0 <= int(s.start) < row0_len
-
-    def _row0_slices(attr: str) -> List[slice]:
-        v = getattr(tok_out, attr, None)
-        if not v:
-            return []
-        if v and isinstance(v[0], list):
-            return list(v[0])
-        return list(v)
-
-    segments: List[Dict[str, int]] = []
-    vae_shapes = [
-        (int(ci["vae_token_h"]), int(ci["vae_token_w"])) for ci in cond_meta
-    ]
-    vit_shapes = [(1, int(ci["vit_token_count"])) for ci in cond_meta]
-
-    def _in_range_spans(attr: str) -> List[Tuple[int, int]]:
-        out: List[Tuple[int, int]] = []
-        for s in _row0_slices(attr):
-            if not _row0_in_range(s):
-                continue
-            start = int(s.start)
-            end = min(int(s.stop), row0_len)
-            if end > start:
-                out.append((start, end))
-        return out
-
-    vae_spans = _in_range_spans("vae_image_slices")
-    vit_spans = _in_range_spans("vit_image_slices")
-
-    if emit_joint_segment and vae_spans and vit_spans:
-        # Joint ``vae_vit``: pair vae span i with vit span i (same cond
-        # image). The two image regions PLUS the text gap between them
-        # (``<joint_img_sep>`` + any vit meta tokens) form ONE
-        # ``cond_joint_image`` span, so downstream emits a single frame
-        # whose vae+vit land in the SAME prefill forward — the only way the
-        # triton ``joint_full`` custom_mask (per extend-batch) can make a
-        # cond image's vae and vit tokens bidirectional, matching the
-        # official ``cond_image_type="vae_vit"`` layout. Distinct cond
-        # images stay separate joint spans (never merged across images).
-        n_pair = min(len(vae_spans), len(vit_spans))
-        for i in range(n_pair):
-            v_s, v_e = vae_spans[i]
-            t_s, t_e = vit_spans[i]
-            vh, vw = vae_shapes[i] if i < len(vae_shapes) else (1, 1)
-            th, tw = vit_shapes[i] if i < len(vit_shapes) else (1, 1)
-            segments.append({
-                "kind": "cond_joint_image",
-                "start": int(v_s), "end": int(t_e),
-                "vae_start": int(v_s), "vae_end": int(v_e),
-                "vit_start": int(t_s), "vit_end": int(t_e),
-                "vae_token_h": int(vh), "vae_token_w": int(vw),
-                "vit_token_h": int(th), "vit_token_w": int(tw),
-            })
-    else:
-        # vae-only / vit-only mode: keep the per-modality individual spans.
-        for i, (start, end) in enumerate(vae_spans):
-            vh, vw = vae_shapes[i] if i < len(vae_shapes) else (1, 1)
-            segments.append({
-                "kind": "cond_vae_image", "start": start, "end": end,
-                "token_h": int(vh), "token_w": int(vw),
-            })
-        for i, (start, end) in enumerate(vit_spans):
-            th, tw = vit_shapes[i] if i < len(vit_shapes) else (1, 1)
-            segments.append({
-                "kind": "cond_vit_image", "start": start, "end": end,
-                "token_h": int(th), "token_w": int(tw),
-            })
-    segments.sort(key=lambda d: d["start"])
-
-    return rows, cond_meta, segments
+def tokenize_for_gen_image(*, tokenizer, image_processor, messages, height, width,
+                           bot_task="image", cfg_factor=1, system_prompt=None,
+                           cond_image_type=None, cot_text=None):
+    return _compile_native_prompt(tokenizer, image_processor, messages,
+        mode="gen_image", bot_task=bot_task, cfg_factor=cfg_factor,
+        system_prompt=system_prompt, cond_image_type=cond_image_type,
+        height=height, width=width, cot_text=cot_text,
+        joint=image_processor.cond_token_attn_type == "joint_full")
 
 
-def tokenize_for_understand(
-    *,
-    tokenizer,
-    image_processor: MiniImageProcessor,
-    messages: List[Dict[str, Any]],
-    cfg_factor: int = 1,
-    system_prompt: Optional[str] = None,
-    cond_image_type: Optional[str] = None,
-) -> Tuple[List[List[int]], List[Dict[str, int]], List[Dict[str, int]]]:
-    """Apply chat template in ``mode="gen_text"`` for the TI2T (understand)
-    path: ``[system][user(+cond image stubs)][Assistant:]``.
+def tokenize_for_cot_ar(*, tokenizer, image_processor, messages, bot_task="think_recaption",
+                        cfg_factor=1, system_prompt=None, cond_image_type=None,
+                        emit_joint_segment=False, add_cond_timestep_token=True,
+                        cond_as_assistant_turn=False):
+    rows, _, metadata, segments = _compile_native_prompt(tokenizer, image_processor, messages,
+        mode="gen_text", bot_task=(bot_task or "think").split("_")[0], cfg_factor=cfg_factor,
+        system_prompt=system_prompt, cond_image_type=cond_image_type,
+        cond_timestep=add_cond_timestep_token, joint=emit_joint_segment,
+        cond_as_assistant_turn=cond_as_assistant_turn)
+    return rows, metadata, segments
 
-    Aligns the understand path to the official ``cond_image_type="vae_vit"``
-    contract — each cond image emits BOTH a ``cond_vae_image`` span (VAE
-    latent tokens) and a ``cond_vit_image`` span (ViT feature tokens), so
-    the AR backbone sees both modalities (previously the understand path
-    only fed ViT, dropping the VAE half → degraded image understanding).
 
-    Unlike ``tokenize_for_gen_image`` there is NO trailing gen-image block
-    (this is text generation), and unlike ``tokenize_for_cot_ar`` the
-    assistant prefix is the plain answer prefix (``bot_task="auto"`` →
-    ``"Assistant:"``), not ``<think>`` / ``<recaption>``.
-
-    Returns ``(rows, cond_image_meta, row0_segments)``; ``row0_segments``
-    covers only the cond-image spans (``cond_vae_image`` / ``cond_vit_image``).
-    """
-    return tokenize_for_cot_ar(
-        tokenizer=tokenizer,
-        image_processor=image_processor,
-        messages=messages,
-        bot_task="auto",
-        cfg_factor=cfg_factor,
-        system_prompt=system_prompt,
-        cond_image_type=cond_image_type,
-        emit_joint_segment=True,
-        # Understand path only: emit the cond image's <timestep> meta token
-        # (t=0). This path is pure AR text-gen (never dit_mode), so the
-        # forward-time timestep_emb(0) scatter always applies to it.
-        add_cond_timestep_token=True,
-        # 路径 A：图和文同在一个 role="user" turn（batch_prompt+batch_cond_images
-        # → apply_chat_template:1515-1521 → role="user"），对齐官方
-        # prepare_model_inputs(prompt=, image=) 的便捷单轮接口。实测该接口下官方
-        # 输出准确描述，且 prompt 结构为 `User: <图>describe this image`（图文同
-        # turn，无中间 `\n\nUser:`）。此前 cond_as_assistant_turn=True 走路径 B
-        # （图=assistant turn）会多插 `\n\nUser:`，与该接口不一致。
-        cond_as_assistant_turn=False,
-    )
+def tokenize_for_understand(*, tokenizer, image_processor, messages, cfg_factor=1,
+                            system_prompt=None, cond_image_type=None):
+    return tokenize_for_cot_ar(tokenizer=tokenizer, image_processor=image_processor,
+        messages=messages, bot_task="auto", cfg_factor=cfg_factor,
+        system_prompt=system_prompt, cond_image_type=cond_image_type,
+        emit_joint_segment=True, add_cond_timestep_token=True)

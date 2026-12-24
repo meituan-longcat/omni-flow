@@ -1,0 +1,31 @@
+[package]
+name = "omni-flow-compute-entry-graph"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+omni-flow-control = { workspace = true }
+omni-flow-compute-entry = { workspace = true }
+omni-flow-data-flow-v2 = { workspace = true }
+omni-native-runtime = { workspace = true }
+serde_json = { workspace = true }
+base64 = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+md5 = { workspace = true }
+blake2 = { workspace = true }
+futures-util = { workspace = true }
+
+tokio-util = { workspace = true, features = ["rt"] }
+
+sha2 = { workspace = true }
+
+imagesize = "=0.14.0"
+
+[dev-dependencies]
+libc = { workspace = true }
+tokenizers = { workspace = true, default-features = false, features = ["onig"] }
+indexmap = { workspace = true }
+
+[features]
+benchmark = []

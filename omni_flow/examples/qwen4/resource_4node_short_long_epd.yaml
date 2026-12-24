@@ -1,0 +1,176 @@
+# Two resource group types (`prefill_group` and `decode_group`), each carrying
+# an independent `entry` + `vision_encoder` per host (4 hosts = 4× Entry +
+# 4× Vision Encoder).
+# `prefill_group` (`min_group_count: 1`, `target_ratio: 1.0`, STRICT_PACK) deploys 1× short Prefill
+# (`llm_prefill`, TP=1) + 1× long Prefill (`llm_prefill_long`, TP=1) on each
+# 2-GPU Prefill host, and `decode_group` (`min_group_count: 1`, `target_ratio: 1.0`, STRICT_PACK)
+# deploys 2× Decode (`llm`, TP=1) on each 2-GPU Decode host (default `ratio_auto` boots 2P2D on 4 nodes).
+resources:
+  ray:
+    worker_ready_timeout_seconds: 1200
+    mm_actor_start_timeout_seconds: 180
+    mm_info_timeout_seconds: 120
+  scheduling:
+    enabled: true
+    session_ttl_seconds: 0
+    balance:
+      strategy: "affinity_first"
+      affinity_weight: 0.65
+      load_weight: 0.35
+      device_tier_weight: 1.0
+      host_tier_weight: 0.6
+      prefer_colocation: true
+      colocation_max_load_skew: 0
+      colocation_bonus: 0.15
+    prefix_affinity:
+      mode: "on"
+      ttl_seconds: 600
+      max_replicas_per_prefix: 16
+      max_load_skew: 2
+    cache_affinity:
+      enabled: true
+      top_k: 3
+      probe_timeout_ms: 25
+      max_load_skew: 2
+      max_busy_ratio: 1.2
+      short_max_uncached_tokens: 512
+      warm_hit_ratio_threshold: 0.70
+    secondary_dispatch:
+      enabled: true
+      max_primary_uncached_tokens: 512
+      min_primary_hit_ratio: 0.70
+      max_primary_busy_ratio: 1.2
+      pin_evaluated_target: true
+      transfer_downstream_route_to_selected: false
+    role_overrides:
+      llm_prefill:
+        max_load_skew: 2
+        max_busy_ratio: 1.2
+        affinity_weight: 0.70
+        load_weight: 0.30
+      llm_prefill_long:
+        max_load_skew: 1
+        max_busy_ratio: 1.2
+        affinity_weight: 0.55
+        load_weight: 0.45
+      llm:
+        max_load_skew: 2
+        max_busy_ratio: 1.2
+        affinity_weight: 0.60
+        load_weight: 0.40
+        prefer_colocation: true
+  resource_groups:
+    - name: prefill_group
+      min_group_count: 1
+      target_ratio: 1.0
+      accelerator_kind: GPU
+      placement_strategy: STRICT_PACK
+      cpu_affinity: {enabled: false}
+      memory_manager:
+        global_params_model_path: ${OMNI_FLOW_MODEL_ROOT}
+        global_params_namespace: qwen4-epd-sl
+        native_device_tmp_gb: 4
+        native_weight_capacity_gb: 76
+        cpu_capacity_gb: 16
+        native_max_host_gb: 256
+        global_params_cpu_radio: 1.0
+        global_params_ssd_radio: 0.0
+        disaggregation_gid_index: 7
+        omp_num_threads: 1
+      roles:
+        - name: llm_prefill
+          role_class: omni_flow.examples.qwen4.role_impl.sglang_backend.Qwen4SglangBackend
+          resource:
+            replicas: 1
+            accelerator: 1
+            layer: 0
+          ray_actor_options:
+            env_vars:
+              OMNI_FLOW_MODEL_ROOT: ${OMNI_FLOW_MODEL_ROOT}
+              OMNI_FLOW_TOKENIZER_PATH: ${OMNI_FLOW_MODEL_ROOT}/tokenizer-compat
+              SGLANG_EXTERNAL_MODEL_PACKAGE: "omni_flow.examples.qwen4.role_impl.modeling"
+              OMNI_FLOW_SHARED_WEIGHT: "1"
+              MC_GID_INDEX: "7"
+        - name: llm_prefill_long
+          role_class: omni_flow.examples.qwen4.role_impl.sglang_backend.Qwen4SglangBackend
+          resource:
+            replicas: 1
+            accelerator: 1
+            layer: 0
+          ray_actor_options:
+            env_vars:
+              OMNI_FLOW_MODEL_ROOT: ${OMNI_FLOW_MODEL_ROOT}
+              OMNI_FLOW_TOKENIZER_PATH: ${OMNI_FLOW_MODEL_ROOT}/tokenizer-compat
+              SGLANG_EXTERNAL_MODEL_PACKAGE: "omni_flow.examples.qwen4.role_impl.modeling"
+              OMNI_FLOW_SHARED_WEIGHT: "1"
+              MC_GID_INDEX: "7"
+        - name: vision_encoder
+          role_class: omni_flow.compute_flow.encoder.vision_encoder.role.BatchedVisionEncoderRole
+          resource:
+            replicas: 1
+            cpu: 4
+          ray_actor_options:
+            env_vars:
+              OMNI_FLOW_MODEL_ROOT: ${OMNI_FLOW_MODEL_ROOT}
+              OMNI_FLOW_SHARED_WEIGHT: "0"
+              OMNI_FLOW_VISION_ENCODE_CACHE: "1"
+        - name: entry
+          role_class: omni_flow.examples.qwen4.entry.Entry
+          resource:
+            replicas: 1
+            cpu: 2
+          ray_actor_options:
+            env_vars:
+              OMNI_FLOW_ENTRY_HOST: "0.0.0.0"
+              OMNI_FLOW_ENTRY_PORT: "18181"
+
+    - name: decode_group
+      min_group_count: 1
+      target_ratio: 1.0
+      accelerator_kind: GPU
+      placement_strategy: STRICT_PACK
+      cpu_affinity: {enabled: false}
+      memory_manager:
+        global_params_model_path: ${OMNI_FLOW_MODEL_ROOT}
+        global_params_namespace: qwen4-epd-sl
+        native_device_tmp_gb: 4
+        native_weight_capacity_gb: 76
+        cpu_capacity_gb: 16
+        native_max_host_gb: 256
+        global_params_cpu_radio: 1.0
+        global_params_ssd_radio: 0.0
+        disaggregation_gid_index: 7
+        omp_num_threads: 1
+      roles:
+        - name: llm
+          role_class: omni_flow.examples.qwen4.role_impl.sglang_backend.Qwen4SglangBackend
+          resource:
+            replicas: 2
+            accelerator: 1
+            layer: 0
+          ray_actor_options:
+            env_vars:
+              OMNI_FLOW_MODEL_ROOT: ${OMNI_FLOW_MODEL_ROOT}
+              OMNI_FLOW_TOKENIZER_PATH: ${OMNI_FLOW_MODEL_ROOT}/tokenizer-compat
+              SGLANG_EXTERNAL_MODEL_PACKAGE: "omni_flow.examples.qwen4.role_impl.modeling"
+              OMNI_FLOW_SHARED_WEIGHT: "1"
+              MC_GID_INDEX: "7"
+        - name: vision_encoder
+          role_class: omni_flow.compute_flow.encoder.vision_encoder.role.BatchedVisionEncoderRole
+          resource:
+            replicas: 1
+            cpu: 4
+          ray_actor_options:
+            env_vars:
+              OMNI_FLOW_MODEL_ROOT: ${OMNI_FLOW_MODEL_ROOT}
+              OMNI_FLOW_SHARED_WEIGHT: "0"
+              OMNI_FLOW_VISION_ENCODE_CACHE: "1"
+        - name: entry
+          role_class: omni_flow.examples.qwen4.entry.Entry
+          resource:
+            replicas: 1
+            cpu: 2
+          ray_actor_options:
+            env_vars:
+              OMNI_FLOW_ENTRY_HOST: "0.0.0.0"
+              OMNI_FLOW_ENTRY_PORT: "18181"

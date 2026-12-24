@@ -2,11 +2,10 @@ from __future__ import annotations
 
 import ast
 from pathlib import Path
-from types import SimpleNamespace
 
 import yaml
 
-from omni_flow.compute_flow.realtime.vad import (
+from omni_flow.compute_flow.entry.realtime.vad import (
     resolve_server_vad_options,
 )
 
@@ -16,13 +15,10 @@ from omni_flow.compute_flow.llm.tts.test_support import (
 
 PROJECT_ROOT = Path(__file__).resolve().parents[4]
 
-from omni_flow.data_flow.memory_manager_client import MemoryManagerClient
-from omni_flow.control_flow.graph.graph_parser import GraphParser
-from omni_flow.control_flow.graph.graph_define import (
-    GlobalParameters,
-    GlobalParametersRef,
-)
-from omni_flow.control_flow.roles.role import RoleImpl
+from omni_flow.data_flow.client.manager import NativeDataFlowManager
+from omni_flow.control_flow.sdk.graph import GraphParser
+from omni_flow.control_flow.sdk.graph import GlobalParameters, GlobalParametersRef
+from omni_flow.control_flow.sdk.role import RoleImpl
 
 
 ROOT = Path(__file__).parents[1]
@@ -35,54 +31,32 @@ def test_role_resolves_equivalent_capability_to_distinct_graph_resource():
 
     role.name = "thinker"
     assert role._bound_global_param_equivalents() == {
-        "history_info": "thinker_history_info",
         "kv_cache": "thinker_kv_cache",
-    }
-    assert role._bound_global_param_recomputability() == {
-        "thinker_history_info": False,
-        "thinker_kv_cache": True,
     }
     role.name = "talker"
     assert role._bound_global_param_equivalents() == {
-        "history_info": "talker_history_info",
         "kv_cache": "talker_kv_cache",
     }
-    assert role._bound_global_param_recomputability() == {
-        "talker_history_info": False,
-        "talker_kv_cache": True,
-    }
 
 
-def test_role_resolves_capabilities_from_definition_across_graph_ref():
-    definition = GlobalParameters(
-        name="model_kv",
-        equivalent="kv_cache",
-        recomputable=True,
+def test_role_resolves_capabilities_from_definition_across_graph_ref(tmp_path):
+    definition_path = tmp_path / "definition.py"
+    definition_path.write_text(
+        "from omni_flow.control_flow.sdk.graph import GlobalParameters\n"
+        'model_kv = GlobalParameters(name="model_kv", equivalent="kv_cache")\n',
+        encoding="utf-8",
     )
-    reference = GlobalParametersRef(name="model_kv")
-    definition_parser = SimpleNamespace(
-        structured_graph=SimpleNamespace(
-            global_parameters=[
-                SimpleNamespace(name="model_kv", params=definition)
-            ],
-            all_nodes=[],
-        )
+    reference_path = tmp_path / "reference.py"
+    reference_path.write_text(
+        "from omni_flow.control_flow.sdk.graph import GlobalParametersRef, Role, Placeholder\n"
+        'model_kv = GlobalParametersRef(name="model_kv")\n'
+        "consumer = Role()\n"
+        "request = Placeholder()\n"
+        "result = consumer.consume(inputs=[request], global_parameters=[model_kv])\n",
+        encoding="utf-8",
     )
-    reference_parser = SimpleNamespace(
-        structured_graph=SimpleNamespace(
-            global_parameters=[
-                SimpleNamespace(name="model_kv", params=reference)
-            ],
-            all_nodes=[
-                SimpleNamespace(
-                    role="consumer",
-                    global_parameters=[
-                        SimpleNamespace(name="model_kv", params=reference)
-                    ],
-                )
-            ],
-        )
-    )
+    definition_parser = GraphParser(str(definition_path))
+    reference_parser = GraphParser(str(reference_path))
     role = RoleImpl.__new__(RoleImpl)
     role.graph_parsers = {
         "definition": definition_parser,
@@ -91,7 +65,6 @@ def test_role_resolves_capabilities_from_definition_across_graph_ref():
     role.name = "consumer"
 
     assert role._bound_global_param_equivalents() == {"kv_cache": "model_kv"}
-    assert role._bound_global_param_recomputability() == {"model_kv": True}
 
 
 def test_role_pushes_both_global_parameter_capability_maps():
@@ -102,90 +75,94 @@ def test_role_pushes_both_global_parameter_capability_maps():
 
     class Recorder:
         equivalents = None
-        recomputability = None
 
         def set_global_parameter_equivalents(self, value):
             self.equivalents = value
-
-        def set_global_parameter_recomputability(self, value):
-            self.recomputability = value
 
     role.memory_manager = Recorder()
     role._configure_global_parameter_capabilities()
 
     assert role.memory_manager.equivalents == {
-        "history_info": "thinker_history_info",
         "kv_cache": "thinker_kv_cache",
     }
-    assert role.memory_manager.recomputability == {
-        "thinker_history_info": False,
-        "thinker_kv_cache": True,
-    }
 
 
-def test_external_kv_negotiation_honors_configured_token_limit():
-    # SGLang owns this implementation.  Audit the checked-out integration
-    # without requiring OmniFlow-specific helpers in the upstream module.
-    source_path = (
-        PROJECT_ROOT
-        / "sglang/python/sglang/srt/model_executor/model_runner_kv_cache_mixin.py"
-    )
-    tree = ast.parse(source_path.read_text(encoding="utf-8"))
-    assignment = next(
-        node
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Assign)
-        and any(
-            isinstance(target, ast.Name) and target.id == "sync_token_capacity"
-            for target in node.targets
-        )
-    )
-    expression = ast.unparse(assignment.value)
-    assert expression.startswith("min(")
-    assert "local_token_capacity" in expression
-    assert "max_total_tokens" in expression
+def test_external_kv_negotiation_honors_configured_token_limit(monkeypatch):
+    from types import SimpleNamespace
+    from sglang.srt.integration import kv_capacity
+    from sglang.srt.mem_cache import kv_cache_configurator as kv_config
+    from sglang.srt.mem_cache import request_cache
+    from sglang.srt.model_executor import pool_configurator
+
+    proposals = []
+
+    class Cache:
+        @classmethod
+        def get_instance(cls):
+            return cls()
+
+        def negotiate_global_params_page_count(self, **kwargs):
+            proposals.append(kwargs)
+            return kwargs["proposed_page_count"]
+
+    class Configurator:
+        def calculate_pool_sizes(self, budget, page_size):
+            return SimpleNamespace(max_total_num_tokens=128)
+
+        def calculate_pool_sizes_from_max_tokens(self, tokens, page_size):
+            return SimpleNamespace(max_total_num_tokens=tokens // page_size * page_size)
+
+        def external_bytes_per_token(self):
+            return 16
+
+    schedule = SimpleNamespace(max_total_tokens=65, page_size=16,
+                               mem_fraction_static=0.8)
+    parallel = SimpleNamespace(tp_rank=0, pp_size=1)
+    configurator = Configurator()
+    monkeypatch.setattr(kv_config, "get_schedule", lambda: schedule)
+    monkeypatch.setattr(kv_config, "get_parallel", lambda: parallel)
+    monkeypatch.setattr(kv_config, "get_memory", lambda: SimpleNamespace(enable_unified_memory=False))
+    monkeypatch.setattr(kv_capacity, "get_schedule", lambda: schedule)
+    monkeypatch.setattr(kv_capacity, "get_parallel", lambda: parallel)
+    monkeypatch.setattr(request_cache, "RequestCache", Cache)
+    monkeypatch.setattr(pool_configurator, "create_memory_pool_configurator", lambda _: configurator)
+    runner = object.__new__(kv_config.KVCacheConfigurator)
+    runner.server_args = SimpleNamespace(enable_omni_kv_cache=True)
+    runner.page_size, runner.gpu_id, runner.device = 16, 0, "cuda"
+    for limit, expected in ((65, 64), (None, 128)):
+        schedule.max_total_tokens = limit
+        # .21 applies the real user constraint before negotiating page counts.
+        config = runner.config_from_budget(2048)
+        result = kv_capacity.negotiate_capacity(runner, configurator, config)
+        assert result.max_total_num_tokens == expected
+        assert proposals[-1]["proposed_page_count"] == expected // 16
 
 
-def test_graph_equivalents_cover_all_mm_rpc_parameter_spellings(monkeypatch):
-    monkeypatch.delenv(
-        MemoryManagerClient._GLOBAL_PARAMETER_EQUIVALENTS_ENV, raising=False
-    )
-    client = MemoryManagerClient.__new__(MemoryManagerClient)
-    client.role_name = "thinker"
-    client.instance_id = "local:test"
-    client.set_global_parameter_equivalents(
-        {
-            "history_info": "thinker_history_info",
-            "kv_cache": "thinker_kv_cache",
-        }
-    )
+def test_graph_equivalents_resolve_native_parameter_identity(monkeypatch):
+    from unittest.mock import Mock
 
-    by_name = client._build_request_data("get_page_count", name="kv_cache")
-    by_param_name = client._build_request_data(
-        "match_session_prefix", param_name="history_info"
+    client = NativeDataFlowManager.__new__(NativeDataFlowManager)
+    client.model = "model"
+    client.revision = "test-revision"
+    client._native_client = Mock()
+    monkeypatch.setattr(client, "model_pool_device_ordinals", lambda: {"cuda:0": 0})
+    client._equivalents = {}
+    client._models = {}
+    client._sequence_provider = None
+    from threading import RLock
+    client._model_lock = RLock()
+    client._sequence_initializing = None
+    client._history_cursor_providers = {}
+    client.config = {}
+    monkeypatch.setenv("OMNI_FLOW_V2_CLIENT_CONFIG_JSON", "{}")
+    client.set_global_parameter_equivalents({
+        "history_info": "thinker_history_info", "kv_cache": "thinker_kv_cache"})
+    assert client.parameter_name("history_info") == "model:thinker_history_info"
+    assert client.parameter_name("kv_cache") == "model:thinker_kv_cache"
+    assert client.parameter_name("thinker_kv_cache") == "model:thinker_kv_cache"
+    client._native_client.configure_load_models.assert_called_once_with(
+        [("model:thinker_kv_cache", "test-revision")], devices=[0]
     )
-    history_plan = client._build_request_data(
-        "get_history_page_plan", param_name="history_info"
-    )
-    lifecycle = client._build_request_data(
-        "session_global_params_lifecycle",
-        param_names=["thinker_history_info", "thinker_kv_cache"],
-    )
-
-    assert by_name["params"]["name"] == "thinker_kv_cache"
-    assert by_param_name["params"]["param_name"] == "thinker_history_info"
-    assert history_plan["params"]["param_name"] == "thinker_history_info"
-    assert lifecycle["params"]["param_names"] == [
-        "thinker_history_info",
-        "thinker_kv_cache",
-    ]
-
-    inherited = MemoryManagerClient.__new__(MemoryManagerClient)
-    inherited.role_name = "thinker-engine"
-    inherited.instance_id = "local:engine"
-    assert inherited._build_request_data(
-        "get_page_count", name="kv_cache"
-    )["params"]["name"] == "thinker_kv_cache"
 
 
 def test_thinker_and_talker_need_no_environment_aliases():
@@ -214,23 +191,18 @@ def test_local_profile_disables_unbounded_cpu_l2_mirror():
     assert memory_manager["global_params_cpu_radio"] == 0.0
     assert memory_manager["global_params_ssd_radio"] == 0.0
     assert memory_manager["cpu_capacity_gb"] == 8
-    assert memory_manager["transfer_engine_chunk_size_limit_gb"] == 4
+    assert "transfer_engine_chunk_size_limit_gb" not in memory_manager
 
 
-def test_concurrent_kv_offload_timeouts_allow_real_transfers_to_finish():
+def test_kv_capacity_wait_keeps_physical_transfer_deadline():
     config = yaml.safe_load((ROOT / "config.yaml").read_text(encoding="utf-8"))
     resource = yaml.safe_load((ROOT / "resource.yaml").read_text(encoding="utf-8"))
-    offload_timeout = resource["resources"]["resource_groups"][0][
+    memory_manager = resource["resources"]["resource_groups"][0][
         "memory_manager"
-    ]["offload_timeout_s"]
-
-    assert offload_timeout == 30
+    ]
+    assert "offload_timeout_s" not in memory_manager
     for role_name in ("thinker", "talker"):
-        allocation_timeout = config[role_name]["backend_params"][
-            "kv_allocation_timeout"
-        ]
-        assert allocation_timeout == 60
-        assert allocation_timeout > offload_timeout
+        assert "kv_allocation_timeout" not in config[role_name]["backend_params"]
 
 
 def test_talker_uses_native_paged_kv_model_contract():
@@ -269,6 +241,7 @@ def test_talker_uses_native_paged_kv_model_contract():
     assert params["request_cache_config"] == expected_cache
     assert params["streaming_segment_max_new_tokens"] == 500
     assert params["max_total_tokens"] == 81920
+    assert params["mem_fraction_static"] == 0.70
     assert params["disable_overlap_schedule"] is None
 
 
@@ -357,21 +330,21 @@ def test_realtime_backend_policy_is_not_in_webui_catalog():
     assert public["video"]["sample_fps"] == runtime["video"]["sample_fps"]
 
     entry = (ROOT / "entry.py").read_text(encoding="utf-8")
-    assert "barge_in_candidate_generation_id=" in entry
-    assert '"unconfirmed_playback_overlap"' in entry
-    assert "generation_still_playing" in entry
-    assert 'barge_in["confirmed"] = True' in entry
-    assert "async def settle_prefill" in entry
-    assert "await settle_prefill()" in entry
-    assert 'request.query.get("client_profile")' in entry
-    assert 'request.query.get("vad_profile")' in entry
-    assert '"input_audio_buffer.speech_stopped"' in entry
-    assert "audio=base64.b64encode(" in entry
-    run_prefill = entry.split("async def run_prefill", 1)[1].split(
-        "def maybe_schedule_prefill", 1
-    )[0]
-    assert '{"input_request": graph_request}' in run_prefill
-    assert "json.dumps(" not in run_prefill
+    assert "RustHttpRoute(" in entry
+    assert "'minicpmo.realtime.v1'" in entry
+    assert "speech_assets(" in entry
+    turns_rs = (
+        ROOT.parents[1]
+        / "compute_flow"
+        / "entry"
+        / "realtime_native"
+        / "src"
+        / "turns.rs"
+    ).read_text(encoding="utf-8")
+    assert "barge_in_candidate_generation_id" in turns_rs
+    assert '"unconfirmed_playback_overlap"' in turns_rs
+    assert '"input_audio_buffer.speech_stopped"' in turns_rs
+    assert '"client_profile"' in turns_rs
 
 
 def test_talker_model_contains_official_condition_boundaries():
@@ -379,9 +352,11 @@ def test_talker_model_contains_official_condition_boundaries():
     role_source = (ROOT / "role_impl" / "talker.py").read_text(encoding="utf-8")
     assert "projected[prompt_mask] = self.emb_text(prompt_ids)" in source
     assert "projected[semantic_mask] += semantic" in source
-    assert "[self.talker_text_eos_id, self.talker_audio_bos_id]" in role_source
+    # Boundary order is exercised by the native conditioning/segmentation tests.
+    assert "text_eos=int(tts.text_eos_token_id)" in role_source
+    assert "audio_bos=int(tts.audio_bos_token_id)" in role_source
     assert "engine.embedding_lookup" not in role_source
-    assert "HISTORY_INPUT_EMBS_KEY" in source
+    assert "SEQUENCE_INPUT_EMBS_KEY" in source
     assert "resolve_decode_feedback_embeddings" in source
     assert "audio_codes" in source
     # MiniCPM's TTS Llama input embedding remains 32k, independently of its
@@ -418,8 +393,9 @@ def test_model_differences_are_compute_flow_hooks():
     assert "class MiniCPMO45AudioEncoderHook(AudioEncoderHook)" in encoders
     assert "class MiniCPMO45AudioDecoderHook(AudioDecoderHook)" in decoder
     assert "class MiniCPMO45TalkerRole(TtsSglangBackend)" in talker
-    assert "def prepare_conditioning" in talker
-    assert "def codec_decoder_context" in talker
+    assert "def _native_business_hook" in talker
+    assert "def _generate_with_inputs" not in talker
+    assert "def cancel_generate" not in talker
 
 
 def test_audio_decoder_orphan_state_cleanup_is_bounded():

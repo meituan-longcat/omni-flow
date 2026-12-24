@@ -6,28 +6,45 @@ PROJECT_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
 cd "${PROJECT_ROOT}"
 source omni_flow/deploy/create_env.sh
 
-: "${OMNI_FLOW_MODEL_ROOT:?set OMNI_FLOW_MODEL_ROOT to the Qwen3-Omni checkpoint directory}"
+: "${OMNI_FLOW_MODEL_ROOT:=/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/Qwen/Qwen3-Omni-30B-A3B-Instruct}"
 : "${OMNI_FLOW_QWEN3_OMNI_RESOURCE_GROUP:=qwen3_omni_group}"
 export OMNI_FLOW_MODEL_ROOT
 export OMNI_FLOW_QWEN3_OMNI_RESOURCE_GROUP
 export PYTHONPATH="${PROJECT_ROOT}:${PYTHONPATH:-}"
 
-# Qwen's websocket-turn transport constructs server VAD lazily on the first
-# connection. Fail before allocating the large model so a partial Python
-# environment cannot surface later as a generic browser WebSocket failure.
-if ! python3 -c 'import silero_vad, onnxruntime' >/dev/null 2>&1; then
-  echo "Qwen3-Omni realtime requires Silero VAD v6 and its ONNX runtime fallback." >&2
-  echo "Install the declared project dependencies (recommended):" >&2
-  echo "  python3 -m pip install -e ." >&2
-  echo "or install only the realtime dependency:" >&2
-  echo "  python3 -m pip install 'silero-vad[onnx-cpu]>=6.0.0'" >&2
-  exit 2
-fi
+default_config="${SCRIPT_DIR}/config.yaml"
+selected_config="${QWEN3_OMNI_CONFIG_PATH:-${default_config}}"
+# launch/start.sh applies repeated config options in order. Inspect a positional
+# copy so preflight uses that same final value and forwarding preserves "$@".
+selected_config="$(
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --config-path|-c)
+        if [[ $# -lt 2 ]]; then
+          echo "$1 requires a configuration path" >&2
+          exit 2
+        fi
+        selected_config="$2"; shift 2 ;;
+      --foreground|-f|--redis-bootstrap)
+        shift ;;
+      --stop|--status|-h|--help)
+        break ;;
+      *)
+        # Other launch options consume a value, which may itself resemble -c.
+        if [[ $# -lt 2 ]]; then break; fi
+        shift 2 ;;
+    esac
+  done
+  printf '%s' "${selected_config}"
+)"
+# Validate the selected native provider/assets before allocating model roles.
+"${PYTHON}" -m omni_flow.deploy.realtime_media.startup \
+  --config-path "${selected_config}" --role entry
 
 if [ -z "${OMNI_FLOW_MODEL_HIDDEN_SIZE:-}" ] || \
    [ -z "${OMNI_FLOW_DEEPSTACK_SIZE:-}" ]; then
   read -r detected_hidden detected_deepstack < <(
-    python3 -c 'from transformers import AutoConfig; import os; c=AutoConfig.from_pretrained(os.environ["OMNI_FLOW_MODEL_ROOT"], trust_remote_code=True); t=c.thinker_config; n=len(getattr(t.vision_config, "deepstack_visual_indexes", [])); print(t.text_config.hidden_size, t.text_config.hidden_size*n)'
+    "${PYTHON}" -c 'from transformers import AutoConfig; import os; c=AutoConfig.from_pretrained(os.environ["OMNI_FLOW_MODEL_ROOT"], trust_remote_code=True); t=c.thinker_config; n=len(getattr(t.vision_config, "deepstack_visual_indexes", [])); print(t.text_config.hidden_size, t.text_config.hidden_size*n)'
   )
   export OMNI_FLOW_MODEL_HIDDEN_SIZE="${OMNI_FLOW_MODEL_HIDDEN_SIZE:-${detected_hidden}}"
   export OMNI_FLOW_DEEPSTACK_SIZE="${OMNI_FLOW_DEEPSTACK_SIZE:-${detected_deepstack}}"
@@ -40,9 +57,9 @@ echo "Realtime API: ws://${OMNI_FLOW_ENTRY_HOST:-0.0.0.0}:${OMNI_FLOW_ENTRY_PORT
 echo "WebUI: OMNI_BACKEND_URL=http://127.0.0.1:${OMNI_FLOW_ENTRY_PORT:-8181} bash omni_flow/deploy/webui/start.sh"
 echo "Log: ${LOG_FILE}"
 exec bash omni_flow/deploy/launch/start.sh \
-  --graph-config "${SCRIPT_DIR}/graph.py" \
-  --resource-config "${SCRIPT_DIR}/resource.yaml" \
-  --config-path "${SCRIPT_DIR}/config.yaml" \
+  --graph-config "${QWEN3_OMNI_GRAPH_CONFIG:-${SCRIPT_DIR}/graph.py}" \
+  --resource-config "${QWEN3_OMNI_RESOURCE_CONFIG:-${SCRIPT_DIR}/resource.yaml}" \
+  --config-path "${selected_config}" \
   --resource-group "${OMNI_FLOW_QWEN3_OMNI_RESOURCE_GROUP}" \
   --foreground \
   "$@" >"${LOG_FILE}" 2>&1

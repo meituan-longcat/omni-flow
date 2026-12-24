@@ -447,6 +447,7 @@ class RefinerPipeline(DiffusionPipeline):
         img_any: Union[Image.Image, torch.Tensor],
         device,
         dtype,
+        generator: Optional[Union[torch.Generator, List[torch.Generator]]] = None,
     ) -> Tuple[torch.Tensor, int, int]:
         latent_ch_hint = int(getattr(getattr(self.vae, "config", None), "latent_channels", 16))
 
@@ -480,8 +481,16 @@ class RefinerPipeline(DiffusionPipeline):
 
         img = img.to(device=device, dtype=self.vae.dtype)
 
+        if isinstance(generator, list):
+            if not generator:
+                raise ValueError("Reference image generators must not be empty")
+            if img.shape[0] == 1:
+                img = img.expand(len(generator), -1, -1, -1)
+            if img.shape[0] != len(generator):
+                raise ValueError("Generator count must match the reference image batch")
+
         posterior = self.vae.encode(img).latent_dist
-        z0 = posterior.sample()
+        z0 = posterior.sample(generator=generator)
         if getattr(self.vae.config, "shift_factor", None) is not None:
             z0 = z0 - self.vae.config.shift_factor
         if getattr(self.vae.config, "scaling_factor", None) is not None:
@@ -526,19 +535,24 @@ class RefinerPipeline(DiffusionPipeline):
         text_feats = self.cond_proj(cond_tokens)
         B, L, _ = text_feats.shape
         text_mask = torch.ones(B, L, device=device, dtype=torch.bool)
+        if isinstance(generator, list) and len(generator) != B:
+            raise ValueError(
+                f"len(generator)={len(generator)} must equal B={B} when passing list of generators."
+            )
 
         ref_image_hidden_states = None
         H_lat: int
         W_lat: int
 
         if ref_img is not None:
-            if isinstance(ref_img, torch.Tensor) and ref_img.ndim == 4 and ref_img.shape[0] == B:
-                z_ref, H_lat, W_lat = self._encode_image_to_latents(ref_img, device=device, dtype=weight_dtype)
-                ref_image_hidden_states = [[z_ref[b]] for b in range(B)]
-            else:
-                z_ref, H_lat, W_lat = self._encode_image_to_latents(ref_img, device=device, dtype=weight_dtype)
-                z_single = z_ref[0]
-                ref_image_hidden_states = [[z_single] for _ in range(B)]
+            z_ref, H_lat, W_lat = self._encode_image_to_latents(
+                ref_img, device=device, dtype=weight_dtype, generator=generator
+            )
+            if z_ref.shape[0] == 1:
+                z_ref = z_ref.expand(B, -1, -1, -1)
+            if z_ref.shape[0] != B:
+                raise ValueError("Reference image batch must be one or match the output batch")
+            ref_image_hidden_states = [[z_ref[b]] for b in range(B)]
         else:
             H_lat = W_lat = 128 // self.vae_scale_factor
 
@@ -551,10 +565,6 @@ class RefinerPipeline(DiffusionPipeline):
         latents_shape = (B, C_lat, H_lat, W_lat)
 
         if isinstance(generator, list):
-            if len(generator) != B:
-                raise ValueError(
-                    f"len(generator)={len(generator)} must equal B={B} when passing list of generators."
-                )
             latents = torch.stack(
                 [
                     torch.randn(

@@ -1,0 +1,173 @@
+{
+  "baseline_key": "lance_pipeline--gpu--image_local--performance--mixed_batch--selected_suites--image_understanding_perf",
+  "dimensions": {
+    "batch_parallel_runs": 1,
+    "batch_scope": [
+      "selected_suites",
+      "image_understanding_perf"
+    ],
+    "batch_suites": [
+      "image_understanding_perf"
+    ],
+    "batch_workload": [
+      {
+        "declared_samples": 12,
+        "iteration": 1,
+        "run": "realworldqa_load",
+        "suite": "image_understanding_perf"
+      }
+    ],
+    "datasets": {
+      "realworldqa": {
+        "checksum": null,
+        "content_files": {},
+        "limit": 100,
+        "receipt": ".omni-flow-source-receipt.json",
+        "revision": "17e7f75e092e47169732462ea3cdfebe911105dd",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/benchmark/RealWorldQA"
+      }
+    },
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.9",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "lance_pipeline",
+    "model_revision": "unconfigured",
+    "platform": "gpu",
+    "run_ids": [
+      "all_benchmarks"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "mixed_batch",
+    "timing_identity": {
+      "realworldqa_load": "rust-client-send-to-drain-v1"
+    },
+    "topology": "image_local",
+    "variant": "image_local",
+    "workload_profile": "release"
+  },
+  "git_sha": "754b1456accf8e1ef8518f31dfca1bb42691ec5c",
+  "kind": "performance",
+  "metadata": {
+    "run_instance_ids": [
+      "image_understanding_perf.realworldqa_load.001"
+    ],
+    "schedule": "execution/schedule.json",
+    "scope": "mixed_batch",
+    "source_run_id": "v2-lance-img-und"
+  },
+  "metric_policies": {
+    "mixed_batch_duration_ms": {
+      "direction": "lower",
+      "max_regression_ratio": 0.2,
+      "required": true,
+      "statistic": "p50"
+    },
+    "mixed_batch_output_throughput_tokens_s": {
+      "direction": "higher",
+      "max_regression_ratio": 0.2,
+      "required": false,
+      "statistic": "value"
+    },
+    "mixed_batch_output_token_requests": {
+      "direction": "neutral",
+      "required": false,
+      "statistic": "value"
+    },
+    "mixed_batch_output_tokens": {
+      "direction": "neutral",
+      "required": false,
+      "statistic": "value"
+    },
+    "mixed_batch_throughput_requests_s": {
+      "direction": "higher",
+      "max_regression_ratio": 0.2,
+      "required": true,
+      "statistic": "p50"
+    },
+    "success_rate": {
+      "direction": "neutral",
+      "minimum": 1.0,
+      "required": true,
+      "statistic": "value"
+    }
+  },
+  "metrics": {
+    "mixed_batch_duration_ms": {
+      "count": 1,
+      "max": 4353.366903960705,
+      "mean": 4353.366903960705,
+      "min": 4353.366903960705,
+      "p50": 4353.366903960705,
+      "p95": 4353.366903960705,
+      "p99": 4353.366903960705,
+      "value": 4353.366903960705
+    },
+    "mixed_batch_output_throughput_tokens_s": {
+      "count": 1,
+      "max": 15.620093941113353,
+      "mean": 15.620093941113353,
+      "min": 15.620093941113353,
+      "p50": 15.620093941113353,
+      "p95": 15.620093941113353,
+      "p99": 15.620093941113353,
+      "value": 15.620093941113353
+    },
+    "mixed_batch_output_token_requests": {
+      "count": 1,
+      "max": 12.0,
+      "mean": 12.0,
+      "min": 12.0,
+      "p50": 12.0,
+      "p95": 12.0,
+      "p99": 12.0,
+      "value": 12.0
+    },
+    "mixed_batch_output_tokens": {
+      "count": 1,
+      "max": 68.0,
+      "mean": 68.0,
+      "min": 68.0,
+      "p50": 68.0,
+      "p95": 68.0,
+      "p99": 68.0,
+      "value": 68.0
+    },
+    "mixed_batch_throughput_requests_s": {
+      "count": 1,
+      "max": 2.756487166078827,
+      "mean": 2.756487166078827,
+      "min": 2.756487166078827,
+      "p50": 2.756487166078827,
+      "p95": 2.756487166078827,
+      "p99": 2.756487166078827,
+      "value": 2.756487166078827
+    },
+    "success_rate": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    }
+  },
+  "schema_version": "2.0"
+}

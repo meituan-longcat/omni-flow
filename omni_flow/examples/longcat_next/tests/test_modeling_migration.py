@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import torch
 
-from omni_flow.compute_flow.utils.gen_page_ids import HISTORY_INPUT_HASH_IDS_KEY
+from omni_flow.data_flow.client.sequence.identity import SEQUENCE_INPUT_HASH_IDS_KEY
 from omni_flow.compute_flow.utils.modeling import (
     ParallelModule,
     TensorParallelContext,
@@ -79,6 +79,7 @@ def test_longcat_next_hash_includes_complete_multi_token_row():
             return text_ids, {
                 "output_multi_ids": multi_tokens,
                 "input_embedding": embedding,
+                "embedding_controls": torch.zeros((2, 2), dtype=torch.int64),
             }
 
     model = object.__new__(LongcatNextForCausalLM)
@@ -86,7 +87,7 @@ def test_longcat_next_hash_includes_complete_multi_token_row():
     sampled, outputs = model.sample(SimpleNamespace(), None, None)
 
     assert sampled is text_ids
-    hashes = outputs[HISTORY_INPUT_HASH_IDS_KEY]
+    hashes = outputs[SEQUENCE_INPUT_HASH_IDS_KEY]
     assert hashes.dtype == torch.int32
     assert hashes.shape == (2, 1)
     assert hashes[0].item() != hashes[1].item()
@@ -97,7 +98,7 @@ def test_longcat_next_preserves_sampled_decode_embedding_feedback():
     feedback = torch.randn(2, 4)
 
     result = model.fill_input_buffer_decode(
-        buffers={"history_input_embs": feedback},
+        buffers={"input_embs": feedback},
         req=object(),
         decode_offset=0,
         generation_step=2,
@@ -136,3 +137,38 @@ def test_batched_prompt_embedding_reconstruction_keeps_request_offsets():
             [[1, 2, 99, 3], [4, 99, 5, 6]], dtype=torch.bfloat16
         ),
     )
+
+
+def test_audio_control_changes_history_identity_without_changing_token_ids():
+    tokens = torch.tensor([7, 7, 7])
+    codes = torch.zeros((3, 8), dtype=torch.int64)
+    embedding = torch.zeros((3, 4))
+    model = object.__new__(LongcatNextForCausalLM)
+    model.sampler = SimpleNamespace(sample=lambda *_: (tokens, {
+        'output_multi_ids': codes, 'input_embedding': embedding,
+        'embedding_controls': torch.tensor([[2, 100], [2, 101], [0, 0]])}))
+    _, values = model.sample(SimpleNamespace(), None, None)
+    assert len(set(values[SEQUENCE_INPUT_HASH_IDS_KEY].flatten().tolist())) == 3
+
+
+def test_longcat_replay_preserves_generated_embeddings_on_ordinary_text_ids():
+    from omni_flow.compute_flow.utils.request_inputs import overlay_generated_input_mask
+
+    model = object.__new__(LongcatNextForCausalLM)
+    text = torch.full((5, 4), 2.0)
+    saved = torch.arange(20, dtype=torch.float32).reshape(5, 4) + 100
+    mask = torch.zeros((5, 1), dtype=torch.bool)
+    # A scheduled replay chunk spans logical rows 4..9. Generated audio/text
+    # rows 5..8 carry ordinary text IDs, so pad-token detection alone is false.
+    overlay_generated_input_mask(mask, {'history_output_ranges': [[5, 8]]},
+        history_offset=4, buffer_offset=0, length=5)
+    batch = SimpleNamespace(forward_mode=SimpleNamespace(is_decode=lambda: False),
+        request_cache_input={'input_embs': saved, 'multimodal_fill_mask': mask})
+    model._joined_prefill_embeddings = lambda ids, batch: text.clone()
+    model.model = lambda ids, positions, batch, *, input_embeds: input_embeds
+    model.lm_head = None
+    model.logits_processor = lambda ids, hidden, head, batch, aux: hidden
+    actual = model.forward(torch.arange(10, 15), torch.arange(4, 9), batch)
+    expected = text.clone()
+    expected[1:4] = saved[1:4]
+    torch.testing.assert_close(actual, expected)

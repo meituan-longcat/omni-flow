@@ -1,0 +1,16 @@
+[build-system]
+requires = ["maturin>=1.0,<2.0"]
+build-backend = "_build_backend"
+backend-path = ["."]
+
+[project]
+name = "omni-flow-data-flow-v2-native"
+version = "0.1.0"
+requires-python = ">=3.10"
+description = "Shared native SDK integration for Data Flow and Compute Flow"
+
+[tool.maturin]
+compatibility = "linux"
+auditwheel = "skip"
+module-name = "omni_flow_data_flow_v2_native"
+manifest-path = "Cargo.toml"

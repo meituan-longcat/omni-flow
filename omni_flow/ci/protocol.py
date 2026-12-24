@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 import json
-import time
-import urllib.error
-import urllib.request
+import base64
+import tempfile
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -26,6 +25,8 @@ ProtocolError = StreamProtocolError
 OMNI_FLOW_FRAME_KINDS = FRAME_KINDS
 
 
+
+
 @dataclass(frozen=True)
 class StreamFrame:
     index: int
@@ -42,6 +43,8 @@ class NDJSONResponse:
     duration_ms: float
     frames: list[StreamFrame] = field(default_factory=list)
     raw_lines: list[str] = field(default_factory=list)
+    native_report: dict | None = None
+    timing_identity: str | None = None
 
     @property
     def finish_frame(self) -> StreamFrame | None:
@@ -89,51 +92,44 @@ class NDJSONResponse:
         }
 
 
+def native_spec(url, payload):
+    return dict(url=url, body=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers={"content-type":"application/json", "accept":"application/x-ndjson"},
+        framing="ndjson", terminal="finish", terminal_json_pointer="/kind")
+
+
+def decode_native_response(row, report=None):
+    if row.get("error"):
+        raise ProtocolError(row["error"])
+    frames, lines = [], []
+    for event in row["events"]:
+        line = base64.b64decode(event["data_base64"], validate=True).decode("utf-8").strip()
+        if not line:
+            continue
+        lines.append(line)
+        value = parse_frame(line, line_number=len(lines))
+        frames.append(StreamFrame(len(frames), value["kind"], value.get("data"),
+            (event["observed_ns"]-row["start_ns"])/1e6, value))
+    from omni_flow.utils.client.batch import TIMING_IDENTITY
+    if report is not None and len(report.get("requests", [])) > 1:
+        report = {"timing_identity": TIMING_IDENTITY, "request": row,
+            "batch_events_file": report["raw_events_file"], "client_sha256": report["client_sha256"],
+            "clock_domain_id": report["clock_domain_id"], "evidence_scope": "single-request-from-native-batch"}
+    result = NDJSONResponse(row["status"], row["response_headers"].get("content-type", ""),
+        (row["drained_ns"]-row["start_ns"])/1e6, frames, lines, report, TIMING_IDENTITY)
+    validate_response(result)
+    return result
+
+
 class NDJSONClient:
-    def post(
-        self, url: str, payload: dict[str, Any], *, timeout_s: float = 600
-    ) -> NDJSONResponse:
-        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        request = urllib.request.Request(
-            url,
-            data=body,
-            headers={
-                "Content-Type": "application/json",
-                "Accept": "application/x-ndjson",
-            },
-            method="POST",
-        )
-        started = time.monotonic()
-        try:
-            with urllib.request.urlopen(request, timeout=timeout_s) as response:
-                status = response.status
-                content_type = response.headers.get("Content-Type", "")
-                frames: list[StreamFrame] = []
-                lines: list[str] = []
-                for raw_line in response:
-                    line = raw_line.decode("utf-8").strip()
-                    if not line:
-                        continue
-                    lines.append(line)
-                    value = parse_frame(line, line_number=len(lines))
-                    kind = value["kind"]
-                    frames.append(
-                        StreamFrame(
-                            len(frames),
-                            kind,
-                            value.get("data"),
-                            (time.monotonic() - started) * 1000,
-                            value,
-                        )
-                    )
-        except urllib.error.HTTPError as error:
-            detail = error.read().decode("utf-8", errors="replace")
-            raise ProtocolError(f"HTTP {error.code}: {detail}") from error
-        result = NDJSONResponse(
-            status, content_type, (time.monotonic() - started) * 1000, frames, lines
-        )
-        validate_response(result)
-        return result
+    def post(self, url: str, payload: dict[str, Any], *, timeout_s: float = 600) -> NDJSONResponse:
+        from omni_flow.utils.client import batch as native_client
+        with tempfile.TemporaryDirectory(prefix="omni-ci-ndjson-") as directory:
+            raw = native_client.run_batch([native_spec(url, payload)], [], concurrency=1,
+                warmup_concurrency=1, timeout_s=timeout_s, directory=Path(directory))
+        if not raw["requests"]:
+            raise ProtocolError("native NDJSON owner returned no response")
+        return decode_native_response(raw["requests"][0], raw)
 
 
 def validate_response(response: NDJSONResponse) -> None:
@@ -147,6 +143,25 @@ def validate_response(response: NDJSONResponse) -> None:
     validate_frames(
         [{"kind": frame.kind, "data": frame.data} for frame in response.frames]
     )
+
+
+
+def _validate_command_frames(frames: list[StreamFrame]) -> None:
+    """Command summaries end in one finish; they are not HTTP drain receipts.
+
+    HTTP responses still use validate_response / validate_frames and require
+    the physical SYSTEM_FINISH marker. Do not manufacture that marker for a
+    benchmark summary or normalized OpenAI SSE observations.
+    """
+    for frame in frames:
+        validate_frame(frame.raw, line_number=frame.index + 1)
+        if frame.kind == "error":
+            raise ProtocolError(f"server error frame: {frame.data}")
+    finishes = [index for index, frame in enumerate(frames) if frame.kind == "finish"]
+    if len(finishes) != 1:
+        raise ProtocolError(f"expected exactly one finish frame, got {len(finishes)}")
+    if finishes[0] != len(frames) - 1:
+        raise ProtocolError("finish frame must terminate the stream")
 
 
 def validate_command_stdout(
@@ -167,6 +182,19 @@ def validate_command_stdout(
     them here would also allow malformed or unknown frames to disappear before
     the accuracy/performance gate sees them.
     """
+
+    # Public examples now emit OpenAI SSE. Reuse the same strict adapter as
+    # command_stress; normalization is only for internal CI observations.
+    if any(line.lstrip().startswith("data:") for line in stdout.splitlines()):
+        from omni_flow.utils.client.openai import validate_openai_sse_stdout
+        validation, errors = validate_openai_sse_stdout(stdout)
+        if errors:
+            raise ProtocolError("; ".join(errors))
+        frames = [StreamFrame(row["index"], row["kind"], row["data"], 0.0,
+                              {"kind": row["kind"], "data": row["data"]})
+                  for row in validation["frames"]]
+        _validate_command_frames(frames)
+        return NDJSONResponse(200, "text/event-stream", 0.0, frames, stdout.splitlines())
 
     frames: list[StreamFrame] = []
     raw_lines: list[str] = []
@@ -219,7 +247,7 @@ def validate_command_stdout(
         frames=frames,
         raw_lines=raw_lines,
     )
-    validate_response(response)
+    _validate_command_frames(frames)
     return response
 
 
@@ -317,6 +345,8 @@ def write_response_artifacts(
     response: NDJSONResponse,
 ) -> None:
     store.atomic_write_json(case_dir / "request/request.json", payload)
+    if response.native_report is not None:
+        store.atomic_write_json(case_dir / "response/native-events.json", response.native_report)
     stream_path = case_dir / "response/stream.ndjson"
     stream_path.write_text("\n".join(response.raw_lines) + "\n", encoding="utf-8")
     store.atomic_write_json(

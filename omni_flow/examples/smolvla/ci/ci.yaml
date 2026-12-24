@@ -1,0 +1,332 @@
+schema_version: "1.0"
+name: smolvla
+profiles:
+  # quick and release run the same suites; quick only reduces workload cost.
+  quick: {concurrency: 4, text_requests: 8, audio_requests: 8, image_requests: 6, video_requests: 4, diffusion_steps: 8, image_height: 1024, image_width: 1024, video_height: 256, video_width: 448, video_frames: 61}
+  release: {concurrency: 8, text_requests: 24, audio_requests: 16, image_requests: 12, video_requests: 4, diffusion_steps: 20, image_height: 1024, image_width: 1024, video_height: 480, video_width: 832, video_frames: 121}
+
+runtime:
+  model_revision: "${SMOLVLA_CI_MODEL_REVISION:-unconfigured}"
+  model_ready_checks:
+    - "${SMOLVLA_CI_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/lerobot/smolvla_base}/model.safetensors"
+    - "${SMOLVLA_CI_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/lerobot/smolvla_base}/config.json"
+    - "${SMOLVLA_CI_VLM_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/lerobot/smolvla_base/smolvlm2_500m}/config.json"
+    - "${SMOLVLA_CI_VLM_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/lerobot/smolvla_base/smolvlm2_500m}/vocab.json"
+    - "${SMOLVLA_CI_VLM_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/lerobot/smolvla_base/smolvlm2_500m}/merges.txt"
+    - "${SMOLVLA_CI_VLM_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/lerobot/smolvla_base/smolvlm2_500m}/added_tokens.json"
+endpoint: {url: "http://127.0.0.1:8181/v1/chat/completions", timeout_s: 900}
+deployments:
+  local:
+    ready_timeout_s: 1800
+    identity_files:
+      - "${SMOLVLA_CI_VLM_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/lerobot/smolvla_base/smolvlm2_500m}/added_tokens.json"
+      - "${SMOLVLA_CI_VLM_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/lerobot/smolvla_base/smolvlm2_500m}/chat_template.json"
+      - "${SMOLVLA_CI_VLM_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/lerobot/smolvla_base/smolvlm2_500m}/config.json"
+      - "${SMOLVLA_CI_VLM_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/lerobot/smolvla_base/smolvlm2_500m}/generation_config.json"
+      - "${SMOLVLA_CI_VLM_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/lerobot/smolvla_base/smolvlm2_500m}/merges.txt"
+      - "${SMOLVLA_CI_VLM_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/lerobot/smolvla_base/smolvlm2_500m}/preprocessor_config.json"
+      - "${SMOLVLA_CI_VLM_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/lerobot/smolvla_base/smolvlm2_500m}/processor_config.json"
+      - "${SMOLVLA_CI_VLM_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/lerobot/smolvla_base/smolvlm2_500m}/special_tokens_map.json"
+      - "${SMOLVLA_CI_VLM_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/lerobot/smolvla_base/smolvlm2_500m}/tokenizer.json"
+      - "${SMOLVLA_CI_VLM_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/lerobot/smolvla_base/smolvlm2_500m}/tokenizer_config.json"
+      - "${SMOLVLA_CI_VLM_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/lerobot/smolvla_base/smolvlm2_500m}/vocab.json"
+      - omni_flow/examples/smolvla/start.sh
+      - omni_flow/examples/smolvla/graph.py
+      - omni_flow/examples/smolvla/config.yaml
+      - omni_flow/examples/smolvla/resource.yaml
+      - omni_flow/examples/smolvla/request.py
+    nodes:
+      - id: service
+        role: policy
+        service_ports: [8181]
+        start: >-
+          LOG_FILE="$OMNI_CI_ARTIFACT_DIR/service.log"
+          OMNI_FLOW_MODEL_ROOT="${SMOLVLA_CI_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/lerobot/smolvla_base}"
+          OMNI_FLOW_SMOLVLM_ROOT="${SMOLVLA_CI_VLM_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/lerobot/smolvla_base/smolvlm2_500m}"
+          bash omni_flow/examples/smolvla/start.sh --ray-address local
+        stop: "true"
+        ready: curl --fail --silent http://127.0.0.1:8181/health >/dev/null
+        background: true
+        background_shutdown_signal: INT
+        env: {OMNI_FLOW_SKIP_STALE_CLEANUP: "1"}
+        resources:
+          accelerator_type: gpu
+          accelerator_count: 2
+          shared_memory_gb: 11
+platforms:
+  gpu:
+    status: supported
+    deployments: [local]
+    config: omni_flow/examples/smolvla/config.yaml
+    resource: omni_flow/examples/smolvla/resource.yaml
+  npu:
+    status: planned
+    reason: SmolVLA has no checked-in NPU profile for the vision, VLM, diffusion, and action-decoder chain.
+execution:
+  schedule: mixed
+  max_parallel_runs: 4
+  modality_weights: {image: 4, audio: 2, text: 2, video: 1, action: 1}
+  batch_performance:
+    scope_by_suite_selection: true
+    baseline: "omni_flow/examples/smolvla/ci/baselines/promoted/performance/{baseline_key}.json"
+    blocking: true
+    missing_baseline: record
+    max_duration_increase_ratio: 0.20
+    max_throughput_drop_ratio: 0.20
+    absolute_slack_ms: 5000
+coverage:
+  tasks:
+    - id: so100_visual_policy
+      support_status: experimental
+      input_signature:
+        modalities: [text, image, state]
+        cardinality:
+          text: {minimum: 1, maximum: 1}
+          image: {minimum: 3, maximum: 3}
+          state: {minimum: 1, maximum: 1}
+        shapes:
+          state:
+            dimensions: [{minimum: 6, maximum: 6, label: dimension}]
+      output_modalities: [action]
+      output_cardinality: {action: 1}
+      output_shapes:
+        action:
+          dimensions:
+            - {minimum: 50, maximum: 50, label: horizon}
+            - {minimum: 6, maximum: 6, label: dimension}
+      required_metrics: [request_throughput_rps, request_duration_ms, action_values]
+      tiers:
+        accuracy:
+          status: planned
+          reason: A pinned SO100 observation/reference-action corpus and LeRobot monolithic sample_actions parity adapter are not integrated.
+          blocked_by: missing_dataset
+        functional:
+          status: covered
+          runs: [policy_contract/one_observation]
+          evidence: synthetic_workload
+          data_sources: [reference:workloads/smolvla-three-camera-one-observation]
+        performance:
+          status: covered
+          runs: [policy_perf/fixed_so100_observation]
+          evidence: synthetic_workload
+          data_sources: [reference:workloads/smolvla-fixed-so100-observation, reference:lerobot/scripts/ci/parse_eval_metrics.py]
+    - id: heterogeneous_so100_policy_c4
+      support_status: experimental
+      allow_accuracy_performance_run_reuse: true
+      input_signature:
+        modalities: [text, image, state]
+        cardinality: {text: {minimum: 1, maximum: 1}, image: {minimum: 3, maximum: 3}, state: {minimum: 1, maximum: 1}}
+        shapes: {state: {dimensions: [{minimum: 6, maximum: 6, label: dimension}]}}
+      output_modalities: [action]
+      output_cardinality: {action: 1}
+      output_shapes: {action: {dimensions: [{minimum: 50, maximum: 50, label: horizon}, {minimum: 6, maximum: 6, label: dimension}]}}
+      required_metrics: [request_throughput_rps, request_duration_ms, action_values]
+      tiers:
+        accuracy:
+          status: covered
+          runs: [diffusion_v2_action_ab/heterogeneous_c4]
+          evidence: synthetic_workload
+          data_sources: [reference:lerobot/smolvla-so100-action-boundary]
+        functional:
+          status: covered
+          runs: [diffusion_v2_action_functional/heterogeneous_c4]
+          evidence: synthetic_workload
+          data_sources: [reference:lerobot/smolvla-so100-action-boundary]
+        performance:
+          status: covered
+          runs: [diffusion_v2_action_ab/heterogeneous_c4]
+          evidence: synthetic_workload
+          data_sources: [reference:lerobot/smolvla-so100-action-boundary]
+suites:
+  - id: policy_contract
+    trigger: nightly
+    level: smoke
+    deployment: local
+    runs:
+      - id: one_observation
+        command: |
+          set -euo pipefail
+          input_dir="$OMNI_CI_OUTPUT_DIR/inputs"
+          mkdir -p "$input_dir"
+          OMNI_CI_FIXTURE_DIR="$input_dir" ${OMNI_CI_PYTHON:-python3} - <<'PY'
+          import os
+          from pathlib import Path
+          from PIL import Image
+          root = Path(os.environ["OMNI_CI_FIXTURE_DIR"])
+          for index, color in enumerate(((32, 96, 160), (160, 96, 32), (32, 160, 96)), 1):
+              Image.new("RGB", (224, 224), color).save(root / f"camera{index}.png")
+          PY
+          exec ${OMNI_CI_PYTHON:-python3} omni_flow/examples/smolvla/request.py \
+            --image "$input_dir/camera1.png" --image "$input_dir/camera2.png" \
+            --image "$input_dir/camera3.png" --state 0 0 0 0 0 0 \
+            --task "pick up the object" --unnorm-key so100 --seed 7 --num-steps 10
+        input_modalities: [text, image, state]
+        input_cardinality: {text: 1, image: 3, state: 1}
+        input_shapes: {state: [6]}
+        input_transport: raw
+        output_modalities: [action]
+        output_cardinality: {action: 1}
+        output_shapes: {action: [50, 6]}
+        timeout_s: 900
+  - id: policy_perf
+    trigger: nightly
+    level: perf
+    deployment: local
+    runs:
+      - id: fixed_so100_observation
+        command: |
+          set -euo pipefail
+          input_dir="$OMNI_CI_OUTPUT_DIR/inputs"
+          mkdir -p "$input_dir"
+          OMNI_CI_FIXTURE_DIR="$input_dir" ${OMNI_CI_PYTHON:-python3} - <<'PY'
+          import os
+          from pathlib import Path
+          from PIL import Image
+          root = Path(os.environ["OMNI_CI_FIXTURE_DIR"])
+          for index, color in enumerate(((32, 96, 160), (160, 96, 32), (32, 160, 96)), 1):
+              Image.new("RGB", (224, 224), color).save(root / f"camera{index}.png")
+          PY
+          exec ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.examples.smolvla.request:prepare_native \
+            --requests "${SMOLVLA_CI_PERF_REQUESTS:-16}" \
+            --concurrency 16 \
+            --warmup "${SMOLVLA_CI_PERF_WARMUP:-2}" \
+            --min-duration-s "${SMOLVLA_CI_MIN_DURATION_S:-180}" \
+            --command-timeout-s 900 --output "$OMNI_CI_OUTPUT_DIR/performance.json" \
+            --require-stdout --require-file "{request_dir}/actions.json" \
+            --metrics-file "{request_dir}/actions.json" --metric action_values=action_values -- \
+            ${OMNI_CI_PYTHON:-python3} omni_flow/examples/smolvla/request.py \
+            --image "$input_dir/camera1.png" --image "$input_dir/camera2.png" \
+            --image "$input_dir/camera3.png" --state 0 0 0 0 0 0 \
+            --task "pick up the object" --unnorm-key so100 --seed 7 --num-steps 10 \
+            --result-json "{request_dir}/actions.json"
+        input_modalities: [text, image, state]
+        input_cardinality: {text: 1, image: 3, state: 1}
+        input_shapes: {state: [6]}
+        input_transport: raw
+        output_modalities: [action]
+        output_cardinality: {action: 1}
+        output_shapes: {action: [50, 6]}
+        output_evidence_metrics: {action: action_values}
+        case_type: performance
+        synthetic: true
+        timeout_s: 7200
+        performance:
+          warmup: {minimum_successes: 2}
+          timing_identity: rust-client-send-to-drain-v1
+          baseline: "omni_flow/examples/smolvla/ci/baselines/reference/performance/so100.json"
+          blocking: true
+          missing_baseline: record
+          result_path: "${OMNI_CI_OUTPUT_DIR}/performance.json"
+          field_map:
+            request_throughput_rps: request_throughput_rps
+            request_duration_ms: request_duration_ms
+          metrics:
+            action_values: {path: action_values, direction: neutral, unit: values, minimum: 300}
+          max_throughput_drop_ratio: 0.10
+          max_p50_increase_ratio: 0.10
+          max_p95_increase_ratio: 0.15
+          max_p99_increase_ratio: 0.20
+          absolute_slack: {request_duration_ms: 25.0}
+  - id: diffusion_v2_action_functional
+    trigger: pr
+    level: smoke
+    deployment: local
+    runs:
+      - id: heterogeneous_c4
+        # The promoted functional batch covers all 16 distinct observations.
+        # The generic image budget must not shrink that release contract to 12.
+        profile_preserve_release_workload: true
+        command: |
+          set -euo pipefail
+          input_dir="$OMNI_CI_OUTPUT_DIR/inputs"
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/heterogeneous_fixtures.py --output-dir "$input_dir" --count 16
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.examples.smolvla.request:prepare_native --prepare-options '{"catalog":true}' \
+            --requests 16 --concurrency 4 --warmup 0 --command-timeout-s 900 \
+            --output "$OMNI_CI_OUTPUT_DIR/functional.json" --require-stdout \
+            --require-file "{request_dir}/actions.json" --require-file "{request_dir}/prompt.txt" -- \
+            ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/catalog_command.py \
+            --prompt-catalog omni_flow/examples/smolvla/ci/cases/heterogeneous_tasks.txt -- \
+            ${OMNI_CI_PYTHON:-python3} omni_flow/examples/smolvla/request.py \
+            --image "$input_dir/image-{request_id}.png" \
+            --image "$input_dir/image-{request_id}.png" \
+            --image "$input_dir/image-{request_id}.png" \
+            --state 0 0 0 0 0 0 --task "{prompt}" --unnorm-key so100 \
+            --seed "{request_id}" --num-steps 10 --result-json "{request_dir}/actions.json"
+          ${OMNI_CI_PYTHON:-python3} -m omni_flow.ci.heterogeneous_batch \
+            --report "$OMNI_CI_OUTPUT_DIR/functional.json" --requests 16 --concurrency 4 \
+            --artifact-file actions.json --output "$OMNI_CI_OUTPUT_DIR/batch-isolation.json"
+        input_modalities: [text, image, state]
+        input_cardinality: {text: 1, image: 3, state: 1}
+        input_shapes: {state: [6]}
+        input_transport: raw
+        output_modalities: [action]
+        output_cardinality: {action: 1}
+        output_shapes: {action: [50, 6]}
+        case_type: functional
+        timeout_s: 7200
+  - id: diffusion_v2_action_ab
+    trigger: nightly
+    level: quality
+    deployment: local
+    runs:
+      - id: heterogeneous_c4
+        command: |
+          set -euo pipefail
+          input_dir="$OMNI_CI_OUTPUT_DIR/inputs"
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/heterogeneous_fixtures.py --output-dir "$input_dir" --count 4
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.examples.smolvla.request:prepare_native --prepare-options '{"catalog":true}' \
+            --requests 4 --concurrency 4 --warmup 2 --min-duration-s "${SMOLVLA_CI_MIN_DURATION_S:-180}" --command-timeout-s 900 \
+            --output "$OMNI_CI_OUTPUT_DIR/stress.json" --require-stdout \
+            --require-file "{request_dir}/actions.json" --require-file "{request_dir}/prompt.txt" \
+            --metrics-file "{request_dir}/actions.json" --metric action_values=action_values -- \
+            ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/catalog_command.py \
+            --prompt-catalog omni_flow/examples/smolvla/ci/cases/heterogeneous_tasks.txt -- \
+            ${OMNI_CI_PYTHON:-python3} omni_flow/examples/smolvla/request.py \
+            --image "$input_dir/image-{request_id}.png" \
+            --image "$input_dir/image-{request_id}.png" \
+            --image "$input_dir/image-{request_id}.png" \
+            --state 0 0 0 0 0 0 --task "{prompt}" --unnorm-key so100 \
+            --seed "{request_id}" --num-steps 10 --result-json "{request_dir}/actions.json"
+          ${OMNI_CI_PYTHON:-python3} -m omni_flow.ci.heterogeneous_batch \
+            --report "$OMNI_CI_OUTPUT_DIR/stress.json" --requests 4 --concurrency 4 \
+            --artifact-file actions.json --output "$OMNI_CI_OUTPUT_DIR/batch-isolation.json"
+          ${OMNI_CI_PYTHON:-python3} -m omni_flow.ci.comparisons.action \
+            --stress-report "$OMNI_CI_OUTPUT_DIR/stress.json" \
+            --candidate-file actions.json \
+            --baseline "${SMOLVLA_CI_ACTION_AB_BASELINE:-omni_flow/examples/smolvla/ci/baselines/reference/actions/so100/baseline.json}" \
+            --mode "${OMNI_CI_ACTION_BASELINE_MODE:-compare}" \
+            --minimum-cosine 0.999 --maximum-mae 0.01 \
+            --output "$OMNI_CI_OUTPUT_DIR/action-ab.json"
+        input_modalities: [text, image, state]
+        input_cardinality: {text: 1, image: 3, state: 1}
+        input_shapes: {state: [6]}
+        input_transport: raw
+        output_modalities: [action]
+        output_cardinality: {action: 1}
+        output_shapes: {action: [50, 6]}
+        output_evidence_metrics: {action: action_values}
+        case_type: accuracy
+        timeout_s: 7200
+        assertions:
+          evaluators:
+            - id: smolvla_action_tensor_ab
+              kind: direct_score
+              metric: numeric
+              result_path: outputs/action-ab.json
+              score_field: score
+              blocking: true
+              tolerance: {absolute_floor: 1.0}
+        performance:
+          warmup: {minimum_successes: 2}
+          timing_identity: rust-client-send-to-drain-v1
+          baseline: "omni_flow/examples/smolvla/ci/baselines/promoted/performance/{baseline_key}.json"
+          blocking: true
+          missing_baseline: record
+          result_path: "${OMNI_CI_OUTPUT_DIR}/stress.json"
+          field_map: {request_throughput_rps: request_throughput_rps, request_duration_ms: request_duration_ms}
+          metrics: {action_values: {path: action_values, direction: neutral, unit: values, minimum: 300}}
+          max_throughput_drop_ratio: 0.10
+          max_p50_increase_ratio: 0.10
+          max_p95_increase_ratio: 0.15
+          max_p99_increase_ratio: 0.20
+          absolute_slack: {request_duration_ms: 25.0}

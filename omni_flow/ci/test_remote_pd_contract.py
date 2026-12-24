@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import subprocess
+import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -30,6 +32,18 @@ MANIFEST = ROOT / "omni_flow/examples/deepseek_v2_llm_only/ci/ci.yaml"
 DEEPSEEK_CI = ROOT / "omni_flow/examples/deepseek_v2_llm_only/ci"
 RESOURCE_TEMPLATE = DEEPSEEK_CI / "resources/remote_pd.json"
 WORKER_SSH_SETUP = ROOT / "omni_flow/ci/setup_worker_ssh.sh"
+
+
+def test_pd_dispatcher_suite_catalog_matches_declared_manifest():
+    result = subprocess.run(['env', '-i', 'PATH=' + os.environ['PATH'], 'bash', '-c',
+        'source "$1"; printf "%s\\n" "$DEEPSEEK_PD_DEFAULT_SUITES" "$DEEPSEEK_PD_ALLOWED_SUITES"',
+        'pd-catalog', str(DEEPSEEK_CI/'resources/remote_pd.env')],
+        capture_output=True, text=True, check=True)
+    declared = {suite['id'] for suite in yaml.safe_load(MANIFEST.read_text())['suites']}
+    for line in result.stdout.splitlines():
+        suites = line.split(',')
+        assert len(suites) == len(set(suites))
+        assert set(suites) == declared
 
 
 def test_preflight_allows_initialized_submodule_identity_drift(monkeypatch):
@@ -110,7 +124,9 @@ class _RecordingExecutor(Executor):
         return CommandResult(command, node.id, 0, 0.0, 1.0, "", "")
 
 
-def test_remote_pd_manifest_covers_all_four_gpu_topologies_with_owned_harness():
+def test_remote_pd_manifest_covers_all_four_gpu_topologies_with_owned_harness(monkeypatch):
+    # Inspect the unbound template even when CI runs inside a PD environment.
+    monkeypatch.delenv("OMNI_CI_PD_RUN_ID", raising=False)
     manifest = load_manifest(MANIFEST)
     deployment = manifest.deployments["remote_pd_2node_4gpu"]
     suites = [
@@ -128,7 +144,11 @@ def test_remote_pd_manifest_covers_all_four_gpu_topologies_with_owned_harness():
         assert '. "$state"' in run.command
         assert 'test "$RUN_ID" = "$OMNI_CI_PD_RUN_ID"' in run.command
         assert 'test "$RUN_STATUS" = running' in run.command
-        assert '--url "http://$RAY_HEAD_IP:$ENTRY_PORT/request"' in run.command
+        assert (
+            '--url "http://$ENTRY_HOST:$ENTRY_PORT/v1/chat/completions"'
+            in run.command
+        )
+        assert 'test -n "$ENTRY_HOST"' in run.command
     assert 'export OMNI_FLOW_PD_CONCURRENCY="$measured_concurrency"' in perf_run.command
     assert "OMNI_FLOW_PD_CONCURRENCY=32" not in perf_run.command
     assert deployment.nodes[0].lifecycle == "resource_only"
@@ -150,11 +170,14 @@ def test_remote_pd_manifest_covers_all_four_gpu_topologies_with_owned_harness():
     for action in ('start "$topology"', 'benchmark "$topology"', "stop"):
         assert action in command_text
     assert 'bash "$harness" status' not in perf_run.command
-    assert "OMNI_CI_PD_WARMUP" in perf_run.command
+    assert "DEEPSEEK_CI_PERF_PREWARMUP" in perf_run.command
+    assert "DEEPSEEK_CI_PERF_WARMUP" in perf_run.command
+    assert 'OMNI_FLOW_PD_REQUEST_TIMEOUT="600"' in perf_run.command
+    assert "OMNI_CI_PD_WARMUP" not in perf_run.command
     assert "OMNI_FLOW_PD_ANALYSIS_LOG_OFFSET" in perf_run.command
     assert "warmup-analysis.json" in perf_run.command
     assert "warmup_merge.py" in perf_run.command
-    assert perf_run.performance.warmup.minimum_successes == 2
+    assert perf_run.performance.warmup.minimum_successes == 5
     output_tokens = perf_run.performance.metrics["output_tokens"]
     assert output_tokens.path == "summary.approx_output_tokens"
     assert output_tokens.statistic == "value"
@@ -197,6 +220,22 @@ def test_deepseek_has_no_mutable_default_model_revision(monkeypatch):
     monkeypatch.delenv("DEEPSEEK_CI_MODEL_REVISION", raising=False)
     manifest = load_manifest(MANIFEST)
     assert manifest.runtime.model_revision == "unconfigured"
+
+
+def test_pd_launcher_wait_timeout_is_configurable():
+    script = (
+        ROOT / "omni_flow/examples/deepseek_v2_llm_only/run_pd.sh"
+    ).read_text(encoding="utf-8")
+    assert 'OMNI_FLOW_PD_LAUNCH_WAIT_TIMEOUT_S="${OMNI_FLOW_PD_LAUNCH_WAIT_TIMEOUT_S:-1200}"' in script
+    assert '--wait-timeout "${OMNI_FLOW_PD_LAUNCH_WAIT_TIMEOUT_S}"' in script
+
+
+def test_pd_service_start_timeout_covers_distributed_deployment_window():
+    script = (
+        ROOT / "omni_flow/examples/deepseek_v2_llm_only/run_pd.sh"
+    ).read_text(encoding="utf-8")
+    assert 'OMNI_FLOW_PD_START_TIMEOUT_S="${OMNI_FLOW_PD_START_TIMEOUT_S:-1800}"' in script
+    assert "--wait-timeout 600" not in script
 
 
 def test_short_pd_run_id_is_required_before_runtime(monkeypatch):
@@ -498,3 +537,47 @@ def test_pipeline_preflight_only_never_constructs_model_runner(tmp_path, monkeyp
     )
     assert rc == 1
     assert constructed == []
+
+
+def test_pd_python_selection_preserves_ssh_policy_wrapper(tmp_path):
+    wrapper = tmp_path / "ssh"
+    wrapper.write_text("#!/bin/sh\nexit 97\n", encoding="utf-8")
+    wrapper.chmod(0o755)
+    interpreter_dir = tmp_path / "python-bin"
+    interpreter_dir.mkdir()
+    interpreter = interpreter_dir / "python"
+    interpreter.symlink_to(sys.executable)
+    shadow_ssh = interpreter_dir / "ssh"
+    shadow_ssh.write_text("#!/bin/sh\nexit 98\n", encoding="utf-8")
+    shadow_ssh.chmod(0o755)
+    completed = subprocess.run(
+        [
+            "bash", "-c",
+            'source "$1" --help >/dev/null; [[ "${SSH[0]}" == "$2" && "${OMNI_FLOW_PD_SSH_BINARY}" == "$2" ]]',
+            "pd-policy-test",
+            str(ROOT / "omni_flow/examples/deepseek_v2_llm_only/run_pd.sh"),
+            str(wrapper),
+        ],
+        env={
+            **os.environ,
+            "PATH": f"{tmp_path}:{os.defpath}",
+            "OMNI_FLOW_PD_PYTHON_BIN": str(interpreter),
+            "OMNI_FLOW_PD_RUN_ROOT": str(tmp_path / "runs"),
+        },
+        capture_output=True, text=True, check=False,
+    )
+    assert completed.returncode == 0, completed.stderr
+
+
+def test_pd_preflight_uses_preserved_ssh_binary(tmp_path, monkeypatch):
+    from omni_flow.examples.deepseek_v2_llm_only import pd_preflight
+
+    wrapper = tmp_path / "policy-ssh"
+    wrapper.write_text("#!/bin/sh\nprintf 'selected-policy'\n", encoding="utf-8")
+    wrapper.chmod(0o755)
+    shadow = tmp_path / "ssh"
+    shadow.write_text("#!/bin/sh\nexit 98\n", encoding="utf-8")
+    shadow.chmod(0o755)
+    monkeypatch.setenv("OMNI_FLOW_PD_SSH_BINARY", str(wrapper))
+    monkeypatch.setenv("PATH", str(tmp_path))
+    assert pd_preflight._ssh("unused.invalid", "ignored") == "selected-policy"

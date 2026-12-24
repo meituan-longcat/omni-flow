@@ -1,0 +1,186 @@
+{
+  "baseline_key": "qwen3_vl--gpu--local--quick--performance--benchmark_performance--videomme_c4",
+  "dimensions": {
+    "datasets": {
+      "videomme": {
+        "checksum": null,
+        "content_files": {},
+        "limit": 16,
+        "receipt": ".omni-flow-source-receipt.json",
+        "revision": "ead1408f75b618502df9a1d8e0950166bf0a2a0b",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/benchmark/VideoMME"
+      }
+    },
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 1,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "qwen3_vl",
+    "model_ready_identity": {
+      "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/Qwen/Qwen3-VL-8B-Instruct/config.json": {
+        "sha256": "5cd452860dc1e9c29dd71cc3cef7f39b338b7a40793f7a260655c2d3568f3661",
+        "size_bytes": 1474
+      }
+    },
+    "model_revision": "0c351dd01ed87e9c1b53cbc748cba10e6187ff3b",
+    "platform": "gpu",
+    "run_ids": [
+      "videomme_c4"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "benchmark_performance",
+    "topology": "local",
+    "variant": "local",
+    "workload_profile": "quick"
+  },
+  "git_sha": "93f80b487cd5534d508d6331f21e344b89fec43e",
+  "kind": "performance",
+  "metadata": {
+    "bootstrap_reason": "user-authorized reuse of complete quick-profile measurements after release alignment",
+    "source_aggregate": "artifacts/ci/scoped-quick-release-followup-20260901-r1/models/qwen3_vl/qwen3_vl-local-48952bab99/scoped-quick-release-followup-20260901-r1.qwen3_vl-local-48952bab99/aggregate/benchmark_performance/performance/videomme_c4.json",
+    "source_aggregate_sha256": "3fce8c9092095badab47bcedeb516e25778afb7eede556dc511b8082a3e3da3f",
+    "source_manifest": "omni_flow/examples/qwen3_vl/ci/ci.yaml",
+    "source_pipeline_failure_scope": "llama_moe_asr deferred accuracy judge only; selected source model stages passed",
+    "source_pipeline_verdict": "failed",
+    "source_run_id": "scoped-quick-release-followup-20260901-r1",
+    "source_stage_verdict": "passed",
+    "workload_profile": "quick",
+    "worktree_state": "reviewed_dirty_bringup"
+  },
+  "metric_policies": {
+    "output_throughput_tokens_s": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "p50"
+    },
+    "output_tokens": {
+      "direction": "neutral",
+      "required": true,
+      "statistic": "p50"
+    },
+    "request_duration_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    },
+    "request_throughput_rps": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "p50"
+    },
+    "success_rate": {
+      "direction": "neutral",
+      "required": true,
+      "statistic": "value"
+    },
+    "tpot_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    },
+    "ttft_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    }
+  },
+  "metrics": {
+    "output_throughput_tokens_s": {
+      "count": 1,
+      "max": 0.5373904097273403,
+      "mean": 0.5373904097273403,
+      "min": 0.5373904097273403,
+      "p50": 0.5373904097273403,
+      "p95": 0.5373904097273403,
+      "p99": 0.5373904097273403,
+      "value": 0.5373904097273403
+    },
+    "output_tokens": {
+      "avg": 2.0,
+      "count": 4,
+      "max": 2.0,
+      "min": 2.0,
+      "p50": 2.0,
+      "p95": 2.0,
+      "p99": 2.0,
+      "unit": "tokens"
+    },
+    "request_duration_ms": {
+      "avg": 5904.581,
+      "count": 4,
+      "max": 8137.521,
+      "min": 4415.748,
+      "p50": 5532.5275,
+      "p95": 7878.672449999999,
+      "p99": 8085.751289999999
+    },
+    "request_throughput_rps": {
+      "count": 1,
+      "max": 0.26869520486367016,
+      "mean": 0.26869520486367016,
+      "min": 0.26869520486367016,
+      "p50": 0.26869520486367016,
+      "p95": 0.26869520486367016,
+      "p99": 0.26869520486367016,
+      "value": 0.26869520486367016
+    },
+    "success_rate": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    },
+    "tpot_ms": {
+      "avg": 4.104,
+      "count": 4,
+      "max": 5.251,
+      "min": 3.584,
+      "p50": 3.7904999999999998,
+      "p95": 5.053,
+      "p99": 5.2114,
+      "unit": "ms/token"
+    },
+    "ttft_ms": {
+      "avg": 5896.46775,
+      "count": 4,
+      "max": 8129.611,
+      "min": 4408.333,
+      "p50": 5523.9635,
+      "p95": 7870.7683,
+      "p99": 8077.84246,
+      "unit": "ms"
+    }
+  },
+  "schema_version": "2.0"
+}

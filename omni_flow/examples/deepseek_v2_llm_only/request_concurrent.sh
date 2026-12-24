@@ -4,9 +4,8 @@
 
 SESSION_ID="${SESSION_ID:-concurrent-test}"
 
-curl -X POST http://127.0.0.1:8181/request \
-  -H "Content-Type: application/json" \
-  -d @- <<EOF &
+python3 omni_flow/examples/tools/openai_chat_client.py \
+  --url http://127.0.0.1:8181/v1/chat/completions <<EOF &
 {
   "name": "send_request",
   "meta": {
@@ -29,9 +28,8 @@ EOF
 # 让两个请求紧挨着发出,确保第二个发出时第一个尚未结束
 sleep 0.05
 
-curl -X POST http://127.0.0.1:8181/request \
-  -H "Content-Type: application/json" \
-  -d @- <<EOF &
+python3 omni_flow/examples/tools/openai_chat_client.py \
+  --url http://127.0.0.1:8181/v1/chat/completions <<EOF &
 {
   "name": "send_request",
   "meta": {

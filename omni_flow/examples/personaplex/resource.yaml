@@ -9,7 +9,6 @@ resources:
         cpu_capacity_gb: 4
         # A 4 GiB pool is one contiguous allocation and one registration.
         # Larger pools split registration/transfer spans, not allocation.
-        transfer_engine_chunk_size_limit_gb: 4
         # This is the single-node profile: roles consume their GPU L1 pages
         # directly, so an L2 failover/cross-node copy is optional.  At the
         # configured 32,768-token ceiling the 32-layer, 32-KV-head bf16 cache
@@ -22,8 +21,6 @@ resources:
         # PersonaPlex submits one latency-sensitive L1 hit/allocation per
         # 80-ms frame. Do not hold that OFFLOAD-lane task for the default
         # 2-ms coalescing window; upload and remote-copy batching are unchanged.
-        offload_batch_window_ms: 0
-        offload_timeout_s: 30
       roles:
         - name: moshi
           role_class: omni_flow.examples.personaplex.role_impl.moshi.PersonaPlexMoshiRole

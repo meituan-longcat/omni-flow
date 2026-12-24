@@ -1,0 +1,88 @@
+{
+  "baseline_key": "bagel_pipeline--gpu--local--performance--mixed_batch--selected_suites--diffusion_v2_generation_ab",
+  "declared_samples": 4,
+  "dimensions": {
+    "batch_parallel_runs": 1,
+    "batch_scope": [
+      "selected_suites",
+      "diffusion_v2_generation_ab"
+    ],
+    "batch_suites": [
+      "diffusion_v2_generation_ab"
+    ],
+    "batch_workload": [
+      {
+        "declared_samples": 4,
+        "iteration": 1,
+        "run": "text_to_image_c4_distinct",
+        "suite": "diffusion_v2_generation_ab"
+      }
+    ],
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "bagel_pipeline",
+    "model_revision": "unconfigured",
+    "platform": "gpu",
+    "run_ids": [
+      "all_benchmarks"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 8,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "mixed_batch",
+    "topology": "local",
+    "variant": "local",
+    "workload_profile": "release"
+  },
+  "metrics": {
+    "mixed_batch_duration_ms": {
+      "count": 1,
+      "max": 39322.1692815423,
+      "mean": 39322.1692815423,
+      "min": 39322.1692815423,
+      "p50": 39322.1692815423,
+      "p95": 39322.1692815423,
+      "p99": 39322.1692815423,
+      "value": 39322.1692815423
+    },
+    "mixed_batch_throughput_requests_s": {
+      "count": 1,
+      "max": 0.10172378770256674,
+      "mean": 0.10172378770256674,
+      "min": 0.10172378770256674,
+      "p50": 0.10172378770256674,
+      "p95": 0.10172378770256674,
+      "p99": 0.10172378770256674,
+      "value": 0.10172378770256674
+    },
+    "success_rate": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    }
+  },
+  "scheduled_runs": 1,
+  "schema_version": "2.0",
+  "successful_runs": 1
+}

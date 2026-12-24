@@ -4,6 +4,7 @@ import asyncio
 import shutil
 import subprocess
 from pathlib import Path
+import json
 
 import pytest
 import yaml
@@ -17,85 +18,19 @@ from omni_flow.deploy.webui.catalog.types import (
 )
 from omni_flow.deploy.webui.server import (
     SessionOwnershipError,
-    _asr_output_text,
     _bind_session_service,
-    _build_asr_request,
     _is_asr_service,
     _realtime_proxy_target,
     app,
 )
-from omni_flow.examples.tools.asr_request_concurrent import transcript_from_chunks
 
 
-def _audio_payload() -> dict:
-    return {
-        "model": "qwen3-asr-chat",
-        "messages": [{
-            "role": "user",
-            "content": [{
-                "type": "audio_url",
-                "audio_url": {"url": "file:///tmp/sample.wav"},
-            }],
-        }],
-        "metadata": {"session_id": "session-1"},
-        "language": "zh",
-        "task": "transcribe",
-        "timeout": 60,
-        "sampling_params": {"temperature": 0.01, "max_new_tokens": 128},
-        "input_extra_infos": {"source": "webui"},
-    }
-
-
-def test_build_asr_request_wraps_openai_audio_message() -> None:
-    request = _build_asr_request(_audio_payload())
-
-    assert request["name"] == "send_request"
-    assert request["meta"] == {"session_id": "session-1"}
-    assert request["timeout"] == 60
-    input_request = request["input_params"]["input_request"]
-    assert input_request["messages"][0]["content"][0]["audio_url"]["url"].endswith(
-        "sample.wav"
-    )
-    assert input_request["language"] == "zh"
-    assert input_request["task"] == "transcribe"
-    assert input_request["sampling_params"]["max_new_tokens"] == 128
-    assert input_request["input_extra_infos"] == {"source": "webui"}
-
-
-def test_build_asr_request_requires_audio() -> None:
-    with pytest.raises(ValueError, match="audio_url"):
-        _build_asr_request({
-            "messages": [{"role": "user", "content": [{"type": "text", "text": "hi"}]}]
-        })
-
-
-def test_asr_finish_only_emits_unseen_suffix() -> None:
-    assert _asr_output_text(
-        {"kind": "wait", "data": {"output_text": "hello"}}, ""
-    ) == "hello"
-    assert _asr_output_text(
-        {"kind": "finish", "data": {"full_output_text": "hello world"}}, "hello"
-    ) == " world"
-    assert _asr_output_text(
-        {"kind": "finish", "data": {"full_output_text": "hello"}}, "hello"
-    ) == ""
-
-
-def test_concurrent_client_prefers_finish_full_text_without_duplication() -> None:
-    chunks = [
-        {"kind": "wait", "data": {"output_text": "hello"}},
-        {"kind": "wait", "data": {"output_text": " world"}},
-        {"kind": "finish", "data": {"full_output_text": "hello world"}},
-    ]
-    assert transcript_from_chunks(chunks) == "hello world"
-
-
-def test_asr_entry_api_selects_ndjson_adapter() -> None:
+def test_asr_entry_api_selects_openai_audio_transcriptions() -> None:
     service = ServiceDefinition(
         service_id="asr-local",
         base_url="http://127.0.0.1:8181",
         source="http://127.0.0.1:8181/webui/config",
-        extra={"_entry_managed": True, "_entry_api": "asr_ndjson"},
+        extra={"_entry_managed": True, "_entry_api": "openai_audio_transcriptions"},
     )
     assert _is_asr_service(service)
 
@@ -112,7 +47,7 @@ def test_openai_audio_transcription_routes_multipart_to_asr_entry(monkeypatch) -
         service_id="qwen3-asr-local",
         base_url="http://127.0.0.1:8181",
         source=model.source,
-        extra={"_entry_managed": True, "_entry_api": "asr_ndjson"},
+        extra={"_entry_managed": True, "_entry_api": "openai_audio_transcriptions"},
     )
 
     class Backend:
@@ -122,18 +57,14 @@ def test_openai_audio_transcription_routes_multipart_to_asr_entry(monkeypatch) -
 
     captured = {}
 
-    async def fake_request(target_url, payload, model_id):
-        captured.update(
-            target_url=target_url, payload=payload, model_id=model_id
-        )
-        return 200, {
-            "choices": [{"message": {"content": "测试转写"}}]
-        }
+    async def fake_request(target_url, **kwargs):
+        captured.update(target_url=target_url, **kwargs)
+        return 200, json.dumps({"text": "测试转写"}).encode(), "application/json"
 
     from omni_flow.deploy.webui import server
 
     monkeypatch.setattr(server, "catalog_backend", Backend())
-    monkeypatch.setattr(server, "_request_asr_completion", fake_request)
+    monkeypatch.setattr(server, "_proxy_audio_transcription", fake_request)
     response = TestClient(app).post(
         "/v1/audio/transcriptions",
         data={
@@ -145,15 +76,10 @@ def test_openai_audio_transcription_routes_multipart_to_asr_entry(monkeypatch) -
 
     assert response.status_code == 200
     assert response.json() == {"text": "测试转写"}
-    assert captured["target_url"] == "http://127.0.0.1:8181/request"
-    assert captured["model_id"] == "qwen3-asr-chat"
-    payload = captured["payload"]
-    assert payload["language"] == "zh"
-    assert payload["stream"] is False
-    assert payload["input_extra_infos"] == {}
-    assert payload["messages"][0]["content"][0]["audio_url"]["url"].startswith(
-        "data:audio/wav;base64,"
-    )
+    assert captured["target_url"] == "http://127.0.0.1:8181/v1/audio/transcriptions"
+    assert captured["model"] == "qwen3-asr-chat"
+    assert captured["language"] == "zh"
+    assert captured["audio"] == b"RIFF-audio"
 
 
 def test_openai_audio_transcription_rejects_empty_upload(monkeypatch) -> None:
@@ -167,7 +93,7 @@ def test_openai_audio_transcription_rejects_empty_upload(monkeypatch) -> None:
         service_id="qwen3-asr-local",
         base_url="http://127.0.0.1:8181",
         source="fixture",
-        extra={"_entry_managed": True, "_entry_api": "asr_ndjson"},
+        extra={"_entry_managed": True, "_entry_api": "openai_audio_transcriptions"},
     )
 
     class Backend:
@@ -228,7 +154,7 @@ def test_openai_audio_transcription_bounds_upload_reads(monkeypatch) -> None:
         service_id="qwen3-asr-local",
         base_url="http://127.0.0.1:8181",
         source="fixture",
-        extra={"_entry_managed": True, "_entry_api": "asr_ndjson"},
+        extra={"_entry_managed": True, "_entry_api": "openai_audio_transcriptions"},
     )
 
     class Backend:
@@ -581,7 +507,7 @@ def test_realtime_proxy_recovers_one_accidental_query_encoding_layer(
     assert target.endswith("session_id=session&model=vendor%2Fdemo-realtime")
 
 
-def test_entry_connection_get_query_updates_backend(monkeypatch) -> None:
+def test_entry_connection_requires_post_or_put_and_rejects_get_mutation(monkeypatch) -> None:
     class Backend:
         entry_url = "http://127.0.0.1:8181"
 
@@ -596,11 +522,16 @@ def test_entry_connection_get_query_updates_backend(monkeypatch) -> None:
 
     backend = Backend()
     monkeypatch.setattr(server, "catalog_backend", backend)
-    response = TestClient(app).get(
+    client = TestClient(app)
+    get_mut = client.get(
         "/api/entry", params={"entry_url": "http://127.0.0.1:18181"}
     )
-    assert response.status_code == 200
-    assert response.json()["entry_url"] == "http://127.0.0.1:18181"
+    assert get_mut.status_code == 405
+    assert backend.entry_url == "http://127.0.0.1:8181"
+
+    post_mut = client.post("/api/entry", json={"entry_url": "http://127.0.0.1:18181"})
+    assert post_mut.status_code == 200
+    assert post_mut.json()["entry_url"] == "http://127.0.0.1:18181"
     assert backend.entry_url == "http://127.0.0.1:18181"
 
 
@@ -642,9 +573,14 @@ def test_realtime_is_a_dedicated_page_not_a_chat_vad_control() -> None:
 
 def test_asr_webui_catalog_declares_chat_and_realtime_modes() -> None:
     repo_root = Path(__file__).resolve().parents[3]
+    present_families = [
+        family
+        for family in ("llama_moe_asr", "qwen3_asr", "whisper_asr")
+        if (repo_root / f"omni_flow/examples/{family}/webui/model.yaml").is_file()
+    ]
     model_files = [
         repo_root / f"omni_flow/examples/{family}/webui/model.yaml"
-        for family in ("llama_moe_asr", "qwen3_asr", "whisper_asr")
+        for family in present_families
     ]
     models = {}
     service_ids = set()
@@ -652,7 +588,7 @@ def test_asr_webui_catalog_declares_chat_and_realtime_modes() -> None:
 
     for model_file in model_files:
         payload = yaml.safe_load(model_file.read_text(encoding="utf-8"))
-        payload["_entry"] = {"api": "asr_ndjson"}
+        payload["_entry"] = {"api": "openai_audio_transcriptions"}
         snapshot, fingerprint = backend._snapshot_from_payload(
             payload, "http://127.0.0.1:8181/webui/config"
         )
@@ -661,23 +597,15 @@ def test_asr_webui_catalog_declares_chat_and_realtime_modes() -> None:
         models.update({model.model_id: model for model in snapshot.models})
         assert all(_is_asr_service(service) for service in snapshot.services.values())
 
-    assert sorted(models) == [
-        "llama-moe-asr-chat",
-        "llama-moe-asr-realtime",
-        "qwen3-asr-chat",
-        "qwen3-asr-realtime",
-        "whisper-asr-chat",
-        "whisper-asr-realtime",
-    ]
-    for family in ("llama-moe-asr", "qwen3-asr", "whisper-asr"):
+    slugs = [family.replace("_", "-") for family in present_families]
+    assert sorted(models) == sorted(
+        f"{slug}-{mode}" for slug in slugs for mode in ("chat", "realtime")
+    )
+    for family in slugs:
         assert models[f"{family}-chat"].extra["realtime"]["enabled"] is False
         realtime = models[f"{family}-realtime"].extra["realtime"]
         assert realtime["enabled"] is True
         assert realtime["vad"]["enabled"] is True
         assert realtime["vad"]["strategy"] == "browser_rms_vad"
         assert realtime["video"]["enabled"] is False
-    assert service_ids == {
-        "llama-moe-asr-local",
-        "qwen3-asr-local",
-        "whisper-asr-local",
-    }
+    assert service_ids == {f"{slug}-local" for slug in slugs}

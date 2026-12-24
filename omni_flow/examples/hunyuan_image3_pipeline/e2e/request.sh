@@ -40,7 +40,7 @@
 set -euo pipefail
 
 CASE="${1:-t2t}"
-URL="${OMNI_CI_SERVICE_ENDPOINT:-http://127.0.0.1:8181/request}"
+URL="${OMNI_CI_SERVICE_ENDPOINT:-http://127.0.0.1:8181/v1/chat/completions}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ASSETS_DIR="${SCRIPT_DIR}/assets"
@@ -112,6 +112,9 @@ _post() {
     local payload="$1"
     local expected_media="${2:-}"
     local args=(--url "$URL" --payload -)
+    if [[ -n "${OMNI_FLOW_EXPORT_REQUEST:-}" ]]; then
+        args+=(--export-plan "$OMNI_FLOW_EXPORT_REQUEST")
+    fi
     if [ "$expected_media" = "image" ]; then
         args+=(--expect-image)
     fi

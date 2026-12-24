@@ -1,0 +1,628 @@
+{
+  "provenance": "Generated independently from original Python protocol; no Rust module imported.",
+  "cases": [
+    {
+      "index": 0,
+      "identities": {
+        "event": "e803bdf9860de315785e91f200ee59aa",
+        "delivery": "10a4827a5f9e12a6253edc49063fa04e",
+        "terminal_event": "71ae4b7a0325821adb33a7cea876495e",
+        "terminal_delivery": "699835ce35c3ff7d9f32099c767d3574",
+        "occurrence": "a71c143810b30f0a67af033db090014e"
+      },
+      "events": [
+        {
+          "version": "token-path/v1",
+          "message_type": "data_event",
+          "request": {
+            "session_id": "big-index",
+            "gc_id": "same-request"
+          },
+          "event_id": "e803bdf9860de315785e91f200ee59aa",
+          "delivery_id": "10a4827a5f9e12a6253edc49063fa04e",
+          "activation_id": "activation",
+          "source_node": "source",
+          "target_node": "target",
+          "route_id": "route",
+          "group_id": "group",
+          "slot_id": "slot",
+          "path": [
+            {
+              "node_key": "source",
+              "activation_id": "activation",
+              "yield_ordinal": 0,
+              "event_id": "e803bdf9860de315785e91f200ee59aa"
+            }
+          ],
+          "payload": {
+            "value": 1
+          },
+          "order_lane_id": "lane",
+          "predecessor_delivery_id": null,
+          "order_event_id": null,
+          "broadcast_ordinal": 0,
+          "lease_id": null,
+          "user_meta": {},
+          "framework_meta": {}
+        },
+        {
+          "version": "token-path/v1",
+          "message_type": "delivery_settlement",
+          "request": {
+            "session_id": "big-index",
+            "gc_id": "same-request"
+          },
+          "event_id": "e803bdf9860de315785e91f200ee59aa",
+          "delivery_id": "10a4827a5f9e12a6253edc49063fa04e",
+          "activation_id": "activation",
+          "source_node": "source",
+          "target_node": "target",
+          "route_id": "route",
+          "group_id": "group",
+          "slot_id": "slot",
+          "path": [
+            {
+              "node_key": "source",
+              "activation_id": "activation",
+              "yield_ordinal": 0,
+              "event_id": "e803bdf9860de315785e91f200ee59aa"
+            }
+          ],
+          "outcome": "SKIPPED",
+          "order_lane_id": "lane",
+          "predecessor_delivery_id": null,
+          "order_event_id": null,
+          "broadcast_ordinal": 0,
+          "lease_id": null,
+          "reason": null,
+          "detail": {}
+        },
+        {
+          "version": "token-path/v1",
+          "message_type": "activation_terminal_settlement",
+          "request": {
+            "session_id": "big-index",
+            "gc_id": "same-request"
+          },
+          "event_id": "71ae4b7a0325821adb33a7cea876495e",
+          "delivery_id": "699835ce35c3ff7d9f32099c767d3574",
+          "activation_id": "activation",
+          "source_node": "source",
+          "target_node": "target",
+          "route_id": "route",
+          "group_id": "group",
+          "slot_id": "slot",
+          "path": [
+            {
+              "node_key": "source",
+              "activation_id": "activation",
+              "yield_ordinal": 0,
+              "event_id": "e803bdf9860de315785e91f200ee59aa"
+            }
+          ],
+          "outcome": "SUCCESS",
+          "order_lane_id": "lane",
+          "predecessor_delivery_id": null,
+          "order_event_id": null,
+          "broadcast_ordinal": 0,
+          "lease_id": null,
+          "reason": null,
+          "detail": {}
+        },
+        {
+          "version": "token-path/v1",
+          "message_type": "result_envelope",
+          "request": {
+            "session_id": "big-index",
+            "gc_id": "same-request"
+          },
+          "result_id": "7fcbf2fcd783952e8fd1cb8e75560dc8",
+          "sequence": 0,
+          "kind": "wait",
+          "data": {
+            "value": 1
+          },
+          "success": null,
+          "terminal_status": null,
+          "error": null
+        },
+        {
+          "version": "token-path/v1",
+          "message_type": "result_envelope",
+          "request": {
+            "session_id": "big-index",
+            "gc_id": "same-request"
+          },
+          "result_id": "d9b564340d37691a52d88a802c19720e",
+          "sequence": 0,
+          "kind": "system_finish",
+          "data": {
+            "__system_finish__": []
+          },
+          "success": true,
+          "terminal_status": "SUCCEEDED",
+          "error": null
+        }
+      ]
+    },
+    {
+      "index": 18446744073709551615,
+      "identities": {
+        "event": "163dda59549b978396ca543f61f99448",
+        "delivery": "47973b85e7e8e04023708773b14ffeeb",
+        "terminal_event": "71ae4b7a0325821adb33a7cea876495e",
+        "terminal_delivery": "fe6fce4f50f8d0db145604490a67e901",
+        "occurrence": "2ac02cde789c938fe5a4f2eda84eca10"
+      },
+      "events": [
+        {
+          "version": "token-path/v1",
+          "message_type": "data_event",
+          "request": {
+            "session_id": "big-index",
+            "gc_id": "same-request"
+          },
+          "event_id": "163dda59549b978396ca543f61f99448",
+          "delivery_id": "47973b85e7e8e04023708773b14ffeeb",
+          "activation_id": "activation",
+          "source_node": "source",
+          "target_node": "target",
+          "route_id": "route",
+          "group_id": "group",
+          "slot_id": "slot",
+          "path": [
+            {
+              "node_key": "source",
+              "activation_id": "activation",
+              "yield_ordinal": 18446744073709551615,
+              "event_id": "163dda59549b978396ca543f61f99448"
+            }
+          ],
+          "payload": {
+            "value": 1
+          },
+          "order_lane_id": "lane",
+          "predecessor_delivery_id": null,
+          "order_event_id": null,
+          "broadcast_ordinal": 18446744073709551615,
+          "lease_id": null,
+          "user_meta": {},
+          "framework_meta": {}
+        },
+        {
+          "version": "token-path/v1",
+          "message_type": "delivery_settlement",
+          "request": {
+            "session_id": "big-index",
+            "gc_id": "same-request"
+          },
+          "event_id": "163dda59549b978396ca543f61f99448",
+          "delivery_id": "47973b85e7e8e04023708773b14ffeeb",
+          "activation_id": "activation",
+          "source_node": "source",
+          "target_node": "target",
+          "route_id": "route",
+          "group_id": "group",
+          "slot_id": "slot",
+          "path": [
+            {
+              "node_key": "source",
+              "activation_id": "activation",
+              "yield_ordinal": 18446744073709551615,
+              "event_id": "163dda59549b978396ca543f61f99448"
+            }
+          ],
+          "outcome": "SKIPPED",
+          "order_lane_id": "lane",
+          "predecessor_delivery_id": null,
+          "order_event_id": null,
+          "broadcast_ordinal": 18446744073709551615,
+          "lease_id": null,
+          "reason": null,
+          "detail": {}
+        },
+        {
+          "version": "token-path/v1",
+          "message_type": "activation_terminal_settlement",
+          "request": {
+            "session_id": "big-index",
+            "gc_id": "same-request"
+          },
+          "event_id": "71ae4b7a0325821adb33a7cea876495e",
+          "delivery_id": "fe6fce4f50f8d0db145604490a67e901",
+          "activation_id": "activation",
+          "source_node": "source",
+          "target_node": "target",
+          "route_id": "route",
+          "group_id": "group",
+          "slot_id": "slot",
+          "path": [
+            {
+              "node_key": "source",
+              "activation_id": "activation",
+              "yield_ordinal": 18446744073709551615,
+              "event_id": "163dda59549b978396ca543f61f99448"
+            }
+          ],
+          "outcome": "SUCCESS",
+          "order_lane_id": "lane",
+          "predecessor_delivery_id": null,
+          "order_event_id": null,
+          "broadcast_ordinal": 18446744073709551615,
+          "lease_id": null,
+          "reason": null,
+          "detail": {}
+        },
+        {
+          "version": "token-path/v1",
+          "message_type": "result_envelope",
+          "request": {
+            "session_id": "big-index",
+            "gc_id": "same-request"
+          },
+          "result_id": "89fef42ef23efc524431a9a110c71d14",
+          "sequence": 18446744073709551615,
+          "kind": "wait",
+          "data": {
+            "value": 1
+          },
+          "success": null,
+          "terminal_status": null,
+          "error": null
+        },
+        {
+          "version": "token-path/v1",
+          "message_type": "result_envelope",
+          "request": {
+            "session_id": "big-index",
+            "gc_id": "same-request"
+          },
+          "result_id": "5f18b8fd92a9c4aa1b309d9b546ae426",
+          "sequence": 18446744073709551615,
+          "kind": "system_finish",
+          "data": {
+            "__system_finish__": []
+          },
+          "success": true,
+          "terminal_status": "SUCCEEDED",
+          "error": null
+        }
+      ]
+    },
+    {
+      "index": 18446744073709551616,
+      "identities": {
+        "event": "1de0cdb0d1e2d77bb2a16b306deafd02",
+        "delivery": "0e0d8d6c1ed454fa07ad18e7cac9de3a",
+        "terminal_event": "71ae4b7a0325821adb33a7cea876495e",
+        "terminal_delivery": "b21cab79a04af2822d394ea3ba3568fb",
+        "occurrence": "0462f026b40c1924031653ce98282a77"
+      },
+      "events": [
+        {
+          "version": "token-path/v1",
+          "message_type": "data_event",
+          "request": {
+            "session_id": "big-index",
+            "gc_id": "same-request"
+          },
+          "event_id": "1de0cdb0d1e2d77bb2a16b306deafd02",
+          "delivery_id": "0e0d8d6c1ed454fa07ad18e7cac9de3a",
+          "activation_id": "activation",
+          "source_node": "source",
+          "target_node": "target",
+          "route_id": "route",
+          "group_id": "group",
+          "slot_id": "slot",
+          "path": [
+            {
+              "node_key": "source",
+              "activation_id": "activation",
+              "yield_ordinal": 18446744073709551616,
+              "event_id": "1de0cdb0d1e2d77bb2a16b306deafd02"
+            }
+          ],
+          "payload": {
+            "value": 1
+          },
+          "order_lane_id": "lane",
+          "predecessor_delivery_id": null,
+          "order_event_id": null,
+          "broadcast_ordinal": 18446744073709551616,
+          "lease_id": null,
+          "user_meta": {},
+          "framework_meta": {}
+        },
+        {
+          "version": "token-path/v1",
+          "message_type": "delivery_settlement",
+          "request": {
+            "session_id": "big-index",
+            "gc_id": "same-request"
+          },
+          "event_id": "1de0cdb0d1e2d77bb2a16b306deafd02",
+          "delivery_id": "0e0d8d6c1ed454fa07ad18e7cac9de3a",
+          "activation_id": "activation",
+          "source_node": "source",
+          "target_node": "target",
+          "route_id": "route",
+          "group_id": "group",
+          "slot_id": "slot",
+          "path": [
+            {
+              "node_key": "source",
+              "activation_id": "activation",
+              "yield_ordinal": 18446744073709551616,
+              "event_id": "1de0cdb0d1e2d77bb2a16b306deafd02"
+            }
+          ],
+          "outcome": "SKIPPED",
+          "order_lane_id": "lane",
+          "predecessor_delivery_id": null,
+          "order_event_id": null,
+          "broadcast_ordinal": 18446744073709551616,
+          "lease_id": null,
+          "reason": null,
+          "detail": {}
+        },
+        {
+          "version": "token-path/v1",
+          "message_type": "activation_terminal_settlement",
+          "request": {
+            "session_id": "big-index",
+            "gc_id": "same-request"
+          },
+          "event_id": "71ae4b7a0325821adb33a7cea876495e",
+          "delivery_id": "b21cab79a04af2822d394ea3ba3568fb",
+          "activation_id": "activation",
+          "source_node": "source",
+          "target_node": "target",
+          "route_id": "route",
+          "group_id": "group",
+          "slot_id": "slot",
+          "path": [
+            {
+              "node_key": "source",
+              "activation_id": "activation",
+              "yield_ordinal": 18446744073709551616,
+              "event_id": "1de0cdb0d1e2d77bb2a16b306deafd02"
+            }
+          ],
+          "outcome": "SUCCESS",
+          "order_lane_id": "lane",
+          "predecessor_delivery_id": null,
+          "order_event_id": null,
+          "broadcast_ordinal": 18446744073709551616,
+          "lease_id": null,
+          "reason": null,
+          "detail": {}
+        },
+        {
+          "version": "token-path/v1",
+          "message_type": "result_envelope",
+          "request": {
+            "session_id": "big-index",
+            "gc_id": "same-request"
+          },
+          "result_id": "ab65aba0b03a42bc4512b7d9cc39c2cb",
+          "sequence": 18446744073709551616,
+          "kind": "wait",
+          "data": {
+            "value": 1
+          },
+          "success": null,
+          "terminal_status": null,
+          "error": null
+        },
+        {
+          "version": "token-path/v1",
+          "message_type": "result_envelope",
+          "request": {
+            "session_id": "big-index",
+            "gc_id": "same-request"
+          },
+          "result_id": "83a3859cc4fd9d9d308b3550f82364fe",
+          "sequence": 18446744073709551616,
+          "kind": "system_finish",
+          "data": {
+            "__system_finish__": []
+          },
+          "success": true,
+          "terminal_status": "SUCCEEDED",
+          "error": null
+        }
+      ]
+    },
+    {
+      "index": 340282366920938463463374607431768211457,
+      "identities": {
+        "event": "d377fd65cf93c2fff3eb77d7ee85a6cf",
+        "delivery": "1463ad6b515fa178a9b61f67efb204df",
+        "terminal_event": "71ae4b7a0325821adb33a7cea876495e",
+        "terminal_delivery": "a10283ed3dea19a293eb9ce2235621f0",
+        "occurrence": "388b40cdc9b055fd24b4e2f8e38cde9f"
+      },
+      "events": [
+        {
+          "version": "token-path/v1",
+          "message_type": "data_event",
+          "request": {
+            "session_id": "big-index",
+            "gc_id": "same-request"
+          },
+          "event_id": "d377fd65cf93c2fff3eb77d7ee85a6cf",
+          "delivery_id": "1463ad6b515fa178a9b61f67efb204df",
+          "activation_id": "activation",
+          "source_node": "source",
+          "target_node": "target",
+          "route_id": "route",
+          "group_id": "group",
+          "slot_id": "slot",
+          "path": [
+            {
+              "node_key": "source",
+              "activation_id": "activation",
+              "yield_ordinal": 340282366920938463463374607431768211457,
+              "event_id": "d377fd65cf93c2fff3eb77d7ee85a6cf"
+            }
+          ],
+          "payload": {
+            "value": 1
+          },
+          "order_lane_id": "lane",
+          "predecessor_delivery_id": null,
+          "order_event_id": null,
+          "broadcast_ordinal": 340282366920938463463374607431768211457,
+          "lease_id": null,
+          "user_meta": {},
+          "framework_meta": {}
+        },
+        {
+          "version": "token-path/v1",
+          "message_type": "delivery_settlement",
+          "request": {
+            "session_id": "big-index",
+            "gc_id": "same-request"
+          },
+          "event_id": "d377fd65cf93c2fff3eb77d7ee85a6cf",
+          "delivery_id": "1463ad6b515fa178a9b61f67efb204df",
+          "activation_id": "activation",
+          "source_node": "source",
+          "target_node": "target",
+          "route_id": "route",
+          "group_id": "group",
+          "slot_id": "slot",
+          "path": [
+            {
+              "node_key": "source",
+              "activation_id": "activation",
+              "yield_ordinal": 340282366920938463463374607431768211457,
+              "event_id": "d377fd65cf93c2fff3eb77d7ee85a6cf"
+            }
+          ],
+          "outcome": "SKIPPED",
+          "order_lane_id": "lane",
+          "predecessor_delivery_id": null,
+          "order_event_id": null,
+          "broadcast_ordinal": 340282366920938463463374607431768211457,
+          "lease_id": null,
+          "reason": null,
+          "detail": {}
+        },
+        {
+          "version": "token-path/v1",
+          "message_type": "activation_terminal_settlement",
+          "request": {
+            "session_id": "big-index",
+            "gc_id": "same-request"
+          },
+          "event_id": "71ae4b7a0325821adb33a7cea876495e",
+          "delivery_id": "a10283ed3dea19a293eb9ce2235621f0",
+          "activation_id": "activation",
+          "source_node": "source",
+          "target_node": "target",
+          "route_id": "route",
+          "group_id": "group",
+          "slot_id": "slot",
+          "path": [
+            {
+              "node_key": "source",
+              "activation_id": "activation",
+              "yield_ordinal": 340282366920938463463374607431768211457,
+              "event_id": "d377fd65cf93c2fff3eb77d7ee85a6cf"
+            }
+          ],
+          "outcome": "SUCCESS",
+          "order_lane_id": "lane",
+          "predecessor_delivery_id": null,
+          "order_event_id": null,
+          "broadcast_ordinal": 340282366920938463463374607431768211457,
+          "lease_id": null,
+          "reason": null,
+          "detail": {}
+        },
+        {
+          "version": "token-path/v1",
+          "message_type": "result_envelope",
+          "request": {
+            "session_id": "big-index",
+            "gc_id": "same-request"
+          },
+          "result_id": "c9f6eb8408d45123670e4f6411dadb60",
+          "sequence": 340282366920938463463374607431768211457,
+          "kind": "wait",
+          "data": {
+            "value": 1
+          },
+          "success": null,
+          "terminal_status": null,
+          "error": null
+        },
+        {
+          "version": "token-path/v1",
+          "message_type": "result_envelope",
+          "request": {
+            "session_id": "big-index",
+            "gc_id": "same-request"
+          },
+          "result_id": "4992612b194ba68d5106e4fef2980819",
+          "sequence": 340282366920938463463374607431768211457,
+          "kind": "system_finish",
+          "data": {
+            "__system_finish__": []
+          },
+          "success": true,
+          "terminal_status": "SUCCEEDED",
+          "error": null
+        }
+      ]
+    }
+  ],
+  "comparisons": [
+    [
+      0,
+      0,
+      "EQUIVALENT"
+    ],
+    [
+      0,
+      18446744073709551616,
+      "BEFORE"
+    ],
+    [
+      0,
+      340282366920938463463374607431768211457,
+      "BEFORE"
+    ],
+    [
+      18446744073709551616,
+      0,
+      "AFTER"
+    ],
+    [
+      18446744073709551616,
+      18446744073709551616,
+      "EQUIVALENT"
+    ],
+    [
+      18446744073709551616,
+      340282366920938463463374607431768211457,
+      "BEFORE"
+    ],
+    [
+      340282366920938463463374607431768211457,
+      0,
+      "AFTER"
+    ],
+    [
+      340282366920938463463374607431768211457,
+      18446744073709551616,
+      "AFTER"
+    ],
+    [
+      340282366920938463463374607431768211457,
+      340282366920938463463374607431768211457,
+      "EQUIVALENT"
+    ]
+  ]
+}

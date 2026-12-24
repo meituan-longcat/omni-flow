@@ -1,12 +1,22 @@
 """Send one Cosmos3 graph request without model-framework dependencies."""
 
+
+import sys
+from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+
 import argparse
 import json
 import os
-from pathlib import Path
 import shutil
-import urllib.request
 import uuid
+
+from omni_flow.examples.tools.openai_chat_client import graph_envelope_to_chat, iter_native_frames
+
+
+from omni_flow.utils.client.sync_http import open_response
 
 
 def _prompt_file(path: str) -> str:
@@ -71,6 +81,8 @@ def _write_result(
         output_media.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, output_media)
         media_bytes = output_media.stat().st_size
+        if source.name.startswith("omni-flow-response-") and source.resolve() != output_media.resolve():
+            source.unlink(missing_ok=True)
     path.parent.mkdir(parents=True, exist_ok=True)
     result = {
         "schema_version": "1.0",
@@ -98,12 +110,12 @@ def _write_result(
         (path.parent / "actions.json").write_text(serialized, encoding="utf-8")
 
 
-def main():
+def parse_args(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--url",
         default=os.environ.get(
-            "OMNI_CI_SERVICE_ENDPOINT", "http://127.0.0.1:8181/request"
+            "OMNI_CI_SERVICE_ENDPOINT", "http://127.0.0.1:8181/v1/chat/completions"
         ),
     )
     parser.add_argument(
@@ -146,6 +158,7 @@ def main():
     parser.add_argument("--seed", type=int)
     parser.add_argument("--fps", type=float)
     parser.add_argument("--max-new-tokens", type=int, default=128)
+    parser.add_argument("--ignore-eos", action="store_true")
     parser.add_argument("--output-media", type=Path)
     parser.add_argument("--result-json", type=Path)
     parser.add_argument("--timeout", type=float, default=7200)
@@ -154,9 +167,13 @@ def main():
         action=argparse.BooleanOptionalAction,
         default=None,
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if bool(args.prompt) == bool(args.prompt_file):
         parser.error("provide exactly one of --prompt or --prompt-file")
+    return args
+
+
+def build_envelope(args):
     prompt = _prompt_file(args.prompt_file) if args.prompt_file else args.prompt
     negative_prompt = (
         _prompt_file(args.negative_prompt_file)
@@ -203,24 +220,60 @@ def main():
                 "temperature": 0.0,
                 "top_p": 1.0,
                 "top_k": 1,
-                "ignore_eos": False,
+                "ignore_eos": args.ignore_eos,
             },
             "input_extra_infos": {},
         }
-    body = json.dumps(
-        {
+    envelope = {
             "name": args.graph,
             "meta": {"session_id": uuid.uuid4().hex},
             "input_params": {"input_request": request},
             "timeout": args.timeout,
         }
-    ).encode()
-    req = urllib.request.Request(
-        args.url, data=body, headers={"Content-Type": "application/json"}
-    )
+    return envelope
+
+
+def prepare_native(options, requests, warmup, *, directory):
+    """Prepare the existing CLI payloads; the shared Rust client performs IO."""
+    from omni_flow.utils.client import batch as native_client
+    from omni_flow.ci.benchmark.native_benchmark import Prepared, rebase_artifact_path, template_row_id
+    from omni_flow.ci.benchmark.native_command import input_cases
+    bound, specs = {}, {"requests": [], "warmup": []}
+    models = {}
+    for identity, path, argv in input_cases(options, requests, warmup, directory):
+        args = parse_args(argv)
+        envelope = build_envelope(args)
+        if args.url not in models:
+            models[args.url] = native_client.discover_model(args.url)
+        payload = graph_envelope_to_chat(envelope, args.url, model=models[args.url])
+        specs["warmup" if identity.startswith("warmup-") else "requests"].append(native_client.http_spec(args.url, payload))
+        bound[identity] = args
+    def evaluate(row, path):
+        args = bound[template_row_id(row)]
+        frames = native_client.native_frames(row, path)
+        for frame in frames:
+            if frame.get("kind") == "error":
+                raise ValueError(f"Cosmos3 graph failed: {frame.get('data')}")
+        if args.graph == "reason" and not str(frames[-1].get("data", {}).get("full_output_text", "")).strip():
+            raise ValueError("reasoning response contains no generated text")
+        result_path = rebase_artifact_path(args.result_json, directory, row, path) or (path / "result.json")
+        output_media = rebase_artifact_path(args.output_media, directory, row, path)
+        _write_result(result_path, graph=args.graph, frames=frames, output_media=output_media)
+        if not (path / "prompt.txt").exists():
+            prompt = _prompt_file(args.prompt_file) if args.prompt_file else args.prompt
+            (path / "prompt.txt").write_text(prompt + "\n")
+        result = json.loads(result_path.read_text())
+        return dict(result, ok=result["passed"], error="")
+    return Prepared(specs["requests"], specs["warmup"], evaluate)
+
+
+def main():
+    args = parse_args()
+    envelope = build_envelope(args)
+    req = (args.url, graph_envelope_to_chat(envelope, args.url))
     frames = []
-    with urllib.request.urlopen(req, timeout=args.timeout) as response:
-        for line in response:
+    with open_response(*req, timeout=args.timeout) as response:
+        for line in iter_native_frames(response):
             text = line.decode().rstrip()
             if not text:
                 continue

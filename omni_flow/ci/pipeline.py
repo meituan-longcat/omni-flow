@@ -21,13 +21,15 @@ from typing import Any
 
 import yaml
 
-from .artifacts import ArtifactStore
+from .artifacts import ArtifactStore, find_case_artifacts
 from .comparisons.consistency import evaluate_accuracy_consistency
 from .baseline import current_git_sha, finalize_prepared_updates
 from .deferred_finalize import (
+    _has_model_wide_failure,
     finalize_deferred_models,
     refresh_finalized_model_review,
     synchronize_finalized_cases,
+    synchronize_deferred_judge_outcome,
 )
 from .cleanup import cleanup_runtime, wait_for_local_ports_released
 from .context import RunContext, validate_id
@@ -48,17 +50,24 @@ from .examples_report import (
 )
 from .manifest import apply_pipeline_overrides, load_manifest
 from .manual_review import merge_manual_reviews
-from .managed_redis import ManagedRedis
+from omni_flow.utils.redis_management.owned import ManagedRedis
+from .managed_judges import configure_judge_environment, run_managed_judges
 from .owned_ray_tmp import OwnedRayTempDirectory
 from .owned_shm import OwnedSharedMemory
 from .preflight import run_preflight
 from .resources import load_resource_inventory
 from .runner import SuiteRunner, load_inventory
-from .workload_profile import WORKLOAD_PROFILES, apply_workload_profile
+from .workload_profile import CI_WORKLOAD_PROFILES, apply_workload_profile
 
 
 PIPELINE_COMMANDS = ("examples", "tests")
 LEGACY_PIPELINE_COMMAND = "pipeline"
+
+
+class _WorkloadProfileAction(argparse.Action):
+    def __call__(self, parser, namespace, values, option_string=None):
+        setattr(namespace, self.dest, values)
+        namespace.workload_profile_explicit = True
 
 
 def _default_pipeline_run_id(command: str) -> str:
@@ -186,7 +195,8 @@ def _main_impl(
         preflight_only=False,
         continue_on_failure=False,
         continue_after_group_failure=False,
-        workload_profile="standard",
+        workload_profile="release",
+        workload_profile_explicit=False,
         defer_judges=False,
         finalize_deferred_judges=False,
         judge_tag=None,
@@ -238,12 +248,10 @@ def _main_impl(
         parser.add_argument("--preflight-only", action="store_true")
         parser.add_argument(
             "--workload-profile",
-            choices=WORKLOAD_PROFILES,
-            default="standard",
-            help=(
-                "bound request counts and generated-media cost; quick is the "
-                "smallest coverage profile and release is a bounded full profile"
-            ),
+            choices=CI_WORKLOAD_PROFILES,
+            default="release",
+            action=_WorkloadProfileAction,
+            help="release (default) uses the full acceptance workload",
         )
         parser.add_argument(
             "--continue-on-failure",
@@ -320,6 +328,7 @@ def _main_impl(
         )
     args = parser.parse_args(argv)
     args.command = command
+    explicit_defer_judges = bool(args.defer_judges)
 
     if args.update_baselines:
         if args.baseline_mode not in (None, "update"):
@@ -352,6 +361,19 @@ def _main_impl(
     os.environ.setdefault("OMNI_CI_REPO_ROOT", str(root))
     config_path = _resolve(root, args.config)
     config = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
+    managed_judges = config.get("managed_judges", {})
+    managed_judges_enabled = bool(
+        command == "examples"
+        and managed_judges.get("enabled", False)
+        and not args.finalize_deferred_judges
+    )
+    if command == "examples" and managed_judges.get("services"):
+        configure_judge_environment(managed_judges)
+    if managed_judges_enabled:
+        # Candidate latency must never include judge model startup or inference.
+        # Retain all judge inputs, release candidate deployments, then judge in
+        # one batch after the model loop.
+        args.defer_judges = True
     if args.resource_inventory:
         config["resource_inventory"] = args.resource_inventory
     continue_on_failure = bool(
@@ -414,7 +436,7 @@ def _main_impl(
         "command": command,
         "continue_on_failure": continue_on_failure,
         "continue_after_group_failure": continue_after_group_failure,
-        "workload_profile": str(getattr(args, "workload_profile", "standard")),
+        "workload_profile": str(getattr(args, "workload_profile", "release")),
         "defer_judges": bool(getattr(args, "defer_judges", False)),
         "verdict": "failed",
         "stages": [],
@@ -513,7 +535,7 @@ def _main_impl(
                 config,
                 git_sha,
                 discovered,
-                lightweight=args.workload_profile in {"quick", "release"},
+                lightweight=True,
             )
     except Exception as error:
         summary["stages"].append({"name": "source-snapshot", "verdict": "failed"})
@@ -550,8 +572,8 @@ def _main_impl(
                 args.continue_on_failure,
                 args.continue_after_group_failure,
                 args.resource_inventory,
-                args.defer_judges,
-                args.workload_profile != "standard",
+                explicit_defer_judges,
+                getattr(args, "workload_profile_explicit", False),
             )
         )
         if not explicit_resume_options:
@@ -566,12 +588,11 @@ def _main_impl(
     summary["continue_on_failure"] = continue_on_failure
     summary["continue_after_group_failure"] = continue_after_group_failure
     summary["workload_profile"] = args.workload_profile
-    if args.workload_profile in {"quick", "release"}:
-        profile_preflight = config.setdefault("preflight", {})
-        # Quick/release assume immutable mounted datasets during one CI run.
-        # Validate revisions, receipts, paths and byte sizes without streaming
-        # multi-gigabyte payloads through SHA-256 on every invocation.
-        profile_preflight["verify_content_hashes"] = False
+    profile_preflight = config.setdefault("preflight", {})
+    # CI assumes immutable mounted datasets during one run. Validate revisions,
+    # receipts, paths and byte sizes without streaming multi-gigabyte payloads
+    # through SHA-256 on every invocation.
+    profile_preflight["verify_content_hashes"] = False
     summary["discovery"]["filters"] = _selection_filters(args)
     if not preserve_resume_artifacts:
         _atomic_json(run_root / "discovery.json", summary["discovery"])
@@ -599,10 +620,7 @@ def _main_impl(
         return _finish_initialization_failure(
             run_root, summary, started, preserve_resume_artifacts
         )
-    if (
-        args.workload_profile in {"quick", "release"}
-        and _selected_stages_require_ffmpeg(root, selected)
-    ):
+    if _selected_stages_require_ffmpeg(root, selected):
         required_commands = config.setdefault("preflight", {}).setdefault(
             "required_commands", []
         )
@@ -658,11 +676,10 @@ def _main_impl(
         if baseline_mode in {"capture", "update"}:
             git_sha = current_git_sha(root)
             baseline_revision = git_sha
-        lightweight_identity = args.workload_profile in {"quick", "release"}
+        # Comparing with an existing baseline neither captures nor promotes
+        # source state. Avoid a full untracked-file walk on large worktrees.
         source_state = (
-            _source_state(root, lightweight=True)
-            if lightweight_identity
-            else _source_state(root)
+            _source_state(root) if baseline_mode in {"capture", "update"} else None
         )
         if baseline_mode == "update" and source_state["dirty"]:
             summary["stages"].append({"name": "baseline-source", "verdict": "failed"})
@@ -726,7 +743,9 @@ def _main_impl(
             "candidate_only": baseline_mode == "capture",
             "automatic_promotion": False,
             "deferred_update": baseline_mode == "update",
-            "protected_master_eligible": not source_state["dirty"],
+            "protected_master_eligible": (
+                source_state is not None and not source_state["dirty"]
+            ),
         }
         if baseline_revision is not None:
             summary["baseline"]["git_sha"] = baseline_revision
@@ -812,6 +831,7 @@ def _main_impl(
             selected_models=selected,
             check_model_resources=not args.dry_run_models,
             defer_judges=bool(args.defer_judges),
+            require_model_revision=baseline_mode in {"capture", "update"},
         )
         quarantined_groups: list[dict[str, Any]] = []
         if not preflight["passed"] and continue_after_group_failure:
@@ -849,6 +869,7 @@ def _main_impl(
                     selected_models=selected,
                     check_model_resources=not args.dry_run_models,
                     defer_judges=bool(args.defer_judges),
+                    require_model_revision=baseline_mode in {"capture", "update"},
                 )
                 preflight["quarantined_groups"] = quarantined_groups
         _atomic_json(run_root / "preflight.json", preflight)
@@ -977,8 +998,7 @@ def _main_impl(
 
     if command != "tests" and not args.static_only:
         execution_groups = _group_selected_stages(selected)
-        if args.workload_profile in {"quick", "release"}:
-            execution_groups = _video_generation_groups_last(root, execution_groups)
+        execution_groups = _video_generation_groups_last(root, execution_groups)
         for index, model in enumerate(execution_groups, 1):
             name = model["name"]
             stage_id = model["stage_id"]
@@ -1040,7 +1060,14 @@ def _main_impl(
             if (
                 args.resume
                 and all(
-                    stage and stage.get("verdict") == "passed"
+                    stage
+                    and (
+                        stage.get("verdict") == "passed"
+                        or (
+                            args.defer_judges
+                            and stage.get("verdict") == "planned"
+                        )
+                    )
                     for stage in member_stages
                 )
                 and _model_artifacts_complete(summary_path)
@@ -1169,7 +1196,9 @@ def _main_impl(
             summary["stages"].extend(
                 {
                     "name": member["stage_id"],
-                    "verdict": suite_verdicts.get(member["suite"], "failed"),
+                    "verdict": _model_stage_verdict(
+                        {"suite": member["suite"], "summary": model_summary}
+                    ),
                     "deployment_group": stage_id,
                 }
                 for member in model["members"]
@@ -1187,6 +1216,33 @@ def _main_impl(
     if command == "examples":
         _ensure_pipeline_accuracy_consistency(root, run_root, summary)
         _ensure_pipeline_manual_review(run_root, summary)
+        if managed_judges_enabled and any(
+            find_case_artifacts(run_root, "metrics/deferred-evaluations.json")
+        ):
+            try:
+                print(
+                    "[pipeline][judges] starting managed deferred ASR/VL phase",
+                    flush=True,
+                )
+                managed_report = run_managed_judges(
+                    root=root,
+                    run_root=run_root,
+                    config=managed_judges,
+                )
+                _atomic_json(run_root / "managed-judges.json", managed_report)
+                summary = finalize_deferred_models(
+                    run_root, summary, judge_tags=managed_report["tags"]
+                )
+                _ensure_pipeline_manual_review(run_root, summary)
+                _ensure_examples_report(run_root, summary)
+                summary["stages"].append(
+                    {"name": "managed-judges", "verdict": "passed"}
+                )
+            except Exception as error:
+                summary["stages"].append(
+                    {"name": "managed-judges", "verdict": "failed"}
+                )
+                summary["failure"] = f"managed judge phase failed: {error}"
 
     if all(item["verdict"] in {"passed", "planned"} for item in summary["stages"]):
         summary["verdict"] = (
@@ -1590,623 +1646,14 @@ def _finish_initialization_failure(
     return 1
 
 
-def repair_finalized_pipeline_reports(run_root: str | Path) -> int:
-    """Rebuild duplicated reports from finalized model artifacts, fail closed."""
-
-    root = Path(run_root).resolve(strict=True)
-    summary_path = root / "summary.json"
-    summary = json.loads(summary_path.read_text(encoding="utf-8"))
-    if summary.get("command") != "examples":
-        raise ValueError("report repair requires an examples pipeline")
-    models = summary.get("models")
-    if not isinstance(models, list) or not models:
-        raise ValueError("report repair requires model artifacts")
-    stage_verdicts: dict[str, str] = {}
-    repaired_by_root: dict[Path, dict[str, Any]] = {}
-    for model in models:
-        artifact_value = model.get("artifact_root")
-        stage = str(model.get("stage") or "")
-        if not artifact_value or not stage:
-            raise ValueError("pipeline model record has no artifact identity")
-        model_root = Path(str(artifact_value)).resolve(strict=True)
-        model_root.relative_to(root)
-        model_summary = repaired_by_root.get(model_root)
-        if model_summary is None:
-            model_summary = json.loads(
-                (model_root / "summary.json").read_text(encoding="utf-8")
-            )
-            if model_summary.get("run_id") not in {
-                summary.get("run_id"),
-                model_root.name,
-            }:
-                raise ValueError(f"model artifact run identity changed: {stage}")
-            if any(model_root.glob("cases/**/metrics/deferred-evaluations.json")):
-                synchronize_finalized_cases(model_root, model_summary)
-            model_summary = refresh_finalized_model_review(model_root, model_summary)
-            repaired_by_root[model_root] = model_summary
-        model["summary"] = model_summary
-        stage_verdicts[stage] = _model_stage_verdict(model)
-
-    summary["stages"] = [
-        {
-            **stage,
-            "verdict": stage_verdicts.get(str(stage.get("name")), stage.get("verdict")),
-        }
-        for stage in summary.get("stages", [])
-        if stage.get("name")
-        not in {"judge-finalize", "manual-review", "examples-summary"}
-    ]
-    failed = any(value == "failed" for value in stage_verdicts.values())
-    planned = any(value == "planned" for value in stage_verdicts.values())
-    summary["verdict"] = "failed" if failed else "planned" if planned else "passed"
-    summary["failure"] = (
-        "one or more finalized model stages failed" if failed else None
-    )
-    judge_finalize = summary.get("judge_finalize")
-    if isinstance(judge_finalize, dict):
-        judge_finalize["status"] = summary["verdict"]
-        summary["stages"].append(
-            {"name": "judge-finalize", "verdict": summary["verdict"]}
-        )
-    summary.pop("manual_review", None)
-    summary.pop("examples_report", None)
-    duration_ms = float(summary.get("duration_ms") or 0.0)
-    return _finish(root, summary, time.time() - duration_ms / 1000.0)
-
-
-def recover_deferred_pipeline_reports(
-    run_root: str | Path, *, judge_tags: list[str]
-) -> int:
-    """Recover a damaged pipeline wrapper from immutable candidate artifacts."""
-
-    root = Path(run_root).resolve(strict=True)
-    checkpoint = json.loads((root / "checkpoint.json").read_text(encoding="utf-8"))
-    summary_path = root / "summary.json"
-    if summary_path.is_file():
-        summary = json.loads(summary_path.read_text(encoding="utf-8"))
-    else:
-        # A candidate deployment can finish and write its immutable model
-        # summary before the pipeline-level aggregation runs.  If aggregation
-        # itself crashes (for example, a long-lived process still has an older
-        # manifest schema loaded), retain the expensive candidate instead of
-        # forcing every benchmark to run again.  Rebuild only the wrapper from
-        # authenticated checkpoint paths and the recorded discovery selection;
-        # finalize_deferred_models still validates every judge result below.
-        discovery = json.loads((root / "discovery.json").read_text(encoding="utf-8"))
-        selected = {
-            str(item.get("stage_id")): item
-            for item in discovery.get("selected", [])
-            if item.get("stage_id")
-        }
-        models: list[dict[str, Any]] = []
-        stages: list[dict[str, Any]] = [
-            {"name": "discovery", "verdict": "passed"},
-            {"name": "coverage", "verdict": "passed"},
-            {"name": "preflight", "verdict": "passed"},
-        ]
-        loaded_summaries: dict[Path, dict[str, Any]] = {}
-        for stage_id, stage_state in sorted(checkpoint.get("stages", {}).items()):
-            summary_file = Path(str(stage_state.get("summary") or "")).resolve(
-                strict=True
-            )
-            summary_file.relative_to(root)
-            model_root = summary_file.parent
-            model_summary = loaded_summaries.get(summary_file)
-            if model_summary is None:
-                model_summary = json.loads(summary_file.read_text(encoding="utf-8"))
-                loaded_summaries[summary_file] = model_summary
-            discovered = selected.get(stage_id)
-            if discovered is None:
-                raise ValueError(
-                    f"deferred recovery checkpoint stage is not selected: {stage_id}"
-                )
-            deployment_group = str(stage_state.get("deployment_group") or "")
-            models.append(
-                {
-                    "artifact_root": str(model_root),
-                    "deployment_group": deployment_group,
-                    "manifest": discovered.get("manifest"),
-                    "name": discovered.get("name"),
-                    "stage": stage_id,
-                    "suite": discovered.get("suite"),
-                    "summary": model_summary,
-                }
-            )
-            stages.append(
-                {
-                    "deployment_group": deployment_group,
-                    "name": stage_id,
-                    "verdict": str(stage_state.get("verdict") or "failed"),
-                }
-            )
-        if not models:
-            raise ValueError("deferred recovery checkpoint has no completed model stage")
-        invocation = checkpoint.get("invocation", {})
-        first_model = models[0]["summary"]
-        summary = {
-            "schema_version": "1.0",
-            "run_id": root.name,
-            "config": "omni_flow/ci/pipeline.yaml",
-            "fingerprint": checkpoint.get("fingerprint"),
-            "command": "examples",
-            "continue_on_failure": bool(invocation.get("continue_on_failure")),
-            "continue_after_group_failure": bool(
-                invocation.get("continue_after_group_failure")
-            ),
-            "workload_profile": invocation.get("workload_profile", "standard"),
-            "defer_judges": True,
-            "verdict": "planned",
-            "stages": stages,
-            "models": models,
-            "discovery": discovery,
-        }
-        coverage_path = root / "coverage.json"
-        if coverage_path.is_file():
-            summary["coverage"] = json.loads(coverage_path.read_text(encoding="utf-8"))
-    if summary.get("fingerprint") != checkpoint.get("fingerprint"):
-        raise ValueError("pipeline/checkpoint fingerprint identity changed")
-    if summary.get("command") != "examples" or summary.get("defer_judges") is not True:
-        raise ValueError("deferred recovery requires an examples candidate pipeline")
-    models = summary.get("models")
-    if not isinstance(models, list) or not models:
-        raise ValueError("deferred recovery requires model artifacts")
-    pending = 0
-    failed = False
-    loaded_by_root: dict[Path, dict[str, Any]] = {}
-    for model in models:
-        artifact_value = model.get("artifact_root")
-        if not artifact_value:
-            raise ValueError("pipeline model record has no artifact root")
-        model_root = Path(str(artifact_value)).resolve(strict=True)
-        model_root.relative_to(root)
-        model_summary = loaded_by_root.get(model_root)
-        first_observation = model_summary is None
-        if model_summary is None:
-            artifact_summary_path = model_root / "summary.json"
-            if artifact_summary_path.is_file():
-                model_summary = json.loads(
-                    artifact_summary_path.read_text(encoding="utf-8")
-                )
-            else:
-                # SIGINT/SIGTERM can stop a deployment after its immutable
-                # artifact root is allocated but before the model wrapper has
-                # written summary.json.  Recovery may retain that known-red
-                # stage, but it must never invent a successful or judgeable
-                # result for the missing artifact.
-                embedded = model.get("summary")
-                if (
-                    not isinstance(embedded, dict)
-                    or embedded.get("verdict") != "failed"
-                    or any(model_root.glob("cases/**/metrics/deferred-evaluations.json"))
-                ):
-                    raise ValueError(
-                        f"deferred recovery model summary is missing: {model_root}"
-                    )
-                model_summary = dict(embedded)
-            loaded_by_root[model_root] = model_summary
-        judge_pending = model_summary.get("judge_phase", {}).get("pending") is True
-        pending += int(judge_pending and first_observation)
-        failed = failed or model_summary.get("verdict") == "failed"
-        model["summary"] = model_summary
-    if not pending:
-        raise ValueError("deferred recovery found no pending model artifact")
-    # A sibling stage can fail before another stage's retained media is judged.
-    # Keep that real failure red while allowing the pending stage to close.
-    summary["verdict"] = "failed" if failed else "planned"
-    summary["failure"] = (
-        "one or more candidate model stages failed before deferred finalize"
-        if failed
-        else None
-    )
-    summary["stages"] = [
-        stage
-        for stage in summary.get("stages", [])
-        if stage.get("name")
-        not in {"judge-finalize", "manual-review", "examples-summary"}
-    ]
-    summary.pop("manual_review", None)
-    summary.pop("examples_report", None)
-    finalized = finalize_deferred_models(root, summary, judge_tags=judge_tags)
-    duration_ms = float(finalized.get("duration_ms") or 0.0)
-    return _finish(root, finalized, time.time() - duration_ms / 1000.0)
-
-
-def _model_stage_verdict(model: dict[str, Any]) -> str:
-    model_summary = model.get("summary", {})
-    suite_id = str(model.get("suite") or "")
-    for suite in model_summary.get("suites", []):
-        if str(suite.get("suite_id") or "") == suite_id:
-            return str(suite.get("verdict") or "failed")
-    return str(model_summary.get("verdict") or "failed")
-
-
-def _ensure_examples_report(run_root: Path, summary: dict[str, Any]) -> dict[str, Any]:
-    """Publish the final artifact-backed examples hand-off and enforce it as a gate."""
-
-    try:
-        report = build_examples_report(run_root, summary)
-    except Exception as error:
-        report = failed_examples_report(summary, error)
-
-    report_stage = {
-        "name": "examples-summary",
-        "verdict": "passed" if report.get("valid") is True else "failed",
-        "benchmarks": report.get("counts", {}).get("benchmark_count", 0),
-        "skipped": report.get("counts", {}).get("skipped_stage_count", 0),
-        "not_executed": report.get("counts", {}).get("unexecuted_stage_count", 0),
-    }
-    summary["stages"] = [
-        stage
-        for stage in summary.get("stages", [])
-        if stage.get("name") != "examples-summary"
-    ]
-    summary["stages"].append(report_stage)
-    if report_stage["verdict"] != "passed":
-        summary["verdict"] = "failed"
-        detail = "examples summary failed closed: " + "; ".join(
-            str(error) for error in report.get("errors", ["unknown report error"])
-        )
-        prior = summary.get("failure")
-        summary["failure"] = f"{prior}; {detail}" if prior else detail
-
-    # Persist the verdict after the report gate has had a chance to fail the
-    # pipeline.  The standalone JSON and embedded summary therefore agree.
-    report["pipeline_verdict"] = summary["verdict"]
-    try:
-        report = persist_examples_report(run_root, report)
-    except Exception as error:
-        summary["verdict"] = "failed"
-        detail = f"examples summary artifact write failed: {error}"
-        prior = summary.get("failure")
-        summary["failure"] = f"{prior}; {detail}" if prior else detail
-        report = failed_examples_report(summary, error)
-        report["pipeline_verdict"] = "failed"
-        report_stage["verdict"] = "failed"
-        try:
-            report = persist_examples_report(run_root, report)
-        except Exception as fallback_error:
-            report["errors"].append(
-                f"failed to persist fail-closed report: {fallback_error}"
-            )
-    summary["examples_report"] = report
-    return report
-
-
-def _ensure_pipeline_accuracy_consistency(
-    repository_root: Path,
-    run_root: Path,
-    summary: dict[str, Any],
-) -> list[dict[str, Any]]:
-    """Evaluate cross-deployment accuracy only after all model stages finish.
-
-    A pipeline stage owns one deployment and one suite, so a per-stage runner
-    cannot legitimately require outputs from other deployment stages.  Stage
-    runners defer bootstrap consistency; this aggregator resolves the exact
-    run-owned JSONL artifacts and performs the fail-closed comparison before
-    any prepared baseline update can be published.
-    """
-
-    existing = summary.get("accuracy_consistency")
-    if isinstance(existing, list):
-        return existing
-
-    grouped: dict[tuple[str, str], list[dict[str, Any]]] = {}
-    for model in _unique_model_artifacts(summary):
-        manifest_path = model.get("manifest")
-        if not manifest_path:
-            continue
-        grouped.setdefault((str(model.get("name")), str(manifest_path)), []).append(
-            model
-        )
-
-    reports: list[dict[str, Any]] = []
-    output_root = run_root / "aggregate" / "accuracy-consistency"
-    suite_filter = {
-        str(value)
-        for value in (
-            summary.get("discovery", {}).get("filters", {}).get("suites", [])
-            or []
-        )
-    }
-    for (model_name, manifest_path), model_records in grouped.items():
-        manifest = load_manifest(_resolve(repository_root, manifest_path))
-        for spec in manifest.accuracy_consistency:
-            selected: dict[str, dict[str, Any]] = {}
-            stage_statuses: list[str] = []
-            for model_record in model_records:
-                model_summary = model_record.get("summary", {})
-                for item in model_summary.get("accuracy_consistency", []):
-                    if item.get("id") == spec.id:
-                        stage_statuses.append(str(item.get("status")))
-                for suite in model_summary.get("suites", []):
-                    suite_id = str(suite.get("suite_id"))
-                    for run in suite.get("runs", []):
-                        reference = f"{suite_id}/{run.get('run_id')}"
-                        if reference not in spec.runs:
-                            continue
-                        if reference in selected:
-                            raise ValueError(
-                                f"pipeline accuracy consistency {spec.id!r} "
-                                f"observed duplicate run {reference!r}"
-                            )
-                        selected[reference] = model_record
-
-            if not selected:
-                continue
-            if stage_statuses and all(
-                status == "not_required_separate_baselines" for status in stage_statuses
-            ):
-                reports.append(
-                    {
-                        "model": model_name,
-                        "id": spec.id,
-                        "status": "not_required_separate_baselines",
-                        "passed": True,
-                        "runs": sorted(selected),
-                    }
-                )
-                continue
-
-            required_runs = [
-                reference
-                for reference in spec.runs
-                if not suite_filter or reference.split("/", 1)[0] in suite_filter
-            ]
-            missing = sorted(set(required_runs) - set(selected))
-            if missing:
-                reports.append(
-                    {
-                        "model": model_name,
-                        "id": spec.id,
-                        "status": "failed",
-                        "passed": False,
-                        "runs": sorted(selected),
-                        "missing_runs": missing,
-                        "error": (
-                            "initial topology baseline requires every equivalent "
-                            "accuracy run in one pipeline invocation"
-                        ),
-                    }
-                )
-                continue
-
-            # An explicit --suite filter is a deliberate targeted comparison,
-            # not a failed attempt to establish the complete topology baseline.
-            # Compare every selected equivalent run with the original gate
-            # thresholds while leaving unselected topologies out of this run.
-            # A single selected topology has nothing to compare and is deferred;
-            # a missing run from a selected suite still fails closed above.
-            if suite_filter and len(required_runs) < 2:
-                reports.append(
-                    {
-                        "model": model_name,
-                        "id": spec.id,
-                        "status": "not_applicable_partial_selection",
-                        "passed": True,
-                        "runs": required_runs,
-                    }
-                )
-                continue
-
-            effective_spec = (
-                spec.model_copy(update={"runs": required_runs})
-                if required_runs != list(spec.runs)
-                else spec
-            )
-
-            try:
-                result_files: dict[str, Path] = {}
-                for reference in effective_spec.runs:
-                    suite_id, run_id = reference.split("/", 1)
-                    artifact_root = Path(
-                        str(selected[reference].get("artifact_root") or "")
-                    )
-                    pattern = (
-                        f"cases/{manifest.name}/*/*/{suite_id}/{run_id}/"
-                        f"iteration-*/case/{spec.result_path}"
-                    )
-                    candidates = sorted(artifact_root.glob(pattern))
-                    if len(candidates) != 1:
-                        raise ValueError(
-                            f"accuracy consistency {spec.id!r} expected one "
-                            f"artifact for {reference!r}; observed "
-                            f"{len(candidates)} under {artifact_root}"
-                        )
-                    result_files[reference] = candidates[0]
-                report = evaluate_accuracy_consistency(effective_spec, result_files)
-                report.update(
-                    {
-                        "model": model_name,
-                        "status": "passed" if report["passed"] else "failed",
-                        "partial_selection": bool(suite_filter),
-                    }
-                )
-                destination = output_root / f"{model_name}--{spec.id}.json"
-                _atomic_json(destination, report)
-                report["artifact"] = destination.relative_to(run_root).as_posix()
-                reports.append(report)
-            except Exception as error:
-                reports.append(
-                    {
-                        "model": model_name,
-                        "id": spec.id,
-                        "status": "failed",
-                        "passed": False,
-                        "runs": list(spec.runs),
-                        "error": str(error),
-                    }
-                )
-
-    summary["accuracy_consistency"] = reports
-    if reports:
-        failed = any(item.get("status") == "failed" for item in reports)
-        summary["stages"] = [
-            stage
-            for stage in summary.get("stages", [])
-            if stage.get("name") != "accuracy-consistency"
-        ]
-        summary["stages"].append(
-            {
-                "name": "accuracy-consistency",
-                "verdict": "failed" if failed else "passed",
-                "checks": len(reports),
-            }
-        )
-        if failed:
-            prior = summary.get("failure")
-            detail = "cross-deployment accuracy consistency gate failed"
-            summary["failure"] = f"{prior}; {detail}" if prior else detail
-            summary["verdict"] = "failed"
-    return reports
-
-
-def _ensure_pipeline_manual_review(
-    run_root: Path, summary: dict[str, Any]
-) -> dict[str, Any]:
-    """Write one fail-closed, all-example human review checklist.
-
-    Every executed model stage writes its own checklist, including an empty
-    checklist for stages without generated media.  Requiring those source
-    files prevents an interrupted or partially persisted stage from silently
-    disappearing from the final human hand-off.  Planned/preflight-only stages
-    have no artifact root and are intentionally excluded.
-    """
-
-    existing = summary.get("manual_review")
-    if isinstance(existing, dict):
-        return existing
-
-    sources: list[Path] = []
-    missing: list[str] = []
-    output_json = run_root / "manual-review.json"
-    output_markdown = run_root / "manual-review.md"
-    for model in _unique_model_artifacts(summary):
-        artifact_root = model.get("artifact_root")
-        if not artifact_root:
-            continue
-        source = Path(artifact_root) / "manual-review.json"
-        if source.is_file():
-            sources.append(source)
-        else:
-            missing.append(str(source))
-
-    merged: dict[str, Any] | None = None
-    try:
-        merged = merge_manual_reviews(
-            sources,
-            output_json,
-            output_markdown,
-        )
-        invalid_judge_statuses = sum(
-            item.get("judge_status") not in {"passed", "missing"}
-            for item in merged.get("artifacts", [])
-        )
-        categorized_judges = sum(
-            int(merged["judge_counts"].get(status, 0))
-            for status in ("passed", "failed", "missing")
-        )
-        if (
-            invalid_judge_statuses
-            or categorized_judges != int(merged["artifact_count"])
-            or (
-                int(merged["judge_counts"].get("missing", 0)) > 0
-                and not summary.get("defer_judges")
-            )
-        ):
-            raise ValueError(
-                "generated media review contains failed, missing, or invalid "
-                "blocking judge results: "
-                f"counts={merged['judge_counts']} artifacts={merged['artifact_count']}"
-            )
-        if missing:
-            raise ValueError(
-                "executed model stages are missing manual-review artifacts: "
-                + ", ".join(sorted(missing))
-            )
-    except Exception as error:
-        failure_inventory = merged or {
-            "schema_version": "1.0",
-            "scope": "all_models",
-            "source_review_count": 0,
-            "source_reviews": [],
-            "artifact_count": 0,
-            "warmup_excluded_count": 0,
-            "judge_counts": {"passed": 0, "failed": 0, "missing": 0},
-            "manual_pending_count": 0,
-            "artifacts": [],
-        }
-        failure_inventory.update(
-            {
-                "verdict": "failed",
-                "errors": [str(error)],
-                "expected_source_reviews": sorted(
-                    [str(path.resolve()) for path in sources] + missing
-                ),
-            }
-        )
-        prior_markdown = ""
-        if output_markdown.is_file():
-            try:
-                prior_markdown = output_markdown.read_text(encoding="utf-8")
-            except OSError:
-                prior_markdown = ""
-        _atomic_json(output_json, failure_inventory)
-        _write_text(
-            output_markdown,
-            "# Generated media manual review (FAILED)\n\n"
-            f"- Error: `{error}`\n"
-            f"- Recoverable artifacts listed: `{failure_inventory['artifact_count']}`\n\n"
-            + prior_markdown,
-        )
-        report = {
-            "verdict": "failed",
-            "error": str(error),
-            "json": str(output_json),
-            "markdown": str(output_markdown),
-        }
-        report.update(
-            {
-                "source_review_count": failure_inventory["source_review_count"],
-                "artifact_count": failure_inventory["artifact_count"],
-                "warmup_excluded_count": failure_inventory["warmup_excluded_count"],
-                "judge_counts": failure_inventory["judge_counts"],
-                "manual_pending_count": failure_inventory["manual_pending_count"],
-            }
-        )
-        summary["manual_review"] = report
-        if not any(stage.get("name") == "manual-review" for stage in summary["stages"]):
-            summary["stages"].append(
-                {"name": "manual-review", "verdict": "failed", "error": str(error)}
-            )
-        prior = summary.get("failure")
-        message = f"manual review aggregation failed: {error}"
-        summary["failure"] = f"{prior}; {message}" if prior else message
-        summary["verdict"] = "failed"
-        return report
-
-    pending_judges = int(merged["judge_counts"].get("missing", 0))
-    report = {
-        "verdict": "planned" if pending_judges else "passed",
-        "json": str(output_json),
-        "markdown": str(output_markdown),
-        "source_review_count": merged["source_review_count"],
-        "artifact_count": merged["artifact_count"],
-        "warmup_excluded_count": merged["warmup_excluded_count"],
-        "judge_counts": merged["judge_counts"],
-        "manual_pending_count": merged["manual_pending_count"],
-    }
-    summary["manual_review"] = report
-    if not any(stage.get("name") == "manual-review" for stage in summary["stages"]):
-        summary["stages"].append(
-            {
-                "name": "manual-review",
-                "verdict": report["verdict"],
-                "artifacts": merged["artifact_count"],
-                "pending": merged["manual_pending_count"],
-            }
-        )
-    return report
-
+from .pipeline_recovery import (
+    _ensure_examples_report,
+    _ensure_pipeline_accuracy_consistency,
+    _ensure_pipeline_manual_review,
+    _model_stage_verdict,
+    recover_deferred_pipeline_reports,
+    repair_finalized_pipeline_reports,
+)
 
 def _pipeline_fingerprint(
     root, path, config, _git_sha, discovered=None, *, lightweight: bool = False
@@ -2329,7 +1776,7 @@ def _invocation(args, selected: list[dict[str, Any]] | None = None) -> dict[str,
         "continue_after_group_failure": bool(
             getattr(args, "continue_after_group_failure", False)
         ),
-        "workload_profile": str(getattr(args, "workload_profile", "standard")),
+        "workload_profile": str(getattr(args, "workload_profile", "release")),
         "defer_judges": bool(getattr(args, "defer_judges", False)),
         "resource_inventory": getattr(args, "resource_inventory", None),
     }
@@ -2376,579 +1823,24 @@ def _selection_filters(args) -> dict[str, Any]:
         "tier": args.tier,
         "deployment_strategies": sorted(args.deployment_strategy or []),
     }
-    profile = str(getattr(args, "workload_profile", "standard"))
-    if profile != "standard":
-        filters["workload_profile"] = profile
+    filters["workload_profile"] = str(getattr(args, "workload_profile", "release"))
     return filters
 
 
-def _example_baseline_root(root: Path, manifest: str | Path) -> Path:
-    """Return the versioned baseline directory owned by one example manifest."""
-
-    manifest_path = _resolve(root, manifest)
-    return (manifest_path.parent / "baselines").resolve()
-
-
-def _finalize_pipeline_baseline_updates(
-    summary: dict[str, Any], run_root: Path
-) -> dict[str, Any]:
-    """Publish baselines and their pipeline artifacts in one rollback domain."""
-
-    decisions: list[str] = []
-    for model in _unique_model_artifacts(summary):
-        model_summary = model.get("summary", {})
-        for update in model_summary.get("baseline_updates", []):
-            if update.get("status") in {"prepared", "not_better"}:
-                decision = update.get("decision")
-                if not decision:
-                    raise ValueError(
-                        "prepared baseline update is missing its immutable decision"
-                    )
-                decisions.append(str(decision))
-    # A single suite cannot legitimately prepare the same decision twice.
-    if len(decisions) != len(set(decisions)):
-        raise ValueError("duplicate prepared baseline decision in pipeline summary")
-    missing = object()
-    model_records: list[tuple[dict[str, Any], Any, Path | None]] = []
-    artifact_paths: list[Path] = [run_root / "baseline-updates.json"]
-    for model in _unique_model_artifacts(summary):
-        model_summary = model.get("summary", {})
-        artifact_root = model.get("artifact_root")
-        summary_path = Path(artifact_root) / "summary.json" if artifact_root else None
-        model_records.append(
-            (
-                model_summary,
-                model_summary.get("baseline_updates", missing),
-                summary_path,
-            )
-        )
-        if summary_path is not None:
-            artifact_paths.append(summary_path)
-    snapshots = _snapshot_artifact_files(artifact_paths)
-    written: dict[str, Any] = {}
-
-    def write_artifacts(finalized: list[dict[str, Any]]) -> None:
-        finalized_by_decision = {str(item.get("decision")): item for item in finalized}
-        all_updates: list[dict[str, Any]] = []
-        try:
-            for model_summary, _original, summary_path in model_records:
-                updates = []
-                for update in model_summary.get("baseline_updates", []):
-                    decision = update.get("decision")
-                    updates.append(finalized_by_decision.get(str(decision), update))
-                model_summary["baseline_updates"] = updates
-                all_updates.extend(updates)
-                if summary_path is not None:
-                    _atomic_json(summary_path, model_summary)
-
-            transaction_ids = sorted(
-                {
-                    str(item["transaction_id"])
-                    for item in finalized
-                    if item.get("transaction_id")
-                }
-            )
-            result = {
-                "schema_version": "1.0",
-                "status": "finalized",
-                "transaction_ids": transaction_ids,
-                "decision_count": len(all_updates),
-                "updated_count": sum(
-                    item.get("updated") is True for item in all_updates
-                ),
-                "not_better_count": sum(
-                    item.get("status") in {"not_better", "not_applicable"}
-                    for item in all_updates
-                ),
-                "updates": all_updates,
-            }
-            _atomic_json(run_root / "baseline-updates.json", result)
-            written.update(result)
-        except Exception as error:
-            for model_summary, original, _summary_path in model_records:
-                if original is missing:
-                    model_summary.pop("baseline_updates", None)
-                else:
-                    model_summary["baseline_updates"] = original
-            try:
-                _restore_artifact_files(snapshots)
-            except Exception as restore_error:
-                raise RuntimeError(
-                    "baseline artifact write failed and exact artifact rollback "
-                    f"also failed: {restore_error}"
-                ) from error
-            raise
-
-    finalize_prepared_updates(decisions, artifact_writer=write_artifacts)
-    if not written:
-        raise RuntimeError("baseline finalizer did not invoke its artifact writer")
-    return {
-        "update_status": written["status"],
-        "transaction_ids": written["transaction_ids"],
-        "decision_count": written["decision_count"],
-        "updated_count": written["updated_count"],
-        "not_better_count": written["not_better_count"],
-        "updates": written["updates"],
-        "update_report": str(run_root / "baseline-updates.json"),
-    }
-
-
-def _snapshot_artifact_files(paths: list[Path]) -> dict[Path, bytes | None]:
-    snapshots: dict[Path, bytes | None] = {}
-    for path in paths:
-        resolved = path.resolve()
-        if resolved in snapshots:
-            continue
-        if path.is_symlink():
-            raise ValueError(f"refusing baseline artifact symlink: {path}")
-        snapshots[resolved] = resolved.read_bytes() if resolved.is_file() else None
-    return snapshots
-
-
-def _restore_artifact_files(snapshots: dict[Path, bytes | None]) -> None:
-    failures: list[str] = []
-    for path, value in reversed(list(snapshots.items())):
-        try:
-            if value is None:
-                path.unlink(missing_ok=True)
-            else:
-                _atomic_bytes(path, value)
-        except Exception as error:
-            failures.append(f"{path}: {error}")
-    if failures:
-        raise RuntimeError("; ".join(failures))
-
-
-def _commit_completed_baseline_updates(
-    root: Path,
-    run_root: Path,
-    *,
-    tests_run_root: Path,
-    dry_run: bool,
-) -> dict[str, Any]:
-    """Commit only source-clean, finalized per-example baseline improvements.
-
-    This is intentionally a commit-only resume action.  It never runs examples,
-    never stages an unrelated path, and never pushes.
-    """
-
-    summary_path = run_root / "summary.json"
-    update_path = run_root / "baseline-updates.json"
-    if not summary_path.is_file() or not update_path.is_file():
-        raise FileNotFoundError(
-            "completed update artifacts are missing; run examples "
-            "--update-baselines first"
-        )
-    summary = json.loads(summary_path.read_text(encoding="utf-8"))
-    update_report = json.loads(update_path.read_text(encoding="utf-8"))
-    if summary.get("command") != "examples" or summary.get("verdict") != "passed":
-        raise ValueError("baseline commit requires a passed examples run")
-    baseline = summary.get("baseline", {})
-    if baseline.get("mode") != "update" or baseline.get("update_status") != "finalized":
-        raise ValueError("examples run did not finalize update-mode baselines")
-    head = subprocess.run(
-        ["git", "rev-parse", "HEAD"],
-        cwd=root,
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout.strip()
-    if head != baseline.get("git_sha"):
-        raise ValueError("repository HEAD differs from the validated examples run")
-    tests_gate = _validate_baseline_commit_tests(root, tests_run_root)
-
-    improved = [
-        item for item in update_report.get("updates", []) if item.get("updated") is True
-    ]
-    expected: dict[str, str] = {}
-    for item in improved:
-        for relative, expected_hash in _baseline_update_commit_paths(
-            root, item
-        ).items():
-            if relative in expected and expected[relative] != expected_hash:
-                raise ValueError(f"conflicting updates target one baseline: {relative}")
-            expected[relative] = expected_hash
-
-    changed = _git_changed_paths(root)
-    if not expected:
-        if changed:
-            raise ValueError(
-                "no baseline improved, but the worktree changed: "
-                + ", ".join(sorted(changed))
-            )
-        return {
-            "schema_version": "1.0",
-            "run_id": summary["run_id"],
-            "tests_run_id": tests_gate["run_id"],
-            "tests_fingerprint": tests_gate["fingerprint"],
-            "status": "no_improvement",
-            "committed": False,
-            "dry_run": dry_run,
-            "paths": [],
-            "pushed": False,
-        }
-    unexpected = sorted(set(changed) - set(expected))
-    missing = sorted(set(expected) - set(changed))
-    if unexpected or missing:
-        raise ValueError(
-            "worktree differs from finalized baseline allowlist: "
-            f"unexpected={unexpected} missing={missing}"
-        )
-    cached = _git_cached_paths(root)
-    if cached:
-        raise ValueError(
-            "refusing to include an existing staged change: "
-            + ", ".join(sorted(cached))
-        )
-    for relative, expected_hash in sorted(expected.items()):
-        path = root / relative
-        if not path.is_file() or path.is_symlink():
-            raise ValueError(f"baseline is not a regular file: {relative}")
-        if _file_hash(path) != expected_hash:
-            raise ValueError(
-                f"baseline content differs from finalized update: {relative}"
-            )
-        ignored = subprocess.run(
-            ["git", "check-ignore", "--quiet", "--", relative],
-            cwd=root,
-            check=False,
-        )
-        if ignored.returncode == 0:
-            raise ValueError(f"baseline is ignored instead of versioned: {relative}")
-        if ignored.returncode not in {0, 1}:
-            raise RuntimeError(f"could not inspect Git ignore state: {relative}")
-
-    paths = sorted(expected)
-    if dry_run:
-        return {
-            "schema_version": "1.0",
-            "run_id": summary["run_id"],
-            "tests_run_id": tests_gate["run_id"],
-            "tests_fingerprint": tests_gate["fingerprint"],
-            "status": "would_commit",
-            "committed": False,
-            "dry_run": True,
-            "paths": paths,
-            "pushed": False,
-        }
-    if not _truthy_environment("OMNI_CI_BASELINE_BOT"):
-        raise ValueError("baseline commit requires OMNI_CI_BASELINE_BOT=true")
-    if not any(
-        _truthy_environment(name)
-        for name in (
-            "OMNI_CI_PROTECTED_BRANCH",
-            "CI_COMMIT_REF_PROTECTED",
-            "GITHUB_REF_PROTECTED",
-        )
-    ):
-        raise ValueError("baseline commit requires an explicit protected-branch signal")
-
-    subprocess.run(["git", "add", "--", *paths], cwd=root, check=True)
-    staged = _git_cached_paths(root)
-    if staged != set(paths):
-        subprocess.run(
-            ["git", "restore", "--staged", "--", *paths], cwd=root, check=False
-        )
-        raise ValueError(
-            "staged baseline set differs from the exact allowlist: "
-            f"staged={sorted(staged)} expected={paths}"
-        )
-    try:
-        subprocess.run(
-            ["git", "commit", "-m", "ci: update improved example baselines"],
-            cwd=root,
-            check=True,
-        )
-    except Exception:
-        subprocess.run(
-            ["git", "restore", "--staged", "--", *paths], cwd=root, check=False
-        )
-        raise
-    commit = subprocess.run(
-        ["git", "rev-parse", "HEAD"],
-        cwd=root,
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout.strip()
-    committed_paths = {
-        item
-        for item in subprocess.run(
-            [
-                "git",
-                "diff-tree",
-                "--no-commit-id",
-                "--name-only",
-                "-r",
-                "--root",
-                commit,
-            ],
-            cwd=root,
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout.splitlines()
-        if item
-    }
-    if committed_paths != set(paths):
-        raise RuntimeError(
-            "created baseline commit contains paths outside the exact allowlist; "
-            "manual repository recovery is required: "
-            f"committed={sorted(committed_paths)} expected={paths}"
-        )
-    return {
-        "schema_version": "1.0",
-        "run_id": summary["run_id"],
-        "tests_run_id": tests_gate["run_id"],
-        "tests_fingerprint": tests_gate["fingerprint"],
-        "status": "committed",
-        "committed": True,
-        "commit": commit,
-        "dry_run": False,
-        "paths": paths,
-        "pushed": False,
-    }
-
-
-def _validate_baseline_commit_tests(
-    root: Path,
-    tests_run_root: Path,
-) -> dict[str, Any]:
-    """Require a complete full-static run of the exact candidate worktree."""
-
-    tests_run_root = tests_run_root.resolve()
-    summary_path = tests_run_root / "summary.json"
-    if not summary_path.is_file() or summary_path.is_symlink():
-        raise FileNotFoundError(
-            f"tests run summary is missing or unsafe: {summary_path}"
-        )
-    try:
-        summary = json.loads(summary_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as error:
-        raise ValueError(f"tests run summary is invalid: {error}") from error
-    run_id = tests_run_root.name
-    if (
-        summary.get("command") != "tests"
-        or summary.get("verdict") != "passed"
-        or summary.get("run_id") != run_id
-    ):
-        raise ValueError(
-            "baseline commit requires a passed tests artifact with matching run id"
-        )
-    if summary.get("stages") != [{"name": "static", "verdict": "passed"}]:
-        raise ValueError("tests run did not contain exactly one passed static stage")
-
-    static_path = tests_run_root / "static" / "stage" / "summary.json"
-    if not _static_artifacts_complete(static_path):
-        raise ValueError("tests static summary or per-file artifacts are incomplete")
-    static_summary = json.loads(static_path.read_text(encoding="utf-8"))
-    selected = static_summary.get("selected_file_count")
-    discovered = static_summary.get("discovered_file_count")
-    files = static_summary.get("files")
-    collection = static_summary.get("collection")
-    file_paths = [item.get("path") for item in files] if isinstance(files, list) else []
-    if (
-        not isinstance(selected, int)
-        or isinstance(selected, bool)
-        or not isinstance(discovered, int)
-        or isinstance(discovered, bool)
-        or selected <= 0
-        or selected != discovered
-    ):
-        raise ValueError(
-            "tests must select every discovered static file and discover at least one"
-        )
-    if (
-        not isinstance(files, list)
-        or len(files) != selected
-        or any(item.get("passed") is not True for item in files)
-        or any(not isinstance(path, str) or not path for path in file_paths)
-        or len(set(file_paths)) != selected
-    ):
-        raise ValueError("tests static execution file set is incomplete")
-    if (
-        not isinstance(collection, list)
-        or len(collection) != selected
-        or any(item.get("passed") is not True for item in collection)
-        or {item.get("path") for item in collection} != set(file_paths)
-    ):
-        raise ValueError("tests static collection file set is incomplete")
-    if static_summary.get("excluded_files") != []:
-        raise ValueError("tests run used an explicit partial static file selection")
-    if summary.get("static") != static_summary:
-        raise ValueError("tests pipeline summary does not match its static summary")
-
-    config_value = summary.get("config")
-    if not isinstance(config_value, str) or not config_value:
-        raise ValueError("tests run does not identify its pipeline config")
-    config_path = _resolve(root, config_value)
-    if not config_path.is_file() or config_path.is_symlink():
-        raise ValueError(f"tests pipeline config is missing or unsafe: {config_path}")
-    config = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
-    recorded_fingerprint = summary.get("fingerprint")
-    current_fingerprint = _pipeline_fingerprint(
-        root, config_path, config, None, []
-    )
-    if (
-        not isinstance(recorded_fingerprint, str)
-        or recorded_fingerprint != current_fingerprint
-    ):
-        raise ValueError(
-            "tests fingerprint is stale for the current config/baseline"
-        )
-    return {
-        "run_id": run_id,
-        "fingerprint": recorded_fingerprint,
-        "static_file_count": selected,
-        "config": str(config_path),
-    }
-
-
-def _is_versioned_example_baseline(relative: str) -> bool:
-    parts = Path(relative).parts
-    if (
-        len(parts) < 6
-        or parts[:2] != ("omni_flow", "examples")
-        or parts[3:5] != ("ci", "baselines")
-        or not parts[2]
-    ):
-        return False
-    return bool(
-        (len(parts) == 6 and parts[5] == "index.json")
-        or (
-            len(parts) == 8
-            and parts[5] == "promoted"
-            and parts[6] in {"performance", "accuracy"}
-            and parts[7].endswith(".json")
-            and parts[7] != ".json"
-        )
-    )
-
-
-def _baseline_update_commit_paths(
-    root: Path,
-    item: dict[str, Any],
-) -> dict[str, str]:
-    """Validate an update item's two exact versioned path roles."""
-
-    kind = item.get("kind")
-    key = item.get("key")
-    if kind not in {"performance", "accuracy"}:
-        raise ValueError(f"baseline update has unsupported kind: {kind!r}")
-    if (
-        not isinstance(key, str)
-        or not re.fullmatch(r"[A-Za-z0-9_.-]+", key)
-        or key in {".", ".."}
-    ):
-        raise ValueError(f"baseline update has unsafe key: {key!r}")
-
-    baseline_root = _canonical_baseline_update_path(
-        item.get("baseline_root"), field="baseline_root"
-    )
-    try:
-        relative_root = baseline_root.relative_to(root.resolve())
-    except ValueError as error:
-        raise ValueError(
-            f"baseline_root is outside the repository: {baseline_root}"
-        ) from error
-    root_parts = relative_root.parts
-    if (
-        len(root_parts) != 5
-        or root_parts[:2] != ("omni_flow", "examples")
-        or root_parts[3:] != ("ci", "baselines")
-        or not root_parts[2]
-    ):
-        raise ValueError(
-            "baseline_root is not exactly <repo>/omni_flow/examples/"
-            f"<example>/ci/baselines: {baseline_root}"
-        )
-
-    payload = _canonical_baseline_update_path(item.get("baseline"), field="baseline")
-    index = _canonical_baseline_update_path(item.get("index"), field="index")
-    expected_payload = baseline_root / "promoted" / str(kind) / f"{key}.json"
-    expected_index = baseline_root / "index.json"
-    if payload != expected_payload:
-        raise ValueError(
-            "baseline payload path does not match baseline_root/kind/key: "
-            f"{payload} != {expected_payload}"
-        )
-    if index != expected_index:
-        raise ValueError(
-            f"baseline index path is not canonical: {index} != {expected_index}"
-        )
-
-    result: dict[str, str] = {}
-    for path, hash_field in (
-        (payload, "baseline_after_sha256"),
-        (index, "index_after_sha256"),
-    ):
-        expected_hash = item.get(hash_field)
-        if (
-            not isinstance(expected_hash, str)
-            or re.fullmatch(r"[0-9a-fA-F]{64}", expected_hash) is None
-        ):
-            raise ValueError(f"baseline update lacks a valid {hash_field}: {path}")
-        relative = path.relative_to(root.resolve()).as_posix()
-        if not _is_versioned_example_baseline(relative):
-            raise ValueError(f"baseline update path is not allowlisted: {relative}")
-        result[relative] = expected_hash.lower()
-    return result
-
-
-def _canonical_baseline_update_path(value: Any, *, field: str) -> Path:
-    if not isinstance(value, str) or not value:
-        raise ValueError(f"baseline update requires {field}")
-    path = Path(value)
-    if not path.is_absolute() or any(part in {"", ".", ".."} for part in path.parts):
-        raise ValueError(f"baseline update {field} is not an absolute canonical path")
-    absolute = path.absolute()
-    resolved = path.resolve()
-    if absolute != resolved:
-        raise ValueError(f"baseline update {field} contains a symlink or alias: {path}")
-    return resolved
-
-
-def _git_changed_paths(root: Path) -> set[str]:
-    result = subprocess.run(
-        [
-            "git",
-            "status",
-            "--porcelain=v1",
-            "-z",
-            "--no-renames",
-            "--untracked-files=all",
-        ],
-        cwd=root,
-        capture_output=True,
-        check=True,
-    )
-    paths: set[str] = set()
-    for entry in result.stdout.split(b"\0"):
-        if not entry:
-            continue
-        if len(entry) < 4 or entry[2:3] != b" ":
-            raise ValueError("could not parse Git worktree status")
-        paths.add(entry[3:].decode("utf-8", errors="surrogateescape"))
-    return paths
-
-
-def _git_cached_paths(root: Path) -> set[str]:
-    result = subprocess.run(
-        ["git", "diff", "--cached", "--name-only", "-z", "--no-renames"],
-        cwd=root,
-        capture_output=True,
-        check=True,
-    )
-    return {
-        item.decode("utf-8", errors="surrogateescape")
-        for item in result.stdout.split(b"\0")
-        if item
-    }
-
-
-def _truthy_environment(name: str) -> bool:
-    return os.getenv(name, "").strip().casefold() in {"1", "true", "yes", "on"}
-
+from .baseline_commit import (
+    _baseline_update_commit_paths,
+    _canonical_baseline_update_path,
+    _commit_completed_baseline_updates,
+    _example_baseline_root,
+    _finalize_pipeline_baseline_updates,
+    _git_cached_paths,
+    _git_changed_paths,
+    _is_versioned_example_baseline,
+    _restore_artifact_files,
+    _snapshot_artifact_files,
+    _truthy_environment,
+    _validate_baseline_commit_tests,
+)
 
 def _group_selected_stages(
     selected: list[dict[str, Any]],
@@ -3110,7 +2002,7 @@ def _stage_run_id(pipeline_run_id: str, stage: dict[str, Any]) -> str:
     return validate_id(value, "stage run_id")
 
 
-def _source_state(root: Path, *, lightweight: bool = False) -> dict[str, Any]:
+def _source_state(root: Path) -> dict[str, Any]:
     result = subprocess.run(
         ["git", "status", "--porcelain=v1", "-z", "--untracked-files=all"],
         cwd=root,
@@ -3234,7 +2126,7 @@ def _restore_invocation(args, value: dict[str, Any]) -> None:
     args.continue_after_group_failure = bool(
         value.get("continue_after_group_failure")
     )
-    args.workload_profile = str(value.get("workload_profile") or "standard")
+    args.workload_profile = str(value.get("workload_profile") or "release")
     args.defer_judges = bool(value.get("defer_judges"))
     args.resource_inventory = value.get("resource_inventory")
 
@@ -3276,7 +2168,7 @@ def _write_pipeline_progress(
     """Publish a small atomic status snapshot for humans and CI controllers."""
 
     command = str(summary.get("command") or LEGACY_PIPELINE_COMMAND)
-    resume_prefix = "bash omni_flow/ci/run_ci.sh local"
+    resume_prefix = "bash omni_flow/ci/run_ci.sh"
     if command in PIPELINE_COMMANDS:
         resume_prefix += f" {command}"
     progress = {
@@ -3478,27 +2370,27 @@ def _model_artifacts_complete(summary_path: Path) -> bool:
                 return False
             assertions = run.get("assertions") or {}
             if assertions.get("evaluators") and not any(
-                case_root.glob("**/metrics/evaluations.json")
+                find_case_artifacts(case_root, "metrics/evaluations.json")
             ):
                 return False
             if assertions.get("quality") and not any(
-                case_root.glob("**/metrics/quality.json")
+                find_case_artifacts(case_root, "metrics/quality.json")
             ):
                 return False
             performance_case_artifact = any(
-                case_root.glob("**/metrics/performance.json")
-            ) or any(case_root.glob("**/metrics/concurrency.json"))
+                find_case_artifacts(case_root, "metrics/performance.json")
+            ) or any(find_case_artifacts(case_root, "metrics/concurrency.json"))
             if run.get("performance") and not (
                 performance_case_artifact
                 and (root / "aggregate" / str(suite_id) / "performance.json").is_file()
                 and (root / "aggregate" / str(suite_id) / "regression.json").is_file()
             ):
                 return False
-            if run.get("dataset") and not all(
-                (case_root / "progress/dataset" / name).is_file()
-                for name in ("checkpoint.json", "progress.json")
-            ):
-                return False
+            # Dataset checkpoints are transient resume aids for an interrupted
+            # benchmark. A finalized passing case is authenticated by its case,
+            # assertion/evaluation, aggregate, summary, and JUnit artifacts
+            # above; runners are not required to retain intermediate progress
+            # files after successful completion.
     tests = junit.get("tests")
     return tests is not None and int(tests) >= total_runs
 

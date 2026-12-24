@@ -1,0 +1,191 @@
+{
+  "baseline_key": "longcat_next--gpu--local--performance--mixed_batch--all_benchmarks",
+  "dimensions": {
+    "datasets": {
+      "voicebench": {
+        "checksum": null,
+        "content_files": {
+          "mmsu/biology-00000-of-00001.parquet": "sha256:6f6f251c8340ebe8cd11ce69189615d7395a38084d4156e12e89e43f64e7a2cf",
+          "mmsu/business-00000-of-00001.parquet": "sha256:f3fa6ca3b2ebd0b87a0d60ffa57274368f3ec5cf659937a18c3c15b278085385",
+          "mmsu/chemistry-00000-of-00001.parquet": "sha256:78d92fef73d8ec3423eb6a842f325f6ba92d329b712fdcbed28acb56fdfc1b50",
+          "mmsu/economics-00000-of-00001.parquet": "sha256:622df7371aaa2dff22690c450e71f4ffb547a45f7c18df67d28c42e16dd6ab22",
+          "mmsu/engineering-00000-of-00001.parquet": "sha256:69826fbd9e910222a6844bc89cf8bc9c1829f914d31c00c478614a3ea9f234a3",
+          "mmsu/health-00000-of-00001.parquet": "sha256:9b528f0c9429ec00c747fd346fc5a53417382c43d75825e96f1749b5fb4915b7",
+          "mmsu/history-00000-of-00001.parquet": "sha256:5bbd84158f2a33dd0702275b6d328b86c0bb6f14fc8a7c05fc7b16f2ac2a9477",
+          "mmsu/law-00000-of-00001.parquet": "sha256:a1b8e19f5e1a26e098685b3bef54372d0c033ad07a16dc3cb04561e797398a9e",
+          "mmsu/other-00000-of-00001.parquet": "sha256:5b64c54dcb6bf0922be142bdc1752e18f2ee11eb0792eb06c8e9a2c6d00511c7",
+          "mmsu/philosophy-00000-of-00001.parquet": "sha256:45d344b5aa61e2f49d3d8c77dc927b850e4a46730037611987fe3f0813fc39df",
+          "mmsu/physics-00000-of-00001.parquet": "sha256:fece02c74a5ec052123298e307485a50014b30b62b7a100cd70829c984fe475c",
+          "mmsu/psychology-00000-of-00001.parquet": "sha256:3680e9b16bfcda8c7b1f2bd0e30e17d6229215635b51334b58d76e725f918c51"
+        },
+        "limit": 16,
+        "receipt": null,
+        "revision": "b02edcef1330480be3a11bd6f7434ac32f05ad08",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/benchmark/VoiceBench"
+      }
+    },
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "longcat_next",
+    "model_revision": "local-index-7a68be6ac4e85fb9c0bf0993646d878828641369e2fff258452c352a3919ca72",
+    "platform": "gpu",
+    "run_ids": [
+      "all_benchmarks"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "mixed_batch",
+    "topology": "local",
+    "variant": "local",
+    "workload_profile": "release"
+  },
+  "git_sha": "1071d9fdfa7d8b3690172485ef2ccb2ab701f7b5",
+  "kind": "performance",
+  "metadata": {
+    "authorization": "之前的baseline如果出现数据没有对齐的问题，按照当前执行结果更新baseline",
+    "git_sha_role": "baseline import repository revision; execution used a dirty worktree",
+    "initialization": "user_authorized_current_measurements",
+    "protected_master_eligible": false,
+    "reason": "Establish the current release batch key; legacy keys describe other suite scopes or naming. No cross-workload improvement claim.",
+    "source_files": {
+      "aggregate": {
+        "path": "artifacts/ci/incremental-inputs-part-b-rerun-20260912/finalized-release-batch-baselines/sources/longcat_next--gpu--local--performance--mixed_batch--all_benchmarks/aggregate.json",
+        "sha256": "d9fe0d8b648c478cf79b92a2a0d6f7c33443eb774ad8053301d3ae12f9c1ebd5"
+      },
+      "plan": {
+        "path": "artifacts/ci/incremental-inputs-part-b-rerun-20260912/finalized-release-batch-baselines/sources/longcat_next--gpu--local--performance--mixed_batch--all_benchmarks/plan.json",
+        "sha256": "529d4c4577f7276e5b7fa13ecfdcbc42c1ce505a64759fed1c6fe053aea00136"
+      },
+      "previous-index": {
+        "path": "artifacts/ci/incremental-inputs-part-b-rerun-20260912/finalized-release-batch-baselines/sources/longcat_next--gpu--local--performance--mixed_batch--all_benchmarks/previous-index.json",
+        "sha256": "ce7803efd02cac13d230f7cef6b1794e28aea9b4320c7da5af18808f9f54bf46"
+      },
+      "schedule": {
+        "path": "artifacts/ci/incremental-inputs-part-b-rerun-20260912/finalized-release-batch-baselines/sources/longcat_next--gpu--local--performance--mixed_batch--all_benchmarks/schedule.json",
+        "sha256": "1b22e2383a522a99a38ceb2addfa9cb20f6033a09a5c1fdf135ac04615e8cb1a"
+      },
+      "summary": {
+        "path": "artifacts/ci/incremental-inputs-part-b-rerun-20260912/finalized-release-batch-baselines/sources/longcat_next--gpu--local--performance--mixed_batch--all_benchmarks/summary.json",
+        "sha256": "54cebde120839ab30f6781708856bd518406ef84b0542ff26027bb2a72b67175"
+      }
+    },
+    "source_git_sha": null,
+    "source_run_id": "part-b-release-aligned-20260913.longcat_next-local-1dbd278692",
+    "source_verdict": "passed"
+  },
+  "metric_policies": {
+    "mixed_batch_duration_ms": {
+      "direction": "lower",
+      "max_regression_ratio": 0.2,
+      "required": true,
+      "statistic": "p50"
+    },
+    "mixed_batch_output_throughput_tokens_s": {
+      "direction": "higher",
+      "max_regression_ratio": 0.2,
+      "required": false,
+      "statistic": "value"
+    },
+    "mixed_batch_output_token_requests": {
+      "direction": "neutral",
+      "required": false,
+      "statistic": "value"
+    },
+    "mixed_batch_output_tokens": {
+      "direction": "neutral",
+      "required": false,
+      "statistic": "value"
+    },
+    "mixed_batch_throughput_requests_s": {
+      "direction": "higher",
+      "max_regression_ratio": 0.2,
+      "required": true,
+      "statistic": "p50"
+    },
+    "success_rate": {
+      "direction": "neutral",
+      "minimum": 1.0,
+      "required": true,
+      "statistic": "value"
+    }
+  },
+  "metrics": {
+    "mixed_batch_duration_ms": {
+      "count": 1,
+      "max": 260460.7360959053,
+      "mean": 260460.7360959053,
+      "min": 260460.7360959053,
+      "p50": 260460.7360959053,
+      "p95": 260460.7360959053,
+      "p99": 260460.7360959053,
+      "value": 260460.7360959053
+    },
+    "mixed_batch_output_throughput_tokens_s": {
+      "count": 1,
+      "max": 52.261236008285984,
+      "mean": 52.261236008285984,
+      "min": 52.261236008285984,
+      "p50": 52.261236008285984,
+      "p95": 52.261236008285984,
+      "p99": 52.261236008285984,
+      "value": 52.261236008285984
+    },
+    "mixed_batch_output_token_requests": {
+      "count": 1,
+      "max": 60.0,
+      "mean": 60.0,
+      "min": 60.0,
+      "p50": 60.0,
+      "p95": 60.0,
+      "p99": 60.0,
+      "value": 60.0
+    },
+    "mixed_batch_output_tokens": {
+      "count": 1,
+      "max": 13612.0,
+      "mean": 13612.0,
+      "min": 13612.0,
+      "p50": 13612.0,
+      "p95": 13612.0,
+      "p99": 13612.0,
+      "value": 13612.0
+    },
+    "mixed_batch_throughput_requests_s": {
+      "count": 1,
+      "max": 0.3225054235010302,
+      "mean": 0.3225054235010302,
+      "min": 0.3225054235010302,
+      "p50": 0.3225054235010302,
+      "p95": 0.3225054235010302,
+      "p99": 0.3225054235010302,
+      "value": 0.3225054235010302
+    },
+    "success_rate": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    }
+  },
+  "schema_version": "2.0"
+}

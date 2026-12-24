@@ -1,0 +1,106 @@
+_finish_merged = False
+# ── 批合并（无逐 token 循环）：一次 forward 的 output_len 个 token
+# 直接批量化处理，合成**一帧**。output_tokens/step 整批切片/生成，
+# server_tensor 各字段整批切片（本就是 [output_len, ...] 形态），
+# 整批一致字段（max_new_tokens / PD handoff 边界）按批末算。
+# per-token 副作用批量化：full_output_tokens_acc.extend、trigger 一次
+# 扫描；KV/history 在 terminal ACK 后整体提交。
+_merged: Optional[Dict[str, Any]] = None
+if output_len > 0:
+    _batch_ids = [int(x) for x in output_ids[:output_len]]
+    _tl_output_tokens += output_len
+    _end_step = decode_start_step + output_len   # 批末 step
+    _steps = list(range(decode_start_step + 1, _end_step + 1))
+    decode_start_step = _end_step
+    full_output_tokens_acc.extend(_batch_ids)
+
+    # timeline：ttft（首 token）一次；tpot 用批级近似（本批 now 相对
+    # 上一批末的间隔均摊到 output_len 个 token）。逐 token 时间戳在
+    # 批量化后不再逐个采集。
+    if _tl_on:
+        _tnow = self._timeline.now()
+        if not _tl_first_token_done:
+            self._timeline.value("sglang_generation_ttft_ms", (_tnow - _tl_gen_start) * 1000.0)
+            _tl_engine_ttft_ms = (_tnow - _tl_gen_start) * 1000.0
+            _tl_first_token_done = True
+            # No per-token timestamps exist inside the first streamed chunk.
+            # Folding TTFT into it would systematically inflate TPOT.
+            _rest = 0
+        else:
+            _rest = output_len
+        if _rest > 0:
+            _avg = (_tnow - _tl_last_token_ts) * 1000.0 / _rest
+            self._timeline.value_repeated("sglang_decode_tpot_ms", _avg, _rest)
+            _tl_tpot_total_ms += (_tnow - _tl_last_token_ts) * 1000.0
+            _tl_tpot_samples += _rest
+        _tl_last_token_ts = _tnow
+
+    _merged = {
+        "output_text": text_delta,  # 整批增分文本
+        "output_tokens": _batch_ids,
+        "step": _steps,
+    }
+    if p.is_prefill_role:
+        if p.max_new_tokens > 1:
+            _merged["max_new_tokens"] = p.max_new_tokens - 1
+        # 两个边界语义必须分开：prefill_len 是接力 token 已写入
+        # history 后的 decode 输入边界 P+1；kv_prefix_len 是本次
+        # prefill 真正发布完成的 KV 边界 P，供 diffusion 直接复用。
+        # 不再对外暴露内部记账字段 prefix_len / extend_len。
+        _merged["prefill_len"] = decode_start_step
+        _merged["kv_prefix_len"] = p.prefill_len
+    else:
+        _merged["max_new_tokens"] = max(
+            0, p.max_new_tokens - (decode_start_step - p.prefill_len))
+    for k, v in server_tensor.items():
+        completed = v[:output_len]
+        # The row callback follows the actual output copy.
+        # Only this immutable slice is published; later rows
+        # retain the original request writer and allocation.
+        completed.__data_flow_v2_completed_output__ = True
+        _merged[k] = completed
+
+    # trigger token 派发：一次扫描本批找第一个命中（命中即把 field
+    # 挂到合并帧，语义等价原逐 token 首次命中）。
+    _triggered = None
+    if self._trigger_token_map:
+        for _tok in _batch_ids:
+            _hit = self._on_trigger_token(
+                _tok, _merged, input_params, full_output_tokens_acc)
+            if _hit is not None:
+                _triggered = _hit
+                _trigger_fired_field = _hit
+                if not finish_type:
+                    finish_type = f"{self._trigger_finish_reason_prefix}{_hit}"
+                break
+
+    _is_last = (_triggered is not None or finish_type != "")
+    if _is_last:
+        _merged["full_output_tokens"] = list(full_output_tokens_acc)
+        _merged["full_output_text"] = output.get("text", "")
+        # PD prefill 的采样固定为 1 token。把完成信号合并到这唯一
+        # 一帧中，使 decode 可以显式等待 prefill 的 KV residual flush，
+        # 同时避免额外 finish-only 帧导致 prefill 对外输出两次。
+        if p.is_prefill_role and finish_type != "":
+            _merged["finish"] = True
+    _emit_finish = (
+        not p.is_prefill_role and finish_type != ""
+        and not p.is_intermediate_frame
+        and _trigger_fired_field is None
+    )
+    if _emit_finish:
+        _merged["finish"] = True
+        _finish_merged = True
+
+    # Decode remains private under its prepared request
+    # writer until terminal physical completion. Publishing
+    # full pages here would repeatedly seal that same writer.
+
+    output_list.append(_merged)
+elif not p.suppress_fake_token and not p.is_prefill_role and text_delta:
+    # Detokenization can flush text in a callback with no
+    # new token rows (notably a final short word). Text and
+    # token progress are independent; do not fabricate IDs,
+    # advance KV/history, or drop the decoded suffix.
+    output_list.append({"output_text": text_delta})
+

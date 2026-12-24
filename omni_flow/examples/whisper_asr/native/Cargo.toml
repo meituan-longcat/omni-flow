@@ -1,0 +1,19 @@
+[package]
+name = "omni-flow-whisper-input"
+version = "0.1.0"
+edition = "2021"
+publish = false
+[lib]
+name = "omni_whisper_input_native"
+path = "lib.rs"
+crate-type = ["rlib", "cdylib"]
+[features]
+python = ["dep:pyo3", "omni-native-runtime/python"]
+[dependencies]
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+pyo3 = { workspace = true, features = ["extension-module"], optional = true }
+omni-native-runtime = { workspace = true }
+omni-flow-llm-engine = { workspace = true }
+omni-flow-data-flow-v2 = { workspace = true }

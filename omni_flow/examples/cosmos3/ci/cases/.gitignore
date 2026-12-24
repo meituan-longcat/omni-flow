@@ -1,0 +1,2 @@
+# Keep skipped fixture definitions and their diagnostic provenance reviewable.
+!diffusion_v2_i2v_skipped_cases.json

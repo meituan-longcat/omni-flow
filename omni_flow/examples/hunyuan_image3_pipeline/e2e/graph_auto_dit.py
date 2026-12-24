@@ -7,7 +7,7 @@ graph_auto_llm.py（``name="auto_llm"``）。entry 端两步派发
 后把完整 token 序列交给本图；LLM preprocess 解析 ratio→尺寸并提取 cot_text，
 **单独 ``-dit`` session id** 执行。
 
-本图仍声明 ``join_input`` 链路，供多图图定义和接口契约检查复用；但 DiT 不复用
+本图仍声明 ``generate`` 链路，供多图图定义和接口契约检查复用；但 DiT 不复用
 LLM prefill 产生的 KV。官方 HunyuanImage-3 在 denoise 首步用 ``mode=gen_image``
 对完整条件行做一次 forward，在这个 forward 内注入 cond VAE/ViT/timestep 并生成
 cache。普通 LLM prefill 的执行模式、位置编码和条件注入时机都不同，拿它的 KV
@@ -22,7 +22,7 @@ _on_trigger_token 内联重建——cot_text 与尺寸已由本图 preprocess �
 当前缀长度闸门。
 
 整图：
-    entry → llm.parse_request ──┬── (text 帧) ───────────────────────────┐
+    entry → entry.parse_request ──┬── (text 帧) ───────────────────────────┐
                                 ├── (image 帧 i) ─┬─ vision.encode ─┐    │
                                 │                 └─ vae_encoder.encode ─┐   │
                                 └── ...                            ││    │
@@ -44,14 +44,8 @@ launch_order
 - vae=0 / vision=0 / llm=1 / diffusion=1
 - entry=2
 """
-from omni_flow.control_flow.graph.graph_define import (
-    BatchingStrategy,
-    GlobalParameters,
-    SessionLoadBalance,
-    Placeholder,
-    Role,
-)
 
+from omni_flow.control_flow.sdk.graph import KeyedLoadBalance, BatchingStrategy, GlobalParameters, SessionLoadBalance, Placeholder, Role
 
 # ── Roles ────────────────────────────────────────────────────────────
 # 本图为定义图：launch_order / needs_kv_pool_barrier 在此声明，其余图按变量名
@@ -64,13 +58,12 @@ diffusion = Role(launch_order=1, needs_kv_pool_barrier=True)
 entry = Role(launch_order=2)
 
 
-# 本图的 LLM 链路在 ``-dit`` session 下读写 history_info / kv_cache
+# 本图的 LLM 链路在 ``-dit`` session 下读写 kv_cache
 # （复用前缀、隔离回写）。understanding/CoT 能从请求 token 重建 KV；生图路径
 # 也始终把完整 cond/uncond token 行交给 diffusion 做官方语义的完整重算，并不把
 # LLM prefill KV 当作不可恢复的 handoff。因此完成请求的 provider 可以安全淘汰。
 # 本图为定义图，其余图按变量名 GlobalParametersRef 绑定。
-history_info = GlobalParameters()
-kv_cache = GlobalParameters(recomputable=True)
+kv_cache = GlobalParameters()
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -85,75 +78,54 @@ input_request = Placeholder()
 
 
 (
-    full_text_ids, modality_offset, modality_source_length, modality_count,
-    request_step, hash_id, pad_token_id, vit_image, vae_image,
-    joint_layout, max_new_tokens, sampling_params,
-    diffusion_params, input_extra_infos, dynamic_input_ids,
-    prompt_uncond_input_ids, vit_count, vae_count, uncond_count,
-) = (
-    llm.parse_request(inputs_or=[[input_request]], config={"join_mode": True})
+    full_text_ids,
+    modality_offset,
+    modality_source_length,
+    modality_count,
+    request_step,
+    hash_id,
+    pad_token_id,
+    vit_image,
+    vae_image,
+    joint_layout,
+    max_new_tokens,
+    sampling_params,
+    diffusion_params,
+    input_extra_infos,
+    dynamic_input_ids,
+    prompt_uncond_input_ids,
+    vit_count,
+    vae_count,
+    uncond_count,
+) = entry.parse_request(
+    inputs_or=[[input_request]],
+    config={
+        "join_mode": True,
+        "request_parser": {
+            "class": (
+                "omni_flow.examples.hunyuan_image3_pipeline.role_impl."
+                "hunyuan_image3_llm_request.HunyuanImage3RequestParser"
+            ),
+            "source_role": "llm",
+                "implementation": "hunyuan.parse_request",
+        },
+    },
 )
-# ``dynamic_input_ids``：CFG 各 row 的 [timestep/guidance?, image patches]；
-# immutable prefix 由 join_input + generate 在 LLM 侧一次 prefill。
-# ``vit_count`` / ``vae_count``：cond image 数量标量，给 diffusion.generate_image
-# 的 activate_by_count 当 image_embeds / vae_latents 阈值（t2i=0、ti2i=N）。
 
 
-# ─────────────────────────────────────────────────────────────────────
-# Step 2: cond image 双路编码 (per-frame；纯 t2i 时无 image 帧，两路 Role 都
-# 不会激活)。每张 cond image 是一个 joint frame，同时 fan-out 到 VAE / ViT；
-# vit/vae_spatial_shapes 由 join_input 写入 compact block/grid metadata，
-# forward 时据此重建当前 slice 的 mRoPE 与 attention mask。
-# ─────────────────────────────────────────────────────────────────────
 image_embeds, vit_spatial_shapes = vision.encode(
-    inputs_or=[[vit_image]],
+    load_balance=KeyedLoadBalance(input_key_name="hash_id"),
+    inputs_or=[[vit_image, hash_id]],
     input_name_map={"vit_image": "image"},
     batching_strategy=BatchingStrategy.DynamicBatching,
 )
 
 
 vae_latents, vae_spatial_shapes = vae_encoder.encode(
-    inputs_or=[[vae_image]],
+    load_balance=KeyedLoadBalance(input_key_name="hash_id"),
+    inputs_or=[[vae_image, hash_id]],
     input_name_map={"vae_image": "image"},
     batching_strategy=BatchingStrategy.DynamicBatching,
-)
-
-
-# ─────────────────────────────────────────────────────────────────────
-# Step 3: join_input — 在 ``-dit`` session 的 history_info 上写入本段前缀。
-# 文本和 separator 由 modeling 在非多模态 mask 位置做 native lookup。
-# 与 graph_auto_llm.py 一致，把同一条件图的 VAE + separator + ViT 放进一个
-# OR-group，由一次 join_input 连续写入并在同一次 prefill 使用 joint_full mask。
-# ─────────────────────────────────────────────────────────────────────
-(prefill_len, only_prefill, joined_max_new_tokens,
- joined_sampling_params, joined_input_extra_infos) = llm.join_input(
-    inputs_or=[
-        [hash_id, pad_token_id, modality_offset, modality_source_length,
-         image_embeds.attr(device="accelerator"),
-         vit_spatial_shapes, joint_layout],
-        [hash_id, pad_token_id, modality_offset, modality_source_length,
-         vae_latents.attr(device="accelerator"),
-         vae_spatial_shapes, joint_layout],
-        [full_text_ids, modality_count, request_step, max_new_tokens,
-         sampling_params, input_extra_infos],
-    ],
-    activate_by_count={
-        "image_embeds": modality_count,
-        "vae_latents": modality_count,
-        "full_text_ids": 1,
-    },
-    global_parameters=[history_info],
-    load_balance=SessionLoadBalance(),
-    input_name_map={
-        "image_embeds": "image_emb",
-        "vae_latents": "vae_emb",
-    },
-    output_name_map={
-        "max_new_tokens": "joined_max_new_tokens",
-        "sampling_params": "joined_sampling_params",
-        "input_extra_infos": "joined_input_extra_infos",
-    },
-    passthrough_keys={"sampling_params": {}, "input_extra_infos": {}},
 )
 
 
@@ -165,25 +137,48 @@ vae_latents, vae_spatial_shapes = vae_encoder.encode(
 # 继续作为 diffusion.generate_image 的 KV 前缀长度闸门输入。
 # ─────────────────────────────────────────────────────────────────────
 output_text, output_tokens, step, prefill_kv_len, prefill_max_new_tokens = llm.generate(
-    inputs_or=[
-        [prefill_len, only_prefill, joined_input_extra_infos],
-        [prefill_len, joined_max_new_tokens, joined_sampling_params,
-         joined_input_extra_infos],
-    ],
-    input_name_map={
-        "joined_max_new_tokens": "max_new_tokens",
-        "joined_sampling_params": "sampling_params",
-        "joined_input_extra_infos": "input_extra_infos",
-    },
-    global_parameters=[history_info, kv_cache],
+    global_parameters=[kv_cache],
     load_balance=SessionLoadBalance(),
     output_name_map={
         "kv_prefix_len": "prefill_kv_len",
         "max_new_tokens": "prefill_max_new_tokens",
     },
-    config={
-        "as_llm_prefill": True,
+    config={"as_llm_prefill": True, "assemble_input": True},
+    inputs_or=[
+        [
+            hash_id,
+            pad_token_id,
+            modality_offset,
+            modality_source_length,
+            image_embeds,
+            vit_spatial_shapes,
+            joint_layout,
+        ],
+        [
+            hash_id,
+            pad_token_id,
+            modality_offset,
+            modality_source_length,
+            vae_latents,
+            vae_spatial_shapes,
+            joint_layout,
+        ],
+        [
+            full_text_ids,
+            modality_count,
+            request_step,
+            max_new_tokens,
+            sampling_params,
+            input_extra_infos,
+        ],
+    ],
+    activate_by_count={
+        "image_embeds": modality_count,
+        "vae_latents": modality_count,
+        "full_text_ids": 1,
     },
+    input_name_map={"image_embeds": "image_emb", "vae_latents": "vae_emb"},
+    passthrough_keys={"sampling_params": {}, "input_extra_infos": {}},
 )
 
 
@@ -199,8 +194,8 @@ latent_handle, latents_summary, latents = diffusion.generate_image(
     inputs_or=[
         [full_text_ids],
         [prompt_uncond_input_ids],
-        [image_embeds.attr(device="accelerator"), vit_spatial_shapes],
-        [vae_latents.attr(device="accelerator"), vae_spatial_shapes],
+        [image_embeds, vit_spatial_shapes],
+        [vae_latents, vae_spatial_shapes],
         [diffusion_params],
         # Dynamic count fields must appear directly in the call so the static
         # graph planner can classify them as count dependencies.
@@ -217,12 +212,12 @@ latent_handle, latents_summary, latents = diffusion.generate_image(
         "full_text_ids": "cond_input_ids",
     },
     load_balance=SessionLoadBalance(),
-    global_parameters=[history_info, kv_cache],
+    global_parameters=[kv_cache],
 )
 
 
 image_b64 = vae.decode(
-    inputs=[latent_handle, latents.attr(device="accelerator")],
+    inputs=[latent_handle, latents],
     batching_strategy=BatchingStrategy.DynamicBatching,
 )
 

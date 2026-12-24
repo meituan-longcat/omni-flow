@@ -1,4 +1,5 @@
 vae_encoder:
+  max_running_requests: auto
   dynamic_batching:
     encode: {max_batch_size: 2, max_wait_ms: 5, max_concurrent_batches: 1}
   backend_params:
@@ -18,6 +19,7 @@ vae_encoder:
     vae_tile_sample_stride_width: 384
 
 llm:
+  max_running_requests: auto
   backend_params:
     model_path: ${OMNI_FLOW_MODEL_ROOT}/transformer
     tokenizer_path: ${OMNI_FLOW_MODEL_ROOT}/text_tokenizer
@@ -28,14 +30,13 @@ llm:
     dtype: bfloat16
     tensor_parallel_size: 2
     data_parallel_size: 1
-    page_size: 64
+    page_size: 128
     chunked_prefill_size: -1
     max_running_requests: ${OMNI_FLOW_COSMOS_MAX_RUNNING_REQUESTS}
-    # The LLM publishes into the same named global KV storage consumed by the
-    # diffusion actor. Both roles must therefore advertise the same capacity:
-    # the first registrant defines the shared storage size.
-    max_total_tokens: ${OMNI_FLOW_COSMOS_MAX_TOTAL_TOKENS}
-    mem_fraction_static: 0.55
+    # Three colocated model runtimes reserve 10% of physical HBM each.
+    # Their combined 30% compute headroom also accommodates concurrent
+    # vision/VAE activations; the remaining budget backs shared KV pools.
+    mem_fraction_static: 0.90
     attention_backend: triton
     disable_cuda_graph: true
     # Edge prefill computes UND hidden states, then rewrites every text K slot
@@ -52,9 +53,9 @@ llm:
       request_cache_input_names: []
       request_cache_output_names: []
       request_cache_server_output_names: []
-      request_cache_feedback_names: []
 
 reasoner_llm:
+  max_running_requests: auto
   backend_params:
     # The root checkpoint index references shards below transformer/, while
     # SGLang's local loader intentionally scans one directory. Variant-specific
@@ -68,25 +69,29 @@ reasoner_llm:
     dtype: bfloat16
     tensor_parallel_size: 2
     data_parallel_size: 1
-    page_size: 64
+    page_size: 128
     chunked_prefill_size: 4096
-    max_running_requests: 8
-    max_total_tokens: 32768
-    mem_fraction_static: 0.72
+    max_running_requests: 16
+
+    # Three colocated model runtimes reserve 10% of physical HBM each.
+    # Their combined 30% compute headroom also accommodates concurrent
+    # vision/VAE activations; the remaining budget backs shared KV pools.
+    mem_fraction_static: 0.90
     attention_backend: triton
     request_cache_config:
+      request_cache_sparse_input_names: [input_embs]
       request_cache_name_dtype_dim:
-        - "history_input_embs,bfloat16,1"
+        - "input_embs,bfloat16,1"
         - "qwen3_vl_mrope_positions,int64,3"
       request_cache_input_names:
-        - history_input_embs
+        - input_embs
         - qwen3_vl_mrope_positions
       request_cache_output_names:
         - qwen3_vl_mrope_positions
       request_cache_server_output_names: []
-      request_cache_feedback_names: []
 
 vision_encoder:
+  max_running_requests: auto
   prepare_workers: 2
   dynamic_batching:
     encode: {max_batch_size: 8, max_wait_ms: 10, max_inflight_batches: 2}
@@ -101,6 +106,7 @@ vision_encoder:
     cuda_graph_max_entries: 8
 
 diffusion:
+  max_running_requests: auto
   model_class: omni_flow.examples.cosmos3.role_impl.modeling.cosmos3.Cosmos3ForCausalLM
   # Ingress may accept more requests than resource admission activates. This
   # lets a C4 client queue safely without partial KV ownership.
@@ -117,14 +123,14 @@ diffusion:
     dtype: bfloat16
     tensor_parallel_size: 2
     data_parallel_size: 1
-    page_size: 64
+    page_size: 128
     chunked_prefill_size: -1
     max_running_requests: ${OMNI_FLOW_COSMOS_MAX_RUNNING_REQUESTS}
-    # A 189-frame Nano request owns roughly 691 pages per CFG branch. Nano CI
-    # admits two complete requests into a 3072-page pool and queues the other
-    # two before either can partially acquire pages.
-    max_total_tokens: ${OMNI_FLOW_COSMOS_MAX_TOTAL_TOKENS}
-    mem_fraction_static: 0.55
+    # Match the colocated LLM's per-role activation reserve (see above).
+    # Three colocated model runtimes reserve 10% of physical HBM each.
+    # Their combined 30% compute headroom also accommodates concurrent
+    # vision/VAE activations; the remaining budget backs shared KV pools.
+    mem_fraction_static: 0.90
     attention_backend: triton
     disable_cuda_graph: true
     cache_acceleration:
@@ -139,6 +145,7 @@ diffusion:
         max_continuous_skips: 1
 
 action_encoder:
+  max_running_requests: auto
   dynamic_batching:
     encode: {max_batch_size: 16, max_wait_ms: 5, max_concurrent_batches: 1}
   backend_params:
@@ -149,6 +156,7 @@ action_encoder:
     enable_cuda_graph: true
 
 action_decoder:
+  max_running_requests: auto
   dynamic_batching:
     decode: {max_batch_size: 16, max_wait_ms: 5, max_concurrent_batches: 1}
   backend_params:
@@ -159,6 +167,7 @@ action_decoder:
     enable_cuda_graph: true
 
 vae_decoder:
+  max_running_requests: auto
   dynamic_batching:
     # A single 720p/189-frame decode already has a multi-GiB Conv3d peak.
     # I2V condition latents remain resident until the control-flow tail, so
@@ -176,4 +185,4 @@ vae_decoder:
     vae_memory_format: channels_last_3d
     cudnn_benchmark: true
 
-entry: {max_running_requests: 4}
+entry: {max_running_requests: 16}

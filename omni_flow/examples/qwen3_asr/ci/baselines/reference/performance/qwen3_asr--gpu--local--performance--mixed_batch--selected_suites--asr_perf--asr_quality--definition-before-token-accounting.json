@@ -1,0 +1,183 @@
+{
+  "baseline_key": "qwen3_asr--gpu--local--performance--mixed_batch--selected_suites--asr_perf--asr_quality",
+  "dimensions": {
+    "datasets": {
+      "fleurs_en_zh": {
+        "checksum": null,
+        "content_files": {
+          "data/cmn_hans_cn/audio/test.tar.gz": "sha256:09d19ad18f5d7e91076880807e866cd16abd924c7052b55f71cdae91714fc166",
+          "data/cmn_hans_cn/test.tsv": "sha256:5734461648f816181d7dab5fc79204b18c4b9bc2cd5138225b25c72d18385d21",
+          "data/en_us/audio/test.tar.gz": "sha256:d9c2e37b41aacd41bc283554a0a82b5476b36887049774ecb2819dcaaa55a356",
+          "data/en_us/test.tsv": "sha256:74c046239374deeb60fa63f258f907388093a32bcaa3140965f70ef05c79f7ca"
+        },
+        "limit": 16,
+        "receipt": null,
+        "revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/benchmark/FLEURS-en-zh"
+      },
+      "librispeech_asr": {
+        "checksum": null,
+        "content_files": {
+          "clean/test/0000.parquet": "sha256:7113aa4c3cf963fb54697145719a7725f984c8836d1c494a554cbb9f1a017df0"
+        },
+        "limit": 16,
+        "receipt": null,
+        "revision": "71cacbfb7e2354c4226d01e70d77d5fca3d04ba1",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/benchmark/LibriSpeech-ASR"
+      }
+    },
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 1,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "qwen3_asr",
+    "model_revision": "7278e1e70fe206f11671096ffdd38061171dd6e5",
+    "platform": "gpu",
+    "run_ids": [
+      "all_benchmarks"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "mixed_batch",
+    "topology": "local",
+    "variant": "local",
+    "workload_profile": "release",
+    "batch_scope": [
+      "selected_suites",
+      "asr_perf",
+      "asr_quality"
+    ],
+    "batch_suites": [
+      "asr_perf",
+      "asr_quality"
+    ],
+    "batch_parallel_runs": 3,
+    "batch_workload": [
+      {
+        "suite": "asr_perf",
+        "run": "concurrent_audio_nonstream_v1",
+        "iteration": 1,
+        "declared_samples": 16
+      },
+      {
+        "suite": "asr_quality",
+        "run": "fleurs_en_zh",
+        "iteration": 1,
+        "declared_samples": 16
+      },
+      {
+        "suite": "asr_quality",
+        "run": "librispeech_test_clean",
+        "iteration": 1,
+        "declared_samples": 16
+      }
+    ]
+  },
+  "git_sha": "492db2b02bf65f39bea0cf05f1a6ca3ecd6c26b3",
+  "kind": "performance",
+  "metadata": {
+    "run_instance_ids": [
+      "asr_quality.librispeech_test_clean.001",
+      "asr_quality.fleurs_en_zh.001",
+      "asr_perf.concurrent_audio.001"
+    ],
+    "schedule": "execution/schedule.json",
+    "scope": "mixed_batch",
+    "source_run_id": "master-qwen3-asr-baseline-20261015-r2",
+    "source_baseline_key": "qwen3_asr--gpu--local--performance--mixed_batch--all_benchmarks",
+    "source_sglang_sha": "317f6072c1b4e28b6afe1a570ef58aa2211b9c33",
+    "performance_contract": "nonstream_asr_v1",
+    "derivation": "Master already served nonstream OpenAI audio. Removed synthetic one-event token/TTFT/TPOT statistics. Timed metrics unchanged; text character counts derived from successful recorded predictions. Client load N16/C8/warmup4; quality N16/C8/warmup1 each, mixed max_parallel4, admission4.",
+    "source_files": {
+      "capture": {
+        "path": "/tmp/omni-ci-master-multimodal/artifacts/ci/master-qwen3-asr-baseline-20261015-r2/models/qwen3_asr/qwen3_asr-local-827807f558/master-qwen3-asr-baseline-20261015-r2.qwen3_asr-local-827807f558/baseline-audit/captures/performance/qwen3_asr--gpu--local--performance--mixed_batch--all_benchmarks/492db2b02bf65f39bea0cf05f1a6ca3ecd6c26b3.json",
+        "sha256": "12f68d2ff62d36eae05da9a06c3ef09be9d1babf838e17f26ce4e2988429c493"
+      },
+      "performance": {
+        "path": "/tmp/omni-ci-master-multimodal/artifacts/ci/master-qwen3-asr-baseline-20261015-r2/models/qwen3_asr/qwen3_asr-local-827807f558/master-qwen3-asr-baseline-20261015-r2.qwen3_asr-local-827807f558/cases/qwen3_asr/local/perf/asr_perf/concurrent_audio/iteration-001/case/outputs/performance.json",
+        "sha256": "965feaf5e0521f84220cc441d022c374dfe98030ab7781211fc2470f27cbd16b"
+      },
+      "predictions": {
+        "path": "/tmp/omni-ci-master-multimodal/artifacts/ci/master-qwen3-asr-baseline-20261015-r2/models/qwen3_asr/qwen3_asr-local-827807f558/master-qwen3-asr-baseline-20261015-r2.qwen3_asr-local-827807f558/cases/qwen3_asr/local/perf/asr_perf/concurrent_audio/iteration-001/case/outputs/librispeech_perf.jsonl",
+        "sha256": "d2f3b99506ae79fd48099d27a7005042357adbb734885ac2ab479269f658f09c"
+      },
+      "plan": {
+        "path": "/tmp/omni-ci-master-multimodal/artifacts/ci/master-qwen3-asr-baseline-20261015-r2/models/qwen3_asr/qwen3_asr-local-827807f558/master-qwen3-asr-baseline-20261015-r2.qwen3_asr-local-827807f558/plan.json",
+        "sha256": "5b472630dccbd8707d8da6b9a8078b486ee5a38062b70ace998defd295f30964"
+      },
+      "schedule": {
+        "path": "/tmp/omni-ci-master-multimodal/artifacts/ci/master-qwen3-asr-baseline-20261015-r2/models/qwen3_asr/qwen3_asr-local-827807f558/master-qwen3-asr-baseline-20261015-r2.qwen3_asr-local-827807f558/execution/schedule.json",
+        "sha256": "455a6ba8a39d07d80c2921c020322f8a42a59ae36580d8d85360c29f73fb002a"
+      }
+    },
+    "superseded_reference": "reference/performance/qwen3_asr--gpu--local--performance--mixed_batch--selected_suites--asr_perf--asr_quality--historical-20260910.json",
+    "superseded_reason": "Historical mixed scope refers to the previous run contract and unverified source revision. Fresh clean-master capture provides the current nonstream contract and a stricter measured duration baseline (13.619s versus22.202s). Prior capture preserved."
+  },
+  "metric_policies": {
+    "mixed_batch_duration_ms": {
+      "direction": "lower",
+      "max_regression_ratio": 0.2,
+      "required": true,
+      "statistic": "p50"
+    },
+    "mixed_batch_throughput_requests_s": {
+      "direction": "higher",
+      "max_regression_ratio": 0.2,
+      "required": true,
+      "statistic": "p50"
+    },
+    "success_rate": {
+      "direction": "neutral",
+      "minimum": 1.0,
+      "required": true,
+      "statistic": "value"
+    }
+  },
+  "metrics": {
+    "mixed_batch_duration_ms": {
+      "count": 1,
+      "max": 13619.363903999329,
+      "mean": 13619.363903999329,
+      "min": 13619.363903999329,
+      "p50": 13619.363903999329,
+      "p95": 13619.363903999329,
+      "p99": 13619.363903999329,
+      "value": 13619.363903999329
+    },
+    "mixed_batch_throughput_requests_s": {
+      "count": 1,
+      "max": 3.5243936749428357,
+      "mean": 3.5243936749428357,
+      "min": 3.5243936749428357,
+      "p50": 3.5243936749428357,
+      "p95": 3.5243936749428357,
+      "p99": 3.5243936749428357,
+      "value": 3.5243936749428357
+    },
+    "success_rate": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    }
+  },
+  "schema_version": "2.0"
+}

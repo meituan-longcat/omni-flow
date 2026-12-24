@@ -1,0 +1,826 @@
+{
+  "active": [
+    {
+      "git_sha": "d1afed87c1dd23dfe1e8b46ea7bce5e92c9747f6",
+      "key": "hunyuan_image3_e2e--gpu--local--accuracy--benchmark_performance",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/hunyuan_image3_e2e--gpu--local--accuracy--benchmark_performance.json",
+      "sha256": "efa03227e4261a67ec2ce69c3f4b42efb15325d27e7e9706e77001847e5e8e90"
+    },
+    {
+      "git_sha": "d1afed87c1dd23dfe1e8b46ea7bce5e92c9747f6",
+      "key": "hunyuan_image3_e2e--gpu--local--accuracy--diffusion_v2_generation_ab",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/hunyuan_image3_e2e--gpu--local--accuracy--diffusion_v2_generation_ab.json",
+      "sha256": "fd6c08142ae2399400ef8b04860ce9a6500db5a1eecc4f732594fe8cd3561867"
+    },
+    {
+      "git_sha": "d1afed87c1dd23dfe1e8b46ea7bce5e92c9747f6",
+      "key": "hunyuan_image3_e2e--gpu--local--accuracy--diffusion_v2_heterogeneous_ab",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/hunyuan_image3_e2e--gpu--local--accuracy--diffusion_v2_heterogeneous_ab.json",
+      "sha256": "d08e95d74db9955d6dc6ac38aeada35d504ddef8dedd29fa736768dd926fdfd8"
+    },
+    {
+      "git_sha": "d1afed87c1dd23dfe1e8b46ea7bce5e92c9747f6",
+      "key": "hunyuan_image3_e2e--gpu--local--accuracy--multimodal_quality",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/hunyuan_image3_e2e--gpu--local--accuracy--multimodal_quality.json",
+      "sha256": "c165bddabce3ca7fb51dad1453cda634a84632a191f8bc4ddf3b35c6a96bebfd"
+    },
+    {
+      "git_sha": "d0263e2b2",
+      "key": "hunyuan_image3_e2e--gpu--local--performance--benchmark_performance--gedit_idea_mixed_c4",
+      "kind": "performance",
+      "path": "promoted/performance/hunyuan_image3_e2e--gpu--local--performance--benchmark_performance--gedit_idea_mixed_c4.json",
+      "sha256": "b648bcfc64e211812a0a606d67986255a3d551592277e41317f7377b92f0e7fc"
+    },
+    {
+      "git_sha": "d0263e2b2",
+      "key": "hunyuan_image3_e2e--gpu--local--performance--benchmark_performance--gsm8k_c4",
+      "kind": "performance",
+      "path": "promoted/performance/hunyuan_image3_e2e--gpu--local--performance--benchmark_performance--gsm8k_c4.json",
+      "sha256": "e35a11b0ae62fe9918a42c1528be914d66247e422260263a78d7e67bab658e9d"
+    },
+    {
+      "git_sha": "d0263e2b2",
+      "key": "hunyuan_image3_e2e--gpu--local--performance--benchmark_performance--realworldqa_c4",
+      "kind": "performance",
+      "path": "promoted/performance/hunyuan_image3_e2e--gpu--local--performance--benchmark_performance--realworldqa_c4.json",
+      "sha256": "7ee4fd5c95a6382d47d86ad1fd84dab2c7c7cf5669e18221365c24fb98d657ed"
+    },
+    {
+      "git_sha": "d0263e2b2",
+      "key": "hunyuan_image3_e2e--gpu--local--performance--benchmark_performance--t2i_compbench_c4",
+      "kind": "performance",
+      "path": "promoted/performance/hunyuan_image3_e2e--gpu--local--performance--benchmark_performance--t2i_compbench_c4.json",
+      "sha256": "71fb14ed9d9e2347b310600fac91e2db35f7eb12b6f9569beda361050936c9ab"
+    },
+    {
+      "git_sha": "3547b162",
+      "key": "hunyuan_image3_e2e--gpu--local--performance--diffusion_v2_generation_ab--text_to_image_c4_distinct",
+      "kind": "performance",
+      "path": "promoted/performance/hunyuan_image3_e2e--gpu--local--performance--diffusion_v2_generation_ab--text_to_image_c4_distinct.json",
+      "sha256": "f5ac292859aeb75386b5c34f083e9a02b53542c4a964b023fbc9b7031820130d"
+    },
+    {
+      "git_sha": "17554d4f7",
+      "key": "hunyuan_image3_e2e--gpu--local--performance--diffusion_v2_heterogeneous_ab--mixed_t2i_ti2i_c4",
+      "kind": "performance",
+      "path": "promoted/performance/hunyuan_image3_e2e--gpu--local--performance--diffusion_v2_heterogeneous_ab--mixed_t2i_ti2i_c4.json",
+      "sha256": "a06db957c5644ffd19db72f10c7fec0ba2eb0eb16a479f22fb84d1c9d5f9aeae"
+    },
+    {
+      "git_sha": "d1afed87c1dd23dfe1e8b46ea7bce5e92c9747f6",
+      "key": "hunyuan_image3_e2e--gpu--local--performance--mixed_batch--all_suites",
+      "kind": "performance",
+      "path": "promoted/performance/hunyuan_image3_e2e--gpu--local--performance--mixed_batch--all_suites.json",
+      "sha256": "b4181f6ac001cabbd3e4f4b8ca528956e29d3ee10f2c1e5b40fa7518f36bf9a7"
+    },
+    {
+      "git_sha": "17554d4f7",
+      "key": "hunyuan_image3_e2e--gpu--local--performance--mixed_batch--profile_suites",
+      "kind": "performance",
+      "path": "promoted/performance/hunyuan_image3_e2e--gpu--local--performance--mixed_batch--profile_suites.json",
+      "sha256": "84883b2f596d59059c50bda4f7208e31013afabe6dedb340e9b2e2887bb56597"
+    },
+    {
+      "git_sha": "d0263e2b2",
+      "key": "hunyuan_image3_e2e--gpu--local--performance--mixed_batch--selected_suites--benchmark_performance",
+      "kind": "performance",
+      "path": "promoted/performance/hunyuan_image3_e2e--gpu--local--performance--mixed_batch--selected_suites--benchmark_performance.json",
+      "sha256": "85fe051654e82923a2855ad965afbe3944346298e78dec62da2ff6a2859d27fc"
+    }
+  ],
+  "example": "hunyuan_image3_pipeline",
+  "planned": [
+    {
+      "kind": "accuracy",
+      "reason": "Promote the first clean fixed generated-image quality run.",
+      "suite": "multimodal_quality"
+    },
+    {
+      "kind": "performance",
+      "reason": "Promote performance from the same clean release text-to-image A/B request batch used for accuracy.",
+      "suite": "diffusion_v2_generation_ab",
+      "workload_profile": "release"
+    },
+    {
+      "kind": "performance",
+      "reason": "Promote performance from the same clean release heterogeneous A/B request batch used for accuracy.",
+      "suite": "diffusion_v2_heterogeneous_ab",
+      "workload_profile": "release"
+    },
+    {
+      "kind": "accuracy",
+      "reason": "The newly written quick payload had no promotion-eligible artifact capture; recapture from a clean quick run.",
+      "suite": "benchmark_performance",
+      "workload_profile": "quick"
+    },
+    {
+      "kind": "performance",
+      "reason": "Recapture quick performance from its clean accuracy request batch.",
+      "suite": "benchmark_performance",
+      "workload_profile": "quick"
+    },
+    {
+      "kind": "accuracy",
+      "reason": "Recapture the quick text-to-image A/B subset from a clean source run.",
+      "suite": "diffusion_v2_generation_ab",
+      "workload_profile": "quick"
+    },
+    {
+      "kind": "performance",
+      "reason": "Recapture quick performance from the clean text-to-image A/B request batch.",
+      "suite": "diffusion_v2_generation_ab",
+      "workload_profile": "quick"
+    },
+    {
+      "kind": "accuracy",
+      "reason": "Recapture the quick heterogeneous A/B subset from a clean source run.",
+      "suite": "diffusion_v2_heterogeneous_ab",
+      "workload_profile": "quick"
+    },
+    {
+      "kind": "performance",
+      "reason": "Recapture quick performance from the clean heterogeneous A/B request batch.",
+      "suite": "diffusion_v2_heterogeneous_ab",
+      "workload_profile": "quick"
+    },
+    {
+      "kind": "accuracy",
+      "reason": "Historical hunyuan-quick-c8-20260902-r1: Source summary does not attest the catalog source Git SHA; recapture with recorded source identity.",
+      "suite": "benchmark_performance",
+      "workload_profile": "quick"
+    },
+    {
+      "kind": "performance",
+      "reason": "Historical hunyuan-quick-c8-20260902-r1: Source summary does not attest the catalog source Git SHA; recapture with recorded source identity.",
+      "suite": "benchmark_performance",
+      "workload_profile": "quick"
+    },
+    {
+      "kind": "accuracy",
+      "reason": "Historical hunyuan-quick-c8-20260902-r1: Source summary does not attest the catalog source Git SHA; recapture with recorded source identity.",
+      "suite": "diffusion_v2_generation_ab",
+      "workload_profile": "quick"
+    },
+    {
+      "kind": "performance",
+      "reason": "Historical hunyuan-quick-c8-20260902-r1: Source summary does not attest the catalog source Git SHA; recapture with recorded source identity.",
+      "suite": "diffusion_v2_generation_ab",
+      "workload_profile": "quick"
+    },
+    {
+      "kind": "accuracy",
+      "reason": "Historical hunyuan-quick-c8-20260902-r1: Source summary does not attest the catalog source Git SHA; recapture with recorded source identity.",
+      "suite": "diffusion_v2_heterogeneous_ab",
+      "workload_profile": "quick"
+    },
+    {
+      "kind": "performance",
+      "reason": "Historical hunyuan-quick-c8-20260902-r1: Source summary does not attest the catalog source Git SHA; recapture with recorded source identity.",
+      "suite": "diffusion_v2_heterogeneous_ab",
+      "workload_profile": "quick"
+    },
+    {
+      "kind": "performance",
+      "reason": "Historical hunyuan-quick-c8-20260902-r1: Source summary does not attest the catalog source Git SHA; recapture with recorded source identity.",
+      "suite": "mixed_batch",
+      "workload_profile": "quick"
+    },
+    {
+      "kind": "performance",
+      "reason": "Historical hunyuan-release-c16-20260902-r1: The source summary does not select a mixed_batch suite; retain as planned until the complete mixed workload has an unambiguous baseline identity.",
+      "suite": "mixed_batch",
+      "workload_profile": "release"
+    },
+    {
+      "kind": "accuracy",
+      "reason": "Historical hunyuan-quick-1024-n6-20260902-r4: Historical judge output exists without a suite accuracy aggregate; recapture the complete accuracy evidence.",
+      "suite": "diffusion_v2_generation_ab",
+      "workload_profile": "quick"
+    },
+    {
+      "kind": "accuracy",
+      "reason": "Historical hunyuan-quick-1024-n6-20260902-r4: Historical judge output exists without a suite accuracy aggregate; recapture the complete accuracy evidence.",
+      "suite": "diffusion_v2_heterogeneous_ab",
+      "workload_profile": "quick"
+    },
+    {
+      "kind": "performance",
+      "reason": "Historical hunyuan-quick-1024-n6-20260902-r4: The source summary does not select a mixed_batch suite; retain as planned until the complete mixed workload has an unambiguous baseline identity.",
+      "suite": "mixed_batch",
+      "workload_profile": "quick"
+    }
+  ],
+  "provisional": [
+    {
+      "artifact_root": "artifacts/ci/hunyuan-release-c16-20260902-r1",
+      "dirty_or_unverified_source": {
+        "code": "dirty_worktree_candidate",
+        "detail": "The release capture passed, but the pipeline marked it candidate-only and not protected-master eligible."
+      },
+      "files": {
+        "aggregate": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-release-c16-20260902-r1.hunyuan_image3_e2e-local-47c313094e/baseline-audit/captures/accuracy/hunyuan_image3_e2e--gpu--local--accuracy--benchmark_performance/d0633339b718b7a032ad1eee6aaed19f5fa9b679.json",
+          "sha256": "093a95151ee1adcfea5178a9eb6160d46f513d96b2d8435388b048fbf8f0b18e"
+        },
+        "evaluation": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-release-c16-20260902-r1.hunyuan_image3_e2e-local-47c313094e/cases/hunyuan_image3_e2e/local/perf/benchmark_performance/gedit_idea_mixed_c4/iteration-001/case/metrics/deferred-evaluations-release-c16-vision-final.json",
+          "sha256": "5ac5381f03854eb470328eb437f671db08ed27a9f56ce5cbc269f7325ad03211"
+        },
+        "summary": {
+          "path": "summary.json",
+          "sha256": "9bb6b44f765e35ffac415f08f2085fc2e9b8d43d71c14e61fa94a625a618f846"
+        }
+      },
+      "kind": "accuracy",
+      "run_id": "hunyuan-release-c16-20260902-r1",
+      "source_git_sha": "d0633339b718b7a032ad1eee6aaed19f5fa9b679",
+      "suite": "benchmark_performance",
+      "workload": "gedit_idea_mixed_c4",
+      "workload_profile": "release"
+    },
+    {
+      "artifact_root": "artifacts/ci/hunyuan-release-c16-20260902-r1",
+      "dirty_or_unverified_source": {
+        "code": "dirty_worktree_candidate",
+        "detail": "The release capture passed, but the pipeline marked it candidate-only and not protected-master eligible."
+      },
+      "files": {
+        "aggregate": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-release-c16-20260902-r1.hunyuan_image3_e2e-local-47c313094e/baseline-audit/captures/accuracy/hunyuan_image3_e2e--gpu--local--accuracy--benchmark_performance/d0633339b718b7a032ad1eee6aaed19f5fa9b679.json",
+          "sha256": "093a95151ee1adcfea5178a9eb6160d46f513d96b2d8435388b048fbf8f0b18e"
+        },
+        "evaluation": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-release-c16-20260902-r1.hunyuan_image3_e2e-local-47c313094e/cases/hunyuan_image3_e2e/local/perf/benchmark_performance/gsm8k_c4/iteration-001/case/metrics/evaluations.json",
+          "sha256": "73a3b233b80d74c91a1f3706acb68d7cc350473dff287442fec0b071b2410603"
+        },
+        "summary": {
+          "path": "summary.json",
+          "sha256": "9bb6b44f765e35ffac415f08f2085fc2e9b8d43d71c14e61fa94a625a618f846"
+        }
+      },
+      "kind": "accuracy",
+      "run_id": "hunyuan-release-c16-20260902-r1",
+      "source_git_sha": "d0633339b718b7a032ad1eee6aaed19f5fa9b679",
+      "suite": "benchmark_performance",
+      "workload": "gsm8k_c4",
+      "workload_profile": "release"
+    },
+    {
+      "artifact_root": "artifacts/ci/hunyuan-release-c16-20260902-r1",
+      "dirty_or_unverified_source": {
+        "code": "dirty_worktree_candidate",
+        "detail": "The release capture passed, but the pipeline marked it candidate-only and not protected-master eligible."
+      },
+      "files": {
+        "aggregate": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-release-c16-20260902-r1.hunyuan_image3_e2e-local-47c313094e/baseline-audit/captures/accuracy/hunyuan_image3_e2e--gpu--local--accuracy--benchmark_performance/d0633339b718b7a032ad1eee6aaed19f5fa9b679.json",
+          "sha256": "093a95151ee1adcfea5178a9eb6160d46f513d96b2d8435388b048fbf8f0b18e"
+        },
+        "evaluation": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-release-c16-20260902-r1.hunyuan_image3_e2e-local-47c313094e/cases/hunyuan_image3_e2e/local/perf/benchmark_performance/realworldqa_c4/iteration-001/case/metrics/evaluations.json",
+          "sha256": "c086bbcbfaead2612a20aa2c76997067b7e408c31740cb64e007c89c614b9e53"
+        },
+        "summary": {
+          "path": "summary.json",
+          "sha256": "9bb6b44f765e35ffac415f08f2085fc2e9b8d43d71c14e61fa94a625a618f846"
+        }
+      },
+      "kind": "accuracy",
+      "run_id": "hunyuan-release-c16-20260902-r1",
+      "source_git_sha": "d0633339b718b7a032ad1eee6aaed19f5fa9b679",
+      "suite": "benchmark_performance",
+      "workload": "realworldqa_c4",
+      "workload_profile": "release"
+    },
+    {
+      "artifact_root": "artifacts/ci/hunyuan-release-c16-20260902-r1",
+      "dirty_or_unverified_source": {
+        "code": "dirty_worktree_candidate",
+        "detail": "The release capture passed, but the pipeline marked it candidate-only and not protected-master eligible."
+      },
+      "files": {
+        "aggregate": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-release-c16-20260902-r1.hunyuan_image3_e2e-local-47c313094e/baseline-audit/captures/accuracy/hunyuan_image3_e2e--gpu--local--accuracy--benchmark_performance/d0633339b718b7a032ad1eee6aaed19f5fa9b679.json",
+          "sha256": "093a95151ee1adcfea5178a9eb6160d46f513d96b2d8435388b048fbf8f0b18e"
+        },
+        "evaluation": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-release-c16-20260902-r1.hunyuan_image3_e2e-local-47c313094e/cases/hunyuan_image3_e2e/local/perf/benchmark_performance/t2i_compbench_c4/iteration-001/case/metrics/deferred-evaluations-release-c16-vision-final.json",
+          "sha256": "77bb7633d20084da15e96ae8aee73764a99aa3e1b87992a493b36cbf4a617610"
+        },
+        "summary": {
+          "path": "summary.json",
+          "sha256": "9bb6b44f765e35ffac415f08f2085fc2e9b8d43d71c14e61fa94a625a618f846"
+        }
+      },
+      "kind": "accuracy",
+      "run_id": "hunyuan-release-c16-20260902-r1",
+      "source_git_sha": "d0633339b718b7a032ad1eee6aaed19f5fa9b679",
+      "suite": "benchmark_performance",
+      "workload": "t2i_compbench_c4",
+      "workload_profile": "release"
+    },
+    {
+      "artifact_root": "artifacts/ci/hunyuan-release-c16-20260902-r1",
+      "dirty_or_unverified_source": {
+        "code": "dirty_worktree_candidate",
+        "detail": "The release capture passed, but the pipeline marked it candidate-only and not protected-master eligible."
+      },
+      "files": {
+        "aggregate": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-release-c16-20260902-r1.hunyuan_image3_e2e-local-47c313094e/baseline-audit/captures/accuracy/hunyuan_image3_e2e--gpu--local--accuracy--diffusion_v2_generation_ab/d0633339b718b7a032ad1eee6aaed19f5fa9b679.json",
+          "sha256": "5e86b713c13ff851557d49d71395db208146028b50aa5878eeafa30e20f4ed9c"
+        },
+        "evaluation": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-release-c16-20260902-r1.hunyuan_image3_e2e-local-47c313094e/cases/hunyuan_image3_e2e/local/perf/diffusion_v2_generation_ab/text_to_image_c4_distinct/iteration-001/case/metrics/deferred-evaluations-release-c16-pairwise-fixed.json",
+          "sha256": "fbcf4e2c1349cb1abc7ece3403a7d6249b5fa8fffc3f7bac583bdc9a47e91bf2"
+        },
+        "summary": {
+          "path": "summary.json",
+          "sha256": "9bb6b44f765e35ffac415f08f2085fc2e9b8d43d71c14e61fa94a625a618f846"
+        }
+      },
+      "kind": "accuracy",
+      "run_id": "hunyuan-release-c16-20260902-r1",
+      "source_git_sha": "d0633339b718b7a032ad1eee6aaed19f5fa9b679",
+      "suite": "diffusion_v2_generation_ab",
+      "workload": "text_to_image_c4_distinct",
+      "workload_profile": "release"
+    },
+    {
+      "artifact_root": "artifacts/ci/hunyuan-release-c16-20260902-r1",
+      "dirty_or_unverified_source": {
+        "code": "dirty_worktree_candidate",
+        "detail": "The release capture passed, but the pipeline marked it candidate-only and not protected-master eligible."
+      },
+      "files": {
+        "aggregate": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-release-c16-20260902-r1.hunyuan_image3_e2e-local-47c313094e/baseline-audit/captures/accuracy/hunyuan_image3_e2e--gpu--local--accuracy--diffusion_v2_heterogeneous_ab/d0633339b718b7a032ad1eee6aaed19f5fa9b679.json",
+          "sha256": "c3aef888eab021a46ec8f50e27b3baee7741cdab7780ffb4c8071bc4ce900112"
+        },
+        "evaluation": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-release-c16-20260902-r1.hunyuan_image3_e2e-local-47c313094e/cases/hunyuan_image3_e2e/local/perf/diffusion_v2_heterogeneous_ab/mixed_t2i_ti2i_c4/iteration-001/case/metrics/deferred-evaluations-release-c16-pairwise-fixed.json",
+          "sha256": "17d99c8e2de560466f94a7d586c9cef4cb18eb4ce48f2aadb8b36a52e76c187f"
+        },
+        "summary": {
+          "path": "summary.json",
+          "sha256": "9bb6b44f765e35ffac415f08f2085fc2e9b8d43d71c14e61fa94a625a618f846"
+        }
+      },
+      "kind": "accuracy",
+      "run_id": "hunyuan-release-c16-20260902-r1",
+      "source_git_sha": "d0633339b718b7a032ad1eee6aaed19f5fa9b679",
+      "suite": "diffusion_v2_heterogeneous_ab",
+      "workload": "mixed_t2i_ti2i_c4",
+      "workload_profile": "release"
+    },
+    {
+      "artifact_root": "artifacts/ci/hunyuan-release-c16-20260902-r1",
+      "dirty_or_unverified_source": {
+        "code": "dirty_worktree_candidate",
+        "detail": "Per-workload performance came from the release accuracy batch, but the source run was not promotion eligible."
+      },
+      "files": {
+        "aggregate": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-release-c16-20260902-r1.hunyuan_image3_e2e-local-47c313094e/baseline-audit/captures/performance/hunyuan_image3_e2e--gpu--local--performance--benchmark_performance--gedit_idea_mixed_c4/d0633339b718b7a032ad1eee6aaed19f5fa9b679.json",
+          "sha256": "694dc411a1b907c2a1e69a96ebdfd847eb1e5759e210a07dd4a9d9c36265c55e"
+        },
+        "evaluation": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-release-c16-20260902-r1.hunyuan_image3_e2e-local-47c313094e/cases/hunyuan_image3_e2e/local/perf/benchmark_performance/gedit_idea_mixed_c4/iteration-001/case/metrics/deferred-evaluations-release-c16-vision-final.json",
+          "sha256": "5ac5381f03854eb470328eb437f671db08ed27a9f56ce5cbc269f7325ad03211"
+        },
+        "summary": {
+          "path": "summary.json",
+          "sha256": "9bb6b44f765e35ffac415f08f2085fc2e9b8d43d71c14e61fa94a625a618f846"
+        }
+      },
+      "kind": "performance",
+      "run_id": "hunyuan-release-c16-20260902-r1",
+      "source_contract": "shared_accuracy_request_batch",
+      "source_git_sha": "d0633339b718b7a032ad1eee6aaed19f5fa9b679",
+      "suite": "benchmark_performance",
+      "workload": "gedit_idea_mixed_c4",
+      "workload_profile": "release"
+    },
+    {
+      "artifact_root": "artifacts/ci/hunyuan-release-c16-20260902-r1",
+      "dirty_or_unverified_source": {
+        "code": "dirty_worktree_candidate",
+        "detail": "Per-workload performance came from the release accuracy batch, but the source run was not promotion eligible."
+      },
+      "files": {
+        "aggregate": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-release-c16-20260902-r1.hunyuan_image3_e2e-local-47c313094e/baseline-audit/captures/performance/hunyuan_image3_e2e--gpu--local--performance--benchmark_performance--gsm8k_c4/d0633339b718b7a032ad1eee6aaed19f5fa9b679.json",
+          "sha256": "277c54958b6c850f4c08f8601dc8031e7cba2c2b9f0c5aebb3c834b86d25f264"
+        },
+        "evaluation": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-release-c16-20260902-r1.hunyuan_image3_e2e-local-47c313094e/cases/hunyuan_image3_e2e/local/perf/benchmark_performance/gsm8k_c4/iteration-001/case/metrics/evaluations.json",
+          "sha256": "73a3b233b80d74c91a1f3706acb68d7cc350473dff287442fec0b071b2410603"
+        },
+        "summary": {
+          "path": "summary.json",
+          "sha256": "9bb6b44f765e35ffac415f08f2085fc2e9b8d43d71c14e61fa94a625a618f846"
+        }
+      },
+      "kind": "performance",
+      "run_id": "hunyuan-release-c16-20260902-r1",
+      "source_contract": "shared_accuracy_request_batch",
+      "source_git_sha": "d0633339b718b7a032ad1eee6aaed19f5fa9b679",
+      "suite": "benchmark_performance",
+      "workload": "gsm8k_c4",
+      "workload_profile": "release"
+    },
+    {
+      "artifact_root": "artifacts/ci/hunyuan-release-c16-20260902-r1",
+      "dirty_or_unverified_source": {
+        "code": "dirty_worktree_candidate",
+        "detail": "Per-workload performance came from the release accuracy batch, but the source run was not promotion eligible."
+      },
+      "files": {
+        "aggregate": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-release-c16-20260902-r1.hunyuan_image3_e2e-local-47c313094e/baseline-audit/captures/performance/hunyuan_image3_e2e--gpu--local--performance--benchmark_performance--realworldqa_c4/d0633339b718b7a032ad1eee6aaed19f5fa9b679.json",
+          "sha256": "65cfcee1658d6f9bb42f99cdfc23dd5731a6569f048f014daece7232bced05c0"
+        },
+        "evaluation": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-release-c16-20260902-r1.hunyuan_image3_e2e-local-47c313094e/cases/hunyuan_image3_e2e/local/perf/benchmark_performance/realworldqa_c4/iteration-001/case/metrics/evaluations.json",
+          "sha256": "c086bbcbfaead2612a20aa2c76997067b7e408c31740cb64e007c89c614b9e53"
+        },
+        "summary": {
+          "path": "summary.json",
+          "sha256": "9bb6b44f765e35ffac415f08f2085fc2e9b8d43d71c14e61fa94a625a618f846"
+        }
+      },
+      "kind": "performance",
+      "run_id": "hunyuan-release-c16-20260902-r1",
+      "source_contract": "shared_accuracy_request_batch",
+      "source_git_sha": "d0633339b718b7a032ad1eee6aaed19f5fa9b679",
+      "suite": "benchmark_performance",
+      "workload": "realworldqa_c4",
+      "workload_profile": "release"
+    },
+    {
+      "artifact_root": "artifacts/ci/hunyuan-release-c16-20260902-r1",
+      "dirty_or_unverified_source": {
+        "code": "dirty_worktree_candidate",
+        "detail": "Per-workload performance came from the release accuracy batch, but the source run was not promotion eligible."
+      },
+      "files": {
+        "aggregate": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-release-c16-20260902-r1.hunyuan_image3_e2e-local-47c313094e/baseline-audit/captures/performance/hunyuan_image3_e2e--gpu--local--performance--benchmark_performance--t2i_compbench_c4/d0633339b718b7a032ad1eee6aaed19f5fa9b679.json",
+          "sha256": "18cfb0969cd1497b0318d587874856d085cdb027daae858a99fb2af220e7c8fb"
+        },
+        "evaluation": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-release-c16-20260902-r1.hunyuan_image3_e2e-local-47c313094e/cases/hunyuan_image3_e2e/local/perf/benchmark_performance/t2i_compbench_c4/iteration-001/case/metrics/deferred-evaluations-release-c16-vision-final.json",
+          "sha256": "77bb7633d20084da15e96ae8aee73764a99aa3e1b87992a493b36cbf4a617610"
+        },
+        "summary": {
+          "path": "summary.json",
+          "sha256": "9bb6b44f765e35ffac415f08f2085fc2e9b8d43d71c14e61fa94a625a618f846"
+        }
+      },
+      "kind": "performance",
+      "run_id": "hunyuan-release-c16-20260902-r1",
+      "source_contract": "shared_accuracy_request_batch",
+      "source_git_sha": "d0633339b718b7a032ad1eee6aaed19f5fa9b679",
+      "suite": "benchmark_performance",
+      "workload": "t2i_compbench_c4",
+      "workload_profile": "release"
+    },
+    {
+      "artifact_root": "artifacts/ci/hunyuan-release-c16-20260902-r1",
+      "dirty_or_unverified_source": {
+        "code": "dirty_worktree_candidate",
+        "detail": "Performance came from the release text-to-image accuracy request batch, but the source run was not promotion eligible."
+      },
+      "files": {
+        "aggregate": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-release-c16-20260902-r1.hunyuan_image3_e2e-local-47c313094e/cases/hunyuan_image3_e2e/local/perf/diffusion_v2_generation_ab/text_to_image_c4_distinct/iteration-001/case/metrics/performance.json",
+          "sha256": "f982128af50e306c0070b4569662cb061c8b3312c17d2c3e93c856a2a52eaf84"
+        },
+        "evaluation": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-release-c16-20260902-r1.hunyuan_image3_e2e-local-47c313094e/cases/hunyuan_image3_e2e/local/perf/diffusion_v2_generation_ab/text_to_image_c4_distinct/iteration-001/case/metrics/deferred-evaluations-release-c16-pairwise-fixed.json",
+          "sha256": "fbcf4e2c1349cb1abc7ece3403a7d6249b5fa8fffc3f7bac583bdc9a47e91bf2"
+        },
+        "summary": {
+          "path": "summary.json",
+          "sha256": "9bb6b44f765e35ffac415f08f2085fc2e9b8d43d71c14e61fa94a625a618f846"
+        }
+      },
+      "kind": "performance",
+      "run_id": "hunyuan-release-c16-20260902-r1",
+      "source_contract": "shared_accuracy_request_batch",
+      "source_git_sha": "d0633339b718b7a032ad1eee6aaed19f5fa9b679",
+      "suite": "diffusion_v2_generation_ab",
+      "workload": "text_to_image_c4_distinct",
+      "workload_profile": "release"
+    },
+    {
+      "artifact_root": "artifacts/ci/hunyuan-release-c16-20260902-r1",
+      "dirty_or_unverified_source": {
+        "code": "dirty_worktree_candidate",
+        "detail": "Performance came from the release heterogeneous accuracy request batch, but the source run was not promotion eligible."
+      },
+      "files": {
+        "aggregate": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-release-c16-20260902-r1.hunyuan_image3_e2e-local-47c313094e/cases/hunyuan_image3_e2e/local/perf/diffusion_v2_heterogeneous_ab/mixed_t2i_ti2i_c4/iteration-001/case/metrics/performance.json",
+          "sha256": "94c9574982d1c0ce1fc1849b9dd25bff426043ba150e787ec4802e6c9357e280"
+        },
+        "evaluation": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-release-c16-20260902-r1.hunyuan_image3_e2e-local-47c313094e/cases/hunyuan_image3_e2e/local/perf/diffusion_v2_heterogeneous_ab/mixed_t2i_ti2i_c4/iteration-001/case/metrics/deferred-evaluations-release-c16-pairwise-fixed.json",
+          "sha256": "17d99c8e2de560466f94a7d586c9cef4cb18eb4ce48f2aadb8b36a52e76c187f"
+        },
+        "summary": {
+          "path": "summary.json",
+          "sha256": "9bb6b44f765e35ffac415f08f2085fc2e9b8d43d71c14e61fa94a625a618f846"
+        }
+      },
+      "kind": "performance",
+      "run_id": "hunyuan-release-c16-20260902-r1",
+      "source_contract": "shared_accuracy_request_batch",
+      "source_git_sha": "d0633339b718b7a032ad1eee6aaed19f5fa9b679",
+      "suite": "diffusion_v2_heterogeneous_ab",
+      "workload": "mixed_t2i_ti2i_c4",
+      "workload_profile": "release"
+    },
+    {
+      "artifact_root": "artifacts/ci/hunyuan-quick-1024-n6-20260902-r4",
+      "dirty_or_unverified_source": {
+        "code": "dirty_worktree_candidate",
+        "detail": "The quick aggregate is retained, but the run was dirty and failed during deferred judge finalization."
+      },
+      "files": {
+        "aggregate": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-1024-n6-20260902-r4.hunyuan_image3_e2e-local-47c313094e/aggregate/benchmark_performance/accuracy.json",
+          "sha256": "ce4a3c4e84e3e4750a9db108cdd20901d760faa631972f21fa6f5bc271c9499e"
+        },
+        "evaluation": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-1024-n6-20260902-r4.hunyuan_image3_e2e-local-47c313094e/cases/hunyuan_image3_e2e/local/perf/benchmark_performance/gedit_idea_mixed_c4/iteration-001/case/metrics/deferred-evaluations-vision-final.json",
+          "sha256": "a79f16c2bf93c9dfa67b50d5c89c7f9dce6bf8a4c0bbd29255dcd0a42793f051"
+        },
+        "summary": {
+          "path": "summary.json",
+          "sha256": "d587d7209cd744cffd9bd93781801dbd8c4f3b66d6fdc0ed3c96325d7d04ef7e"
+        }
+      },
+      "kind": "accuracy",
+      "run_id": "hunyuan-quick-1024-n6-20260902-r4",
+      "source_git_sha": "35c877cff98c1339631ec85cd5611a0fbac17d2e",
+      "suite": "benchmark_performance",
+      "workload": "gedit_idea_mixed_c4",
+      "workload_profile": "quick"
+    },
+    {
+      "artifact_root": "artifacts/ci/hunyuan-quick-1024-n6-20260902-r4",
+      "dirty_or_unverified_source": {
+        "code": "dirty_worktree_candidate",
+        "detail": "The quick aggregate is retained, but the run was dirty and failed during deferred judge finalization."
+      },
+      "files": {
+        "aggregate": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-1024-n6-20260902-r4.hunyuan_image3_e2e-local-47c313094e/aggregate/benchmark_performance/accuracy.json",
+          "sha256": "ce4a3c4e84e3e4750a9db108cdd20901d760faa631972f21fa6f5bc271c9499e"
+        },
+        "evaluation": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-1024-n6-20260902-r4.hunyuan_image3_e2e-local-47c313094e/cases/hunyuan_image3_e2e/local/perf/benchmark_performance/gsm8k_c4/iteration-001/case/metrics/evaluations.json",
+          "sha256": "2745d19ba66e2fed96a2a36decc2b66a0d231bf2bc076a23dfbb89a4ee6a96b4"
+        },
+        "summary": {
+          "path": "summary.json",
+          "sha256": "d587d7209cd744cffd9bd93781801dbd8c4f3b66d6fdc0ed3c96325d7d04ef7e"
+        }
+      },
+      "kind": "accuracy",
+      "run_id": "hunyuan-quick-1024-n6-20260902-r4",
+      "source_git_sha": "35c877cff98c1339631ec85cd5611a0fbac17d2e",
+      "suite": "benchmark_performance",
+      "workload": "gsm8k_c4",
+      "workload_profile": "quick"
+    },
+    {
+      "artifact_root": "artifacts/ci/hunyuan-quick-1024-n6-20260902-r4",
+      "dirty_or_unverified_source": {
+        "code": "dirty_worktree_candidate",
+        "detail": "The quick aggregate is retained, but the run was dirty and failed during deferred judge finalization."
+      },
+      "files": {
+        "aggregate": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-1024-n6-20260902-r4.hunyuan_image3_e2e-local-47c313094e/aggregate/benchmark_performance/accuracy.json",
+          "sha256": "ce4a3c4e84e3e4750a9db108cdd20901d760faa631972f21fa6f5bc271c9499e"
+        },
+        "evaluation": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-1024-n6-20260902-r4.hunyuan_image3_e2e-local-47c313094e/cases/hunyuan_image3_e2e/local/perf/benchmark_performance/realworldqa_c4/iteration-001/case/metrics/evaluations.json",
+          "sha256": "e8c71b69179ad1e5745fdb5a34aaf073da6e6f8f98e0b7ee7f8784ed818c6baf"
+        },
+        "summary": {
+          "path": "summary.json",
+          "sha256": "d587d7209cd744cffd9bd93781801dbd8c4f3b66d6fdc0ed3c96325d7d04ef7e"
+        }
+      },
+      "kind": "accuracy",
+      "run_id": "hunyuan-quick-1024-n6-20260902-r4",
+      "source_git_sha": "35c877cff98c1339631ec85cd5611a0fbac17d2e",
+      "suite": "benchmark_performance",
+      "workload": "realworldqa_c4",
+      "workload_profile": "quick"
+    },
+    {
+      "artifact_root": "artifacts/ci/hunyuan-quick-1024-n6-20260902-r4",
+      "dirty_or_unverified_source": {
+        "code": "dirty_worktree_candidate",
+        "detail": "The quick aggregate is retained, but the run was dirty and failed during deferred judge finalization."
+      },
+      "files": {
+        "aggregate": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-1024-n6-20260902-r4.hunyuan_image3_e2e-local-47c313094e/aggregate/benchmark_performance/accuracy.json",
+          "sha256": "ce4a3c4e84e3e4750a9db108cdd20901d760faa631972f21fa6f5bc271c9499e"
+        },
+        "evaluation": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-1024-n6-20260902-r4.hunyuan_image3_e2e-local-47c313094e/cases/hunyuan_image3_e2e/local/perf/benchmark_performance/t2i_compbench_c4/iteration-001/case/metrics/deferred-evaluations-vision-final.json",
+          "sha256": "a6c83d51fed6db8ea5637d221593e837ba27de9f57d5b2aec537accc41d59766"
+        },
+        "summary": {
+          "path": "summary.json",
+          "sha256": "d587d7209cd744cffd9bd93781801dbd8c4f3b66d6fdc0ed3c96325d7d04ef7e"
+        }
+      },
+      "kind": "accuracy",
+      "run_id": "hunyuan-quick-1024-n6-20260902-r4",
+      "source_git_sha": "35c877cff98c1339631ec85cd5611a0fbac17d2e",
+      "suite": "benchmark_performance",
+      "workload": "t2i_compbench_c4",
+      "workload_profile": "quick"
+    },
+    {
+      "artifact_root": "artifacts/ci/hunyuan-quick-1024-n6-20260902-r4",
+      "dirty_or_unverified_source": {
+        "code": "dirty_worktree_candidate",
+        "detail": "Quick performance is retained from the same benchmark accuracy request batch, but the source run was not promotion eligible."
+      },
+      "files": {
+        "aggregate": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-1024-n6-20260902-r4.hunyuan_image3_e2e-local-47c313094e/aggregate/benchmark_performance/performance/gedit_idea_mixed_c4.json",
+          "sha256": "e2a443f7ad22edd91014faca9608e1e6974a55068ec0fca54e65a31ec7b884bd"
+        },
+        "evaluation": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-1024-n6-20260902-r4.hunyuan_image3_e2e-local-47c313094e/aggregate/benchmark_performance/regressions/gedit_idea_mixed_c4.json",
+          "sha256": "c5af6c2628a6334ce498a072c7d641c29918a095c1571b9aabcd6c28243f339d"
+        },
+        "summary": {
+          "path": "summary.json",
+          "sha256": "d587d7209cd744cffd9bd93781801dbd8c4f3b66d6fdc0ed3c96325d7d04ef7e"
+        }
+      },
+      "kind": "performance",
+      "run_id": "hunyuan-quick-1024-n6-20260902-r4",
+      "source_contract": "shared_accuracy_request_batch",
+      "source_git_sha": "35c877cff98c1339631ec85cd5611a0fbac17d2e",
+      "suite": "benchmark_performance",
+      "workload": "gedit_idea_mixed_c4",
+      "workload_profile": "quick"
+    },
+    {
+      "artifact_root": "artifacts/ci/hunyuan-quick-1024-n6-20260902-r4",
+      "dirty_or_unverified_source": {
+        "code": "dirty_worktree_candidate",
+        "detail": "Quick performance is retained from the same benchmark accuracy request batch, but the source run was not promotion eligible."
+      },
+      "files": {
+        "aggregate": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-1024-n6-20260902-r4.hunyuan_image3_e2e-local-47c313094e/aggregate/benchmark_performance/performance/gsm8k_c4.json",
+          "sha256": "dc89159f453d3e315e0dcf4bbbfc6548f14a57823e51b1bac9068efa61d6d230"
+        },
+        "evaluation": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-1024-n6-20260902-r4.hunyuan_image3_e2e-local-47c313094e/aggregate/benchmark_performance/regressions/gsm8k_c4.json",
+          "sha256": "9e9cf787c2192d8549caa724c2f52123afd989764e83b0fdacef941a7db0c20c"
+        },
+        "summary": {
+          "path": "summary.json",
+          "sha256": "d587d7209cd744cffd9bd93781801dbd8c4f3b66d6fdc0ed3c96325d7d04ef7e"
+        }
+      },
+      "kind": "performance",
+      "run_id": "hunyuan-quick-1024-n6-20260902-r4",
+      "source_contract": "shared_accuracy_request_batch",
+      "source_git_sha": "35c877cff98c1339631ec85cd5611a0fbac17d2e",
+      "suite": "benchmark_performance",
+      "workload": "gsm8k_c4",
+      "workload_profile": "quick"
+    },
+    {
+      "artifact_root": "artifacts/ci/hunyuan-quick-1024-n6-20260902-r4",
+      "dirty_or_unverified_source": {
+        "code": "dirty_worktree_candidate",
+        "detail": "Quick performance is retained from the same benchmark accuracy request batch, but the source run was not promotion eligible."
+      },
+      "files": {
+        "aggregate": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-1024-n6-20260902-r4.hunyuan_image3_e2e-local-47c313094e/aggregate/benchmark_performance/performance/realworldqa_c4.json",
+          "sha256": "aed1539ea8cb40753a14038c3d12a84da1f68e6c0f4594dd1a7b6fbe3991dc5d"
+        },
+        "evaluation": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-1024-n6-20260902-r4.hunyuan_image3_e2e-local-47c313094e/aggregate/benchmark_performance/regressions/realworldqa_c4.json",
+          "sha256": "d81ce59f98de2984776276dd9613820dfb0eacf5caae06ed39b0e5692b3516b2"
+        },
+        "summary": {
+          "path": "summary.json",
+          "sha256": "d587d7209cd744cffd9bd93781801dbd8c4f3b66d6fdc0ed3c96325d7d04ef7e"
+        }
+      },
+      "kind": "performance",
+      "run_id": "hunyuan-quick-1024-n6-20260902-r4",
+      "source_contract": "shared_accuracy_request_batch",
+      "source_git_sha": "35c877cff98c1339631ec85cd5611a0fbac17d2e",
+      "suite": "benchmark_performance",
+      "workload": "realworldqa_c4",
+      "workload_profile": "quick"
+    },
+    {
+      "artifact_root": "artifacts/ci/hunyuan-quick-1024-n6-20260902-r4",
+      "dirty_or_unverified_source": {
+        "code": "dirty_worktree_candidate",
+        "detail": "Quick performance is retained from the same benchmark accuracy request batch, but the source run was not promotion eligible."
+      },
+      "files": {
+        "aggregate": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-1024-n6-20260902-r4.hunyuan_image3_e2e-local-47c313094e/aggregate/benchmark_performance/performance/t2i_compbench_c4.json",
+          "sha256": "dcc2fbdb893b9525512f8f32b4d60eab1fcba5baf974af0b696ebdc600eb134b"
+        },
+        "evaluation": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-1024-n6-20260902-r4.hunyuan_image3_e2e-local-47c313094e/aggregate/benchmark_performance/regressions/t2i_compbench_c4.json",
+          "sha256": "957fd519212affd85aa5b7881b11d610a40cea5482e038538a466cb5c39a733a"
+        },
+        "summary": {
+          "path": "summary.json",
+          "sha256": "d587d7209cd744cffd9bd93781801dbd8c4f3b66d6fdc0ed3c96325d7d04ef7e"
+        }
+      },
+      "kind": "performance",
+      "run_id": "hunyuan-quick-1024-n6-20260902-r4",
+      "source_contract": "shared_accuracy_request_batch",
+      "source_git_sha": "35c877cff98c1339631ec85cd5611a0fbac17d2e",
+      "suite": "benchmark_performance",
+      "workload": "t2i_compbench_c4",
+      "workload_profile": "quick"
+    },
+    {
+      "artifact_root": "artifacts/ci/hunyuan-quick-1024-n6-20260902-r4",
+      "dirty_or_unverified_source": {
+        "code": "dirty_worktree_candidate",
+        "detail": "Quick performance is retained from the text-to-image accuracy request batch, but the source run was not promotion eligible."
+      },
+      "files": {
+        "aggregate": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-1024-n6-20260902-r4.hunyuan_image3_e2e-local-47c313094e/cases/hunyuan_image3_e2e/local/perf/diffusion_v2_generation_ab/text_to_image_c4_distinct/iteration-001/case/metrics/performance.json",
+          "sha256": "716ca43974ac826a7973fdddc18e9bceadc260ade2e893fa02eb1e5e3632cf1e"
+        },
+        "evaluation": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-1024-n6-20260902-r4.hunyuan_image3_e2e-local-47c313094e/cases/hunyuan_image3_e2e/local/perf/diffusion_v2_generation_ab/text_to_image_c4_distinct/iteration-001/case/metrics/deferred-evaluations-vision-pairwise-final.json",
+          "sha256": "fb8083bff8a52a130fdea9e20586dc83d0a14120bb310f734d907e773d2f4cd1"
+        },
+        "summary": {
+          "path": "summary.json",
+          "sha256": "d587d7209cd744cffd9bd93781801dbd8c4f3b66d6fdc0ed3c96325d7d04ef7e"
+        }
+      },
+      "kind": "performance",
+      "run_id": "hunyuan-quick-1024-n6-20260902-r4",
+      "source_contract": "shared_accuracy_request_batch",
+      "source_git_sha": "35c877cff98c1339631ec85cd5611a0fbac17d2e",
+      "suite": "diffusion_v2_generation_ab",
+      "workload": "text_to_image_c4_distinct",
+      "workload_profile": "quick"
+    },
+    {
+      "artifact_root": "artifacts/ci/hunyuan-quick-1024-n6-20260902-r4",
+      "dirty_or_unverified_source": {
+        "code": "dirty_worktree_candidate",
+        "detail": "Quick performance is retained from the heterogeneous accuracy request batch, but the source run was not promotion eligible."
+      },
+      "files": {
+        "aggregate": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-1024-n6-20260902-r4.hunyuan_image3_e2e-local-47c313094e/cases/hunyuan_image3_e2e/local/perf/diffusion_v2_heterogeneous_ab/mixed_t2i_ti2i_c4/iteration-001/case/metrics/performance.json",
+          "sha256": "9ee97469c183e7ce6fc8608c84138044cdc51082810fccbff9602e70d64d3391"
+        },
+        "evaluation": {
+          "path": "models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-quick-1024-n6-20260902-r4.hunyuan_image3_e2e-local-47c313094e/cases/hunyuan_image3_e2e/local/perf/diffusion_v2_heterogeneous_ab/mixed_t2i_ti2i_c4/iteration-001/case/metrics/deferred-evaluations-vision-pairwise-final.json",
+          "sha256": "8ad5a31a77166f9da5effeec56fca02bd0c9ff4b7d82de09162b360798ed9685"
+        },
+        "summary": {
+          "path": "summary.json",
+          "sha256": "d587d7209cd744cffd9bd93781801dbd8c4f3b66d6fdc0ed3c96325d7d04ef7e"
+        }
+      },
+      "kind": "performance",
+      "run_id": "hunyuan-quick-1024-n6-20260902-r4",
+      "source_contract": "shared_accuracy_request_batch",
+      "source_git_sha": "35c877cff98c1339631ec85cd5611a0fbac17d2e",
+      "suite": "diffusion_v2_heterogeneous_ab",
+      "workload": "mixed_t2i_ti2i_c4",
+      "workload_profile": "quick"
+    }
+  ],
+  "schema_version": "1.0"
+}

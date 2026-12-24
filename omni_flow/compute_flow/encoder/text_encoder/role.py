@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+from omni_flow.utils.native_runtime.calls import adapter_call, paired_adapter_call
+from omni_flow.compute_flow.utils.resource_program import resource_program
+
 import json
 from typing import Any, Dict, Mapping, Tuple
 
 import torch
 
-from omni_flow.compute_flow.encoder.cuda_graph import EncoderCUDAGraphRunner
 from omni_flow.compute_flow.encoder.role import BatchedEncoderRoleBase
-from omni_flow.control_flow.roles.role import RequestMeta
+from omni_flow.compute_flow.encoder.output import preserve_output_declaration
+from omni_flow.control_flow.sdk.role import RequestMeta
 from omni_flow.utils import logging
 
 from .base import TextEncoderResult
@@ -35,6 +38,8 @@ class BatchedTextEncoderRole(BatchedEncoderRoleBase[TextEncoderResult]):
     cache_payload_names = frozenset(("prompt",))
     executor_suffix = "text-forward"
     encode_interface_name = "encode_prompt"
+    cuda_graph_default_warmup_steps = 1
+    cuda_graph_default_max_entries = 2
     _role_logger = logger
 
     def __init__(self, name: str, graph_path: str, config: Dict, **kwargs) -> None:
@@ -64,24 +69,20 @@ class BatchedTextEncoderRole(BatchedEncoderRoleBase[TextEncoderResult]):
             weight_manager=self.memory_manager,
         )
 
-    def _create_cuda_graph(
-        self, params: Mapping[str, Any]
-    ) -> EncoderCUDAGraphRunner:
-        # TextEncodingStage performs Python tokenization before model forwards.
-        # Hooks can opt into a tensor-only graph later; the default returns no key.
-        return EncoderCUDAGraphRunner(
-            enabled=bool(params.get("enable_cuda_graph", False)),
-            warmup_steps=int(params.get("cuda_graph_warmup_steps", 1)),
-            max_entries=int(params.get("cuda_graph_max_entries", 2)),
-        )
-
     @staticmethod
     def _decode_params(params: Mapping[str, Any]) -> Tuple[Any, Dict[str, Any]]:
         prompt = params.get("prompt", "")
         if isinstance(prompt, list):
             prompt = prompt[0] if prompt else ""
-        # sampling_params/input_extra_infos do not affect text embeddings.
-        return prompt, {}
+        # sampling_params/input_extra_infos do not affect text embeddings; keep
+        # explicit text-conditioning options (e.g. negative_prompt, max_length).
+        ignored = {"prompt", "sampling_params", "input_extra_infos"}
+        options = {
+            key: value
+            for key, value in params.items()
+            if key not in ignored and not str(key).startswith("_")
+        }
+        return prompt, options
 
     @staticmethod
     def _normalize_result(result: Any) -> TextEncoderResult:
@@ -90,7 +91,7 @@ class BatchedTextEncoderRole(BatchedEncoderRoleBase[TextEncoderResult]):
                 f"text hook must return TextEncoderResult, got {type(result)!r}"
             )
         result.tensors = {
-            name: value.detach().to("cpu").contiguous()
+            name: preserve_output_declaration(value, value.detach().contiguous())
             for name, value in result.tensors.items()
         }
         if not result.original_shapes:
@@ -104,18 +105,15 @@ class BatchedTextEncoderRole(BatchedEncoderRoleBase[TextEncoderResult]):
         flattened = {}
         for name, value in result.tensors.items():
             width = int(value.shape[-1]) if value.ndim else 1
-            flattened[name] = value.reshape(-1, width).contiguous()
+            flattened[name] = preserve_output_declaration(value, value.reshape(-1, width).contiguous())
         return flattened
 
+    @resource_program
     def _query_cached_result(
         self, meta: RequestMeta, cache_key: str
     ) -> TextEncoderResult | None:
-        cached = self._query_cached_tensor_bundle(
-            meta,
-            storage_name=_CACHE_STORAGE_NAME,
-            cache_key=cache_key,
-            device="cpu",
-        )
+        cached = yield from self._query_resident_tensor_bundle.steps(
+            self, meta, storage_name=_CACHE_STORAGE_NAME, cache_key=cache_key)
         if cached is None:
             return None
         tensors, manifest = cached
@@ -128,22 +126,20 @@ class BatchedTextEncoderRole(BatchedEncoderRoleBase[TextEncoderResult]):
             metadata=dict(manifest.get("metadata") or {}),
         )
 
+    _query_cached_result_async = _query_cached_result.asynchronous
+
+    @resource_program
     def _publish_cached_result(
         self, meta: RequestMeta, cache_key: str, result: TextEncoderResult
     ) -> TextEncoderResult:
         flattened = self._flatten_tensors(result)
         metadata = self._cache_json_value(result.metadata)
-        pooled, published = self._publish_cached_tensor_bundle(
-            meta,
-            storage_name=_CACHE_STORAGE_NAME,
-            cache_key=cache_key,
-            tensors=flattened,
-            manifest_fields={
+        pooled, published = yield from self._publish_resident_tensor_bundle.steps(
+            self, meta, storage_name=_CACHE_STORAGE_NAME, cache_key=cache_key,
+            tensors=flattened, manifest_fields={
                 "original_shapes": result.original_shapes,
                 "metadata": metadata if isinstance(metadata, dict) else {},
-            },
-            device="cpu",
-        )
+            })
         if not published:
             logger.warning("text encoder cache publish failed key=%s", cache_key)
         return TextEncoderResult(
@@ -152,6 +148,9 @@ class BatchedTextEncoderRole(BatchedEncoderRoleBase[TextEncoderResult]):
             metadata=result.metadata,
         )
 
+    _publish_cached_result_async = _publish_cached_result.asynchronous
+
+    @resource_program
     def _wrap_result(
         self,
         meta: RequestMeta,
@@ -161,19 +160,7 @@ class BatchedTextEncoderRole(BatchedEncoderRoleBase[TextEncoderResult]):
     ) -> Dict[str, Any]:
         values = self._flatten_tensors(result)
         if not pool_backed:
-            published = {}
-            for name, value in values.items():
-                shared = self.memory_manager.create_output(
-                    name,
-                    req_id=meta.gc_id,
-                    session_id=meta.session_id,
-                    shape=tuple(value.shape),
-                    dtype=value.dtype,
-                    device="cpu",
-                )
-                shared.copy_(value)
-                published[name] = shared
-            values = published
+            values = yield from self._publish_tensors.steps(self, meta, values)
         shapes = result.original_shapes or {
             name: list(value.shape) for name, value in values.items()
         }
@@ -186,9 +173,9 @@ class BatchedTextEncoderRole(BatchedEncoderRoleBase[TextEncoderResult]):
             },
             ensure_ascii=False,
         )
-        return self.memory_manager.wrap_output_for_return(
-            {"prompt_handle": handle, **values}
-        )
+        return ({"prompt_handle": handle, **values})
+
+    _wrap_result_async = _wrap_result.asynchronous
 
     async def encode_prompt(self, batch_or_meta, input_or_batch_rid=None):
         is_single = isinstance(batch_or_meta, RequestMeta)

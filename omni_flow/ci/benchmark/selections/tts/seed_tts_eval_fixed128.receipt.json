@@ -1,0 +1,13 @@
+{
+  "contract_version": 1,
+  "generator_sha256": "a3300316a1d9d3be7e9071319a54d4e2a8b48326522f6e99ae0088a9a5b551a0",
+  "language_counts": {
+    "en": 64,
+    "zh": 64
+  },
+  "sample_count": 128,
+  "selection_id": "seed-tts-eval-fixed128-v1",
+  "selection_sha256": "eb11e66392fe7f5f272dfbebe2ddc18942d037f98f61bc677eafe9a4b087c0bb",
+  "source_receipt_sha256": "43f3f143407d53f0c0d06f96226016bb09d31c2aadfc8f2c18dea5c8d3e8ec2c",
+  "source_revision": "752f4297f090c46bb1a55a1f7439e5944ddefe8d"
+}

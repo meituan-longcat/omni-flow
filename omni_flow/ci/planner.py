@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Iterable
 
 from .manifest import (
@@ -49,6 +49,7 @@ class RunInstance:
     # Baseline eligibility is a coverage decision, not a property inferred
     # from case_type.  Planned candidate runs still execute and emit raw
     # evidence, but cannot compare, capture, or update authoritative state.
+    output_evidence_metrics: dict[str, str] = field(default_factory=dict)
     accuracy_baseline_eligible: bool = False
     accuracy_baseline_exclusion_reason: str | None = None
     performance_baseline_eligible: bool = False
@@ -154,6 +155,7 @@ def _instances_for_run(
             output_shapes={
                 modality: tuple(shape) for modality, shape in run.output_shapes.items()
             },
+            output_evidence_metrics=dict(run.output_evidence_metrics),
             case_type=run.case_type,
             synthetic=run.synthetic,
             accuracy_baseline_eligible=accuracy_eligibility[0],

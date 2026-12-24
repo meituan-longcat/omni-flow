@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from omni_flow.control_flow.graph.graph_parser import extract_role_flags_multi
+from omni_flow.control_flow.sdk.graph import extract_role_flags_multi
 from omni_flow.deploy.launch.kv_barrier_planner import (
     plan_kv_sync_expected_by_role,
 )

@@ -1,0 +1,127 @@
+{
+  "baseline_key": "bagel_pipeline--gpu--local--performance--image_understanding_quality--mmmu_scored_subset",
+  "dimensions": {
+    "datasets": {
+      "mmmu": {
+        "checksum": null,
+        "content_files": {},
+        "limit": 64,
+        "receipt": ".omni-flow-source-receipt.json",
+        "revision": "98e6ac0cb9b7b2cd2c991b85a50762edc4aedc68",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/mllminfer-hub/omni-flow/benchmark/MMMU"
+      }
+    },
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.9",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "bagel_pipeline",
+    "model_revision": "BAGEL-7B-MoT-cfg-02fad113d9a2f392",
+    "platform": "gpu",
+    "run_ids": [
+      "mmmu_scored_subset"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 8,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "image_understanding_quality",
+    "timing_identity": {
+      "mmmu_scored_subset": "rust-client-send-to-drain-v1"
+    },
+    "topology": "local",
+    "variant": "local",
+    "workload_profile": "release"
+  },
+  "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+  "kind": "performance",
+  "metadata": {
+    "hardware": [
+      {
+        "attributes": {
+          "accelerator_count": "2",
+          "accelerator_model": "NVIDIA H20-3e",
+          "accelerator_type": "gpu",
+          "cuda_version": "12.9",
+          "device_ids": "0,1",
+          "driver_version": "550.127.08",
+          "machine_id": "local-h20",
+          "pd": "supported",
+          "pool": "multimodal"
+        },
+        "host": "127.0.0.1",
+        "node": "service"
+      }
+    ],
+    "run_id": "mmmu_scored_subset",
+    "run_instance_ids": [
+      "image_understanding_quality.mmmu_scored_subset.001"
+    ]
+  },
+  "metric_policies": {},
+  "metrics": {
+    "output_throughput_tokens_s": {
+      "count": 1,
+      "max": 17.879399253373716,
+      "mean": 17.879399253373716,
+      "min": 17.879399253373716,
+      "p50": 17.879399253373716,
+      "p95": 17.879399253373716,
+      "p99": 17.879399253373716,
+      "value": 17.879399253373716
+    },
+    "request_duration_ms": {
+      "count": 1431,
+      "max": 2793.396631,
+      "mean": 503.3604167805731,
+      "min": 156.602992,
+      "p50": 532.522553,
+      "p95": 827.796317,
+      "p99": 1219.441064,
+      "unit": "ms"
+    },
+    "request_throughput_rps": {
+      "count": 1,
+      "max": 7.94085050638665,
+      "mean": 7.94085050638665,
+      "min": 7.94085050638665,
+      "p50": 7.94085050638665,
+      "p95": 7.94085050638665,
+      "p99": 7.94085050638665,
+      "value": 7.94085050638665
+    },
+    "tpot_ms": {
+      "avg": 83.68581621243885,
+      "count": 1431,
+      "max": 2228.111,
+      "min": 21.281,
+      "p50": 47.721,
+      "p95": 292.58500000000004,
+      "p99": 325.9612,
+      "unit": "ms/token"
+    },
+    "ttft_ms": {
+      "avg": 396.83345283018866,
+      "count": 1431,
+      "max": 2013.701,
+      "min": 92.865,
+      "p50": 286.152,
+      "p95": 724.4884999999999,
+      "p99": 970.2423000000051,
+      "unit": "ms"
+    }
+  },
+  "schema_version": "2.0"
+}

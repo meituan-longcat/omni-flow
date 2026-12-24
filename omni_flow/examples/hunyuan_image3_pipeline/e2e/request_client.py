@@ -1,30 +1,42 @@
 #!/usr/bin/env python3
-"""Strict native client for HunyuanImage-3 generation/edit requests."""
+"""Strict OpenAI Chat client for HunyuanImage-3 generation/edit requests."""
 
 from __future__ import annotations
+
+
+import sys
+from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
 import argparse
 import json
 import os
 import shutil
-import sys
-import time
-import urllib.request
-from pathlib import Path
 from typing import Any
 
 try:
     from omni_flow.compute_flow.entry.stream_protocol import (
         parse_frame,
-        validate_frames,
+    )
+    from omni_flow.examples.tools.openai_chat_client import (
+        graph_envelope_to_chat,
+        iter_native_frames,
     )
 except ModuleNotFoundError:
     repository_root = Path(__file__).resolve().parents[4]
     sys.path.insert(0, str(repository_root))
     from omni_flow.compute_flow.entry.stream_protocol import (  # type: ignore[no-redef]
         parse_frame,
-        validate_frames,
     )
+    from omni_flow.examples.tools.openai_chat_client import (  # type: ignore[no-redef]
+        graph_envelope_to_chat,
+        iter_native_frames,
+    )
+
+
+from omni_flow.utils.client.sync_http import open_response
 
 
 def atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
@@ -76,6 +88,20 @@ def validate_image(path: Path) -> dict[str, int]:
     return {"media_bytes": size, "width": width, "height": height}
 
 
+def chat_payload(payload: dict[str, Any], url: str) -> dict[str, Any]:
+    # These are public protocol modes, not runtime optimization switches.
+    # Discovery's first model is the understanding endpoint, so it cannot
+    # select a generation/edit mode on behalf of the caller.
+    params = payload.get("input_params") or {}
+    task = params.get("task", "understand")
+    models = {"understand": "hunyuan-image3-understand",
+              "generate": "hunyuan-image3-generate",
+              "auto_split": "hunyuan-image3-auto"}
+    if task not in models:
+        raise ValueError(f"unsupported HunyuanImage-3 request task: {task!r}")
+    return graph_envelope_to_chat(payload, url, model=models[task])
+
+
 def send(
     *,
     url: str,
@@ -83,37 +109,31 @@ def send(
     expect_image: bool,
     output_image: Path | None,
 ) -> dict[str, Any]:
-    request = urllib.request.Request(
-        url,
-        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-    )
-    started = time.perf_counter()
+    request = (url, chat_payload(payload, url))
     frames: list[dict[str, Any]] = []
     first_wait_ms: float | None = None
-    with urllib.request.urlopen(request) as response:
-        for line_number, raw in enumerate(response, start=1):
+    with open_response(*request) as response:
+        for line_number, raw in enumerate(iter_native_frames(response), start=1):
             line = raw.decode("utf-8", errors="strict").rstrip("\r\n")
             print(line, flush=True)
             if not line.strip():
                 continue
             value = parse_frame(line, line_number=line_number)
             if value["kind"] == "wait" and first_wait_ms is None:
-                first_wait_ms = (time.perf_counter() - started) * 1000
+                first_wait_ms = response.first_output_ms
             frames.append(value)
 
-    elapsed_ms = (time.perf_counter() - started) * 1000
-    validate_frames(frames)
-    finishes = [frame for frame in frames if frame["kind"] == "finish"]
+    elapsed_ms = response.elapsed_ms
     report: dict[str, Any] = {
         "schema_version": "1.0",
         "passed": True,
         "frame_count": len(frames),
         "e2e_ms": elapsed_ms,
-        "ttft_ms": first_wait_ms if first_wait_ms is not None else elapsed_ms,
+        "ttft_ms": first_wait_ms,
     }
     if expect_image:
-        raw_path = find_image_path(finishes[0].get("data"))
+        raw_path = next((path for frame in reversed(frames)
+                         if (path := find_image_path(frame.get("data")))), None)
         if not raw_path:
             raise RuntimeError("generation finished without an image path")
         source = Path(raw_path).expanduser().resolve(strict=True)
@@ -130,12 +150,34 @@ def send(
     return report
 
 
+def evaluate_exported(row, path, exported):
+    from omni_flow.utils.client import batch as native_client
+    frames = native_client.native_frames(row, path)
+    report = dict(schema_version="1.0", passed=True, frame_count=len(frames),
+                  e2e_ms=(row["drained_ns"]-row["start_ns"])/1e6)
+    if exported["expect_image"]:
+        raw_path = next((candidate for frame in reversed(frames)
+                         if (candidate := find_image_path(frame.get("data")))), None)
+        if not raw_path:
+            raise ValueError("generation finished without an image path")
+        source = Path(raw_path).expanduser().resolve(strict=True)
+        destination = Path(exported["output_media"]).expanduser().absolute() if exported["output_media"] else source
+        if destination != source:
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, destination)
+        report.update(validate_image(destination))
+        report.update(media_kind="image", source_media=str(source), output_media=str(destination))
+    if exported["result_json"]:
+        atomic_write_json(Path(exported["result_json"]), report)
+    return dict(report, ok=True, error="")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--url",
         default=os.environ.get(
-            "OMNI_CI_SERVICE_ENDPOINT", "http://127.0.0.1:8181/request"
+            "OMNI_CI_SERVICE_ENDPOINT", "http://127.0.0.1:8181/v1/chat/completions"
         ),
     )
     parser.add_argument(
@@ -145,6 +187,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--expect-image", action="store_true")
     parser.add_argument("--output-image", type=Path)
     parser.add_argument("--result-json", type=Path)
+    parser.add_argument("--export-plan", type=Path)
     args = parser.parse_args(argv)
     report: dict[str, Any]
     try:
@@ -154,6 +197,13 @@ def main(argv: list[str] | None = None) -> int:
             else Path(args.payload).read_text(encoding="utf-8")
         )
         payload = json.loads(payload_text)
+        if args.export_plan:
+            atomic_write_json(args.export_plan, dict(export_contract="wire-request-v1", url=args.url,
+                payload=chat_payload(payload, args.url), framing="sse", expect_image=args.expect_image,
+                output_json_pointers=["/choices/0/delta/content/0/image_url/url"] if args.expect_image else ["/choices/0/delta/content"],
+                output_media=str(args.output_image) if args.output_image else None,
+                result_json=str(args.result_json) if args.result_json else None))
+            return 0
         report = send(
             url=args.url,
             payload=payload,

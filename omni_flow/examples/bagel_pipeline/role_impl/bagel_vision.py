@@ -15,7 +15,9 @@ from torch import nn
 
 from transformers.activations import ACT2FN
 from transformers.configuration_utils import PretrainedConfig
-from flash_attn import flash_attn_varlen_func
+from omni_flow.compute_flow.ops.attention import (
+    varlen_attention_fwd as flash_attn_varlen_func,
+)
 
 
 class SiglipVisionConfig(PretrainedConfig):
@@ -210,6 +212,62 @@ class SiglipFlashAttention2(nn.Module):
         self.k_proj = nn.Linear(self.embed_dim, self.embed_dim)
         self.v_proj = nn.Linear(self.embed_dim, self.embed_dim)
         self.out_proj = nn.Linear(self.embed_dim, self.embed_dim)
+        self.register_buffer("_qkv_weight", None, persistent=False)
+        self.register_buffer("_qkv_bias", None, persistent=False)
+
+    def fuse_qkv(self) -> None:
+        if self.q_proj is None or self.k_proj is None or self.v_proj is None:
+            return
+        if self.q_proj.weight.device.type == "meta":
+            return
+        with torch.no_grad():
+            qkv_weight = torch.cat(
+                (
+                    self.q_proj.weight.detach(),
+                    self.k_proj.weight.detach(),
+                    self.v_proj.weight.detach(),
+                ),
+                dim=0,
+            ).contiguous()
+            if (
+                self.q_proj.bias is not None
+                and self.k_proj.bias is not None
+                and self.v_proj.bias is not None
+            ):
+                qkv_bias = torch.cat(
+                    (
+                        self.q_proj.bias.detach(),
+                        self.k_proj.bias.detach(),
+                        self.v_proj.bias.detach(),
+                    ),
+                    dim=0,
+                ).contiguous()
+            else:
+                qkv_bias = None
+        self._qkv_weight = qkv_weight
+        self._qkv_bias = qkv_bias
+
+    def _load_from_state_dict(
+        self,
+        state_dict,
+        prefix,
+        local_metadata,
+        strict,
+        missing_keys,
+        unexpected_keys,
+        error_msgs,
+    ):
+        self._qkv_weight = None
+        self._qkv_bias = None
+        super()._load_from_state_dict(
+            state_dict,
+            prefix,
+            local_metadata,
+            strict,
+            missing_keys,
+            unexpected_keys,
+            error_msgs,
+        )
 
     def forward(
         self,
@@ -225,13 +283,22 @@ class SiglipFlashAttention2(nn.Module):
 
         total_q_len, _ = hidden_states.size()
 
-        query_states = self.q_proj(hidden_states)
-        key_states = self.k_proj(hidden_states)
-        value_states = self.v_proj(hidden_states)
+        if self._qkv_weight is not None:
+            qkv = torch.nn.functional.linear(
+                hidden_states, self._qkv_weight, self._qkv_bias
+            )
+            qkv = qkv.view(total_q_len, 3, self.num_heads, self.head_dim)
+            query_states = qkv[:, 0]
+            key_states = qkv[:, 1]
+            value_states = qkv[:, 2]
+        else:
+            query_states = self.q_proj(hidden_states)
+            key_states = self.k_proj(hidden_states)
+            value_states = self.v_proj(hidden_states)
 
-        query_states = query_states.view(total_q_len, self.num_heads, self.head_dim)
-        key_states = key_states.view(total_q_len, self.num_heads, self.head_dim)
-        value_states = value_states.view(total_q_len, self.num_heads, self.head_dim)
+            query_states = query_states.view(total_q_len, self.num_heads, self.head_dim)
+            key_states = key_states.view(total_q_len, self.num_heads, self.head_dim)
+            value_states = value_states.view(total_q_len, self.num_heads, self.head_dim)
 
         if self.config.rope:
             qh, qw = query_states[:, :, :self.head_dim // 2], query_states[:, :, self.head_dim // 2:]
@@ -394,6 +461,11 @@ class SiglipVisionModel(nn.Module):
 
     def get_input_embeddings(self) -> nn.Module:
         return self.vision_model.embeddings.patch_embedding
+
+    def finalize_weights(self) -> "SiglipVisionModel":
+        for layer in self.vision_model.encoder.layers:
+            layer.self_attn.fuse_qkv()
+        return self
 
     def forward(
         self,

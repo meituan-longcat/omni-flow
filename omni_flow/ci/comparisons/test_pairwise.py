@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import hashlib
-import io
+import base64
+import re
 import json
 import wave
 from pathlib import Path
@@ -16,8 +17,7 @@ from omni_flow.ci.comparisons.artifacts import (
     capture_artifact_manifest,
     write_retained_case_manifest,
 )
-from omni_flow.ci.evaluators import _judge_request, _omniflow_asr
-from omni_flow.ci.protocol import NDJSONResponse, StreamFrame
+from omni_flow.ci.evaluators import _judge_request_spec, _judge_response_text
 from omni_flow.ci.comparisons.pairwise import (
     _aggregate,
     _parse_decision,
@@ -26,7 +26,40 @@ from omni_flow.ci.comparisons.pairwise import (
     load_pairwise_prompt,
     run_pairwise_judge,
 )
-from omni_flow.examples.benchmark import run_deferred_judges
+from omni_flow.ci import run_deferred_judges
+
+
+def _mock_native(monkeypatch, *, judge=None, audio=None):
+    """Stub one completed native batch while retaining pure scoring assertions."""
+    invocations=[]
+    def run(groups,warmup,**options):
+        assert not warmup
+        invocations.append(dict(options,groups=groups))
+        rows=[]
+        for group in groups:
+            for request in group:
+                index=len(rows);body=request["body"]
+                if request["headers"].get("content-type",request["headers"].get("Content-Type","")).startswith("multipart/"):
+                    filename=re.search(rb'filename="([^"]+)"',body).group(1).decode()
+                    text=audio(None,Path(filename))
+                    value={"text":text}
+                else:
+                    text=judge(None,json.loads(body)["messages"])
+                    value={"choices":[{"message":{"content":text}}]}
+                start=1_000_000+index*10_000
+                rows.append(dict(id=f"requests-{index}",lane=0,start_ns=start,headers_ns=start+10,
+                    terminal_ns=start+1000,drained_ns=start+1000,status=200,error=None,
+                    events=[dict(observed_ns=start+1000,data_base64=base64.b64encode(json.dumps(value).encode()).decode())]))
+        return dict(requests=rows,warmup=[],passed=True,timing_identity="rust-client-send-to-drain-v1",
+            clock="CLOCK_MONOTONIC/client-host/ns",arrival_schedule="bounded-ordered-sequences-v1",client_sha256="fixture",
+            raw_events_file="fixture-events.json",errors=[],not_started_request_count=0,
+            measured_started_ns=rows[0]["start_ns"],measured_drained_ns=rows[-1]["drained_ns"])
+    monkeypatch.setattr("omni_flow.ci.comparisons.pairwise.run_sequences",run)
+    return invocations
+
+
+def _mock_judge(monkeypatch,reply):return _mock_native(monkeypatch,judge=reply)
+def _mock_audio(monkeypatch,reply):return _mock_native(monkeypatch,audio=reply)
 
 
 def _sha256(path: Path) -> str:
@@ -129,10 +162,7 @@ def test_vision_pairwise_reverses_order_and_reports_candidate_win(
             '{"decision":"A","reason":"green is better"}',
         )
     )
-    monkeypatch.setattr(
-        "omni_flow.ci.comparisons.pairwise._judge_request",
-        lambda spec, messages: next(responses),
-    )
+    _mock_judge(monkeypatch, lambda spec, messages: next(responses))
     summary = tmp_path / "summary.json"
     summary.write_text('{"verdict":"passed"}', encoding="utf-8")
     output = tmp_path / "report.json"
@@ -182,10 +212,7 @@ def test_pairwise_compares_declared_prefix_of_larger_measured_batch(
             '{"decision":"A","reason":"green is better"}',
         )
     )
-    monkeypatch.setattr(
-        "omni_flow.ci.comparisons.pairwise._judge_request",
-        lambda spec, messages: next(responses),
-    )
+    _mock_judge(monkeypatch, lambda spec, messages: next(responses))
 
     output = tmp_path / "prefix-report.json"
     report = run_pairwise_judge(
@@ -211,6 +238,11 @@ def test_pairwise_compares_declared_prefix_of_larger_measured_batch(
     assert sample["forward"]["request"]
     rendered_prompt = sample["forward"]["request"]["prompt"]
     assert "make it green" in rendered_prompt
+    # A speech transcript can differ from the generation instructions. Vision
+    # comparisons need both, in both A/B orders, from the immutable manifest.
+    for order in ("forward", "reverse"):
+        assert "generation prompt for sample-001" in sample[order]["request"]["prompt"]
+        assert "make it green" in sample[order]["request"]["prompt"]
     assert "{reference}" not in rendered_prompt
     assert '"A==B"' in rendered_prompt
     assert sample["forward"]["response"].startswith("{")
@@ -240,12 +272,9 @@ def test_asr_pairwise_byte_identical_audio_is_deterministically_equal(
     def unexpected_transcription(*_args, **_kwargs):
         raise AssertionError("byte-identical audio must not be retranscribed")
 
-    monkeypatch.setattr(
-        "omni_flow.ci.comparisons.pairwise._omniflow_asr",
-        unexpected_transcription,
-    )
+    _mock_audio(monkeypatch, unexpected_transcription)
     report = run_pairwise_judge(
-        spec=_spec("asr_pairwise_judge", count=1, protocol="omniflow"),
+        spec=_spec("asr_pairwise_judge", count=1, protocol="openai_audio"),
         baseline_manifest=baseline,
         candidate_manifest=candidate,
         output_path=tmp_path / "identical-audio-report.json",
@@ -284,7 +313,7 @@ def test_asr_pairwise_rejects_candidate_prompt_mismatch(tmp_path):
 
     with pytest.raises(ValueError, match="different immutable generation prompts"):
         run_pairwise_judge(
-            spec=_spec("asr_pairwise_judge", count=1, protocol="omniflow"),
+            spec=_spec("asr_pairwise_judge", count=1, protocol="openai_audio"),
             baseline_manifest=baseline,
             candidate_manifest=candidate,
             output_path=tmp_path / "mismatched-audio-prompt-report.json",
@@ -306,10 +335,7 @@ def test_vision_pairwise_byte_identical_artifacts_are_deterministically_equal(
         modality="image",
         samples=[("sample-001", image, "make it green")],
     )
-    monkeypatch.setattr(
-        "omni_flow.ci.comparisons.pairwise._judge_request",
-        lambda _spec, _messages: pytest.fail("identical media must not call judge"),
-    )
+    _mock_judge(monkeypatch, lambda _spec, _messages: pytest.fail("identical media must not call judge"))
 
     report = run_pairwise_judge(
         spec=_spec("vision_pairwise_judge"),
@@ -351,10 +377,7 @@ def test_pairwise_quick_profile_matches_release_baseline_prefix(tmp_path, monkey
             for index, image in enumerate(images[:2])
         ],
     )
-    monkeypatch.setattr(
-        "omni_flow.ci.comparisons.pairwise._judge_request",
-        lambda _spec, _messages: pytest.fail("identical media must not call judge"),
-    )
+    _mock_judge(monkeypatch, lambda _spec, _messages: pytest.fail("identical media must not call judge"))
 
     report = run_pairwise_judge(
         spec=_spec("vision_pairwise_judge", count=2),
@@ -419,10 +442,7 @@ def test_deferred_runner_executes_retained_vision_pairwise_contract(
         encoding="utf-8",
     )
     responses = iter(("B", "A"))
-    monkeypatch.setattr(
-        "omni_flow.ci.comparisons.pairwise._judge_request",
-        lambda _spec, _messages: next(responses),
-    )
+    _mock_judge(monkeypatch, lambda _spec, _messages: next(responses))
     output = tmp_path / "judge-summary.json"
 
     report = run_deferred_judges.run(
@@ -496,10 +516,7 @@ def test_deferred_runner_does_not_block_on_report_only_pairwise_failure(
         encoding="utf-8",
     )
     responses = iter(("A", "B"))
-    monkeypatch.setattr(
-        "omni_flow.ci.comparisons.pairwise._judge_request",
-        lambda _spec, _messages: next(responses),
-    )
+    _mock_judge(monkeypatch, lambda _spec, _messages: next(responses))
 
     report = run_deferred_judges.run(
         SimpleNamespace(
@@ -678,7 +695,7 @@ def test_asr_pairwise_transcribes_each_artifact_once_and_allows_equal(
         calls.append(path.name)
         return "hello world"
 
-    monkeypatch.setattr("omni_flow.ci.comparisons.pairwise._openai_audio", transcribe)
+    _mock_audio(monkeypatch, transcribe)
     report = run_pairwise_judge(
         spec=_spec("asr_pairwise_judge", protocol="openai_audio"),
         baseline_manifest=baseline,
@@ -722,10 +739,7 @@ def test_asr_pairwise_cer_ignores_punctuation_only_differences(tmp_path, monkeyp
         "baseline-punctuation.wav": "你好，世界。",
         "candidate-punctuation.wav": "你好。世界，",
     }
-    monkeypatch.setattr(
-        "omni_flow.ci.comparisons.pairwise._openai_audio",
-        lambda _spec, path: transcripts[path.name],
-    )
+    _mock_audio(monkeypatch, lambda _spec, path: transcripts[path.name])
     spec = _spec("asr_pairwise_judge", protocol="openai_audio").model_copy(
         update={"metric": "cer"}
     )
@@ -766,12 +780,13 @@ def test_asr_pairwise_processes_32_samples_in_both_orders(tmp_path, monkeypatch)
         tmp_path / "test-32", modality="audio", samples=candidate_samples
     )
     calls = []
-
     def transcribe(spec, path):
         calls.append(path.name)
         return "hello world"
 
-    monkeypatch.setattr("omni_flow.ci.comparisons.pairwise._openai_audio", transcribe)
+    invocations=_mock_audio(monkeypatch, transcribe)
+    pass  # Native concurrency is asserted from the immutable batch plan.
+    monkeypatch.setenv("OMNI_CI_MEDIA_JUDGE_MAX_WORKERS", "1")
     report = run_pairwise_judge(
         spec=_spec("asr_pairwise_judge", count=32, protocol="openai_audio"),
         baseline_manifest=baseline,
@@ -788,6 +803,9 @@ def test_asr_pairwise_processes_32_samples_in_both_orders(tmp_path, monkeypatch)
         "inconsistent": 0,
     }
     assert len(calls) == 64
+    assert [call["concurrency"] for call in invocations] == [1]
+    assert len(invocations[0]["groups"])==32
+    assert all(len(group)==2 for group in invocations[0]["groups"])
     assert report["first_position_selection_rate"] == 0.5
     assert report["position_bias"] == 0.0
 
@@ -1205,6 +1223,53 @@ def test_write_retained_case_manifest_keeps_prompt_and_reference_separate(tmp_pa
     assert sample["reference_source"].endswith("request-000004/reference.txt")
 
 
+def test_write_retained_case_manifest_preserves_catalog_identity_and_language(tmp_path):
+    run_root = tmp_path / "run"
+    case_dir = run_root / "cases/model/suite/case"
+    request_dir = case_dir / "service_outputs/request-000000"
+    request_dir.mkdir(parents=True)
+    source = request_dir / "reply.wav"
+    source.write_bytes(b"audio-payload")
+    (request_dir / "prompt.txt").write_text("hello\n", encoding="utf-8")
+    (request_dir / "reference.txt").write_text("hello\n", encoding="utf-8")
+    (request_dir / "metadata.json").write_text(
+        json.dumps(
+            {
+                "sample_id": "fleurs-en_us-example",
+                "language": "en",
+                "speaker_id": "speaker-7",
+                "source_sha256": "a" * 64,
+            }
+        ),
+        encoding="utf-8",
+    )
+    canonical = case_dir / "outputs/audio/reply.wav"
+    canonical.parent.mkdir(parents=True)
+    canonical.write_bytes(source.read_bytes())
+
+    manifest_path = write_retained_case_manifest(
+        case_dir=case_dir,
+        run_root=run_root,
+        modality="audio",
+        records=[
+            {
+                "path": canonical.relative_to(run_root).as_posix(),
+                "sha256": _sha256(canonical),
+                "source_path": source.relative_to(run_root).as_posix(),
+                "phase": "measured",
+            }
+        ],
+        source_run_id="candidate-audio",
+        measured_only=True,
+    )
+
+    sample = json.loads(manifest_path.read_text())["samples"][0]
+    assert sample["sample_id"] == "fleurs-en_us-example"
+    assert sample["language"] == "en"
+    assert sample["speaker_id"] == "speaker-7"
+    assert sample["metadata"]["source_sha256"] == "a" * 64
+
+
 def test_write_retained_case_manifest_rejects_warmup_media(tmp_path):
     run_root = tmp_path / "run"
     case_dir = run_root / "case"
@@ -1229,93 +1294,16 @@ def test_write_retained_case_manifest_rejects_warmup_media(tmp_path):
         )
 
 
-def test_openai_judge_explicitly_disables_streaming(monkeypatch):
-    observed = {}
-
-    class Response(io.BytesIO):
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *_args):
-            self.close()
-
-    def urlopen(request, timeout):
-        observed["payload"] = json.loads(request.data)
-        observed["timeout"] = timeout
-        return Response(b'{"choices":[{"message":{"content":"A"}}]}')
-
-    monkeypatch.setattr("omni_flow.ci.evaluators.urllib.request.urlopen", urlopen)
-    spec = _spec("vision_pairwise_judge", protocol="openai_chat")
-
-    assert _judge_request(spec, [{"role": "user", "content": "choose"}]) == "A"
-    assert observed["payload"]["stream"] is False
-    assert observed["timeout"] == spec.timeout_s
+def test_openai_judge_prepares_nonstreaming_json_and_pure_response_text():
+    spec=_spec("vision_pairwise_judge",protocol="openai_chat")
+    request=_judge_request_spec(spec,[{"role":"user","content":"choose"}])
+    assert json.loads(request["body"])["stream"] is False
+    assert request["framing"]=="json" and request["terminal"] is None
+    assert _judge_response_text({"choices":[{"message":{"content":"A"}}]})=="A"
 
 
-def test_omniflow_judge_protocol_wraps_graph_requests(tmp_path, monkeypatch):
-    observed = []
-
-    class Client:
-        def post(self, endpoint, payload, timeout_s):
-            observed.append((endpoint, payload, timeout_s))
-            frames = [
-                StreamFrame(
-                    0,
-                    "wait",
-                    {"output_text": "A"},
-                    1.0,
-                    {"kind": "wait", "data": {"output_text": "A"}},
-                ),
-                StreamFrame(
-                    1,
-                    "finish",
-                    {"full_output_text": "A"},
-                    2.0,
-                    {"kind": "finish", "data": {"full_output_text": "A"}},
-                ),
-            ]
-            return NDJSONResponse(200, "application/x-ndjson", 2.0, frames, [])
-
-    monkeypatch.setattr("omni_flow.ci.evaluators.NDJSONClient", Client)
-    spec = _spec("vision_pairwise_judge", protocol="omniflow")
-    text = _judge_request(
-        spec,
-        [
-            {
-                "role": "user",
-                "content": [
-                    {"type": "text", "text": "choose"},
-                ],
-            }
-        ],
-    )
-    assert text == "A"
-    payload = observed[0][1]
-    assert payload["name"] == "send_request"
-    assert payload["input_params"]["input_request"]["messages"][0]["role"] == "user"
-    assert (
-        payload["input_params"]["input_request"]["sampling_params"]["temperature"]
-        == 0.0
-    )
-
-    audio = tmp_path / "audio.wav"
-    with wave.open(str(audio), "wb") as stream:
-        stream.setnchannels(1)
-        stream.setsampwidth(2)
-        stream.setframerate(16000)
-        stream.writeframes(b"\x01\x00" * 16)
-    asr_prompt = load_pairwise_prompt(kind="asr_pairwise_judge")
-    asr_spec = _spec("asr_pairwise_judge", protocol="omniflow").model_copy(
-        update={"prompt": asr_prompt.prompt}
-    )
-    transcript = _omniflow_asr(asr_spec, audio)
-    assert transcript == "A"
-    audio_payload = observed[1][1]
-    assert audio_payload["input_params"]["input_request"]["prompt"]
-    assert audio_payload["input_params"]["input_request"]["input_extra_infos"][
-        "judge_prompt"
-    ]
-    audio_url = audio_payload["input_params"]["input_request"]["messages"][0][
-        "content"
-    ][0]["audio_url"]["url"]
-    assert audio_url == audio.resolve().as_uri()
+def test_judge_specs_reject_non_openai_protocols():
+    with pytest.raises(ValueError, match="openai_chat.*openai_audio"):
+        _spec("vision_pairwise_judge", protocol="omniflow")
+    with pytest.raises(ValueError, match="openai_chat.*openai_audio"):
+        _spec("asr_pairwise_judge", protocol="ndjson")

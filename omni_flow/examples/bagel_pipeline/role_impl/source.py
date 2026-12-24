@@ -83,14 +83,82 @@ def load_bagel_vae_weights(model, model_path: str) -> None:
     load_ae_weights(model, str(Path(model_path, "ae.safetensors")))
 
 
-def prepare_bagel_vae(model, *, device: torch.device, dtype: torch.dtype) -> None:
+def normalize_vae_memory_format(
+    memory_format: str | torch.memory_format | None,
+) -> torch.memory_format:
+    if memory_format is None:
+        return torch.contiguous_format
+    if isinstance(memory_format, torch.memory_format):
+        if memory_format not in (torch.contiguous_format, torch.channels_last):
+            raise ValueError(f"unsupported BAGEL VAE memory_format: {memory_format!r}")
+        return memory_format
+    name = str(memory_format).strip().lower()
+    if name in {"contiguous", "nchw", "default", ""}:
+        return torch.contiguous_format
+    if name in {"channels_last", "nhwc"}:
+        return torch.channels_last
+    raise ValueError(
+        "BAGEL vae_memory_format must be 'contiguous' or 'channels_last', "
+        f"got {memory_format!r}"
+    )
+
+
+def apply_bagel_vae_memory_format(
+    module: torch.nn.Module,
+    memory_format: str | torch.memory_format | None,
+    *,
+    allow_shared_rebind: bool = False,
+) -> bool:
+    fmt = normalize_vae_memory_format(memory_format)
+    if fmt != torch.channels_last:
+        return False
+    has_shared = any(
+        getattr(sub, "_omni_shared_storage", False) for sub in module.modules()
+    )
+    if not has_shared:
+        torch.nn.utils.convert_conv2d_weight_memory_format(module, torch.channels_last)
+        return any(
+            isinstance(sub, torch.nn.Conv2d)
+            and sub.weight.is_contiguous(memory_format=torch.channels_last)
+            for sub in module.modules()
+        )
+    if not allow_shared_rebind:
+        return False
+    converted = 0
+    for sub in module.modules():
+        if not isinstance(sub, torch.nn.Conv2d):
+            continue
+        weight = sub.weight
+        if weight is None or weight.device.type == "meta":
+            continue
+        if weight.is_contiguous(memory_format=torch.channels_last):
+            converted += 1
+            continue
+        private_nhwc = weight.detach().contiguous(memory_format=torch.channels_last)
+        sub._parameters["weight"] = torch.nn.Parameter(
+            private_nhwc, requires_grad=False
+        )
+        converted += 1
+    return converted > 0
+
+
+def prepare_bagel_vae(
+    model,
+    *,
+    device: torch.device,
+    dtype: torch.dtype,
+    memory_format: str | torch.memory_format | None = None,
+) -> None:
     model.to(device=device, dtype=dtype).eval().requires_grad_(False)
+    apply_bagel_vae_memory_format(model, memory_format)
 
 
 __all__ = [
+    "apply_bagel_vae_memory_format",
     "bagel_configs",
     "bagel_vae_config",
     "build_bagel_vae",
     "load_bagel_vae_weights",
+    "normalize_vae_memory_format",
     "prepare_bagel_vae",
 ]

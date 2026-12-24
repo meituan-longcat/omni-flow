@@ -20,10 +20,27 @@ from .stream_protocol import (
     validate_frame,
     validate_frames,
 )
-from .terminal import GraphHttpTerminalPolicy
 
 
 def __getattr__(name: str) -> Any:
+    if name == "GraphHttpTerminalPolicy":
+        from .terminal import GraphHttpTerminalPolicy
+
+        return GraphHttpTerminalPolicy
+    if name in {"AsrEntry", "build_asr_output_protocols"}:
+        from .asr import AsrEntry, build_asr_output_protocols
+
+        return {
+            "AsrEntry": AsrEntry,
+            "build_asr_output_protocols": build_asr_output_protocols,
+        }[name]
+    if name in {"StreamingVideoEntry", "VideoEntry"}:
+        from .video_entry import StreamingVideoEntry, VideoEntry
+
+        return {
+            "StreamingVideoEntry": StreamingVideoEntry,
+            "VideoEntry": VideoEntry,
+        }[name]
     if name in {"EntryImpl", "TtsEntry"}:
         from .entry import EntryImpl, TtsEntry
 
@@ -31,12 +48,16 @@ def __getattr__(name: str) -> Any:
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 __all__ = [
+    "AsrEntry",
     "EntryImpl",
     "FRAME_KINDS",
     "GraphHttpTerminalPolicy",
     "StreamProtocolError",
+    "StreamingVideoEntry",
     "TimedTokenAccumulator",
     "TtsEntry",
+    "VideoEntry",
+    "build_asr_output_protocols",
     "canonical_output_token_ids",
     "output_token_delta_count",
     "parse_frame",

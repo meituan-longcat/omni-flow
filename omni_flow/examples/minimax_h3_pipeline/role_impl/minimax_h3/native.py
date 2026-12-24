@@ -7,6 +7,7 @@ the modular checkpoint so the generic loader can bind it without a remap.
 """
 
 from __future__ import annotations
+from omni_flow.compute_flow.utils.modeling.backend import tensor_parallel_context
 
 import math
 from dataclasses import dataclass
@@ -22,20 +23,20 @@ from omni_flow.compute_flow.utils.modeling.layers import (
     RowParallelLinear,
 )
 from omni_flow.compute_flow.utils.modeling.parallel import TensorParallelContext
-from omni_flow.compute_flow.diffusion_v2.backbone.protocol import (
+from omni_flow.compute_flow.diffusion.backbone.protocol import (
     BackboneForwardPlan,
     ForwardRowPlan,
 )
-from omni_flow.compute_flow.utils.modeling.cache_dit import (
+from omni_flow.compute_flow.diffusion.backends.torch.cache_dit_state import (
     TorchCacheDitState,
 )
-from omni_flow.compute_flow.diffusion_v2.parallel.sp import (
+from omni_flow.compute_flow.diffusion.parallel.sp import (
     SequenceParallelMode,
     gather_sequence_shards,
     normalize_sp_mode,
     sequence_parallel_attention,
 )
-from omni_flow.compute_flow.diffusion_v2.runtime.state import ArtifactValue
+from omni_flow.compute_flow.diffusion.runtime.state import ArtifactValue
 
 
 class H3NativeModelError(ValueError):
@@ -276,7 +277,7 @@ class H3Attention(nn.Module):
         sequence_parallel_mode: SequenceParallelMode | str = SequenceParallelMode.ALL_GATHER,
     ) -> None:
         super().__init__()
-        self.tp_context = tp_context or TensorParallelContext()
+        self.tp_context = tensor_parallel_context(tp_context)
         if config.num_attention_heads % self.tp_context.world_size:
             raise H3NativeModelError(
                 "attention heads must be divisible by tensor parallel size"
@@ -500,7 +501,7 @@ class H3SwiGLU(nn.Module):
         tp_context: TensorParallelContext | None = None,
     ) -> None:
         super().__init__()
-        self.tp_context = tp_context or TensorParallelContext()
+        self.tp_context = tensor_parallel_context(tp_context)
         if ffn_dim % self.tp_context.world_size:
             raise H3NativeModelError(
                 "FFN width must be divisible by tensor parallel size"
@@ -526,7 +527,7 @@ class H3FeedForward(nn.Module):
         tp_context: TensorParallelContext | None = None,
     ) -> None:
         super().__init__()
-        context = tp_context or TensorParallelContext()
+        context = tensor_parallel_context(tp_context)
         self.net = nn.ModuleList(
             [
                 H3SwiGLU(config.hidden_size, config.ffn_dim, context),
@@ -736,7 +737,7 @@ class MiniMaxH3NativeTransformer(nn.Module):
     ) -> None:
         super().__init__()
         self.config = config or H3NativeConfig()
-        self.tp_context = tp_context or TensorParallelContext()
+        self.tp_context = tensor_parallel_context(tp_context)
         self.sequence_parallel = bool(sequence_parallel)
         self.sequence_parallel_context = (
             sequence_parallel_context or TensorParallelContext()
@@ -1155,7 +1156,7 @@ def configure_h3_compile(
             "cannot diverge around collectives"
         )
     try:
-        from omni_flow.compute_flow.diffusion_v2.runtime.compile import (
+        from omni_flow.compute_flow.utils.compile import (
             RegionalCompiledModule,
         )
 

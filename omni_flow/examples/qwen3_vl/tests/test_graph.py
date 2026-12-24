@@ -2,12 +2,8 @@ import contextlib
 import io
 from pathlib import Path
 
-from omni_flow.control_flow.graph import (
-    ABC_MERGE_GROUP,
-    compile_graph,
-    validate_static_plan,
-)
-from omni_flow.control_flow.graph.graph_parser import GraphParser
+from omni_flow.control_flow.sdk.graph import ABC_MERGE_GROUP, compile_graph, validate_static_plan
+from omni_flow.control_flow.sdk.graph import GraphParser
 
 
 def _qwen3_vl_plan():
@@ -19,7 +15,7 @@ def _qwen3_vl_plan():
 
 def test_join_input_counts_common_and_modality_specific_fields_separately():
     plan = _qwen3_vl_plan()
-    node = "llm.interface.join_input"
+    node = "llm.interface.generate"
 
     assert validate_static_plan(plan) == []
     assert plan.field_dynamic_count(node) == {
@@ -34,12 +30,13 @@ def test_join_input_counts_common_and_modality_specific_fields_separately():
 def test_vision_edges_do_not_require_inactive_modality_grid():
     plan = _qwen3_vl_plan()
     vision_node = "vision_encoder.interface.encode"
-    join_node = "llm.interface.join_input"
+    join_node = "llm.interface.generate"
     group = plan.group_plan(join_node, ABC_MERGE_GROUP)
 
     expected_vision_slots = {
         "input_0": frozenset(
-            {"image_emb", "input_deepstack_embeds", "video_grid_thw"}
+            {"image_emb", "input_deepstack_embeds", "video_grid_thw",
+             "modality_token_ids", "modality_source_context"}
         ),
         "input_1": frozenset(
             {"image_emb", "input_deepstack_embeds", "image_grid_thw"}
@@ -72,6 +69,8 @@ def test_vision_edges_do_not_require_inactive_modality_grid():
         "image_emb",
         "input_deepstack_embeds",
         "video_grid_thw",
+        "modality_token_ids",
+        "modality_source_context",
     }
     assert expected_vision_slots["input_1"] <= image_output_keys
     assert not expected_vision_slots["input_0"] <= image_output_keys
@@ -79,11 +78,11 @@ def test_vision_edges_do_not_require_inactive_modality_grid():
     assert not expected_vision_slots["input_1"] <= video_output_keys
 
 
-def test_join_facets_preserve_accelerator_input_residency():
+def test_join_facets_follow_source_input_residency():
     plan = _qwen3_vl_plan()
-    node = "llm.interface.join_input"
+    node = "llm.interface.generate"
 
     for facet in ("input_0", "input_1"):
         devices = plan.input_devices(node, facet)
-        assert devices["image_emb"] == "accelerator"
-        assert devices["input_deepstack_embeds"] == "accelerator"
+        assert devices["image_emb"] == "auto"
+        assert devices["input_deepstack_embeds"] == "auto"

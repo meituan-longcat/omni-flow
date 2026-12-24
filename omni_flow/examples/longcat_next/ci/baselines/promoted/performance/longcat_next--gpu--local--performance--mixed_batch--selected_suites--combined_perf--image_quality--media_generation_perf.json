@@ -1,0 +1,243 @@
+{
+  "baseline_key": "longcat_next--gpu--local--performance--mixed_batch--selected_suites--combined_perf--image_quality--media_generation_perf",
+  "dimensions": {
+    "batch_parallel_runs": 4,
+    "batch_scope": [
+      "selected_suites",
+      "combined_perf",
+      "image_quality",
+      "media_generation_perf"
+    ],
+    "batch_suites": [
+      "combined_perf",
+      "image_quality",
+      "media_generation_perf"
+    ],
+    "batch_workload": [
+      {
+        "declared_samples": 12,
+        "iteration": 1,
+        "min_duration_s": 180.0,
+        "run": "image_audio_text",
+        "suite": "combined_perf"
+      },
+      {
+        "declared_samples": 12,
+        "iteration": 1,
+        "run": "combined_chain",
+        "suite": "image_quality"
+      },
+      {
+        "declared_samples": 12,
+        "iteration": 1,
+        "run": "plaque_language",
+        "suite": "image_quality"
+      },
+      {
+        "declared_samples": 64,
+        "iteration": 1,
+        "run": "voicebench_mmsu",
+        "suite": "image_quality"
+      },
+      {
+        "declared_samples": 16,
+        "iteration": 1,
+        "run": "image_generation_load",
+        "suite": "media_generation_perf"
+      },
+      {
+        "declared_samples": 16,
+        "iteration": 1,
+        "run": "voice_clone_tts_load",
+        "suite": "media_generation_perf"
+      }
+    ],
+    "datasets": {
+      "voicebench": {
+        "checksum": null,
+        "content_files": {
+          "mmsu/biology-00000-of-00001.parquet": "sha256:6f6f251c8340ebe8cd11ce69189615d7395a38084d4156e12e89e43f64e7a2cf",
+          "mmsu/business-00000-of-00001.parquet": "sha256:f3fa6ca3b2ebd0b87a0d60ffa57274368f3ec5cf659937a18c3c15b278085385",
+          "mmsu/chemistry-00000-of-00001.parquet": "sha256:78d92fef73d8ec3423eb6a842f325f6ba92d329b712fdcbed28acb56fdfc1b50",
+          "mmsu/economics-00000-of-00001.parquet": "sha256:622df7371aaa2dff22690c450e71f4ffb547a45f7c18df67d28c42e16dd6ab22",
+          "mmsu/engineering-00000-of-00001.parquet": "sha256:69826fbd9e910222a6844bc89cf8bc9c1829f914d31c00c478614a3ea9f234a3",
+          "mmsu/health-00000-of-00001.parquet": "sha256:9b528f0c9429ec00c747fd346fc5a53417382c43d75825e96f1749b5fb4915b7",
+          "mmsu/history-00000-of-00001.parquet": "sha256:5bbd84158f2a33dd0702275b6d328b86c0bb6f14fc8a7c05fc7b16f2ac2a9477",
+          "mmsu/law-00000-of-00001.parquet": "sha256:a1b8e19f5e1a26e098685b3bef54372d0c033ad07a16dc3cb04561e797398a9e",
+          "mmsu/other-00000-of-00001.parquet": "sha256:5b64c54dcb6bf0922be142bdc1752e18f2ee11eb0792eb06c8e9a2c6d00511c7",
+          "mmsu/philosophy-00000-of-00001.parquet": "sha256:45d344b5aa61e2f49d3d8c77dc927b850e4a46730037611987fe3f0813fc39df",
+          "mmsu/physics-00000-of-00001.parquet": "sha256:fece02c74a5ec052123298e307485a50014b30b62b7a100cd70829c984fe475c",
+          "mmsu/psychology-00000-of-00001.parquet": "sha256:3680e9b16bfcda8c7b1f2bd0e30e17d6229215635b51334b58d76e725f918c51"
+        },
+        "limit": 64,
+        "receipt": null,
+        "revision": "b02edcef1330480be3a11bd6f7434ac32f05ad08",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/mllminfer-hub/omni-flow/benchmark/VoiceBench"
+      }
+    },
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.9",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "longcat_next",
+    "model_revision": "mm_lite-20260320-125433",
+    "platform": "gpu",
+    "run_ids": [
+      "all_benchmarks"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 8,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "mixed_batch",
+    "timing_identity": {
+      "image_audio_text": "rust-client-send-to-drain-v1",
+      "image_generation_load": "rust-client-send-to-drain-v1",
+      "voice_clone_tts_load": "rust-client-send-to-drain-v1",
+      "voicebench_mmsu": "rust-client-send-to-drain-v1"
+    },
+    "topology": "local",
+    "variant": "local",
+    "workload_profile": "release"
+  },
+  "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+  "kind": "performance",
+  "metadata": {
+    "run_instance_ids": [
+      "image_quality.plaque_language.001",
+      "image_quality.combined_chain.001",
+      "combined_perf.image_audio_text.001",
+      "media_generation_perf.image_generation_load.001",
+      "image_quality.voicebench_mmsu.001",
+      "media_generation_perf.voice_clone_tts_load.001"
+    ],
+    "schedule": "execution/schedule.json",
+    "scope": "mixed_batch"
+  },
+  "metric_policies": {
+    "mixed_batch_duration_ms": {
+      "direction": "lower",
+      "max_regression_ratio": 0.2,
+      "required": true,
+      "statistic": "p50"
+    },
+    "mixed_batch_measured_requests": {
+      "direction": "neutral",
+      "required": false,
+      "statistic": "value"
+    },
+    "mixed_batch_output_throughput_tokens_s": {
+      "direction": "higher",
+      "max_regression_ratio": 0.2,
+      "required": false,
+      "statistic": "value"
+    },
+    "mixed_batch_output_token_requests": {
+      "direction": "neutral",
+      "required": false,
+      "statistic": "value"
+    },
+    "mixed_batch_output_tokens": {
+      "direction": "neutral",
+      "required": false,
+      "statistic": "value"
+    },
+    "mixed_batch_throughput_requests_s": {
+      "direction": "higher",
+      "max_regression_ratio": 0.2,
+      "required": true,
+      "statistic": "p50"
+    },
+    "success_rate": {
+      "direction": "neutral",
+      "minimum": 1.0,
+      "required": true,
+      "statistic": "value"
+    }
+  },
+  "metrics": {
+    "mixed_batch_duration_ms": {
+      "count": 1,
+      "max": 276543.87179017067,
+      "mean": 276543.87179017067,
+      "min": 276543.87179017067,
+      "p50": 276543.87179017067,
+      "p95": 276543.87179017067,
+      "p99": 276543.87179017067,
+      "value": 276543.87179017067
+    },
+    "mixed_batch_measured_requests": {
+      "count": 1,
+      "max": 148.0,
+      "mean": 148.0,
+      "min": 148.0,
+      "p50": 148.0,
+      "p95": 148.0,
+      "p99": 148.0,
+      "value": 148.0
+    },
+    "mixed_batch_output_throughput_tokens_s": {
+      "count": 1,
+      "max": 71.48232890511886,
+      "mean": 71.48232890511886,
+      "min": 71.48232890511886,
+      "p50": 71.48232890511886,
+      "p95": 71.48232890511886,
+      "p99": 71.48232890511886,
+      "value": 71.48232890511886
+    },
+    "mixed_batch_output_token_requests": {
+      "count": 1,
+      "max": 124.0,
+      "mean": 124.0,
+      "min": 124.0,
+      "p50": 124.0,
+      "p95": 124.0,
+      "p99": 124.0,
+      "value": 124.0
+    },
+    "mixed_batch_output_tokens": {
+      "count": 1,
+      "max": 19768.0,
+      "mean": 19768.0,
+      "min": 19768.0,
+      "p50": 19768.0,
+      "p95": 19768.0,
+      "p99": 19768.0,
+      "value": 19768.0
+    },
+    "mixed_batch_throughput_requests_s": {
+      "count": 1,
+      "max": 0.5351772904673002,
+      "mean": 0.5351772904673002,
+      "min": 0.5351772904673002,
+      "p50": 0.5351772904673002,
+      "p95": 0.5351772904673002,
+      "p99": 0.5351772904673002,
+      "value": 0.5351772904673002
+    },
+    "success_rate": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    }
+  },
+  "schema_version": "2.0"
+}

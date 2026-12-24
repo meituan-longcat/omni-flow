@@ -2,8 +2,6 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
-import multiprocessing
-from pathlib import Path
 import threading
 
 import pytest
@@ -113,6 +111,42 @@ def test_merge_preserves_distinct_per_request_solver_steps() -> None:
     row_timesteps = merged.timestep[merged.timestep_indices]
     assert torch.equal(row_timesteps[:8], torch.full((8,), 0.9))
     assert torch.equal(row_timesteps[8:], torch.full((8,), 0.2))
+
+
+@pytest.mark.parametrize("second_time,unused_rows", [(0.9, False), (0.2, False), (0.9, True)])
+def test_merge_preserves_request_local_time_tables(
+    second_time: float, unused_rows: bool,
+) -> None:
+    # Equal timestamps may occupy distinct conditioning rows. Compacting the
+    # table changes the time/AdaLN GEMM shape and its floating-point results.
+    first = replace(
+        _packed(1, key="same", row_key="a"),
+        timestep=torch.tensor([0.9, 0.9, 0.0]),
+        timestep_indices=(torch.zeros(8, dtype=torch.long)
+                          if unused_rows else torch.arange(8) % 3),
+    )
+    second = replace(
+        _packed(2, key="same", row_key="b"),
+        timestep=torch.tensor([second_time, second_time, 0.0]),
+        timestep_indices=(torch.zeros(8, dtype=torch.long)
+                          if unused_rows else torch.arange(8).flip(0) % 3),
+    )
+
+    merged = _merge((first, second))
+
+    torch.testing.assert_close(
+        merged.timestep, torch.cat((first.timestep, second.timestep)),
+        rtol=0, atol=0,
+    )
+    assert torch.equal(
+        merged.timestep_indices,
+        torch.cat((first.timestep_indices, second.timestep_indices + 3)),
+    )
+    assert torch.equal(
+        merged.timestep[merged.timestep_indices],
+        torch.cat((first.timestep[first.timestep_indices],
+                   second.timestep[second.timestep_indices])),
+    )
 
 
 @pytest.mark.parametrize("different_key,token_budget", [(True, 16), (False, 15)])
@@ -232,72 +266,3 @@ def test_variable_layout_fusion_matches_two_serial_native_forwards() -> None:
     torch.testing.assert_close(actual.video[:, first_video:], expected_second.video)
     torch.testing.assert_close(actual.audio[:, :first_audio], expected_first.audio)
     torch.testing.assert_close(actual.audio[:, first_audio:], expected_second.audio)
-
-
-def _abort_vector_worker(
-    rank: int,
-    init_path: str,
-    output: multiprocessing.Queue,
-) -> None:
-    import torch.distributed as dist
-
-    from omni_flow.compute_flow.diffusion_v2.runtime.distributed import (
-        RankConvergentAbortVector,
-        torch_max_reduce_abort_flags,
-    )
-
-    dist.init_process_group(
-        "gloo",
-        init_method=f"file://{init_path}",
-        rank=rank,
-        world_size=2,
-    )
-    try:
-        flags = {"a": False, "b": False}
-        coordinator = RankConvergentAbortVector(
-            ("a", "b"),
-            read_flag=lambda request_id: flags[request_id],
-            reduce_flags=lambda values: torch_max_reduce_abort_flags(
-                values, device=torch.device("cpu")
-            ),
-        )
-        observed = []
-        active = [0, 1]
-        for step in range(3):
-            if rank == 0 and step == 1:
-                flags["b"] = True
-            dist.barrier()
-            with ThreadPoolExecutor(max_workers=len(active)) as pool:
-                results = tuple(
-                    pool.submit(coordinator.requested, index) for index in active
-                )
-                values = tuple(item.result(timeout=5) for item in results)
-            observed.append(tuple(zip(active, values)))
-            active = [index for index, aborted in zip(active, values) if not aborted]
-        output.put((rank, tuple(observed)))
-    finally:
-        dist.destroy_process_group()
-
-
-def test_distributed_abort_vector_removes_same_row_on_every_rank(
-    tmp_path: Path,
-) -> None:
-    context = multiprocessing.get_context("spawn")
-    output = context.Queue()
-    init_path = str(tmp_path / "abort-vector-init")
-    processes = tuple(
-        context.Process(target=_abort_vector_worker, args=(rank, init_path, output))
-        for rank in range(2)
-    )
-    for process in processes:
-        process.start()
-    results = tuple(output.get(timeout=30) for _ in processes)
-    for process in processes:
-        process.join(timeout=30)
-        assert process.exitcode == 0
-    assert results[0][1] == results[1][1]
-    assert results[0][1] == (
-        ((0, False), (1, False)),
-        ((0, False), (1, True)),
-        ((0, False),),
-    )

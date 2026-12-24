@@ -1,0 +1,39 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Realtime video feature comparison corpus</title>
+<p>Select real camera stills in capture order. This offline harness runs the same
+browser JPEG and optional-feature functions as WebUI. It creates evidence input;
+no equality or model quality claim is made.</p>
+<input id="images" type="file" accept="image/*" multiple>
+<pre id="status"></pre>
+<script type="module">
+import { encodeRealtimeVideoFrame, realtimeVideoSignature } from '../../webui/static/realtime_media.js';
+const picker = document.querySelector('#images');
+picker.addEventListener('change', async () => {
+  const frames = [];
+  for (const [index,file] of Array.from(picker.files).entries()) {
+    const image = new Image();
+    const source = URL.createObjectURL(file);
+    try {
+      image.src = source; await image.decode();
+      image.videoWidth = image.naturalWidth; image.videoHeight = image.naturalHeight;
+      const canvas = document.createElement('canvas');
+      const jpeg = encodeRealtimeVideoFrame(image,canvas,{max_edge:960,jpeg_quality:0.72});
+      const signature = realtimeVideoSignature(canvas,document.createElement('canvas'));
+      if (!jpeg || !signature) throw new Error('browser media feature unavailable');
+      const digest = await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
+      frames.push({timestamp_ms:index*1000,source_name:file.name,
+        source_sha256:Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join(''),
+        image:jpeg,signature});
+    } finally { URL.revokeObjectURL(source); }
+  }
+  if (!frames.length) return;
+  const corpus={version:1,feature:'canvas_rgba_luma_v1',user_agent:navigator.userAgent,
+    sampler:{sample_fps:1,max_buffered_frames:48,max_frames_per_turn:8,pre_roll_ms:500,similarity_threshold:3},
+    frames,turns:[{start_ms:0,stop_ms:frames.length*1000}]};
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(new Blob([JSON.stringify(corpus)],{type:'application/json'}));
+  link.download='video-feature-corpus.json';link.textContent='Download comparison corpus';
+  document.querySelector('#status').replaceChildren(link);
+});
+</script>

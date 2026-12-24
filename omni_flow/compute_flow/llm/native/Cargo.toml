@@ -1,0 +1,24 @@
+[package]
+name = "omni-flow-llm-engine"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+tokenizers = { workspace = true, default-features = false, features = ["onig"] }
+thiserror = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+pyo3 = { workspace = true, features = ["extension-module"], optional = true }
+omni-native-runtime = { workspace = true, features = ["zmq", "protocols", "text-codec"] }
+rmpv = { workspace = true }
+zmq = { workspace = true }
+tokio = { workspace = true, features = ["sync", "macros"] }
+
+omni-flow-data-flow-v2 = { workspace = true }
+serde_json = { workspace = true, features = ["preserve_order"] }
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[features]
+python = ["dep:pyo3", "omni-native-runtime/python"]

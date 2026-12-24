@@ -1,0 +1,153 @@
+{
+  "modality": "audio",
+  "sample_count": 16,
+  "samples": [
+    {
+      "path": "files/000000-request-000000.wav",
+      "prompt": "Please answer aloud with exactly this sentence: Mini audio baseline sample zero is ready.",
+      "reference": "Mini Audio Baseline Sample Zero is ready.",
+      "sample_id": "request-000000",
+      "sha256": "bfa222226ee22ec5bc8858f560e69a586f6ead58245c57933bd826d1a5a997ae",
+      "size_bytes": 130604,
+      "source_sha256": "bfa222226ee22ec5bc8858f560e69a586f6ead58245c57933bd826d1a5a997ae"
+    },
+    {
+      "path": "files/000001-request-000001.wav",
+      "prompt": "Please answer aloud with exactly this sentence: Mini audio baseline sample one is ready.",
+      "reference": "Mini Audio Baseline Sample One is ready.",
+      "sample_id": "request-000001",
+      "sha256": "744f61c1c27d7fea96bd54a4aba536b199e86215320a3a05026331b726d2dac5",
+      "size_bytes": 151724,
+      "source_sha256": "744f61c1c27d7fea96bd54a4aba536b199e86215320a3a05026331b726d2dac5"
+    },
+    {
+      "path": "files/000002-request-000002.wav",
+      "prompt": "Please answer aloud with exactly this sentence: Mini audio baseline sample two is ready.",
+      "reference": "Mini Audio Baseline Sample 2 is ready.",
+      "sample_id": "request-000002",
+      "sha256": "6939b31558a9063727f5b390253a127cb3f569af0e9d929e0ff2f8d7997fbe71",
+      "size_bytes": 165164,
+      "source_sha256": "6939b31558a9063727f5b390253a127cb3f569af0e9d929e0ff2f8d7997fbe71"
+    },
+    {
+      "path": "files/000003-request-000003.wav",
+      "prompt": "Please answer aloud with exactly this sentence: Mini audio baseline sample three is ready.",
+      "reference": "Mini Audio Baseline Sample Three is ready.",
+      "sample_id": "request-000003",
+      "sha256": "796048e89e069d7a33660e663beb45389c852c9d95b2690e30406dcd9e424272",
+      "size_bytes": 136364,
+      "source_sha256": "796048e89e069d7a33660e663beb45389c852c9d95b2690e30406dcd9e424272"
+    },
+    {
+      "path": "files/000004-request-000004.wav",
+      "prompt": "Please answer aloud with exactly this sentence: Mini audio baseline sample four is ready.",
+      "reference": "Mini audio baseline sample 4 is ready.",
+      "sample_id": "request-000004",
+      "sha256": "390e91d9e65cca0f78eeb17bb1a5cab5831a98420c1ca55657d40c045f335eaf",
+      "size_bytes": 147884,
+      "source_sha256": "390e91d9e65cca0f78eeb17bb1a5cab5831a98420c1ca55657d40c045f335eaf"
+    },
+    {
+      "path": "files/000005-request-000005.wav",
+      "prompt": "Please answer aloud with exactly this sentence: Mini audio baseline sample five is ready.",
+      "reference": "Mini Audio Baseline Sample 5 is ready.",
+      "sample_id": "request-000005",
+      "sha256": "eb361afe44f749758fb3d7520216d8a75428ab7889cd0a7b235303cd764ae6a4",
+      "size_bytes": 157484,
+      "source_sha256": "eb361afe44f749758fb3d7520216d8a75428ab7889cd0a7b235303cd764ae6a4"
+    },
+    {
+      "path": "files/000006-request-000006.wav",
+      "prompt": "Please answer aloud with exactly this sentence: Mini audio baseline sample six is ready.",
+      "reference": "Mini Audio Baseline Sample Six is ready.",
+      "sample_id": "request-000006",
+      "sha256": "3276ecb6cbfbe49f58a695531cca1bcbd51d50b6ed57d59e67aa97f3f9df707d",
+      "size_bytes": 155564,
+      "source_sha256": "3276ecb6cbfbe49f58a695531cca1bcbd51d50b6ed57d59e67aa97f3f9df707d"
+    },
+    {
+      "path": "files/000007-request-000007.wav",
+      "prompt": "Please answer aloud with exactly this sentence: Mini audio baseline sample seven is ready.",
+      "reference": "Mini Audio Baseline Sample Seven is ready.",
+      "sample_id": "request-000007",
+      "sha256": "5d8406c72970655e0cc9b235c2fd9fe6fc6e5dac3dc2ac86a9b96fc1f9d1bcce",
+      "size_bytes": 134444,
+      "source_sha256": "5d8406c72970655e0cc9b235c2fd9fe6fc6e5dac3dc2ac86a9b96fc1f9d1bcce"
+    },
+    {
+      "path": "files/000008-request-000008.wav",
+      "prompt": "Please answer aloud with exactly this sentence: Mini audio baseline sample eight is ready.",
+      "reference": "Mini Audio Baseline Sample Aid is ready.",
+      "sample_id": "request-000008",
+      "sha256": "ff3031d87cfdb6a7004e98e5d8b76af8d8c73a40b49da4a3fa801d97408ea052",
+      "size_bytes": 140204,
+      "source_sha256": "ff3031d87cfdb6a7004e98e5d8b76af8d8c73a40b49da4a3fa801d97408ea052"
+    },
+    {
+      "path": "files/000009-request-000009.wav",
+      "prompt": "Please answer aloud with exactly this sentence: Mini audio baseline sample nine is ready.",
+      "reference": "Mini Audio Baseline Sample Nine is ready.",
+      "sample_id": "request-000009",
+      "sha256": "3453e9a1e03824e77e5691605c97934d3b4b2a5d1eeafd60bf91ebc035f8c0f3",
+      "size_bytes": 169004,
+      "source_sha256": "3453e9a1e03824e77e5691605c97934d3b4b2a5d1eeafd60bf91ebc035f8c0f3"
+    },
+    {
+      "path": "files/000010-request-000010.wav",
+      "prompt": "Please answer aloud with exactly this sentence: Mini audio baseline sample ten is ready.",
+      "reference": "Mini Audio Baseline Sample 10 is ready.",
+      "sample_id": "request-000010",
+      "sha256": "65d08f4d78ce9625c9e56da3b3df2ec34883af08b962446dc35a1e559f1c0874",
+      "size_bytes": 151724,
+      "source_sha256": "65d08f4d78ce9625c9e56da3b3df2ec34883af08b962446dc35a1e559f1c0874"
+    },
+    {
+      "path": "files/000011-request-000011.wav",
+      "prompt": "Please answer aloud with exactly this sentence: Mini audio baseline sample eleven is ready.",
+      "reference": "Mini Audio Baseline Sample Eleven is ready.",
+      "sample_id": "request-000011",
+      "sha256": "5fe095affeb8bd951cf3d312a08e4b4310b05f05aff290c25d280f91435d95a0",
+      "size_bytes": 147884,
+      "source_sha256": "5fe095affeb8bd951cf3d312a08e4b4310b05f05aff290c25d280f91435d95a0"
+    },
+    {
+      "path": "files/000012-request-000012.wav",
+      "prompt": "Please answer aloud with exactly this sentence: Mini audio baseline sample twelve is ready.",
+      "reference": "Mini Audio Baseline Sample Twelve is ready.",
+      "sample_id": "request-000012",
+      "sha256": "bad80cb7dd16a2ee71f6a97631ac520ef26bed5a119e1d7e0caedf93fa1bb46c",
+      "size_bytes": 126764,
+      "source_sha256": "bad80cb7dd16a2ee71f6a97631ac520ef26bed5a119e1d7e0caedf93fa1bb46c"
+    },
+    {
+      "path": "files/000013-request-000013.wav",
+      "prompt": "Please answer aloud with exactly this sentence: The amber lantern rests beside the quiet window.",
+      "reference": "The amber lantern rests beside the quiet window.",
+      "sample_id": "request-000013",
+      "sha256": "140f78527f4a665f39d39e9c2b4eefe52811148a93513117281ce590eed03700",
+      "size_bytes": 190124,
+      "source_sha256": "140f78527f4a665f39d39e9c2b4eefe52811148a93513117281ce590eed03700",
+      "source_run_id": "minicpm-diverse-audio-20260914"
+    },
+    {
+      "path": "files/000014-request-000014.wav",
+      "prompt": "Please answer aloud with exactly this sentence: Mini audio baseline sample fourteen is ready.",
+      "reference": "Mini Audio Baseline Sample 14 is ready.",
+      "sample_id": "request-000014",
+      "sha256": "61ff457001dbed6bb06dabb88a3fec358820dab4bb74054560951d6d630468eb",
+      "size_bytes": 149804,
+      "source_sha256": "61ff457001dbed6bb06dabb88a3fec358820dab4bb74054560951d6d630468eb"
+    },
+    {
+      "path": "files/000015-request-000015.wav",
+      "prompt": "Please answer aloud with exactly this sentence: Mini audio baseline sample fifteen is ready.",
+      "reference": "Mini Audio Baseline Sample 15 is ready.",
+      "sample_id": "request-000015",
+      "sha256": "901a7e76d5ba2f7452cf992b9381199639c40fbe02e7431d85211182f3722d94",
+      "size_bytes": 151724,
+      "source_sha256": "901a7e76d5ba2f7452cf992b9381199639c40fbe02e7431d85211182f3722d94"
+    }
+  ],
+  "schema_version": "1.0",
+  "source_run_id": "minicpmo-batching-audit2-fixed16c8-20260826"
+}

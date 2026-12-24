@@ -2,7 +2,8 @@ from types import SimpleNamespace
 
 import torch
 
-from omni_flow.compute_flow.llm.request_cache import FeedbackTensorSpec, RequestCache
+from omni_flow.compute_flow.llm.request_tensors import (FeedbackTensorSpec)
+from omni_flow.compute_flow.llm.backends.sglang.request_cache import (RequestCache)
 from omni_flow.compute_flow.llm.modeling_base import MULTIMODAL_FILL_MASK_KEY
 from omni_flow.examples.hunyuan_image3_pipeline.role_impl.modeling.hunyuan_image3 import (
     HunyuanImage3ForCausalLM,
@@ -96,7 +97,7 @@ def test_hunyuan_model_mask_keeps_text_native_and_overlays_only_image_rows():
     native = torch.tensor([[1.0], [2.0], [3.0], [4.0]])
     cached = torch.tensor([[0.0], [20.0], [0.0], [40.0]])
     batch = SimpleNamespace(request_cache_input={
-        "history_input_embs": cached,
+        "input_embs": cached,
         MULTIMODAL_FILL_MASK_KEY: torch.tensor(
             [[False], [True], [False], [True]]
         ),
@@ -136,13 +137,14 @@ def test_overlap_allocates_model_declared_decode_inputs():
     cache.feedback_specs = ()
     cache.feedback_future_map = None
     cache.native_future_map = SimpleNamespace(
-        token_ids_buf=torch.tensor([0, 101, 102], dtype=torch.int64)
+        output_tokens_buf=torch.tensor([0, 101, 102], dtype=torch.int64)
     )
     cache.model = model
     cache.run_device = torch.device("cpu")
     batch = SimpleNamespace(
         reqs=reqs,
-        input_ids=torch.tensor([-1, -2], dtype=torch.int64),
+        input_ids=None,
+        req_pool_indices=torch.tensor([1, 2], dtype=torch.int64),
         seq_lens_cpu=torch.tensor([9, 12]),
         forward_mode=SimpleNamespace(
             is_decode=lambda: True,
@@ -153,6 +155,19 @@ def test_overlap_allocates_model_declared_decode_inputs():
 
     cache.prepare_request_cache_inputs(batch)
     restored = cache.resolve_request_cache_futures(batch)
+
+    # Scheduler overlap owns relay storage only. The original native numerical
+    # owner invokes model hooks on the compute thread before forward.
+    assert model.generation_steps == []
+    from omni_flow.compute_flow.llm.backends.tests.native_request_batch_fixture import NativeBatchFixture
+    with NativeBatchFixture() as fixture:
+        native_requests = [fixture.admit(dict(prefill_len=length, prefix_len=0,
+            max_new_tokens=8, input_start_len=0)) for length in (6, 8)]
+        fixture.require_ready(native_requests)
+        fixture.forward(native_requests, [(8, 1), (11, 1)], restored,
+                        decode=model.fill_input_buffer_decode)
+        for request in native_requests:
+            fixture.finish(request)
 
     assert restored[FORWARD_POSITIONS_KEY].tolist() == [
         [8, 8, 8],
@@ -174,14 +189,15 @@ def test_derived_field_does_not_read_req_owned_sample_view():
     cache.feedback_specs = ()
     cache.feedback_future_map = None
     cache.native_future_map = SimpleNamespace(
-        token_ids_buf=torch.tensor([0, 7], dtype=torch.int64)
+        output_tokens_buf=torch.tensor([0, 7], dtype=torch.int64)
     )
     cache.model = SimpleNamespace()
     cache.run_device = torch.device("cpu")
     req = SimpleNamespace(legacy_sample_view={FORWARD_POSITIONS_KEY: sampled})
     batch = SimpleNamespace(
         reqs=[req],
-        input_ids=torch.tensor([-1], dtype=torch.int64),
+        input_ids=None,
+        req_pool_indices=torch.tensor([1], dtype=torch.int64),
         seq_lens_cpu=torch.tensor([1]),
         forward_mode=SimpleNamespace(
             is_decode=lambda: True,

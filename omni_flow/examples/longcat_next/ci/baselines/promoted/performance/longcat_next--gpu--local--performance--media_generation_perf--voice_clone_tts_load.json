@@ -1,0 +1,121 @@
+{
+  "baseline_key": "longcat_next--gpu--local--performance--media_generation_perf--voice_clone_tts_load",
+  "dimensions": {
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.9",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "longcat_next",
+    "model_revision": "mm_lite-20260320-125433",
+    "platform": "gpu",
+    "run_ids": [
+      "voice_clone_tts_load"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 8,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "media_generation_perf",
+    "timing_identity": {
+      "voice_clone_tts_load": "rust-client-send-to-drain-v1"
+    },
+    "topology": "local",
+    "variant": "local",
+    "workload_profile": "release"
+  },
+  "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+  "kind": "performance",
+  "metadata": {
+    "hardware": [
+      {
+        "attributes": {
+          "accelerator_count": "2",
+          "accelerator_model": "NVIDIA H20-3e",
+          "accelerator_type": "gpu",
+          "cuda_version": "12.9",
+          "device_ids": "0,1",
+          "driver_version": "550.127.08",
+          "machine_id": "local-h20",
+          "pd": "supported",
+          "pool": "multimodal"
+        },
+        "host": "127.0.0.1",
+        "node": "service"
+      }
+    ],
+    "run_id": "voice_clone_tts_load",
+    "run_instance_ids": [
+      "media_generation_perf.voice_clone_tts_load.001"
+    ]
+  },
+  "metric_policies": {},
+  "metrics": {
+    "audio_rtf": {
+      "count": 16,
+      "max": 3.646732652305665,
+      "mean": 1.9547233964261086,
+      "min": 0.46111303119440916,
+      "p50": 1.786840159752526,
+      "p95": 3.61873547996114,
+      "p99": 3.64113321783676,
+      "total": 31.275574342817738,
+      "unit": "ratio"
+    },
+    "generated_audio_duration_s": {
+      "count": 16,
+      "max": 45.33,
+      "mean": 33.18625,
+      "min": 27.4,
+      "p50": 32.535,
+      "p95": 39.224999999999994,
+      "p99": 44.108999999999995,
+      "total": 530.98,
+      "unit": "s"
+    },
+    "output_tokens": {
+      "count": 16,
+      "max": 583.0,
+      "mean": 424.3125,
+      "min": 351.0,
+      "p50": 416.5,
+      "p95": 502.75,
+      "p99": 566.9499999999999,
+      "total": 6789.0,
+      "unit": "tokens"
+    },
+    "request_duration_ms": {
+      "count": 16,
+      "max": 114756.632621,
+      "mean": 64129.465901375,
+      "min": 13986.968308,
+      "p50": 64386.679875500005,
+      "p95": 114145.48194875,
+      "p99": 114634.40248655,
+      "unit": "ms"
+    },
+    "request_throughput_rps": {
+      "count": 1,
+      "max": 0.12073500601731882,
+      "mean": 0.12073500601731882,
+      "min": 0.12073500601731882,
+      "p50": 0.12073500601731882,
+      "p95": 0.12073500601731882,
+      "p99": 0.12073500601731882,
+      "value": 0.12073500601731882
+    }
+  },
+  "schema_version": "2.0"
+}

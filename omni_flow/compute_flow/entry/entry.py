@@ -3,9 +3,8 @@
 从 RoleImpl 抽出 entry 才用到的能力，收敛 entry 样板：
 
 1. **构造封装**：统一 ``super().__init__(name="entry", ...)`` + ``start()`` +
-   创建对外 ``outer_http_server``（HttpServer）+ 注册 ``/request`` 路由到子类的
-   ``_handle_http_request`` + ``mount_timeline_http`` + 启动。业务 entry 只需
-   继承并实现 ``_handle_http_request``。
+   创建对外 ``outer_http_server``（HttpServer），按 ``WEBUI_API`` 注册标准 OpenAI
+   路由，并挂载 ``mount_timeline_http`` 后启动。
 
 2. **timeline 采集侧 / 对外公开**（从 RoleImpl 搬入）：``collect_timeline`` /
    ``profile_cluster`` / ``mount_timeline_http``——entry 向全集群 broadcast 拉快照、
@@ -14,45 +13,55 @@
    zmq handler）与**采集**（``record`` / ``on_inbound_arrive``）仍在 RoleImpl——
    每个 worker 都必须能提供自己的 timeline，collect 才拉得到。
 
-3. **token 拆包**：sglang decode 现在按 forward **批合并**发送（一帧含 output_len 个
-   token：``output_tokens`` / ``step`` 为 list，``output_text`` 为整批增分单 str）。
-   ``_split_merged_tokens`` 把合并帧拆回逐 token dict 列表，``wrap_on_result_split``
-   包装业务回调使其仍**逐 token** 收到（语义与合并前一致）。
+3. 推理 HTTP/graph 编排、输出物理完成和媒体转换由 Rust owner 直接执行。
+   Python 仅声明启动绑定；旧运行时编排入口明确报错。
 """
 
 from __future__ import annotations
 
-import asyncio
-import base64
-import io
 import inspect
 import json
 import logging
 import os
-import threading
-import time
-import uuid
-import wave
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 import yaml
-from aiohttp import web
+from omni_flow.compute_flow.entry.http_adapter import web
+from omni_flow.compute_flow.defaults import (
+    DEFAULT_OUTER_HTTP_HOST as _DEFAULT_OUTER_HTTP_HOST,
+    DEFAULT_OUTER_HTTP_PORT as _DEFAULT_OUTER_HTTP_PORT,
+    DEFAULT_TTS_HTTP_HOST as _DEFAULT_TTS_HTTP_HOST,
+    DEFAULT_TTS_HTTP_PORT as _DEFAULT_TTS_HTTP_PORT,
+    DEFAULT_TTS_SAMPLE_RATE as _DEFAULT_TTS_SAMPLE_RATE,
+)
 
+from omni_flow.compute_flow.entry.preprocess.runtime import EntryRequestParsingMixin
 from omni_flow.compute_flow.entry.stream_protocol import (
-    TimedTokenAccumulator,
     output_token_delta_count,
 )
 from omni_flow.compute_flow.entry.terminal import GraphHttpTerminalPolicy
-from omni_flow.compute_flow.llm.tts.segmentation import split_tts_text
-from omni_flow.control_flow.protocol import SYSTEM_FINISH
-from omni_flow.control_flow.roles.models import GraphCallResult
-from omni_flow.control_flow.roles.role import RoleImpl
-from omni_flow.control_flow.timeline import collector
-from omni_flow.utils.http_server import HttpServer
+from omni_flow.control_flow.sdk.role_results import GraphCallResult
+from omni_flow.control_flow.sdk.role import RoleImpl
+from omni_flow.control_flow.sdk import timeline_collector as collector
+from omni_flow.compute_flow.entry.http_adapter import HttpServer
 
 logger = logging.getLogger(__name__)
+
+_OPENAI_GRAPH_INPUT_FIELDS = frozenset(
+    {
+        "task", "mode", "height", "width", "video_height", "video_width",
+        "num_inference_steps", "steps", "seed", "num_frames", "fps",
+        "resolution", "guidance_scale", "negative_prompt", "flow_shift",
+        "domain_name", "domain_id", "action", "action_chunk_size",
+        "raw_action_dim", "model_variant", "cfg_text_scale", "cfg_img_scale",
+        "cfg_vit_scale", "cfg_interval", "cfg_renorm_min", "cfg_renorm_type",
+        "timestep_shift", "think", "state", "unnorm_key", "reset", "inference",
+        "language", "return_timestamps", "timestamp_granularities",
+        "modalities", "audio", "enable_thinking", "chat_template_kwargs",
+    }
+)
 
 _WEBUI_FORBIDDEN_REALTIME_FIELDS = frozenset(
     {
@@ -88,9 +97,27 @@ _WEBUI_FORBIDDEN_SERVER_VAD_FIELDS = frozenset(
 )
 
 
-class EntryImpl(RoleImpl):
+
+class _AdministrativeHttpRoutes:
+    """Narrow startup registrar for existing timeline/profile routes."""
+    def __init__(self, server):
+        object.__setattr__(self, "_server", server)
+    def register_route(self, method, path, handler):
+        self._server.register_administrative_route(method, path, handler)
+    def __getattr__(self, name):
+        return getattr(self._server, name)
+    def __setattr__(self, name, value):
+        setattr(self._server, name, value)
+
+
+class EntryImpl(EntryRequestParsingMixin, RoleImpl):
     """entry 角色基类。业务 entry ``class Entry(EntryImpl)`` 派生，实现
-    ``_handle_http_request``（或不用内置 http，自行组织）。"""
+    原生 HTTP 声明；推理运行时不接受 Python handler 或回调。"""
+
+    # Native realtime assets and their deployed loader dependencies must reach
+    # workers on an existing Ray cluster before extension imports. Explicit
+    # role environment/configuration still overrides these driver declarations.
+    worker_environment = ('OMNI_FLOW_REALTIME_MEDIA_MANIFEST', 'LD_LIBRARY_PATH')
 
     WEBUI_CONFIG_PATH: Optional[str] = None
     WEBUI_API: str = "openai_chat"
@@ -98,15 +125,33 @@ class EntryImpl(RoleImpl):
     GRAPH_HTTP_INTERRUPT_NAME: str = "interrupt_or_abort"
     GRAPH_HTTP_CANCEL_REASONS = frozenset({"user_interrupt", "user_cancel"})
     GRAPH_HTTP_TERMINAL_POLICIES: Mapping[str, GraphHttpTerminalPolicy] = {}
+    # Graph adapters can preserve structured result metadata alongside media.
+    # Both native and Python HTTP routes use the same explicit field contract.
+    OPENAI_CHAT_EXTENSION_FIELDS = ("audio", "video_event", "video_started", "camera_ack")
+    # Optional admission budgets shared by all native HTTP routes of this Entry.
+    # Graph ownership/cancellation and physical drain still belong to Control Flow.
+    GRAPH_HTTP_REQUEST_LIMITS = {}
+    GRAPH_HTTP_PLAYBACK = None
+    GRAPH_HTTP_PCM_OUTPUT = None
+    GRAPH_HTTP_MEDIA_TYPES = None
     SERVER_REGISTER_QUERY_INTERVAL: Optional[float] = None
+    ENTRY_HOST_ENV: Optional[str] = None
+    ENTRY_PORT_ENV: Optional[str] = None
+    DEFAULT_OUTER_HTTP_HOST: str = _DEFAULT_OUTER_HTTP_HOST
+    DEFAULT_OUTER_HTTP_PORT: int = _DEFAULT_OUTER_HTTP_PORT
+    # Default policy when model tool-call output is malformed or truncated:
+    # "error" (fail-closed) or "fallback_text" (degrade to plain text).
+    # Can also be overridden via role config `tool_parse_failure_mode` or per-graph
+    # `OUTPUT_PROTOCOLS` / `GRAPH_RESULTS`.
+    TOOL_PARSE_FAILURE_MODE: str = "error"
 
     def __init__(
         self,
         graph_path: str,
         config: Optional[Dict[str, Any]] = None,
         *,
-        outer_http_host: str = "127.0.0.1",
-        outer_http_port: int = 8181,
+        outer_http_host: Optional[str] = None,
+        outer_http_port: Optional[int] = None,
         auto_start_outer_http: bool = True,
         mount_timeline: bool = True,
         outer_http_server: Any = None,
@@ -115,13 +160,16 @@ class EntryImpl(RoleImpl):
         """构造 entry。
 
         - ``name`` 默认是 "entry"；复用本类的前端可显式传入图中的角色名。
-        - ``auto_start_outer_http``：True 时自动建 outer_http_server、注册 /request
-          → self._handle_http_request、可选 mount timeline、启动。子类只需实现
-          ``_handle_http_request``。若子类想自己完全掌控 http，可传 False 后自建。
+        - ``auto_start_outer_http``：True 时自动建 outer_http_server、注册标准
+          OpenAI 路由、可选 mount timeline、启动。若子类想自己完全掌控 http，
+          可传 False 后自建。
         - ``mount_timeline``：是否把 timeline HTTP 挂到 outer_http_server。
         """
-        self._function_trace_capture_lock = threading.Lock()
-        self._function_trace_capture_id = ""
+        from omni_flow.utils.startup import startup_gc_enabled
+        self._startup_gc_enabled = startup_gc_enabled(config or {})
+        self._startup_gc_configured = False
+        self._entry_playback = None
+        self._playback_registry()
         if self.SERVER_REGISTER_QUERY_INTERVAL is not None:
             kwargs.setdefault(
                 "server_register_query_interval",
@@ -135,6 +183,8 @@ class EntryImpl(RoleImpl):
         self.webui_config = self._load_webui_config()
         # 与旧业务 entry 一致：构造即 start（拉起框架 http / 服务发现 / runtime）。
         self.start()
+        from .output_codec import initialize_output_codecs
+        initialize_output_codecs(self)
 
         self.outer_http_server = outer_http_server
         if auto_start_outer_http:
@@ -147,8 +197,8 @@ class EntryImpl(RoleImpl):
     def start_outer_http(
         self,
         *,
-        outer_http_host: str = "127.0.0.1",
-        outer_http_port: int = 8181,
+        outer_http_host: Optional[str] = None,
+        outer_http_port: Optional[int] = None,
         mount_timeline: bool = True,
         mount_models: bool = True,
         extra_routes: Sequence[Tuple[str, str, Callable[..., Any]]] = (),
@@ -157,25 +207,69 @@ class EntryImpl(RoleImpl):
 
         Model-specific entries can delay listening until local preprocessors
         are ready and add protocol adapters without duplicating the common
-        request, WebUI, timeline, profile, and trace route setup.
+        request, WebUI, timeline, profile, and trace route setup. Public
+        inference routes use OpenAI-compatible protocol adapters.
         """
+        default_host = (
+            self.DEFAULT_OUTER_HTTP_HOST if outer_http_host is None else outer_http_host
+        )
+        default_port = (
+            self.DEFAULT_OUTER_HTTP_PORT if outer_http_port is None else outer_http_port
+        )
         bind_host, bind_port = self.resolve_entry_bind(
-            default_host=outer_http_host,
-            default_port=outer_http_port,
+            default_host=default_host,
+            default_port=default_port,
+            host_env=self.ENTRY_HOST_ENV,
+            port_env=self.ENTRY_PORT_ENV,
         )
         if self.outer_http_server is None:
-            self.outer_http_server = HttpServer(host=bind_host, port=bind_port)
-        self.outer_http_server.register_route(
-            "POST", "/request", self._handle_http_request
-        )
+            self.outer_http_server = HttpServer(host=bind_host, port=bind_port, loop=self.http_server.worker_loop)
+        self._configure_version_readiness_gate(self.outer_http_server)
+        set_health_provider = getattr(self.outer_http_server, "set_health_provider", None)
+        if callable(set_health_provider):
+            set_health_provider(self.health_snapshot)
+        set_liveness_provider = getattr(self.outer_http_server, "set_liveness_provider", None)
+        if callable(set_liveness_provider):
+            set_liveness_provider(self._local_health_snapshot)
+        self.outer_http_server.require_native_inference_routes()
+        # Explicit additional Entry routes are inference declarations. Administrative
+        # builtins are registered separately below; no path/model guessing is used.
+        for method, path, handler in extra_routes:
+            self._require_native_inference_handler(method, path, handler)
         self.mount_webui_http(self.outer_http_server, mount_models=mount_models)
+        extra_paths = {path for _method, path, _handler in extra_routes}
+        if self.WEBUI_API in {"openai_chat", "openai_audio_transcriptions"} and "/v1/chat/completions" not in extra_paths:
+            from inspect import getattr_static
+            from .native_route import PreparedChatHttpRoute, RustHttpRoute
+            declared_chat = getattr_static(self, "_handle_openai_chat", None)
+            chat_handler = (
+                self._handle_openai_chat
+                if isinstance(declared_chat, (PreparedChatHttpRoute, RustHttpRoute))
+                else self._native_graph_http_route("openai_chat", self._handle_openai_chat)
+            )
+            self.outer_http_server.register_route("POST", "/v1/chat/completions", chat_handler)
+        if (
+            self.WEBUI_API == "openai_audio_transcriptions"
+            and "/v1/audio/transcriptions" not in extra_paths
+        ):
+            self.outer_http_server.register_route(
+                "POST", "/v1/audio/transcriptions", self._native_graph_http_route("openai_transcription", self._handle_openai_transcription)
+            )
         for method, path, handler in extra_routes:
             self.outer_http_server.register_route(method, path, handler)
         if mount_timeline:
-            self.mount_timeline_http(self.outer_http_server)
-            self.mount_engine_profile_http(self.outer_http_server)
-        self.mount_function_trace_http(self.outer_http_server)
+            self.mount_observability_http(self.outer_http_server)
+        if not self._startup_gc_configured:
+            from omni_flow.utils.startup import freeze_startup_heap
+            counts = freeze_startup_heap(self._startup_gc_enabled)
+            self._startup_gc_configured = True
+            if counts is not None:
+                logger.info(
+                    "[Entry.gc] lifetime=process reason=startup "
+                    "frozen_before=%d frozen_after=%d", *counts,
+                )
         self.outer_http_server.start()
+        self._start_version_readiness_watcher()
         logger.info(
             "[EntryImpl] outer http listening on %s:%s "
             "(override with OMNI_FLOW_ENTRY_HOST/OMNI_FLOW_ENTRY_PORT)",
@@ -183,21 +277,316 @@ class EntryImpl(RoleImpl):
             bind_port,
         )
 
+    def _configure_version_readiness_gate(self, http_server: Any) -> None:
+        """Install a native HTTP readiness gate whenever Entry belongs to a versioned deployment."""
+        reg = getattr(self, "server_register", None)
+        native_reg = getattr(reg, "_native", reg)
+        service_version = getattr(native_reg, "service_version", None)
+        if service_version is None or getattr(http_server, "readiness_gate", None) is not None:
+            return
+        import secrets
+        from omni_flow.control_flow import native
+
+        gate = native().NativeHttpReadinessGate("X-Omni-Version-Probe", secrets.token_hex(16))
+        http_server.readiness_gate = gate
+        self._version_readiness_gate = gate
+        self._version_readiness_stop = None
+        self._version_readiness_thread = None
+        self._version_readiness_cache = (0.0, None)
+        self._version_last_good_ready_ts = 0.0
+        self._version_last_good_readiness = None
+        self._version_entry_offlined = False
+        self._version_registry_stopped = False
+
+    def _start_version_readiness_watcher(self) -> None:
+        gate = getattr(self, "_version_readiness_gate", None)
+        if gate is None:
+            return
+        import threading
+
+        stop_event = threading.Event()
+        self._version_readiness_stop = stop_event
+
+        def _watch() -> None:
+            while not stop_event.is_set():
+                state = None
+                try:
+                    snap = self.health_snapshot()
+                    state = snap.get("version_state") if isinstance(snap, Mapping) else None
+                except Exception:
+                    pass
+                if state == "retired" and getattr(self, "_version_registry_stopped", False):
+                    break
+                interval = 0.25 if state in (None, "starting") else 1.0
+                stop_event.wait(interval)
+
+        watcher = threading.Thread(
+            target=_watch,
+            name=f"omni-entry-version-readiness-{self.name}",
+            daemon=True,
+        )
+        self._version_readiness_thread = watcher
+        watcher.start()
+
+    def _stop_version_readiness_watcher(self) -> None:
+        stop_event = getattr(self, "_version_readiness_stop", None)
+        if stop_event is not None:
+            stop_event.set()
+        watcher = getattr(self, "_version_readiness_thread", None)
+        if watcher is not None and watcher.is_alive():
+            watcher.join(timeout=2.0)
+        self._version_readiness_thread = None
+
+    def health_snapshot(self):
+        import time
+        snapshot = super().health_snapshot()
+        reg = getattr(self, "server_register", None)
+        native_reg = getattr(reg, "_native", reg)
+        service_version = getattr(native_reg, "service_version", None)
+        evaluator = getattr(native_reg, "evaluate_version_readiness", None)
+        if service_version is None or not callable(evaluator):
+            return snapshot
+        now = time.monotonic()
+        cached_ts, cached_val = getattr(self, "_version_readiness_cache", (0.0, None))
+        cached_state = cached_val.get("state") if isinstance(cached_val, Mapping) else None
+        cache_ttl = 0.25 if cached_state in (None, "starting") else 0.75
+        readiness = cached_val
+        if readiness is None or (now - cached_ts) >= cache_ttl:
+            try:
+                readiness = evaluator()
+                if isinstance(readiness, Mapping) and readiness.get("ready_for_traffic") is True:
+                    self._version_last_good_ready_ts = now
+                    self._version_last_good_readiness = dict(readiness)
+                elif isinstance(readiness, Mapping) and readiness.get("state") in ("draining", "retired"):
+                    self._version_last_good_ready_ts = 0.0
+                    self._version_last_good_readiness = None
+            except Exception as error:
+                # Preserve already-ready Entry availability across brief Redis Sentinel
+                # failover windows (up to 15s); keep Starting versions strictly fail-closed.
+                last_good_ts = float(getattr(self, "_version_last_good_ready_ts", 0.0) or 0.0)
+                last_good = getattr(self, "_version_last_good_readiness", None)
+                if isinstance(last_good, Mapping) and last_good_ts > 0.0 and (now - last_good_ts) < 15.0:
+                    readiness = dict(last_good)
+                    readiness["transient_redis_error"] = str(error)
+                else:
+                    readiness = {
+                        "version": int(service_version),
+                        "state": "unknown",
+                        "ready_for_traffic": False,
+                        "role_counts": {},
+                        "missing_roles": ["version_registry_error"],
+                        "error": str(error),
+                    }
+            self._version_readiness_cache = (now, readiness)
+        snapshot["service_version"] = int(service_version)
+        if isinstance(readiness, Mapping):
+            version_ready = bool(readiness.get("ready_for_traffic", False))
+            snapshot["version_state"] = readiness.get("state")
+            snapshot["version_role_counts"] = dict(readiness.get("role_counts") or {})
+            snapshot["version_missing_roles"] = list(readiness.get("missing_roles") or [])
+            snapshot["ready"] = bool(snapshot.get("ready", False)) and version_ready
+            if not version_ready and not snapshot.get("health_detail"):
+                missing = snapshot["version_missing_roles"]
+                snapshot["health_detail"] = (
+                    f"version {service_version} state={snapshot['version_state']} missing={missing}"
+                )
+        gate = getattr(self, "_version_readiness_gate", None)
+        if gate is not None:
+            gate.ready = bool(snapshot.get("ready", False))
+        version_state = snapshot.get("version_state")
+        if version_state in ("draining", "retired") and not getattr(self, "_version_entry_offlined", False):
+            self._version_entry_offlined = True
+            logger.warning(
+                "[EntryImpl] service_version=%s transitioned to state=%s (missing=%s); taking Entry offline",
+                service_version,
+                version_state,
+                snapshot.get("version_missing_roles") or [],
+            )
+            set_status = getattr(native_reg, "set_status", None)
+            heartbeat = getattr(native_reg, "heartbeat", None)
+            if callable(set_status):
+                try:
+                    set_status("draining")
+                except Exception:
+                    pass
+            if callable(heartbeat):
+                try:
+                    heartbeat()
+                except Exception:
+                    pass
+        if version_state == "retired" and not getattr(self, "_version_registry_stopped", False):
+            admission = getattr(self, "_admission", None)
+            active_reqs = int(getattr(admission, "active_request_count", 0) or 0)
+            if active_reqs == 0:
+                self._version_registry_stopped = True
+                stop_reg = getattr(native_reg, "stop", None)
+                if callable(stop_reg):
+                    try:
+                        stop_reg()
+                    except Exception:
+                        pass
+        return snapshot
+
+    def _native_graph_http_route(self, protocol, fallback, *, prepare=None, materialize=None, chat_options=None):
+        """Freeze actual native inference bindings; reject derived Python runtime."""
+        chat_options = {**(self.config.get("chat_options") or {}), **(chat_options or {})}
+        if self.GRAPH_HTTP_PCM_OUTPUT is not None:
+            chat_options.setdefault("pcm_output", dict(self.GRAPH_HTTP_PCM_OUTPUT))
+        chat_options.setdefault("extension_fields", list(self.OPENAI_CHAT_EXTENSION_FIELDS))
+        chat_options.setdefault("tool_parse_failure_mode", self.tool_parse_failure_mode())
+        from omni_flow.control_flow import native
+        from omni_flow.utils.native_runtime.hook_adapters import is_default_hook
+        from inspect import getattr_static
+        from .native_route import PreparedChatHttpRoute
+
+        for name, callback in _NATIVE_HTTP_DEFAULT_HOOKS.items():
+            declared = getattr_static(self, name)
+            if isinstance(declared, PreparedChatHttpRoute):
+                # Inspect the declaration without recursively binding this route.
+                # Only the explicitly selected converter owns this native route.
+                if protocol == "prepared_chat" and declared.prepare is prepare:
+                    continue
+                raise TypeError(f"Entry inference {protocol} cannot bypass custom {name}; bind an explicit native HTTP implementation")
+            if not is_default_hook(getattr(self, name), callback):
+                raise TypeError(f"Entry inference {protocol} cannot bypass custom {name}; bind an explicit native HTTP implementation")
+        def require_transform(name, value):
+            if not isinstance(value, native().RustImplementation) or value.kind != "transform":
+                raise TypeError(f"Entry inference {protocol} {name} requires an explicit Rust transform")
+            value.require_native_framework()
+            return value
+
+        if prepare is not None:
+            prepare = require_transform("prepare", prepare)
+        native_materialize = materialize is None and is_default_hook(
+            self._materialize_graph_http_fields, _DEFAULT_GRAPH_HTTP_MATERIALIZE)
+        if not native_materialize:
+            materialize = require_transform("materialize", materialize if materialize is not None
+                                            else self._materialize_graph_http_fields)
+        default_media = is_default_hook(self._openai_media_part, _DEFAULT_GRAPH_HTTP_MEDIA)
+        media = None if default_media else require_transform("media", self._openai_media_part)
+        if media is not None and self.GRAPH_HTTP_MEDIA_TYPES is not None:
+            raise TypeError("Entry inference cannot combine custom media transform with native file types")
+        media_policy = None
+        if default_media and self.GRAPH_HTTP_MEDIA_TYPES is None:
+            from .media import default_media_policy
+            media_policy = default_media_policy()
+        plans = {name: self._native_origin_plan(name) for name in self._name_to_gid}
+        policies = {}
+        for name in plans:
+            policy = self.graph_http_terminal_policy(name)
+            if policy is not None:
+                policies[name] = dict(retain_keys=list(policy.retain_keys),
+                                      required_keys=list(policy.required_keys))
+        output_service = None
+        if native_materialize:
+            factory = getattr(self.memory_manager, "native_output_service", None)
+            if factory is not None:
+                output_service = factory()
+        from .output_codec import graph_chat_options, output_protocols, http_output_codecs
+        if not hasattr(self, "_graph_http_request_limits"):
+            self._graph_http_request_limits = {
+                name: native().RequestCountLimiter(limit, count_sessions=False)
+                for name, limit in self.GRAPH_HTTP_REQUEST_LIMITS.items()
+            }
+        return native().NativeGraphHttpRoute(
+            plans,
+            dict(role=self.name, protocol=protocol, cancel_pre_call=getattr(self, "DEFAULT_CANCEL_PRE_CALL", True),
+                 models=self.webui_config.get("models", []),
+                 input_fields=list(_OPENAI_GRAPH_INPUT_FIELDS),
+                 text_output=self.GRAPH_HTTP_TEXT_OUTPUT_KEY, policies=policies,
+                 cancel_reasons=sorted(self.GRAPH_HTTP_CANCEL_REASONS),
+                 interrupt_name=self.GRAPH_HTTP_INTERRUPT_NAME,
+                 chat_options=dict(chat_options or {}), output_codecs=http_output_codecs(self),
+                 graph_chat_options=graph_chat_options(self),
+                 non_tool_graphs=[name for name, spec in output_protocols(self).items() if not spec.get("tools", False)],
+                 media_file_types=self.GRAPH_HTTP_MEDIA_TYPES, default_media_policy=media_policy,
+                 native_only=True, materialize_plain=materialize is not None,
+                native_materialize=native_materialize,
+                reload_chunk_tokens=int(self.config.get("reload_chunk_tokens", -1)),
+                reload_max_chunks=int(self.config.get("reload_max_chunks", 0))),
+            materialize, media, None, prepare, native_output=output_service, playback=self._playback_registry(), request_limits=self._graph_http_request_limits,
+        )
+
+    def _native_origin_plan(self, name):
+        plan = super()._native_origin_plan(name)
+        from .output_codec import bind_graph_result
+        bind_graph_result(self, name, plan)
+        return plan
+
+    async def chat_output_options(self, graph_name, payload, overrides=None):
+        raise TypeError("Entry inference chat_output_options requires an explicit native HTTP implementation; Python request orchestration was removed")
+
+    def prepared_chat_http(self, prepare, *, materialize=None, chat_options=None):
+        """Bind explicit native conversion to the Rust graph/HTTP owner.
+
+        Python business overrides must provide a native HTTP implementation;
+        they are rejected at startup rather than silently skipped or replayed.
+        """
+        return self._native_graph_http_route("prepared_chat", None,
+            prepare=prepare, materialize=materialize, chat_options=chat_options)
+
+    @staticmethod
+    def _require_native_inference_handler(method, path, handler):
+        return HttpServer._require_native_inference_handler(method, path, handler)
+
+    def _playback_registry(self):
+        """Native business positions; never an MM/history lifecycle authority."""
+        if self.GRAPH_HTTP_PLAYBACK is None:
+            return None
+        registry = getattr(self, "_entry_playback", None)
+        if registry is None:
+            from omni_flow.control_flow import native
+            registry = self._entry_playback = native().EntryPlayback(dict(self.GRAPH_HTTP_PLAYBACK))
+        return registry
+
+    def _prepare_entry_graph_inputs(self, name, session_id, input_params):
+        registry = self._playback_registry()
+        return (input_params if registry is None else
+                registry.prepare(name, session_id, dict(input_params)))
+
+    async def start_graph_call(self, name, session_id, input_params, **kwargs):
+        return await super().start_graph_call(
+            name, session_id, self._prepare_entry_graph_inputs(name, session_id, input_params), **kwargs)
+
+    async def graph_call_with_cancel(self, name, session_id, input_params, on_result, *args, **kwargs):
+        return await super().graph_call_with_cancel(
+            name, session_id, self._prepare_entry_graph_inputs(name, session_id, input_params),
+            on_result, *args, **kwargs)
+
+    async def _materialize_graph_http_fields(self, fields):
+        raise TypeError("Entry inference _materialize_graph_http_fields requires an explicit native HTTP implementation; Python request orchestration was removed")
+
     def stop(self) -> None:
-        if self.outer_http_server is not None and hasattr(
-            self.outer_http_server, "stop"
-        ):
-            self.outer_http_server.stop()
-        super().stop()
+        try:
+            self._stop_version_readiness_watcher()
+            if self.outer_http_server is not None and hasattr(
+                self.outer_http_server, "stop"
+            ):
+                self.outer_http_server.stop()
+        finally:
+            super().stop()
+
+    async def stop_async(self):
+        self._stop_version_readiness_watcher()
+        server = self.outer_http_server
+        try:
+            if server is not None:
+                close = getattr(server, "aclose", None)
+                if close is not None:
+                    await close()
+                elif hasattr(server, "stop"):
+                    server.stop()
+        finally:
+            await super().stop_async()
 
     def mount_webui_http(self, http_server: Any, *, mount_models: bool = True) -> None:
-        http_server.register_route(
+        http_server.register_administrative_route(
             "GET",
             "/webui/config",
             self._handle_webui_config_request,
         )
         if mount_models:
-            http_server.register_route(
+            http_server.register_administrative_route(
                 "GET",
                 "/v1/models",
                 self._handle_models_request,
@@ -238,6 +627,8 @@ class EntryImpl(RoleImpl):
         for index, model in enumerate(models):
             if not isinstance(model, dict):
                 raise ValueError(f"models[{index}] must be a mapping: {path}")
+            if not isinstance(model.get("id"), str) or not model["id"].strip():
+                raise ValueError(f"models[{index}].id must be a non-empty string: {path}")
             capabilities = model.get("capabilities")
             if not isinstance(capabilities, dict):
                 raise ValueError(f"models[{index}].capabilities is required: {path}")
@@ -374,7 +765,54 @@ class EntryImpl(RoleImpl):
                 rows.append(
                     {"id": str(model["id"]), "object": "model", "owned_by": "omni-flow"}
                 )
+        if not rows:
+            return web.json_response(
+                {"error": {
+                    "message": "No models declared; configure WebUI models or MODEL_IDS.",
+                    "type": "service_unavailable",
+                    "code": "model_catalog_unavailable",
+                }},
+                status=503,
+            )
         return web.json_response({"object": "list", "data": rows})
+
+    def _openai_model_config(self, model_id: str) -> Dict[str, Any]:
+        for model in self.webui_config.get("models", []):
+            if not isinstance(model, dict):
+                continue
+            aliases = model.get("aliases") or []
+            if model.get("id") == model_id or model_id in aliases:
+                return model
+        return {}
+
+    def _apply_openai_request_defaults(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        from omni_flow.control_flow import native
+        model = dict(self._openai_model_config(str(payload.get("model") or "")))
+        model["id"] = payload.get("model") or ""
+        return native().http_request_defaults(payload, [model])
+
+    @staticmethod
+    def _openai_session_id(payload: Mapping[str, Any]) -> str:
+        from omni_flow.control_flow import native
+        return native().http_session_id(dict(payload))
+
+    def _build_openai_graph_request(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        from omni_flow.control_flow import native
+        model = dict(self._openai_model_config(str(payload.get("model") or "")))
+        model["id"] = payload.get("model") or ""
+        request = native().http_graph_request(payload, [model], list(_OPENAI_GRAPH_INPUT_FIELDS))
+        request["meta"]["session_id"] = self._openai_session_id(payload)
+        return request
+
+    @staticmethod
+    def _openai_media_part(value: str) -> Optional[Dict[str, Any]]:
+        raise TypeError("Entry media requires an explicit native media policy or transform; Python request media conversion was removed")
+
+    async def _handle_openai_chat(self, web_req: web.Request):
+        raise TypeError("Entry inference _handle_openai_chat requires an explicit native HTTP implementation; Python request orchestration was removed")
+
+    async def _handle_openai_transcription(self, web_req: web.Request):
+        raise TypeError("Entry inference _handle_openai_transcription requires an explicit native HTTP implementation; Python request orchestration was removed")
 
     # ────────── 子类需实现 ────────────────────────────────────────────
 
@@ -399,15 +837,11 @@ class EntryImpl(RoleImpl):
             )
         return wait_outputs, finish_flags
 
-    def resolved_graph_result_payload(
+    async def resolved_graph_result_payload(
         self,
         result: GraphCallResult,
     ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-        wait_outputs, finish_flags = self.graph_result_payload(result)
-        return (
-            self.memory_manager.get_real_tensor(wait_outputs),
-            self.memory_manager.get_real_tensor(finish_flags),
-        )
+        raise TypeError("Entry inference resolved_graph_result_payload requires an explicit native HTTP implementation; Python request orchestration was removed")
 
     @staticmethod
     def audio_pcm16_bytes(parts: Any) -> bytes:
@@ -426,13 +860,8 @@ class EntryImpl(RoleImpl):
     @staticmethod
     def audio_wav_bytes(pcm: bytes, sample_rate: int) -> bytes:
         """Wrap mono s16le PCM in a WAV container."""
-        buffer = io.BytesIO()
-        with wave.open(buffer, "wb") as writer:
-            writer.setnchannels(1)
-            writer.setsampwidth(2)
-            writer.setframerate(sample_rate)
-            writer.writeframes(pcm)
-        return buffer.getvalue()
+        from omni_flow.control_flow import native
+        return native().audio_wav_bytes(pcm, int(sample_rate))
 
     async def graph_audio_response(
         self,
@@ -450,117 +879,7 @@ class EntryImpl(RoleImpl):
         finished_key: str = "decoder_finish",
         json_record_extra: Optional[Callable[[int, int], Mapping[str, Any]]] = None,
     ) -> web.StreamResponse:
-        """Serve graph-produced PCM as WAV, raw PCM, or base64 NDJSON.
-
-        This adapter is modality-independent: TTS, speech-to-speech, and a
-        multimodal graph can all provide ordered PCM frames through the same
-        output keys. ``graph_calls`` may contain one generation or sequential
-        sub-generations such as long-text segments.
-        """
-        if default_sample_rate <= 0:
-            raise ValueError("default_sample_rate must be > 0")
-        if stream_format not in {"audio", "json"}:
-            raise ValueError("stream_format must be audio or json")
-        if not graph_calls:
-            raise ValueError("graph_calls cannot be empty")
-
-        pcm_parts: List[bytes] = []
-        observed_sample_rate: Optional[int] = None
-        response: Optional[web.StreamResponse] = None
-        if stream:
-            headers = (
-                {"Content-Type": "application/x-ndjson"}
-                if stream_format == "json"
-                else {
-                    "Content-Type": "audio/pcm",
-                    "X-Sample-Rate": str(default_sample_rate),
-                    "X-Channels": "1",
-                    "X-Bit-Depth": "16",
-                }
-            )
-            response = web.StreamResponse(status=200, headers=headers)
-            await response.prepare(web_request)
-
-        async def on_result(ret: GraphCallResult, *, call_index: int) -> bool:
-            nonlocal observed_sample_rate
-            values, _ = self.resolved_graph_result_payload(ret)
-            if not values or audio_output_key not in values:
-                return True
-            sample_rate = int(
-                values.get(
-                    sample_rate_key,
-                    observed_sample_rate or default_sample_rate,
-                )
-            )
-            if sample_rate <= 0:
-                raise RuntimeError("audio graph returned an invalid sample rate")
-            if observed_sample_rate is not None and sample_rate != observed_sample_rate:
-                raise RuntimeError("audio sample rate changed within one response")
-            if (
-                stream
-                and stream_format == "audio"
-                and sample_rate != default_sample_rate
-            ):
-                raise RuntimeError(
-                    "audio sample rate differs from the streaming response header"
-                )
-            observed_sample_rate = sample_rate
-            pcm = self.audio_pcm16_bytes(values[audio_output_key])
-            if not stream:
-                pcm_parts.append(pcm)
-                return True
-
-            assert response is not None
-            try:
-                if stream_format == "audio":
-                    if pcm:
-                        await response.write(pcm)
-                else:
-                    record: Dict[str, Any] = {
-                        "audio": base64.b64encode(pcm).decode("ascii"),
-                        "sample_rate": sample_rate,
-                        "sequence_no": int(values.get(sequence_key, 0)),
-                        "finished": bool(values.get(finished_key, False)),
-                        "call_index": call_index,
-                        "call_count": len(graph_calls),
-                    }
-                    if json_record_extra is not None:
-                        record.update(json_record_extra(call_index, len(graph_calls)))
-                    await response.write(
-                        json.dumps(record, ensure_ascii=False).encode("utf-8") + b"\n"
-                    )
-                return True
-            except (ConnectionResetError, ConnectionError, RuntimeError):
-                return False
-
-        try:
-            for call_index, (input_params, meta) in enumerate(graph_calls):
-
-                async def call_result(ret, index=call_index) -> bool:
-                    return await on_result(ret, call_index=index)
-
-                await self.graph_call_with_cancel(
-                    graph_name,
-                    session_id,
-                    dict(input_params),
-                    on_result=call_result,
-                    meta=dict(meta),
-                    transport=web_request.transport,
-                )
-        finally:
-            if response is not None:
-                try:
-                    await response.write_eof()
-                except (ConnectionResetError, ConnectionError, RuntimeError):
-                    pass
-
-        if response is not None:
-            return response
-        sample_rate = observed_sample_rate or default_sample_rate
-        return web.Response(
-            body=self.audio_wav_bytes(b"".join(pcm_parts), sample_rate),
-            content_type="audio/wav",
-        )
+        raise TypeError("Entry inference graph_audio_response requires an explicit native HTTP implementation; Python request orchestration was removed")
 
     @staticmethod
     def _parse_graph_http_body(raw_body: bytes) -> Dict[str, Any]:
@@ -591,7 +910,14 @@ class EntryImpl(RoleImpl):
     def graph_http_wait_payload(self, wait_outputs: Mapping[str, Any]) -> Any:
         """Hook: build the serializable payload for one graph wait frame."""
 
-        return self.all_to_list(dict(wait_outputs))
+        config = self.GRAPH_HTTP_PCM_OUTPUT
+        values = dict(wait_outputs)
+        if config is not None and values.get(config["input"]) is not None:
+            from omni_flow.control_flow import native
+            pcm = self.audio_pcm16_bytes(values.pop(config["input"]))
+            rate = int(values.get(config["sample_rate_field"], config["default_sample_rate"]))
+            values[config["output"]] = native().http_pcm_audio(pcm, rate)
+        return self.all_to_list(values)
 
     def graph_http_finish_payload(
         self,
@@ -632,320 +958,71 @@ class EntryImpl(RoleImpl):
     async def graph_http_control_response(
         self, name: str, session_id: Optional[str]
     ) -> Optional[web.Response]:
-        """Handle shared WebUI control calls before example graph dispatch."""
-        if name != self.GRAPH_HTTP_INTERRUPT_NAME:
-            return None
-        if not session_id:
-            return web.json_response(
-                {"ok": False, "error": "interrupt requires meta.session_id"},
-                status=400,
-            )
-        try:
-            cancelled: List[str] = []
-            target_sessions = tuple(
-                dict.fromkeys(self.graph_http_cancel_session_ids(str(session_id)))
-            )
-            for target_session in target_sessions:
-                cancelled.extend(
-                    await self.cancel_session(
-                        target_session, wait=False, reason="user_interrupt"
-                    )
-                )
-        except Exception as exc:
-            logger.exception("[entry.http] failed to cancel session=%s", session_id)
-            return web.json_response({"ok": False, "error": str(exc)}, status=500)
-        logger.info(
-            "[entry.http] interrupt session=%s target_sessions=%s "
-            "active_graph_calls=%s",
-            session_id,
-            target_sessions,
-            cancelled,
-        )
-        return web.json_response(
-            {"ok": True, "session_id": str(session_id), "cancelled": cancelled}
-        )
+        raise TypeError("Entry inference graph_http_control_response requires an explicit native HTTP implementation; Python request orchestration was removed")
 
     @staticmethod
     async def _write_graph_http_chunk(
         stream_resp: web.StreamResponse,
         chunk: Mapping[str, Any],
     ) -> bool:
-        try:
-            await stream_resp.write(
-                json.dumps(chunk, ensure_ascii=False).encode("utf-8") + b"\n"
-            )
-            return True
-        except (ConnectionResetError, ConnectionError, RuntimeError):
-            return False
+        raise TypeError("Entry inference _write_graph_http_chunk requires an explicit native HTTP implementation; Python request orchestration was removed")
 
-    async def _handle_http_request(self, web_req):
-        """Default graph-call HTTP adapter returning streaming NDJSON.
+    async def _handle_http_request(
+        self,
+        web_req,
+        *,
+        request_data: Optional[Mapping[str, Any]] = None,
+        stream_response: Optional[web.StreamResponse] = None,
+    ):
+        raise TypeError("Entry inference _handle_http_request requires an explicit native HTTP implementation; Python request orchestration was removed")
 
-        Examples may customize the hook methods above or override this method
-        completely for another external protocol.
-        """
-        try:
-            raw_body = await web_req.read()
-            request_data = await asyncio.to_thread(
-                self._parse_graph_http_body, raw_body
-            )
-            name = str(request_data.get("name") or "").strip()
-            if not name:
-                raise ValueError("request field 'name' is required")
-            meta = request_data.get("meta") or {}
-            if not isinstance(meta, dict):
-                raise ValueError("request field 'meta' must be an object")
-            self.consume_function_trace_capture(meta)
-            session_id = meta.get("session_id")
-            user_meta = request_data.get("user_meta") or {}
-            if not isinstance(user_meta, dict):
-                raise ValueError("request field 'user_meta' must be an object")
-            client_timeout: Optional[float] = request_data.get("timeout")
-            raw_input_params = request_data.get("input_params") or {}
-            if not isinstance(raw_input_params, dict):
-                raise ValueError("request field 'input_params' must be an object")
-            input_params = dict(raw_input_params)
-        except Exception as exc:
-            logger.warning("[entry.http] invalid request: %s", exc)
-            return web.json_response({"error": str(exc)}, status=400)
-
-        # The shared WebUI aborts its streaming HTTP request first, then sends
-        # this compatibility control call to fan cancellation out to every
-        # role still working for the old session.  It is a control operation,
-        # not a graph declared by an individual example.
-        control_response = await self.graph_http_control_response(name, session_id)
-        if control_response is not None:
-            return control_response
-
-        stream_resp = web.StreamResponse(
-            status=200,
-            headers={
-                "Content-Type": "application/x-ndjson",
-                "Cache-Control": "no-cache, no-transform",
-                # Honoured by nginx and harmless for direct aiohttp clients.
-                # Without it, a correctly streamed graph can still appear as
-                # one buffered response when Entry sits behind a proxy.
-                "X-Accel-Buffering": "no",
-            },
+    def tool_parse_failure_mode(self) -> str:
+        """Resolve the validated Entry-level tool parse failure policy."""
+        mode = (getattr(self, "config", None) or {}).get(
+            "tool_parse_failure_mode", self.TOOL_PARSE_FAILURE_MODE
         )
-        await stream_resp.prepare(web_req)
-
-        req_start_ts = time.monotonic()
-        profile_enabled = os.environ.get("SGLANG_NPU_PROFILE") == "1"
-        profile_start = time.monotonic() if profile_enabled else 0.0
-        accumulated_output_text: List[str] = []
-        first_output_ts: Optional[float] = None
-        token_timing = TimedTokenAccumulator()
-        terminal_sent = False
-        terminal_policy = self.graph_http_terminal_policy(name)
-        retained_terminal_payload: Optional[Dict[str, Any]] = None
-
-        async def on_result(ret: GraphCallResult) -> bool:
-            nonlocal first_output_ts, retained_terminal_payload, terminal_sent
-            if terminal_sent:
-                logger.error(
-                    "[entry.http] ignored graph result after terminal "
-                    "session=%s gc_id=%s",
-                    session_id,
-                    ret.gc_id,
-                )
-                return False
-            if self.is_graph_http_cancel_result(ret):
-                # Explicit cancellation is a normal terminal state.  The
-                # browser has usually closed the stream already, but emitting
-                # a final cancellation frame also keeps direct clients sane.
-                logger.info(
-                    "[entry.http] graph cancelled session=%s gc_id=%s reason=%s",
-                    session_id,
-                    ret.gc_id,
-                    ret.error,
-                )
-                terminal_sent = True
-                await self._write_graph_http_chunk(
-                    stream_resp, {"kind": "error", "data": "cancelled"}
-                )
-                return True
-            try:
-                wait_outputs, finish_flags = self.resolved_graph_result_payload(ret)
-            except Exception as exc:
-                logger.exception(
-                    "[entry.http] failed to resolve graph result session=%s gc_id=%s",
-                    session_id,
-                    ret.gc_id,
-                )
-                terminal_sent = True
-                await self._write_graph_http_chunk(
-                    stream_resp, {"kind": "error", "data": str(exc)}
-                )
-                return False
-
-            now = time.monotonic()
-            if wait_outputs:
-                output_text = self.graph_http_output_text(wait_outputs)
-                if output_text:
-                    accumulated_output_text.append(output_text)
-                wait_payload = self.graph_http_wait_payload(wait_outputs)
-                batch_token_count = self.graph_http_output_token_count(wait_payload)
-                if (output_text or batch_token_count) and first_output_ts is None:
-                    first_output_ts = now
-                    ttft_ms = (first_output_ts - req_start_ts) * 1000
-                    logger.info(
-                        "[perf] TTFT=%.1fms session=%s",
-                        ttft_ms,
-                        session_id,
-                    )
-                    if profile_enabled:
-                        logger.info(
-                            "[NPU-PROF-TTFT] session=%s phase=first_token "
-                            "t=%.1fms ttft=%.1fms abs_t=%.6f",
-                            session_id,
-                            (time.monotonic() - profile_start) * 1000,
-                            ttft_ms,
-                            time.time(),
-                        )
-                if batch_token_count:
-                    token_timing.record(batch_token_count, now)
-                if terminal_policy is not None:
-                    candidate = terminal_policy.select(wait_payload)
-                    if candidate is not None:
-                        # State belongs to this HTTP invocation's closure.
-                        # Concurrent requests on one Entry instance cannot
-                        # observe or replace each other's candidate.
-                        retained_terminal_payload = candidate
-                if not await self._write_graph_http_chunk(
-                    stream_resp,
-                    {
-                        "kind": "wait",
-                        "data": wait_payload,
-                    },
-                ):
-                    return False
-
-            if finish_flags:
-                elapsed_ms = (now - req_start_ts) * 1000
-                ttft_ms = (
-                    (first_output_ts - req_start_ts) * 1000
-                    if first_output_ts
-                    else elapsed_ms
-                )
-                tpot_ms = token_timing.tpot_ms
-                logger.info(
-                    "[perf] finish session=%s total=%.1fms TTFT=%.1fms "
-                    "TPOT=%s tokens=%s",
-                    session_id,
-                    elapsed_ms,
-                    ttft_ms,
-                    (
-                        f"{tpot_ms:.1f}ms/tok"
-                        if tpot_ms is not None else "n/a"
-                    ),
-                    token_timing.total,
-                )
-                if terminal_policy is not None and SYSTEM_FINISH in finish_flags:
-                    try:
-                        finish_data = terminal_policy.require_selected(
-                            name, retained_terminal_payload
-                        )
-                    except Exception as exc:
-                        # ``Role.graph_call_with_cancel`` treats callback
-                        # exceptions as a cancellation and invokes
-                        # ``on_cancel``.  Report the concrete terminal-policy
-                        # failure here so that the cancellation callback cannot
-                        # replace it with the generic "cancelled" message.
-                        logger.exception(
-                            "[entry.http] invalid terminal payload "
-                            "session=%s graph=%s gc_id=%s",
-                            session_id,
-                            name,
-                            ret.gc_id,
-                        )
-                        terminal_sent = True
-                        await self._write_graph_http_chunk(
-                            stream_resp, {"kind": "error", "data": str(exc)}
-                        )
-                        return False
-                else:
-                    finish_data = self.graph_http_finish_payload(
-                        finish_flags, "".join(accumulated_output_text)
-                    )
-                terminal_sent = True
-                return await self._write_graph_http_chunk(
-                    stream_resp, {"kind": "finish", "data": finish_data}
-                )
-            return True
-
-        async def on_cancel():
-            nonlocal terminal_sent
-            if not terminal_sent:
-                terminal_sent = True
-                await self._write_graph_http_chunk(
-                    stream_resp, {"kind": "error", "data": "cancelled"}
-                )
-
-        try:
-            if profile_enabled:
-                logger.info(
-                    "[NPU-PROF-TTFT] session=%s phase=pre_graph_call "
-                    "t=%.1fms abs_t=%.6f",
-                    session_id,
-                    (time.monotonic() - profile_start) * 1000,
-                    time.time(),
-                )
-            await self.graph_call_with_cancel(
-                name,
-                session_id,
-                input_params,
-                on_result=on_result,
-                meta=meta,
-                user_meta=user_meta,
-                timeout=client_timeout,
-                transport=web_req.transport,
-                on_cancel=on_cancel,
+        if mode not in ("error", "fallback_text"):
+            raise ValueError(
+                f"tool_parse_failure_mode must be 'error' or 'fallback_text', got {mode!r}"
             )
-        except Exception as exc:
-            logger.exception("[entry.http] graph call failed")
-            if not terminal_sent:
-                terminal_sent = True
-                await self._write_graph_http_chunk(
-                    stream_resp, {"kind": "error", "data": str(exc)}
-                )
-        finally:
-            logger.info(
-                "[perf] request done session=%s total=%.1fms",
-                session_id,
-                (time.monotonic() - req_start_ts) * 1000,
-            )
-            try:
-                await stream_resp.write_eof()
-            except (ConnectionResetError, ConnectionError, RuntimeError):
-                pass
-        return stream_resp
+        return mode
 
     @staticmethod
     def resolve_entry_bind(
-        default_host: str = "127.0.0.1", default_port: int = 8181
+        default_host: str = "127.0.0.1",
+        default_port: int = 8181,
+        *,
+        host_env: Optional[str] = None,
+        port_env: Optional[str] = None,
     ) -> Tuple[str, int]:
         """Resolve entry http bind host/port with env overrides.
 
         - ``OMNI_FLOW_ENTRY_HOST`` overrides ``default_host`` when non-empty.
         - ``OMNI_FLOW_ENTRY_PORT`` overrides ``default_port`` when it is a valid int in (1, 65535).
+        - Optional subclass ``host_env`` / ``port_env`` act as fallback defaults before ``default_host`` / ``default_port``.
         """
-        host = (os.environ.get("OMNI_FLOW_ENTRY_HOST") or "").strip() or default_host
+        fallback_host = (os.environ.get(host_env) or "").strip() if host_env else ""
+        host = (os.environ.get("OMNI_FLOW_ENTRY_HOST") or "").strip() or fallback_host or default_host
         port = default_port
-        raw_port = (os.environ.get("OMNI_FLOW_ENTRY_PORT") or "").strip()
-        if raw_port:
+        for env_name in (*( (port_env,) if port_env else () ), "OMNI_FLOW_ENTRY_PORT"):
+            raw_port = (os.environ.get(env_name) or "").strip()
+            if not raw_port:
+                continue
             try:
                 parsed = int(raw_port)
-                if 1 <= parsed <= 65535:
-                    port = parsed
-                else:
-                    logger.warning(
-                        "[EntryImpl] ignore invalid OMNI_FLOW_ENTRY_PORT=%s (out of range)",
-                        raw_port,
-                    )
             except ValueError:
                 logger.warning(
-                    "[EntryImpl] ignore invalid OMNI_FLOW_ENTRY_PORT=%s (not integer)",
+                    "[EntryImpl] ignore invalid %s=%s (not integer)",
+                    env_name,
+                    raw_port,
+                )
+                continue
+            if 1 <= parsed <= 65535:
+                port = parsed
+            else:
+                logger.warning(
+                    "[EntryImpl] ignore invalid %s=%s (out of range)",
+                    env_name,
                     raw_port,
                 )
         return host, port
@@ -986,12 +1063,99 @@ class EntryImpl(RoleImpl):
             output_path=output_path,
         )
 
+    def mount_observability_http(self, http_server: Any) -> None:
+        """Mount all observability APIs once for this HTTP server."""
+        if getattr(http_server, '_omni_observability_mounted', False):
+            return
+        self.mount_timeline_http(http_server)
+        self.mount_profiler_http(http_server)
+        self.mount_resources_http(http_server)
+        http_server._omni_observability_mounted = True
+
+    def mount_resources_http(self, http_server: Any) -> None:
+        """Mount native resource topology & dynamic role conversion routes on any Entry."""
+        server_register = getattr(self, "server_register", None)
+        registry = getattr(server_register, "_native", server_register)
+        if registry is None:
+            return
+        from omni_flow.control_flow import native
+        graphs = {}
+        graph_names = (
+            getattr(self, "_name_to_gid", None)
+            or getattr(self, "_graph_call_names", None)
+            or getattr(self, "graph_call_map", {})
+        )
+        for name in graph_names:
+            try:
+                gid = (getattr(self, "_name_to_gid", None) or {}).get(name)
+                compiled = (getattr(self, "plans", None) or {}).get(gid) if gid is not None else None
+                if compiled is not None:
+                    graphs[name] = getattr(compiled, "_native", compiled)
+                else:
+                    graphs[name] = self._native_origin_plan(name)
+            except Exception:
+                continue
+        routes = _AdministrativeHttpRoutes(http_server)
+        routes.register_route(
+            "GET",
+            "/resources/snapshot",
+            native().RustImplementation("core.resources.snapshot", None, graphs or None, None, registry),
+        )
+        routes.register_route(
+            "POST",
+            "/resources/convert",
+            native().RustImplementation("core.resources.convert", None, None, None, registry),
+        )
+        routes.register_route(
+            "GET",
+            "/resources/operations",
+            native().RustImplementation("core.resources.operations", None, None, None, registry),
+        )
+        routes.register_route(
+            "POST",
+            "/resources/operations",
+            native().RustImplementation("core.resources.operations", None, None, None, registry),
+        )
+        routes.register_route(
+            "GET",
+            "/resources/scheduling",
+            native().RustImplementation("core.resources.scheduling", None, None, None, registry),
+        )
+        routes.register_route(
+            "POST",
+            "/resources/scheduling",
+            native().RustImplementation("core.resources.scheduling", None, None, None, registry),
+        )
+        routes.register_route(
+            "GET",
+            "/resources/cluster_policy",
+            native().RustImplementation("core.resources.cluster_policy", None, None, None, registry),
+        )
+        routes.register_route(
+            "POST",
+            "/resources/cluster_policy",
+            native().RustImplementation("core.resources.cluster_policy", None, None, None, registry),
+        )
+        routes.register_route(
+            "GET",
+            "/resources/versions",
+            native().RustImplementation("core.versions.status", None, None, None, registry),
+        )
+        routes.register_route(
+            "POST",
+            "/resources/versions/transition",
+            native().RustImplementation("core.versions.transition", None, None, None, registry),
+        )
+
+    def mount_profiler_http(self, http_server: Any) -> None:
+        collector.mount_profiler_http(self, _AdministrativeHttpRoutes(http_server))
+
     def mount_timeline_http(
         self, http_server: Any, *, prefix: str = "/timeline"
     ) -> None:
-        """一行接入对外 timeline HTTP（§7.5.4）：在给定 aiohttp HttpServer 上挂
+        """一行接入对外 timeline HTTP（§7.5.4）：在给定原生 HttpServer 上挂
         GET {prefix}（拿快照）+ POST {prefix}/profile（跑一段 profile 收结果）。"""
-        collector.mount_http(self, http_server, prefix=prefix)
+        collector.mount_http(self, _AdministrativeHttpRoutes(http_server), prefix=prefix)
 
     async def collect_request_timeline_summaries(self) -> Dict[str, Any]:
         """Return summaries for request traces retained by each role."""
@@ -1014,118 +1178,6 @@ class EntryImpl(RoleImpl):
             self.server_register,
             trace_id=trace_id,
         )
-
-    def mount_engine_profile_http(self, http_server: Any) -> None:
-        """Expose backend profiler controls through the Entry HTTP server."""
-        from aiohttp import web
-
-        async def _forward(web_req: Any, path: str):
-            try:
-                body = await web_req.json()
-            except Exception:
-                body = {}
-            if not isinstance(body, dict):
-                return web.json_response(
-                    {"success": False, "error": "JSON body must be an object"},
-                    status=400,
-                )
-            results = await collector.forward_sglang_route(
-                self.http_server, self.server_register, path, body,
-            )
-            role_results = {
-                role: response
-                for role, response in results
-                if isinstance(response, dict)
-            }
-            successful_roles = [
-                role for role, response in role_results.items()
-                if response.get("success", True) and not response.get("error")
-            ]
-            if not successful_roles:
-                return web.json_response(
-                    {
-                        "success": False,
-                        "error": f"no backend accepted {path}",
-                        "results": role_results,
-                    },
-                    status=502,
-                )
-            return web.json_response({
-                "success": True,
-                "status": "started" if path == "/start_profile" else "stopped",
-                "roles": successful_roles,
-                "results": role_results,
-            })
-
-        async def _start(web_req: Any):
-            return await _forward(web_req, "/start_profile")
-
-        async def _stop(web_req: Any):
-            return await _forward(web_req, "/stop_profile")
-
-        http_server.register_route("POST", "/start_profile", _start)
-        http_server.register_route("POST", "/stop_profile", _stop)
-
-    def mount_function_trace_http(
-        self,
-        http_server: Any,
-        *,
-        prefix: str = "/function-trace",
-    ) -> None:
-        """Mount one-shot function-trace controls on the entry HTTP server."""
-
-        async def control(request: Any) -> Any:
-            try:
-                body = await request.json()
-            except Exception:
-                body = {}
-            action = str((body or {}).get("action") or "arm").strip().lower()
-            with self._function_trace_capture_lock:
-                if action in {"cancel", "off", "clear"}:
-                    self._function_trace_capture_id = ""
-                elif action == "arm":
-                    self._function_trace_capture_id = (
-                        f"webui-{int(time.time() * 1000)}-{uuid.uuid4().hex[:8]}"
-                    )
-                else:
-                    return web.json_response(
-                        {"success": False, "error": f"unsupported action: {action}"},
-                        status=400,
-                    )
-                trace_id = self._function_trace_capture_id
-            return web.json_response(
-                {
-                    "success": True,
-                    "armed": bool(trace_id),
-                    "trace_id": trace_id,
-                }
-            )
-
-        async def status(_request: Any) -> Any:
-            with self._function_trace_capture_lock:
-                trace_id = self._function_trace_capture_id
-            return web.json_response(
-                {
-                    "success": True,
-                    "armed": bool(trace_id),
-                    "trace_id": trace_id,
-                }
-            )
-
-        http_server.register_route("POST", prefix + "/capture", control)
-        http_server.register_route("GET", prefix + "/capture", status)
-
-    def consume_function_trace_capture(self, meta: Dict[str, Any]) -> str:
-        """Atomically bind an armed trace ID to the next direct request."""
-        if meta.get("function_trace_id"):
-            return str(meta["function_trace_id"])
-        with self._function_trace_capture_lock:
-            trace_id = self._function_trace_capture_id
-            self._function_trace_capture_id = ""
-        if trace_id:
-            meta["function_trace_id"] = trace_id
-            logger.info("[function-trace] capture consumed trace_id=%s", trace_id)
-        return trace_id
 
     # ────────── token 拆包（批合并帧 → 逐 token）──────────────────────
 
@@ -1214,147 +1266,695 @@ class EntryImpl(RoleImpl):
         self,
         callback: Callable[[GraphCallResult], "Any"],
     ) -> Callable[[GraphCallResult], "Any"]:
-        """把业务 per-token 回调包装成"接收合并帧 → 拆包 → 逐 token 回调"。
+        raise TypeError("Entry inference callbacks require an explicit native result binding; Python MM/result loops were removed")
 
-        用法：``await self.graph_call_with_cancel(..., on_result=self.wrap_on_result_split(biz_on_result))``。
-        biz_on_result 仍逐 token 收到（与合并前一致）；返回 False 立即停止拆包并
-        向上传递（触发 cancel）。finish 帧（finish_flags_or 非空）不拆，直接透传。
+    def resolve_model_root(self) -> str:
+        """Resolve model directory from Entry config, any peer role config, or env."""
+        candidates: List[str] = []
+        cfg = self.config if isinstance(self.config, Mapping) else {}
+        if cfg.get("model_path"):
+            candidates.append(str(cfg["model_path"]))
+        gcfg = self.global_config if isinstance(self.global_config, Mapping) else {}
+        for role_cfg in gcfg.values():
+            if not isinstance(role_cfg, Mapping):
+                continue
+            bp = role_cfg.get("backend_params")
+            if isinstance(bp, Mapping) and bp.get("model_path"):
+                candidates.append(str(bp["model_path"]))
+            if role_cfg.get("model_path"):
+                candidates.append(str(role_cfg["model_path"]))
+        env_root = os.environ.get("OMNI_FLOW_MODEL_ROOT")
+        if env_root:
+            candidates.append(str(env_root))
+        for raw in candidates:
+            expanded = os.path.expandvars(raw).strip()
+            if expanded and "${" not in expanded:
+                return expanded
+        return ""
+
+    def resolve_cache_route_config(
+        self,
+        graph_cfg: Optional[Mapping[str, Any]] = None,
+        *,
+        live: bool = False,
+    ) -> Tuple[Dict[str, Any], Any, Optional[Mapping[str, Any]]]:
+        """Merge live/resource/entry/graph `cache_route` settings into `(node_cfg, policy, backend_cfg)`.
+
+        Subclasses may override this hook to customize defaults (e.g. short/long thresholds,
+        page alignment, `route_policy_implementation`, or `media_layout`) while staying on the
+        100% native Rust zero-GIL `entry.cache_route` path.
         """
-        mm = self.memory_manager
+        from omni_flow.compute_flow.entry.cache_route import CacheRoutePolicy
 
-        async def _wrapped(ret: GraphCallResult) -> bool:
-            # finish/error 帧：不含逐 token wait 数据。解码 finish_flags_or 后透传
-            # 业务回调（使业务无需再 get_real_tensor，与 wait 帧一致拿到普通值）。
-            wait_or = getattr(ret, "wait_outputs_or", None)
-            if not wait_or:
-                if ret.finish_flags_or:
-                    ret.finish_flags_or = mm.get_real_tensor(ret.finish_flags_or)
-                r = callback(ret)
-                if inspect.isawaitable(r):
-                    r = await r
-                return r is not False
-            # wait 帧：解码 → 拆包 → 逐 token 回调
-            wait_real = mm.get_real_tensor(wait_or)
-            frames = self._split_merged_tokens(wait_real)
-            for f in frames:
-                sub = GraphCallResult(
-                    success=ret.success,
-                    session_id=ret.session_id,
-                    gc_id=ret.gc_id,
-                    wait_outputs_or=f,
-                    finish_flags_or={},
-                    error=ret.error,
-                    resource_free_fn=None,
+        node_cfg: Dict[str, Any] = {}
+        live_sched = None
+        if live and self.server_register is not None and hasattr(self.server_register, "scheduling_config"):
+            try:
+                live_sched = self.server_register.scheduling_config()
+            except Exception:
+                live_sched = None
+        res_sched = (
+            live_sched
+            if isinstance(live_sched, Mapping)
+            else (((self.resource_config or {}).get("resources") or {}).get("scheduling") or {})
+        )
+        if isinstance(res_sched.get("cache_affinity"), Mapping):
+            node_cfg.update(res_sched["cache_affinity"])
+        if isinstance(res_sched.get("branch_routing"), Mapping):
+            node_cfg.update(res_sched["branch_routing"])
+        if isinstance((self.config or {}).get("cache_route"), Mapping):
+            node_cfg.update(self.config["cache_route"])
+        if isinstance(graph_cfg, Mapping):
+            if live:
+                for key, val in graph_cfg.items():
+                    if key not in node_cfg or key in (
+                        "short_prefill_role",
+                        "long_prefill_role",
+                        "decode_role",
+                        "global_parameter",
+                        "parameter",
+                        "page_tokens",
+                        "modality_meta_mode",
+                        "media_layout",
+                        "route_policy_implementation",
+                    ):
+                        node_cfg[key] = val
+            else:
+                node_cfg.update(graph_cfg)
+        prefill_role_name = str(node_cfg.get("short_prefill_role", "llm_prefill"))
+        backend_cfg = (
+            ((self.global_config or {}).get(prefill_role_name) or {}).get("backend_params")
+            or ((self.global_config or {}).get("llm") or {}).get("backend_params")
+            or self.config
+        )
+        if "page_tokens" not in node_cfg and isinstance(backend_cfg, Mapping):
+            ps = backend_cfg.get("page_size") or backend_cfg.get("kv_page_size")
+            if ps:
+                node_cfg["page_tokens"] = int(ps)
+        policy = CacheRoutePolicy.from_config(node_cfg)
+        return node_cfg, policy, backend_cfg
+
+    def resolve_media_layout_spec(self, modality: str = "image") -> Optional[Dict[str, Any]]:
+        """Return declarative Rust `MediaLayoutSpec` dict for zero-hop `local_rust`
+        modality metadata computation. Subclasses/examples may override this to
+        derive geometry parameters from `config.json` / `preprocessor_config.json`.
+        """
+        cfg = self.config or {}
+        cache_cfg = cfg.get("cache_route") if isinstance(cfg.get("cache_route"), Mapping) else {}
+        raw = cache_cfg.get("media_layout") or cfg.get("media_layout")
+        if isinstance(raw, Mapping):
+            if "family" in raw:
+                return dict(raw)
+            per_mod = raw.get(modality)
+            if isinstance(per_mod, Mapping):
+                return dict(per_mod)
+        return None
+
+    async def estimate_modality_meta(
+        self, meta, item: Mapping[str, Any]
+    ) -> Optional[Tuple[int, int]]:
+        """Overridable per-example hook to compute `(modality_hash_id, modality_token_len)`
+        locally (e.g. custom sampling, video frame selection, or dynamic sizing) without
+        calling `vision_encoder.inspect_meta`.
+
+        When left unoverridden, `entry.cache_route` stays on the 100% native Rust path
+        (supporting both `encoder_inspect` and `local_rust` header+geometry fast path).
+        """
+        return None
+
+    def decide_cache_route_branch(
+        self,
+        meta,
+        *,
+        total_tokens: int,
+        affinity_by_role: Mapping[str, Sequence[Mapping[str, Any]]],
+        policy: Any,
+        params: Mapping[str, Any],
+        primary_available: bool = True,
+        long_prefill_available: bool = True,
+    ) -> Tuple[str, Dict[str, Any]]:
+        """Overridable short/long Prefill branch scheduling hook.
+
+        Subclasses can override ONLY this method (and reuse `build_cache_route_hints`
+        or `super().decide_cache_route_branch(...)`) to customize request routing rules
+        while inheriting all modality expansion, native async Data Flow affinity queries,
+        replica availability probing, and deferred encode frame dispatch.
+        """
+        from omni_flow.compute_flow.entry.cache_route import decide_prefill_branch
+
+        return decide_prefill_branch(
+            total_tokens,
+            affinity_by_role,
+            policy,
+            primary_available=primary_available,
+            long_prefill_available=long_prefill_available,
+        )
+
+    def postprocess_cache_route_result(
+        self,
+        meta,
+        result: Dict[str, Any],
+        *,
+        params: Mapping[str, Any],
+        policy: Any,
+    ) -> Dict[str, Any]:
+        """Optional hook to inspect or annotate the final `entry.cache_route` payload."""
+        return result
+
+    async def cache_route(self, meta, input_params):
+        """Generic Entry cache-aware routing interface (`entry.cache_route`).
+
+        Combines `full_text_ids` with encoder-returned `(hash_id, len)` spans,
+        queries Data Flow for per-role Top-K matched token counts via native
+        async IO, and returns either `to_short_prefill` or `to_long_prefill`
+        plus `cache_affinity_hints` to drive graph `inputs_or` routing.
+        """
+        from omni_flow.compute_flow.entry.cache_route import (
+            CacheRoutePolicy,
+            resolve_data_flow_namespace,
+            resolve_data_flow_parameter_identity,
+            route_cache_aware_async,
+        )
+
+        def _unwrap_alloc(value):
+            if hasattr(value, "value") and hasattr(value, "source") and getattr(value, "source", None) is None:
+                return value.value
+            return value
+
+        def _unwrap_scalar(value):
+            while isinstance(value, (list, tuple)) and len(value) == 1:
+                value = value[0]
+            return _unwrap_alloc(value)
+
+        def _unwrap_list(value):
+            if value is None:
+                return []
+            if isinstance(value, (list, tuple)):
+                out = []
+                for item in value:
+                    unwrapped = _unwrap_scalar(item)
+                    if isinstance(unwrapped, (list, tuple)):
+                        out.extend(_unwrap_scalar(sub) for sub in unwrapped)
+                    elif unwrapped is not None:
+                        out.append(unwrapped)
+                return out
+            unwrapped = _unwrap_alloc(value)
+            if isinstance(unwrapped, (list, tuple)):
+                return list(unwrapped)
+            return [unwrapped] if unwrapped is not None else []
+
+        def _flatten_forward_value(value):
+            if isinstance(value, list) and len(value) == 1 and isinstance(value[0], list):
+                return value[0]
+            return value
+
+        params = dict(input_params or {})
+        raw_full_text_ids = params.get("full_text_ids")
+        full_text_ids = _unwrap_scalar(raw_full_text_ids)
+        if (
+            full_text_ids is not None
+            and hasattr(full_text_ids, "source")
+            and getattr(full_text_ids, "source", None) is not None
+            and self.memory_manager is not None
+            and hasattr(self.memory_manager, "get_real_tensor_async")
+        ):
+            resolved = await self.memory_manager.get_real_tensor_async({"full_text_ids": full_text_ids})
+            full_text_ids = resolved.get("full_text_ids")
+        if full_text_ids is None:
+            raise ValueError("entry.cache_route requires full_text_ids")
+        pad_list = _unwrap_list(params.get("pad_token_id"))
+        pad_token_id = pad_list[0] if pad_list else None
+        raw_modality_count = _unwrap_scalar(params.get("modality_count"))
+        modality_count = int(raw_modality_count or 0)
+        modality_hash_id = params.get("modality_hash_id")
+        if modality_hash_id is None:
+            modality_hash_id = params.get("hash_id")
+        modality_token_len = params.get("modality_token_len")
+
+        graph_cfg = getattr(meta, "config_from_graph", None)
+        node_cfg, policy, backend_cfg = self.resolve_cache_route_config(graph_cfg, live=True)
+        raw_ids = full_text_ids.tolist() if hasattr(full_text_ids, "tolist") else list(full_text_ids)
+        hashes: List[Any] = []
+        lens: List[int] = []
+        offsets: List[int] = []
+        source_lengths: List[int] = []
+        local_computed_hashes: Optional[List[int]] = None
+        local_computed_lens: Optional[List[int]] = None
+        modality_meta_mode = str(
+            node_cfg.get("modality_meta_mode")
+            or os.environ.get("OMNI_FLOW_CACHE_ROUTE_MEDIA_MODE")
+            or "auto"
+        ).strip().lower()
+        if modality_count > 0:
+            force_local = modality_meta_mode == "local_rust"
+            allow_local = modality_meta_mode != "encoder_inspect"
+            if not force_local and modality_hash_id is not None and modality_token_len is not None:
+                hashes = _unwrap_list(modality_hash_id)
+                lens = [int(v) for v in _unwrap_list(modality_token_len)]
+            elif allow_local:
+                raw_images = _unwrap_list(params.get("image"))
+                raw_urls = _unwrap_list(params.get("image_url"))
+                raw_explicit_hashes = _unwrap_list(params.get("hash_id") or params.get("modality_hash_id"))
+                spec = node_cfg.get("media_layout")
+                if not isinstance(spec, Mapping):
+                    spec = self.resolve_media_layout_spec("image")
+                computed_h: List[int] = []
+                computed_l: List[int] = []
+                for item_idx in range(modality_count):
+                    item_ctx = {
+                        "index": item_idx,
+                        "image": raw_images[item_idx] if item_idx < len(raw_images) else None,
+                        "image_url": raw_urls[item_idx] if item_idx < len(raw_urls) else None,
+                        "hash_id": raw_explicit_hashes[item_idx] if item_idx < len(raw_explicit_hashes) else None,
+                        "media_layout": spec,
+                    }
+                    estimated = await self.estimate_modality_meta(meta, item_ctx)
+                    if estimated is None and isinstance(spec, Mapping):
+                        from omni_flow.control_flow import native as _get_cf_native
+                        _cf_native = _get_cf_native()
+                        src = item_ctx["image"] if item_ctx["image"] is not None else item_ctx["image_url"]
+                        src_str = src.get("url") if isinstance(src, Mapping) else src
+                        spec_json = json.dumps(dict(spec))
+                        raw_bytes = None
+                        if isinstance(src_str, str) and src_str.startswith("data:"):
+                            import base64
+                            _, _, b64 = src_str.partition(",")
+                            raw_bytes = base64.b64decode(b64)
+                        elif isinstance(src_str, str) and src_str.startswith("omniflow-media://"):
+                            from omni_flow.data_flow.client.media import read_media_bytes_async
+                            raw_bytes = await read_media_bytes_async(src_str)
+                        elif isinstance(src_str, str) and not src_str.startswith(("http://", "https://", "omniflow-media://")):
+                            path_str = src_str[7:] if src_str.startswith("file://") else src_str
+                            def _read_local_bytes(path_arg: str) -> bytes:
+                                with open(path_arg, "rb") as fh:
+                                    return fh.read()
+                            raw_bytes = await asyncio.to_thread(_read_local_bytes, path_str)
+                        tok_len = None
+                        if raw_bytes is not None:
+                            tok_len = _cf_native.compute_image_token_len_from_bytes(raw_bytes, spec_json)
+                        elif spec.get("family") == "fixed_tokens":
+                            tok_len = _cf_native.compute_modality_token_len(1, 1, spec_json)
+                        if tok_len is not None:
+                            url_val = str(item_ctx["image_url"]).strip() if item_ctx["image_url"] else ""
+                            if url_val:
+                                seed = (
+                                    url_val
+                                    if url_val.startswith(("url:", "hash:", "key:", "payload:"))
+                                    else f"url:{url_val}"
+                                )
+                            else:
+                                fallback_val = str(src_str or f"item-{item_idx}").strip()
+                                seed = (
+                                    fallback_val
+                                    if fallback_val.startswith(("url:", "hash:", "key:", "payload:"))
+                                    else f"payload:{fallback_val}"
+                                )
+                            explicit_h = item_ctx["hash_id"]
+                            hid = (
+                                int(explicit_h)
+                                if isinstance(explicit_h, int) and not isinstance(explicit_h, bool)
+                                else int(_cf_native.compute_modality_hash_id(seed, str(spec.get("processor_signature") or "")))
+                            )
+                            estimated = (hid, int(tok_len))
+                    if estimated is None:
+                        raise ValueError(
+                            f"entry.cache_route could not resolve local modality meta for item {item_idx}; "
+                            "configure media_layout, override estimate_modality_meta(), or use encoder_inspect mode"
+                        )
+                    computed_h.append(int(estimated[0]))
+                    computed_l.append(int(estimated[1]))
+                hashes = list(computed_h)
+                lens = list(computed_l)
+                local_computed_hashes = computed_h
+                local_computed_lens = computed_l
+            else:
+                raise ValueError(
+                    "entry.cache_route received modality_count > 0 without encoded modality inputs"
                 )
-                r = callback(sub)
-                if inspect.isawaitable(r):
-                    r = await r
-                if r is False:
-                    return False
-            return True
+            if len(hashes) != modality_count or len(lens) != modality_count:
+                raise ValueError(
+                    f"entry.cache_route modality_count ({modality_count}) does not match "
+                    f"hashes ({len(hashes)}) / lens ({len(lens)})"
+                )
+            offsets = [int(v) for v in _unwrap_list(params.get("modality_offset"))]
+            source_lengths = [int(v) for v in _unwrap_list(params.get("modality_source_length"))]
+            if len(offsets) == len(hashes) == len(lens) and len(offsets) > 1:
+                ordered = sorted(range(len(offsets)), key=lambda idx: offsets[idx])
+                hashes = [hashes[idx] for idx in ordered]
+                lens = [lens[idx] for idx in ordered]
+                offsets = [offsets[idx] for idx in ordered]
+                if len(source_lengths) == len(ordered):
+                    source_lengths = [source_lengths[idx] for idx in ordered]
+            if len(offsets) != len(hashes) or len(source_lengths) != len(hashes):
+                offsets = []
+                source_lengths = []
 
-        return _wrapped
+        namespace = resolve_data_flow_namespace(backend_cfg, self.resource_config)
+        native_rev = os.environ.get("OMNI_FLOW_V2_NATIVE_REVISION") or ""
+        if not native_rev and getattr(self.memory_manager, "revision", None):
+            native_rev = str(self.memory_manager.revision)
+        parameter, revision, schema, component = resolve_data_flow_parameter_identity(
+            policy=policy,
+            backend_config=backend_cfg,
+            resource_config=self.resource_config,
+            native_revision=native_rev,
+        )
+        resolved_policy = CacheRoutePolicy(
+            short_prefill_role=policy.short_prefill_role,
+            long_prefill_role=policy.long_prefill_role,
+            decode_role=policy.decode_role,
+            parameter=parameter,
+            revision=revision,
+            schema=schema,
+            component=component,
+            page_tokens=policy.page_tokens,
+            macro_page_tokens=policy.macro_page_tokens,
+            session_routing_enabled=policy.session_routing_enabled,
+            top_k=policy.top_k,
+            probe_timeout_ms=policy.probe_timeout_ms,
+            short_max_uncached_tokens=policy.short_max_uncached_tokens,
+            warm_hit_ratio_threshold=policy.warm_hit_ratio_threshold,
+            branch_rules=policy.branch_rules,
+            default_branch=policy.default_branch,
+        )
+        session_id = getattr(meta, "session_id", None) if meta is not None else None
+        result = await route_cache_aware_async(
+            registry=self.server_register,
+            namespace=namespace,
+            full_text_ids=raw_ids,
+            policy=resolved_policy,
+            pad_token_id=pad_token_id,
+            modality_hash_ids=hashes,
+            modality_token_lens=lens,
+            modality_offsets=offsets,
+            modality_source_lengths=source_lengths,
+            session_id=session_id,
+            branch_decider=lambda *, total_tokens, affinity_by_role, policy, primary_available=True, long_prefill_available=True: self.decide_cache_route_branch(
+                meta,
+                total_tokens=total_tokens,
+                affinity_by_role=affinity_by_role,
+                policy=policy,
+                params=params,
+                primary_available=primary_available,
+                long_prefill_available=long_prefill_available,
+            ),
+        )
+        branch = str(result.get("route_branch") or "short")
+        hints_obj = result.get("cache_affinity_hints")
+        if isinstance(hints_obj, dict) and resolved_policy.long_prefill_role:
+            if branch == "short" and resolved_policy.long_prefill_role != resolved_policy.short_prefill_role:
+                hints_obj["excluded_target_roles"] = [resolved_policy.long_prefill_role]
+            elif branch == "long" and resolved_policy.short_prefill_role != resolved_policy.long_prefill_role:
+                hints_obj["excluded_target_roles"] = [resolved_policy.short_prefill_role]
+        if modality_count == 0:
+            result[f"to_{branch}_prefill_text"] = True
+        defer_encode_items = (
+            modality_count > 0
+            and "image_emb" not in params
+            and ("image_url" in params or "image" in params)
+        )
+        encode_fields = (
+            "image",
+            "image_url",
+            "modality_hash_id",
+            "modality_token_len",
+            "modality_offset",
+            "modality_source_length",
+            "pad_token_id",
+        )
+        for field_name, field_value in params.items():
+            if field_value is None or field_name in result or field_name.startswith("_"):
+                continue
+            if defer_encode_items and (field_name in encode_fields or field_name == "hash_id"):
+                continue
+            result[field_name] = _flatten_forward_value(field_value)
+        result = self.postprocess_cache_route_result(
+            meta,
+            result,
+            params=params,
+            policy=resolved_policy,
+        )
+        yield result
+        if defer_encode_items:
+            field_lists = {
+                fname: _unwrap_list(params.get(fname))
+                for fname in encode_fields
+                if params.get(fname) is not None
+            }
+            if local_computed_hashes is not None:
+                field_lists["modality_hash_id"] = local_computed_hashes
+            if local_computed_lens is not None:
+                field_lists["modality_token_len"] = local_computed_lens
+            for item_idx in range(modality_count):
+                item_payload = {}
+                for fname, values in field_lists.items():
+                    if item_idx < len(values) and values[item_idx] is not None:
+                        item_payload[fname] = values[item_idx]
+                    elif len(values) == 1 and values[0] is not None:
+                        item_payload[fname] = values[0]
+                if item_payload:
+                    yield item_payload
+
+    def _initialize_native_cache_route(self):
+        """Bind native Rust `entry.cache_route` forward at startup so hot requests never cross Python/GIL."""
+        for hook_name in (
+            "cache_route",
+            "estimate_modality_meta",
+            "decide_cache_route_branch",
+            "postprocess_cache_route_result",
+        ):
+            bound = getattr(self, hook_name)
+            if getattr(bound, "__func__", bound) is not getattr(EntryImpl, hook_name):
+                return
+        node = f"{self.name}.interface.cache_route"
+        rows = [
+            (gid, plan.config_for(node))
+            for gid, plan in (self.plans or {}).items()
+            if node in plan.interface_nodes
+        ]
+        if not rows:
+            return
+        from omni_flow.compute_flow.entry.cache_route import (
+            resolve_data_flow_namespace,
+            resolve_data_flow_parameter_identity,
+        )
+        default_impl = getattr(self, "ENTRY_ROUTE_POLICY", "entry.cache_route") or "entry.cache_route"
+
+        def _node_load_balance_spec(plan_obj, role_name: Optional[str], iface_name: str):
+            if not role_name or not iface_name or plan_obj is None:
+                return None
+            node_def = (getattr(plan_obj, "interface_nodes", None) or {}).get(
+                f"{role_name}.interface.{iface_name}"
+            )
+            lb = getattr(node_def, "load_balance", None) if node_def is not None else None
+            if lb is None:
+                return None
+            lb_name = str(getattr(lb, "name", "") or (lb.get("name") if isinstance(lb, Mapping) else ""))
+            details = getattr(lb, "details", None) if not isinstance(lb, Mapping) else lb.get("details")
+            spec = dict(details) if isinstance(details, Mapping) else {}
+            kind = lb_name[:-len("LoadBalance")] if lb_name.endswith("LoadBalance") else lb_name
+            if not kind:
+                return None
+            if kind in ("RoundRobin", "Broadcast", "Keyed", "Session", "Custom"):
+                spec["type"] = kind
+            else:
+                spec["type"] = "Custom"
+                spec.setdefault("name", kind)
+            if lb_name in ("KeyedLoadBalance", "SessionLoadBalance"):
+                spec.setdefault("route_key", "req.session_id")
+                spec.setdefault("keep_sequential_order", lb_name == "SessionLoadBalance")
+            return spec
+
+        bindings = {}
+        for gid, graph_cfg in rows:
+            plan_obj = (self.plans or {}).get(gid)
+            node_cfg, policy, backend_cfg = self.resolve_cache_route_config(graph_cfg, live=False)
+            namespace = resolve_data_flow_namespace(backend_cfg, self.resource_config)
+            native_rev = os.environ.get("OMNI_FLOW_V2_NATIVE_REVISION") or ""
+            if not native_rev and getattr(self.memory_manager, "revision", None):
+                native_rev = str(self.memory_manager.revision)
+            parameter, revision, schema, component = resolve_data_flow_parameter_identity(
+                policy=policy,
+                backend_config=backend_cfg,
+                resource_config=self.resource_config,
+                native_revision=native_rev,
+            )
+            policy_impl = str(node_cfg.get("route_policy_implementation") or default_impl)
+            logical_gp = str(node_cfg.get("global_parameter") or policy.parameter)
+            primary_iface = str(node_cfg.get("primary_interface") or "generate")
+            secondary_iface = str(node_cfg.get("secondary_interface") or "generate")
+            downstream_iface = str(node_cfg.get("downstream_interface") or "generate")
+            modality_meta_mode = str(
+                node_cfg.get("modality_meta_mode")
+                or os.environ.get("OMNI_FLOW_CACHE_ROUTE_MEDIA_MODE")
+                or "auto"
+            ).strip().lower()
+            media_layout = node_cfg.get("media_layout")
+            if not isinstance(media_layout, Mapping):
+                media_layout = self.resolve_media_layout_spec("image")
+            native_cfg = {
+                "namespace": namespace,
+                "primary_interface": primary_iface,
+                "secondary_interface": secondary_iface,
+                "downstream_interface": downstream_iface,
+                "short_prefill_role": policy.short_prefill_role,
+                "long_prefill_role": policy.long_prefill_role,
+                "decode_role": policy.decode_role,
+                "global_parameter": logical_gp,
+                "parameter": parameter,
+                "revision": revision,
+                "schema": schema,
+                "component": component,
+                "page_tokens": policy.page_tokens,
+                "macro_page_tokens": policy.macro_page_tokens,
+                "session_routing_enabled": policy.session_routing_enabled,
+                "top_k": policy.top_k,
+                "probe_timeout_ms": policy.probe_timeout_ms,
+                "short_max_uncached_tokens": policy.short_max_uncached_tokens,
+                "warm_hit_ratio_threshold": policy.warm_hit_ratio_threshold,
+                "route_policy_implementation": policy_impl,
+                "modality_meta_mode": modality_meta_mode,
+            }
+            if isinstance(media_layout, Mapping):
+                native_cfg["media_layout"] = dict(media_layout)
+            if (
+                "secondary_feedback_to_primary" in node_cfg
+                and node_cfg["secondary_feedback_to_primary"] is not None
+            ):
+                native_cfg["secondary_feedback_to_primary"] = bool(
+                    node_cfg["secondary_feedback_to_primary"]
+                )
+            for key, role_name, iface_name in (
+                ("primary_load_balance", policy.short_prefill_role, primary_iface),
+                ("secondary_load_balance", policy.long_prefill_role, secondary_iface),
+                ("downstream_load_balance", policy.decode_role, downstream_iface),
+            ):
+                lb_spec = _node_load_balance_spec(plan_obj, role_name, iface_name)
+                if lb_spec is not None:
+                    native_cfg[key] = lb_spec
+            media_store = getattr(self, "_media_store", None)
+            blob_reader_fn = getattr(media_store, "native_read_service", None)
+            blob_service = blob_reader_fn() if callable(blob_reader_fn) else None
+            bindings[(gid, node)] = self.bind_rust_implementation(
+                policy_impl,
+                native_cfg,
+                forward_service=blob_service,
+            )
+        for key in list(self._engine_forward_fns):
+            if isinstance(key, tuple) and len(key) == 2 and key[1] == node:
+                del self._engine_forward_fns[key]
+        self._engine_forward_fns.update(bindings)
+        if len(bindings) == 1:
+            binding = next(iter(bindings.values()))
+            self._engine_forward_fns[node] = binding
+            self._forward_fns[node] = binding
+        else:
+            self._engine_forward_fns.pop(node, None)
+            self._forward_fns.pop(node, None)
+        self._forward_legacy[node] = False
+
+    cache_route._omni_initialize = _initialize_native_cache_route
 
 
 class TtsEntry(EntryImpl):
     """OpenAI-compatible TTS protocol adapter on the common entry lifecycle."""
 
-    WEBUI_API = "tts_audio"
-    DEFAULT_SAMPLE_RATE = 24000
+    WEBUI_API = "openai_audio_speech"
+    DEFAULT_SAMPLE_RATE = _DEFAULT_TTS_SAMPLE_RATE
     ALLOW_UNCONDITIONED_TEXT_SPLIT = True
 
     @staticmethod
     def _has_voice_conditioning(body: Dict) -> bool:
-        return bool(body.get("references") or body.get("ref_audio"))
+        raise TypeError("Entry inference _has_voice_conditioning requires the native speech request policy")
 
     def split_request_text(self, body: Dict, text: object) -> List[str]:
-        granularity = str(body.get("split_granularity", "none"))
-        max_segment_chars = int(body.get("max_segment_chars", 0) or 0)
-        if (
-            not self.ALLOW_UNCONDITIONED_TEXT_SPLIT
-            and not self._has_voice_conditioning(body)
-        ):
-            if granularity.strip().lower() != "none" or max_segment_chars > 0:
-                logger.info(
-                    "%s ignored unconditioned text segmentation "
-                    "(granularity=%s, max_segment_chars=%d)",
-                    type(self).__name__,
-                    granularity,
-                    max_segment_chars,
-                )
-            granularity = "none"
-            max_segment_chars = 0
-        return split_tts_text(
-            text,
-            granularity=granularity,
-            max_segment_chars=max_segment_chars,
-        )
+        raise TypeError("Entry inference split_request_text requires the native speech request policy")
 
     def __init__(self, graph_path, config: Dict, **kwargs) -> None:
-        super().__init__(
-            graph_path=graph_path,
-            config=config,
-            auto_start_outer_http=False,
-            **kwargs,
-        )
-        default_host = os.environ.get("OMNI_FLOW_TTS_HTTP_HOST", "0.0.0.0")
-        default_port = int(os.environ.get("OMNI_FLOW_TTS_HTTP_PORT", "8182"))
-        host, port = self.resolve_entry_bind(default_host, default_port)
-        self.outer_http_server = HttpServer(host=host, port=port)
-        self.outer_http_server.register_route("POST", "/v1/audio/speech", self._speech)
-        self.mount_webui_http(self.outer_http_server)
-        self.mount_timeline_http(self.outer_http_server)
-        self.outer_http_server.start()
-
-    async def _speech(self, web_request: web.Request) -> web.StreamResponse:
-        body = await web_request.json()
-        if not isinstance(body, dict):
-            raise web.HTTPBadRequest(text="TTS request must be a JSON object")
-        is_stream = body.get("stream", False)
-        if not isinstance(is_stream, bool):
-            raise web.HTTPBadRequest(text="stream must be a boolean")
-        response_format = str(body.get("response_format", "wav")).strip().lower()
-        if is_stream and response_format != "pcm":
-            raise web.HTTPBadRequest(text="stream=true requires response_format='pcm'")
-        stream_format = str(body.get("stream_format", "audio")).strip().lower()
-        stream_format = {
-            "raw": "audio",
-            "pcm": "audio",
-            "ndjson": "json",
-        }.get(stream_format, stream_format)
-        if stream_format not in {"audio", "json"}:
-            raise web.HTTPBadRequest(text="stream_format must be audio or json")
-        session_id = str(body.pop("session_id", uuid.uuid4().hex))
-        text = body.get("input", body.get("text"))
-        try:
-            segments = self.split_request_text(body, text)
-        except (TypeError, ValueError) as exc:
-            raise web.HTTPBadRequest(text=str(exc)) from exc
-        graph_calls = []
-        for segment_index, segment in enumerate(segments):
-            segment_body = dict(body)
-            segment_body["input"] = segment
-            segment_body.pop("text", None)
-            graph_calls.append(
-                (
-                    {"tts_request": segment_body},
-                    {"generation_id": f"{session_id}:{segment_index}"},
-                )
-            )
-
-        return await self.graph_audio_response(
-            web_request,
-            graph_name="speech",
-            session_id=session_id,
-            graph_calls=graph_calls,
-            default_sample_rate=self.DEFAULT_SAMPLE_RATE,
-            stream=is_stream,
-            stream_format=stream_format,
-            json_record_extra=lambda index, count: {
-                "segment_index": index,
-                "segment_count": count,
-            },
+        super().__init__(graph_path=graph_path, config=config,
+                         auto_start_outer_http=False, **kwargs)
+        self.start_outer_http(
+            outer_http_host=os.environ.get("OMNI_FLOW_TTS_HTTP_HOST", _DEFAULT_TTS_HTTP_HOST),
+            outer_http_port=int(os.environ.get("OMNI_FLOW_TTS_HTTP_PORT", str(_DEFAULT_TTS_HTTP_PORT))),
+            extra_routes=(("POST", "/v1/audio/speech", self._speech),),
         )
 
+    from .native_route import RustHttpRoute as _RustHttpRoute
+    _speech = _RustHttpRoute(
+        "entry.speech_http", graphs=("speech",), config=lambda entry: _native_speech_config(entry),
+        hooks=("graph_audio_response", "audio_pcm16_bytes", "audio_wav_bytes"),
+    )
+
+
+def _native_speech_config(entry):
+    from omni_flow.utils.native_runtime.hook_adapters import is_default_hook
+    for name in ("split_request_text", "_has_voice_conditioning"):
+        if not is_default_hook(getattr(entry, name), getattr(TtsEntry, name)):
+            raise TypeError(f"native speech HTTP cannot bypass Python override {name}; bind an explicit Rust HTTP implementation")
+    return dict(graph="speech", sample_rate=entry.DEFAULT_SAMPLE_RATE,
+                allow_unconditioned_text_split=entry.ALLOW_UNCONDITIONED_TEXT_SPLIT,
+                cancel_pre_call=getattr(entry, "DEFAULT_CANCEL_PRE_CALL", True))
+
+
+# Explicit dependencies of default Python methods replaced by native HTTP or
+# graph routes. Checking only an outer default misses actual business overrides
+# called by that default (for example cancel_session -> cancel_graph_call).
+# Startup factories and callbacks that native routes still invoke are separate:
+# _native_origin_plan, materialize and media retain their actual bound callable.
+_NATIVE_REPLACED_HOOK_DEPENDENCIES = {
+    "_handle_openai_chat": ("_apply_openai_request_defaults", "_build_openai_graph_request",
+                            "chat_output_options", "_handle_http_request"),
+    "_handle_openai_transcription": ("_build_openai_graph_request", "_handle_http_request"),
+    "_apply_openai_request_defaults": ("_openai_model_config",),
+    "_build_openai_graph_request": ("_openai_model_config",),
+    "_handle_http_request": ("graph_http_control_response", "graph_http_terminal_policy",
+                              "is_graph_http_cancel_result", "resolved_graph_result_payload",
+                              "graph_http_output_text", "graph_http_output_token_count",
+                              "graph_http_wait_payload", "graph_http_finish_payload",
+                              "_write_graph_http_chunk", "graph_call_with_cancel"),
+    "resolved_graph_result_payload": ("graph_result_payload", "_call_memory_manager", "_playback_registry"),
+    "graph_http_wait_payload": ("all_to_list", "audio_pcm16_bytes"),
+    "graph_http_finish_payload": ("all_to_list",),
+    "graph_http_control_response": ("graph_http_cancel_session_ids", "cancel_session"),
+    "cancel_session": ("cancel_graph_call",),
+    "start_graph_call": ("_prepare_entry_graph_inputs", "_start_origin_ticket"),
+    "graph_call_with_cancel": ("_prepare_entry_graph_inputs", "_start_origin_ticket"),
+    "_prepare_entry_graph_inputs": ("_playback_registry",),
+    "_start_origin_ticket": ("_gen_gc_id",),
+}
+
+
+def _native_replaced_hook_names(roots):
+    """Startup-only closure of replaced defaults, preserving inspection order."""
+    seen = set()
+    names = []
+
+    def visit(name):
+        if name in seen:
+            return
+        seen.add(name)
+        names.append(name)
+        for dependency in _NATIVE_REPLACED_HOOK_DEPENDENCIES.get(name, ()):
+            visit(dependency)
+
+    for name in roots:
+        visit(name)
+    return tuple(names)
+
+
+# Capture actual default identities once; inheritance, user decorators and
+# instance overrides remain business adapters. Verified Ray instrumentation is
+# resolved by the shared is_default_hook contract, not __wrapped__ guessing.
+_NATIVE_HTTP_DEFAULT_HOOKS = {
+    name: getattr(getattr(EntryImpl, name), "__func__", getattr(EntryImpl, name))
+    for name in _native_replaced_hook_names((
+        "_handle_openai_chat", "_handle_openai_transcription", "_handle_http_request",
+        "_openai_session_id", "start_graph_call", "cancel_session", "_call_forward",
+    ))
+}
 
 __all__ = ["EntryImpl", "TtsEntry"]
+
+_DEFAULT_GRAPH_HTTP_MATERIALIZE = EntryImpl._materialize_graph_http_fields
+
+_DEFAULT_GRAPH_HTTP_MEDIA = EntryImpl._openai_media_part

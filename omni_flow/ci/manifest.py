@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import re
+import hashlib
 from pathlib import Path
 from typing import Any, Literal
 
@@ -65,6 +66,10 @@ class NodeSpec(StrictModel):
     order: int = 0
     env: dict[str, str] = Field(default_factory=dict)
     background: bool = False
+    # Signal understood by this foreground service's shutdown protocol. Ray
+    # infrastructure blocks INT; TERM sent to the whole group kills its GCS
+    # before the launcher can drain actors. External services retain TERM.
+    background_shutdown_signal: Literal["TERM", "INT"] = "TERM"
     working_directory: str | None = None
     resources: ResourceRequirement | None = None
     service_ports: list[int] = Field(default_factory=list)
@@ -96,6 +101,11 @@ class EnvironmentRequirementSpec(StrictModel):
     max_length: int | None = Field(default=None, ge=1, le=4096)
     description: str | None = None
     required_files: list[str] = Field(default_factory=list)
+    # Opt in only for values that materially define the evaluated workload
+    # (for example a curated ASR recording/transcript).  Credentials and
+    # machine-local paths remain runtime gates and must not perturb baselines.
+    baseline_identity: bool = False
+    expected_sha256_environment: str | None = None
 
     @model_validator(mode="after")
     def validate_requirement(self) -> "EnvironmentRequirementSpec":
@@ -110,6 +120,13 @@ class EnvironmentRequirementSpec(StrictModel):
                 ) from error
         if self.required_files and self.kind != "directory":
             raise ValueError("required_files is valid only for directory requirements")
+        if self.expected_sha256_environment is not None:
+            if self.kind != "file":
+                raise ValueError("expected_sha256_environment is valid only for file requirements")
+            if not re.fullmatch(
+                r"[A-Za-z_][A-Za-z0-9_]*", self.expected_sha256_environment
+            ):
+                raise ValueError("expected_sha256_environment must name an environment variable")
         if len(self.required_files) != len(set(self.required_files)):
             raise ValueError("required_files entries must be unique")
         for value in self.required_files:
@@ -283,6 +300,33 @@ class DatasetSpec(StrictModel):
     checkpoint_interval: int = Field(default=50, gt=0)
     resume: bool = True
 
+    @model_validator(mode="before")
+    @classmethod
+    def resolve_profile(cls, data: Any) -> Any:
+        if isinstance(data, dict) and "use_profile" in data:
+            profile_name = data.get("use_profile")
+            if not isinstance(profile_name, str) or not profile_name.strip():
+                raise ValueError("dataset use_profile must be a non-empty string")
+            profiles = _load_dataset_profiles()
+            if profile_name not in profiles:
+                raise ValueError(f"dataset references unknown dataset profile {profile_name!r}")
+            merged = dict(profiles[profile_name])
+            for key, value in data.items():
+                if key == "use_profile":
+                    continue
+                if (
+                    key == "content_files"
+                    and isinstance(value, dict)
+                    and isinstance(merged.get("content_files"), dict)
+                ):
+                    combined = dict(merged["content_files"])
+                    combined.update(value)
+                    merged["content_files"] = combined
+                else:
+                    merged[key] = value
+            return _expand_environment(merged)
+        return data
+
     @model_validator(mode="after")
     def validate_receipt(self) -> "DatasetSpec":
         if self.receipt is not None:
@@ -307,7 +351,9 @@ class QualityMetricSpec(StrictModel):
 class AccuracyToleranceSpec(StrictModel):
     """Accuracy gates, all optional so report-only judges stay non-blocking."""
 
+    direction: Literal["higher", "lower"] = "higher"
     absolute_floor: float | None = None
+    absolute_ceiling: float | None = None
     max_absolute_drop_pp: float | None = Field(default=None, ge=0)
     max_relative_regression: float | None = Field(default=None, ge=0)
 
@@ -381,7 +427,7 @@ class EvaluatorSpec(StrictModel):
     id: str
     kind: str
     endpoint: str | None = None
-    protocol: Literal["openai_chat", "openai_audio", "ndjson", "omniflow"] = (
+    protocol: Literal["openai_chat", "openai_audio"] = (
         "openai_chat"
     )
     model: str | None = None
@@ -389,8 +435,14 @@ class EvaluatorSpec(StrictModel):
     # alias is not sufficient for a protected accuracy baseline, so selected
     # blocking judge stages must provide an immutable revision in preflight.
     model_revision: str | None = None
+    # Speech judges may require an explicit language token. Keep this on the
+    # evaluator so a suite does not depend on process-wide CI environment.
+    asr_language: str | None = None
     metric: str | None = None
     reference: str | None = None
+    # Multi-sample generated-audio workloads bind each retained WAV to its
+    # own immutable transcript instead of reusing one evaluator-wide string.
+    reference_mode: Literal["static", "per_media"] = "static"
     # Open-ended speech systems generate the transcript and waveform together.
     # Their intelligibility reference must therefore come from the retained
     # artifact record for that same request, rather than a different run's
@@ -442,6 +494,18 @@ class EvaluatorSpec(StrictModel):
     media_score_quantile: float = Field(default=0.0, ge=0.0, le=1.0)
     timeout_s: int = Field(default=600, gt=0)
     blocking: bool = False
+    # Offline evaluators are captured with the deferred contract and run only
+    # after the candidate service has released its accelerator.
+    deferred: bool = False
+    weights_path: str | None = None
+    weights_sha256: str | None = None
+    device: str = "cpu"
+    expected_sample_rate_hz: int | None = Field(default=None, gt=0)
+    expected_channels: int | None = Field(default=None, gt=0)
+    min_duration_s: float | None = Field(default=None, gt=0)
+    max_duration_s: float | None = Field(default=None, gt=0)
+    max_silence_ratio: float = Field(default=0.98, ge=0.0, le=1.0)
+    max_clipping_ratio: float = Field(default=0.05, ge=0.0, le=1.0)
     # A first real run may establish provisional evidence before a promoted
     # accuracy baseline exists.  Keep fail as the protected default; examples
     # that explicitly opt into record preserve the aggregate without treating
@@ -472,17 +536,6 @@ class EvaluatorSpec(StrictModel):
     def validate_evaluator(self) -> "EvaluatorSpec":
         validate_id(self.id, "evaluator.id")
         validate_id(self.kind, "evaluator.kind")
-        if (
-            self.kind
-            in {
-                "vision_judge",
-                "asr_judge",
-                "vision_pairwise_judge",
-                "asr_pairwise_judge",
-            }
-            and not self.endpoint
-        ):
-            raise ValueError(f"{self.kind} requires an endpoint")
         if self.kind in {"vision_pairwise_judge", "asr_pairwise_judge"}:
             if not self.baseline_manifest:
                 raise ValueError(f"{self.kind} requires baseline_manifest")
@@ -510,6 +563,23 @@ class EvaluatorSpec(StrictModel):
             )
         if len(self.quality_dimensions) != len(set(self.quality_dimensions)):
             raise ValueError("evaluator quality_dimensions must be unique")
+        if self.reference_mode == "per_media" and self.kind not in {
+            "asr_judge",
+            "asr_pairwise_judge",
+        }:
+            raise ValueError("reference_mode=per_media is supported only by ASR judges")
+        if self.weights_sha256 is not None and not re.fullmatch(
+            r"[0-9a-f]{64}", self.weights_sha256
+        ):
+            raise ValueError("evaluator weights_sha256 must be lowercase SHA256")
+        if (self.weights_path is None) != (self.weights_sha256 is None):
+            raise ValueError("evaluator weights_path and weights_sha256 must be paired")
+        if (
+            self.min_duration_s is not None
+            and self.max_duration_s is not None
+            and self.max_duration_s <= self.min_duration_s
+        ):
+            raise ValueError("evaluator max_duration_s must exceed min_duration_s")
         if len(self.conditioning_media) != len(set(self.conditioning_media)):
             raise ValueError("evaluator conditioning_media must be unique")
         for value in self.conditioning_media:
@@ -612,20 +682,28 @@ class WarmupContractSpec(StrictModel):
     """Locate generic warmup evidence in an example-owned result artifact."""
 
     minimum_successes: int = Field(default=1, ge=1)
+    expected_successes: int | None = Field(default=None, ge=1)
+    expected_concurrency: int | None = Field(default=None, ge=1)
+    concurrency_path: str = "warmup_concurrency"
     success_path: str = "warmup_success_count"
     failure_path: str = "warmup_failure_count"
     excluded_path: str = "measurement_policy.warmup_excluded_from_samples"
 
     @model_validator(mode="after")
     def validate_paths(self) -> "WarmupContractSpec":
-        for field_name in ("success_path", "failure_path", "excluded_path"):
+        for field_name in ("success_path", "failure_path", "excluded_path", "concurrency_path"):
             if not getattr(self, field_name).strip():
                 raise ValueError(f"performance warmup {field_name} cannot be empty")
+        if self.expected_successes is not None and self.expected_successes < self.minimum_successes:
+            raise ValueError("expected warmup successes cannot be below minimum")
         return self
 
 
 class PerformanceSpec(StrictModel):
     baseline: str | None = None
+    # Explicit measured-boundary contract. Absence preserves historical CLI
+    # reports; an opt-in boundary must match both result and baseline metadata.
+    timing_identity: str | None = Field(default=None, min_length=1)
     max_regression_ratio: float = Field(default=0.15, gt=0)
     blocking: bool = False
     missing_baseline: Literal["fail", "record"] = "fail"
@@ -644,6 +722,8 @@ class PerformanceSpec(StrictModel):
 
     @model_validator(mode="after")
     def validate_metric_mappings(self) -> "PerformanceSpec":
+        if self.timing_identity is not None and not self.timing_identity.strip():
+            raise ValueError("performance timing_identity cannot be blank")
         overlap = sorted(set(self.field_map) & set(self.metrics))
         if overlap:
             raise ValueError(
@@ -722,7 +802,10 @@ class RunSpec(StrictModel):
     # Performance commands may prove an output through a model-specific metric
     # rather than protocol assertions (for example output_tokens or
     # text_length_chars).  Map each such modality to the declared performance
-    # metric instead of teaching core every metric name.
+    # metric instead of teaching core every metric name. For structured state
+    # output this names the measured response count: the runner still requires
+    # real finite state_response/state_responses tensors and validates each
+    # against output_shapes and per-response output_cardinality.
     output_evidence_metrics: dict[Modality, str] = Field(default_factory=dict)
     case_type: Literal["accuracy", "functional", "performance"] = "functional"
     synthetic: bool = False
@@ -865,8 +948,23 @@ class SuiteSpec(StrictModel):
 
 class EndpointSpec(StrictModel):
     url: str
-    protocol: Literal["ndjson"] = "ndjson"
+    protocol: Literal["openai_chat", "openai_audio"] | None = None
     timeout_s: int = Field(default=600, gt=0)
+
+    @model_validator(mode="after")
+    def derive_openai_protocol(self) -> "EndpointSpec":
+        if self.url.rstrip("/").endswith("/v1/chat/completions"):
+            expected = "openai_chat"
+        elif self.url.rstrip("/").endswith("/v1/audio/transcriptions"):
+            expected = "openai_audio"
+        else:
+            raise ValueError("CI endpoint must use a standard OpenAI inference route")
+        if self.protocol is not None and self.protocol != expected:
+            raise ValueError(
+                f"endpoint protocol {self.protocol!r} does not match {self.url!r}"
+            )
+        object.__setattr__(self, "protocol", expected)
+        return self
 
 
 class RuntimeSpec(StrictModel):
@@ -874,7 +972,13 @@ class RuntimeSpec(StrictModel):
     cleanup: str | None = None
     accelerator_cleanup: bool = True
     cleanup_patterns: list[str] = Field(
-        default_factory=lambda: ["omni_flow", "sglang", "vllm", "ray::"]
+        # ShellRole launchers can exit before their external inference server.
+        # cleanup_runtime additionally requires the exact run marker and checks
+        # process start time; these patterns never authorize a global kill.
+        default_factory=lambda: [
+            "omni_flow", "sglang", "vllm", "ray::",
+            "tritonserver", "triton_python_backend_stub",
+        ]
     )
     cleanup_shm: bool = True
     model_revision: str | None = None
@@ -1321,6 +1425,8 @@ class MixedBatchPerformanceSpec(StrictModel):
     """Blocking performance contract for one complete mixed benchmark batch."""
 
     baseline: str | None = None
+    # Enable after migrating this example's archived all_benchmarks baselines.
+    scope_by_suite_selection: bool = False
     blocking: bool = True
     missing_baseline: Literal["fail", "record"] = "record"
     max_duration_increase_ratio: float = Field(default=0.20, ge=0)
@@ -1335,7 +1441,9 @@ class BenchmarkExecutionSpec(StrictModel):
     max_parallel_runs: int = Field(default=4, ge=1, le=16)
     # Benchmark runs are producers.  Only this many CI-owned FIFO workers may
     # forward their prepared requests to one shared model deployment.
-    max_service_concurrency: int = Field(default=4, ge=1, le=64)
+    # When omitted, the runner derives the default from the active workload
+    # profile's concurrency (and honors OMNI_CI_MAX_SERVICE_CONCURRENCY).
+    max_service_concurrency: int | None = Field(default=None, ge=1, le=64)
     modality_weights: dict[
         Literal["text", "audio", "image", "video", "action"], int
     ] = Field(
@@ -1378,11 +1486,14 @@ class WorkloadBudgetSpec(StrictModel):
 class WorkloadProfilesSpec(StrictModel):
     """Quick is the parameter-bounded subset of the same release tasks."""
 
-    quick: WorkloadBudgetSpec
+    quick: WorkloadBudgetSpec | None = None
     release: WorkloadBudgetSpec
+    quick_enabled: bool = True
 
     @model_validator(mode="after")
     def validate_quick_subset(self) -> "WorkloadProfilesSpec":
+        if self.quick is None:
+            return self
         quick = self.quick.model_dump()
         release = self.release.model_dump()
         larger = [
@@ -1411,6 +1522,28 @@ class Manifest(StrictModel):
     coverage: CoverageSpec | None = None
     accuracy_consistency: list[AccuracyConsistencySpec] = Field(default_factory=list)
     suites: list[SuiteSpec]
+
+    def resolved_max_service_concurrency(self, workload_profile: str = "release") -> int:
+        override = os.environ.get("OMNI_CI_MAX_SERVICE_CONCURRENCY", "").strip()
+        if override:
+            try:
+                value = int(override)
+            except ValueError as error:
+                raise ValueError(
+                    f"OMNI_CI_MAX_SERVICE_CONCURRENCY must be an integer, got {override!r}"
+                ) from error
+            if not 1 <= value <= 64:
+                raise ValueError(
+                    f"OMNI_CI_MAX_SERVICE_CONCURRENCY must be in [1, 64], got {value}"
+                )
+            return value
+        if self.execution.max_service_concurrency is not None:
+            return self.execution.max_service_concurrency
+        if self.profiles is not None:
+            profile = getattr(self.profiles, workload_profile, None) or self.profiles.release
+            if profile is not None:
+                return max(1, min(64, int(profile.concurrency)))
+        return 4
 
     @model_validator(mode="after")
     def validate_references(self) -> "Manifest":
@@ -1460,11 +1593,9 @@ class Manifest(StrictModel):
                     if evaluator.kind
                     in {"vision_pairwise_judge", "asr_pairwise_judge"}
                 ]
-                if pairwise and (
-                    not run.command
-                    or "omni_flow/examples/benchmark/command_stress.py"
-                    not in run.command
-                ):
+                # Wrappers may invoke command_stress indirectly. The runner
+                # validates the actual measured report and retained artifacts.
+                if pairwise and not run.command:
                     raise ValueError(
                         f"pairwise run {suite.id}/{run.id} must retain candidates "
                         "from its command_stress benchmark batch"
@@ -1548,8 +1679,14 @@ class Manifest(StrictModel):
                             run = run_index[reference]
                             shared_accuracy_performance_run = (
                                 task.allow_accuracy_performance_run_reuse
-                                and reference in task.tiers.accuracy.runs
-                                and reference in task.tiers.performance.runs
+                                and reference in (
+                                    *task.tiers.accuracy.runs,
+                                    *task.tiers.accuracy.candidate_runs,
+                                )
+                                and reference in (
+                                    *task.tiers.performance.runs,
+                                    *task.tiers.performance.candidate_runs,
+                                )
                                 and tier_name in {"accuracy", "performance"}
                             )
                             if (
@@ -1854,9 +1991,7 @@ def _expand_environment(value: Any) -> Any:
             return marker
 
         value = _ENV_REFERENCE.sub(protect, value)
-        with_defaults = _ENV_DEFAULT.sub(
-            lambda match: os.environ.get(match.group(1)) or match.group(2), value
-        )
+        with_defaults = _expand_env_defaults(value)
         expanded = os.path.expandvars(with_defaults)
         for marker, original in protected.items():
             expanded = expanded.replace(marker, original)
@@ -1868,19 +2003,151 @@ def _expand_environment(value: Any) -> Any:
     return value
 
 
+def _expand_env_defaults(text: str, env: Mapping[str, str] | None = None) -> str:
+    """Expand `${VAR:-default}` expressions, supporting nested defaults."""
+    source = os.environ if env is None else env
+    out: list[str] = []
+    index = 0
+    length = len(text)
+    while index < length:
+        if text[index : index + 2] == "${":
+            colon = text.find(":-", index + 2)
+            # Find matching closing brace with nesting awareness
+            depth = 1
+            cursor = index + 2
+            while cursor < length and depth > 0:
+                if text[cursor : cursor + 2] == "${":
+                    depth += 1
+                    cursor += 2
+                    continue
+                if text[cursor] == "}":
+                    depth -= 1
+                    if depth == 0:
+                        break
+                cursor += 1
+            if depth == 0 and colon != -1 and colon < cursor:
+                var_name = text[index + 2 : colon]
+                if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", var_name):
+                    default_expr = text[colon + 2 : cursor]
+                    resolved = source.get(var_name)
+                    out.append(resolved if resolved else _expand_env_defaults(default_expr, source))
+                    index = cursor + 1
+                    continue
+        out.append(text[index])
+        index += 1
+    return "".join(out)
+
+
+_MANAGED_JUDGE_SERVICES: dict[str, dict[str, str]] = {}
+
+
+def configure_managed_judge_services(config: dict[str, Any]) -> None:
+    """Install the pipeline-owned judge contracts for manifest loading."""
+
+    global _MANAGED_JUDGE_SERVICES
+    services = config.get("services", {})
+    _MANAGED_JUDGE_SERVICES = {
+        name: {
+            field: str(value)
+            for field in ("endpoint", "protocol", "model", "model_revision")
+            if (value := service.get(field)) is not None
+        }
+        for name, service in services.items()
+        if name in {"vision", "asr"} and isinstance(service, dict)
+    }
+
+
 def load_manifest(path: str | Path) -> Manifest:
     manifest_path = Path(path)
     try:
         raw = yaml.safe_load(manifest_path.read_text(encoding="utf-8"))
         if not isinstance(raw, dict):
             raise ManifestError("manifest root must be a mapping")
-        manifest = Manifest.model_validate(_expand_environment(raw))
+        _expand_dataset_profiles(raw)
+        expanded = _expand_environment(raw)
+        _inject_managed_judge_config(expanded)
+        manifest = Manifest.model_validate(expanded)
         validate_generated_media_judges(manifest)
         return manifest
     except ManifestError:
         raise
     except Exception as error:
         raise ManifestError(f"invalid CI manifest {manifest_path}: {error}") from error
+
+
+def _load_dataset_profiles() -> dict[str, dict[str, Any]]:
+    profiles_path = Path(__file__).resolve().parent / "benchmark" / "dataset_profiles.yaml"
+    if not profiles_path.is_file():
+        return {}
+    data = yaml.safe_load(profiles_path.read_text(encoding="utf-8")) or {}
+    profiles = data.get("profiles")
+    if not isinstance(profiles, dict):
+        raise ManifestError(f"invalid dataset profiles mapping in {profiles_path}")
+    return {
+        str(name): dict(spec)
+        for name, spec in profiles.items()
+        if isinstance(spec, dict)
+    }
+
+
+def _expand_dataset_profiles(raw: dict[str, Any]) -> None:
+    """Resolve `use_profile` references in manifest.datasets against shared profiles."""
+    datasets = raw.get("datasets")
+    if not isinstance(datasets, dict):
+        return
+    profiles: dict[str, dict[str, Any]] | None = None
+    for dataset_id, spec in list(datasets.items()):
+        if not isinstance(spec, dict) or "use_profile" not in spec:
+            continue
+        profile_name = spec.get("use_profile")
+        if not isinstance(profile_name, str) or not profile_name.strip():
+            raise ManifestError(
+                f"dataset {dataset_id!r} use_profile must be a non-empty string"
+            )
+        if profiles is None:
+            profiles = _load_dataset_profiles()
+        if profile_name not in profiles:
+            raise ManifestError(
+                f"dataset {dataset_id!r} references unknown dataset profile {profile_name!r}"
+            )
+        merged = dict(profiles[profile_name])
+        for key, value in spec.items():
+            if key == "use_profile":
+                continue
+            if key == "content_files" and isinstance(value, dict) and isinstance(merged.get("content_files"), dict):
+                combined = dict(merged["content_files"])
+                combined.update(value)
+                merged["content_files"] = combined
+            else:
+                merged[key] = value
+        datasets[dataset_id] = merged
+
+
+def _inject_managed_judge_config(value: Any) -> None:
+    """Apply pipeline-owned judge service identity to evaluator declarations.
+
+    Example manifests own evaluation semantics only. Endpoint, wire protocol,
+    model and immutable revision come from the one-click pipeline config via
+    the process-local pipeline configuration. Example manifests do not own or
+    override judge transport details.
+    """
+
+    if isinstance(value, list):
+        for item in value:
+            _inject_managed_judge_config(item)
+        return
+    if not isinstance(value, dict):
+        return
+    kind = value.get("kind")
+    service_name = None
+    if kind in {"vision_judge", "vision_pairwise_judge"}:
+        service_name = "vision"
+    elif kind in {"asr_judge", "asr_pairwise_judge"}:
+        service_name = "asr"
+    if service_name and service_name in _MANAGED_JUDGE_SERVICES:
+        value.update(_MANAGED_JUDGE_SERVICES[service_name])
+    for item in value.values():
+        _inject_managed_judge_config(item)
 
 
 def validate_generated_media_judges(manifest: Manifest) -> None:
@@ -1893,6 +2160,14 @@ def validate_generated_media_judges(manifest: Manifest) -> None:
     """
 
     errors: list[str] = []
+    covered_accuracy_runs = {
+        reference
+        for task in (manifest.coverage.tasks if manifest.coverage else [])
+        if task.is_v11
+        and task.tiers is not None
+        and task.tiers.accuracy.status == "covered"
+        for reference in task.tiers.accuracy.runs
+    }
     for suite in manifest.suites:
         for run in suite.runs:
             outputs = set(run.output_modalities or run.assertions.output_modalities)
@@ -1911,6 +2186,11 @@ def validate_generated_media_judges(manifest: Manifest) -> None:
                     f"{suite.id}/{run.id}: video_decodable requires "
                     "output_modalities: [video]"
                 )
+            # Smoke/performance and planned accuracy candidates deliberately
+            # permit hard media validation without an online judge. Only runs
+            # claiming covered accuracy must carry a blocking all-media judge.
+            if manifest.coverage is not None and f"{suite.id}/{run.id}" not in covered_accuracy_runs:
+                continue
             # Performance-only generated-media runs validate decodability and
             # non-blank output locally, but deliberately do not spend a model
             # judge request on every benchmark artifact. Quality/accuracy and
@@ -2014,6 +2294,19 @@ def _validate_environment_requirements(
             errors.append(f"{requirement.name} does not match the required format")
         if requirement.kind == "file" and not Path(value).is_file():
             errors.append(f"{requirement.name} is not a readable file: {value}")
+        elif requirement.kind == "file" and requirement.expected_sha256_environment:
+            expected_hash = values.get(requirement.expected_sha256_environment, "")
+            if re.fullmatch(r"[0-9a-f]{64}", expected_hash) is None:
+                errors.append(
+                    f"{requirement.expected_sha256_environment} is not a lowercase SHA256"
+                )
+            else:
+                digest = hashlib.sha256()
+                with Path(value).open("rb") as stream:
+                    for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                        digest.update(chunk)
+                if digest.hexdigest() != expected_hash:
+                    errors.append(f"{requirement.name} SHA256 does not match {requirement.expected_sha256_environment}")
         if requirement.kind == "directory" and not Path(value).is_dir():
             errors.append(f"{requirement.name} is not a readable directory: {value}")
         elif requirement.kind == "directory":

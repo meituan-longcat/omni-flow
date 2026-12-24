@@ -26,6 +26,7 @@ import torch.nn.functional as F
 
 from .layers import ColumnParallelLinear, RowParallelLinear
 from .parallel import TensorParallelContext
+from .backend import tensor_parallel_context
 
 _FLASHINFER_WORKSPACES: Dict[tuple[str, int | None, int | None], torch.Tensor] = {}
 _BOUND_PACKED_SEQUENCE_METADATA: ContextVar[PackedSequenceMetadata | None]
@@ -105,13 +106,13 @@ def use_packed_sequence_metadata(
         _BOUND_PACKED_SEQUENCE_METADATA.reset(token)
 
 
-def materialize_packed_sequence_metadata(
+def _validate_packed_sequence_input(
     sequence_input: PackedSequenceInput,
     *,
     token_count: int,
     device: torch.device,
-) -> PackedSequenceMetadata:
-    """Validate or materialize metadata owned by one packed batch."""
+) -> PackedSequenceInput:
+    """Validate lengths and explicit/bound batch metadata without device IO."""
 
     if isinstance(sequence_input, PackedSequenceMetadata):
         metadata = sequence_input
@@ -143,14 +144,32 @@ def materialize_packed_sequence_metadata(
                 "bound packed attention sequence lengths are "
                 f"{bound.sequence_lengths}, expected {lengths}"
             )
-        return materialize_packed_sequence_metadata(
+        return _validate_packed_sequence_input(
             bound, token_count=token_count, device=device
         )
 
-    if device.type == "cuda" and torch.cuda.is_current_stream_capturing():
+    return lengths
+
+
+def materialize_packed_sequence_metadata(
+    sequence_input: PackedSequenceInput,
+    *,
+    token_count: int,
+    device: torch.device,
+) -> PackedSequenceMetadata:
+    """Validate or materialize metadata owned by one packed batch."""
+    validated = _validate_packed_sequence_input(
+        sequence_input, token_count=token_count, device=device
+    )
+    if isinstance(validated, PackedSequenceMetadata):
+        return validated
+    lengths = validated
+
+    from omni_flow.compute_flow.utils.device import is_current_stream_capturing
+    if is_current_stream_capturing(device):
         raise RuntimeError(
             "packed attention sequence metadata must be materialized before "
-            "CUDA Graph capture"
+            "device graph capture"
         )
 
     lengths_tensor = torch.tensor(lengths, dtype=torch.int32, device=device)
@@ -183,6 +202,14 @@ def cumulative_sequence_lengths(
 class PackedAttentionBackend(ABC):
     """Stateless backend contract over packed ``[tokens, heads, dim]`` QKV."""
 
+    def prepare_sequence_input(
+        self, sequence_input: PackedSequenceInput, *, token_count: int, device: torch.device
+    ) -> PackedSequenceInput:
+        """Default backends consume device-resident packed sequence metadata."""
+        return materialize_packed_sequence_metadata(
+            sequence_input, token_count=token_count, device=device
+        )
+
     name = "unknown"
 
     @abstractmethod
@@ -213,8 +240,35 @@ def _expand_kv_heads(
     )
 
 
+def _packed_sdpa(query, key, value, *, causal: bool, scale: float):
+    # Dynamic packed lengths otherwise incur a cuDNN execution-plan build for
+    # each unseen shape. Select the shape-independent native Flash kernel only
+    # when PyTorch confirms support. Do not change process-global SDP flags.
+    # The direct ATen ABI expects aligned head dimensions; public SDPA owns
+    # padding/fallback for other layouts.
+    # Compilers own kernel lowering; the eager capability query is not traceable.
+    if not torch.compiler.is_compiling() and query.is_cuda and query.shape[-1] % 8 == 0:
+        params = torch.backends.cuda.SDPAParams(query, key, value, None, 0.0, causal, False)
+        if torch.backends.cuda.can_use_flash_attention(params):
+            return torch.ops.aten._scaled_dot_product_flash_attention(
+                query, key, value, 0.0, causal, scale=scale
+            )[0]
+    return F.scaled_dot_product_attention(
+        query, key, value, dropout_p=0.0, is_causal=causal, scale=scale
+    )
+
+
 class SdpaPackedAttentionBackend(PackedAttentionBackend):
     name = "sdpa"
+
+    def prepare_sequence_input(
+        self, sequence_input: PackedSequenceInput, *, token_count: int, device: torch.device
+    ) -> PackedSequenceInput:
+        # SDPA slices by host lengths; allocating device metadata here adds
+        # copies/synchronization per layer without any device consumer.
+        return _validate_packed_sequence_input(
+            sequence_input, token_count=token_count, device=device
+        )
 
     def forward(
         self,
@@ -236,6 +290,18 @@ class SdpaPackedAttentionBackend(PackedAttentionBackend):
             raise ValueError("packed attention sequence lengths must be positive")
         if sum(lengths) != int(query.shape[0]):
             raise ValueError("packed attention sequence lengths do not cover query")
+        # Equal-length packed sequences already form a rectangular batch.
+        # Preserve each sequence's attention boundary while submitting one SDPA
+        # operation, instead of one launch and concatenation per sequence.
+        if len(lengths) > 1 and all(length == lengths[0] for length in lengths):
+            batch_shape = (len(lengths), lengths[0])
+            output = _packed_sdpa(
+                query.reshape(*batch_shape, *query.shape[1:]).transpose(1, 2),
+                key.reshape(*batch_shape, *key.shape[1:]).transpose(1, 2),
+                value.reshape(*batch_shape, *value.shape[1:]).transpose(1, 2),
+                causal=causal, scale=scale,
+            )
+            return output.transpose(1, 2).reshape(query.shape[0], query.shape[1], value.shape[-1])
         outputs = []
         offset = 0
         for length in lengths:
@@ -244,14 +310,7 @@ class SdpaPackedAttentionBackend(PackedAttentionBackend):
             k = key[offset:end].transpose(0, 1).unsqueeze(0)
             v = value[offset:end].transpose(0, 1).unsqueeze(0)
             outputs.append(
-                F.scaled_dot_product_attention(
-                    q,
-                    k,
-                    v,
-                    dropout_p=0.0,
-                    is_causal=causal,
-                    scale=scale,
-                )
+                _packed_sdpa(q, k, v, causal=causal, scale=scale)
                 .squeeze(0)
                 .transpose(0, 1)
             )
@@ -294,22 +353,11 @@ class TritonPackedAttentionBackend(PackedAttentionBackend):
                 token_count=int(query.shape[0]),
                 device=query.device,
             )
-            from sglang.srt.layers.attention.triton_ops.prefill_attention import (
-                context_attention_fwd,
-            )
+            from .sglang import packed_prefill_attention
 
-            output = torch.empty_like(query)
-            context_attention_fwd(
-                query,
-                key,
-                value,
-                output,
-                starts,
-                lengths,
-                max_length,
-                is_causal=causal,
+            return packed_prefill_attention(
+                query, key, value, starts, lengths, max_length, causal=causal,
             )
-            return output
 
 
 class FlashAttentionPackedAttentionBackend(PackedAttentionBackend):
@@ -359,8 +407,9 @@ class FlashInferPackedAttentionBackend(PackedAttentionBackend):
 
     def _workspace_for(self, device: torch.device) -> torch.Tensor:
         stream_id = None
-        if device.type == "cuda":
-            stream_id = int(torch.cuda.current_stream(device).cuda_stream)
+        if device.type != "cpu":
+            from omni_flow.compute_flow.utils.device import resolve_stream_ptr
+            stream_id = resolve_stream_ptr(device=device)
         key = (device.type, device.index, stream_id)
         workspace = _FLASHINFER_WORKSPACES.get(key)
         if workspace is None or workspace.numel() < self.workspace_bytes:
@@ -446,7 +495,12 @@ class FlashAttention3PackedAttentionBackend(PackedAttentionBackend):
             token_count=int(query.shape[0]),
             device=query.device,
         )
-        from sgl_kernel.flash_attn import flash_attn_varlen_func
+        try:
+            from sgl_kernel.flash_attn import flash_attn_varlen_func
+        except ImportError:
+            from sglang.kernels.ops.attention.flash_attention import (
+                flash_attn_varlen_func,
+            )
 
         return flash_attn_varlen_func(
             query,
@@ -491,13 +545,102 @@ def _has_module(name: str) -> bool:
         return False
 
 
+def _npu_fusion_attention_available(device: torch.device) -> bool:
+    if device.type != "npu":
+        return False
+    try:
+        import torch_npu
+    except ImportError:
+        return False
+    return callable(getattr(torch_npu, "npu_fusion_attention", None))
+
+
+class NpuFusedPackedAttentionBackend(PackedAttentionBackend):
+    """Ascend NPU packed varlen attention via ``torch_npu.npu_fusion_attention``."""
+
+    name = "npu_fused"
+
+    def __init__(self) -> None:
+        self._fallback = SdpaPackedAttentionBackend()
+
+    def prepare_sequence_input(
+        self, sequence_input: PackedSequenceInput, *, token_count: int, device: torch.device
+    ) -> PackedSequenceInput:
+        return _validate_packed_sequence_input(
+            sequence_input, token_count=token_count, device=device
+        )
+
+    def forward(
+        self,
+        query: torch.Tensor,
+        key: torch.Tensor,
+        value: torch.Tensor,
+        sequence_lengths: PackedSequenceInput,
+        *,
+        causal: bool,
+        scale: float,
+    ) -> torch.Tensor:
+        if query.device.type != "npu":
+            return self._fallback.forward(
+                query, key, value, sequence_lengths, causal=causal, scale=scale
+            )
+        try:
+            import torch_npu
+        except ImportError:
+            return self._fallback.forward(
+                query, key, value, sequence_lengths, causal=causal, scale=scale
+            )
+        fused = getattr(torch_npu, "npu_fusion_attention", None)
+        if not callable(fused):
+            return self._fallback.forward(
+                query, key, value, sequence_lengths, causal=causal, scale=scale
+            )
+        validated = _validate_packed_sequence_input(
+            sequence_lengths, token_count=int(query.shape[0]), device=query.device
+        )
+        lengths = (
+            validated.lengths
+            if isinstance(validated, PackedSequenceMetadata)
+            else validated
+        )
+        if not lengths:
+            return query.new_empty(query.shape)
+        cum_lens: list[int] = []
+        running = 0
+        for length in lengths:
+            running += int(length)
+            cum_lens.append(running)
+        head_num = int(query.shape[1])
+        key_expanded, value_expanded = _expand_kv_heads(query, key, value)
+        # Ascend npu_fusion_attention TND layout expects contiguous [T, N, D]
+        # tensors and cumulative actual_seq_qlen / actual_seq_kvlen lists.
+        result = fused(
+            query.contiguous(),
+            key_expanded.contiguous(),
+            value_expanded.contiguous(),
+            head_num,
+            input_layout="TND",
+            scale=float(scale),
+            actual_seq_qlen=cum_lens,
+            actual_seq_kvlen=cum_lens,
+            sparse_mode=2 if causal else 0,
+        )
+        return result[0] if isinstance(result, tuple) else result
+
+
 register_attention_backend("sdpa", SdpaPackedAttentionBackend)
+register_attention_backend(
+    "npu_fused",
+    NpuFusedPackedAttentionBackend,
+    _npu_fusion_attention_available,
+)
+from .sglang import packed_prefill_available
+
+
 register_attention_backend(
     "triton",
     TritonPackedAttentionBackend,
-    lambda device: device.type == "cuda"
-    and _has_module("triton")
-    and _has_module("sglang"),
+    packed_prefill_available,
 )
 register_attention_backend(
     "flash_attn",
@@ -514,7 +657,7 @@ register_attention_backend(
     FlashAttention3PackedAttentionBackend,
     lambda device: device.type == "cuda"
     and torch.cuda.get_device_capability(device)[0] == 9
-    and _has_module("sgl_kernel"),
+    and (_has_module("sgl_fa3") or _has_module("sgl_kernel.flash_attn")),
 )
 
 
@@ -523,7 +666,7 @@ def create_attention_backend(
 ) -> PackedAttentionBackend:
     requested = str(name).strip().lower()
     candidates = (
-        ("triton", "flashinfer", "sdpa") if requested == "auto" else (requested,)
+        ("npu_fused", "triton", "flashinfer", "sdpa") if requested == "auto" else (requested,)
     )
     for candidate in candidates:
         registration = _BACKENDS.get(candidate)
@@ -577,7 +720,7 @@ class PackedAttention(nn.Module):
             raise ValueError(
                 f"attention head dim is {query.shape[2]}, expected {self.head_dim}"
             )
-        metadata = materialize_packed_sequence_metadata(
+        metadata = self.backend.prepare_sequence_input(
             sequence_lengths,
             token_count=int(query.shape[0]),
             device=query.device,
@@ -615,7 +758,7 @@ class ParallelPackedAttention(nn.Module):
         dtype=None,
     ) -> None:
         super().__init__()
-        self.context = context or TensorParallelContext()
+        self.context = tensor_parallel_context(context)
         self.hidden_size = int(hidden_size)
         self.num_heads = int(num_heads)
         self.num_kv_heads = int(num_kv_heads or num_heads)

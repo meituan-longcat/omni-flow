@@ -1,8 +1,10 @@
 request_parser:
+  max_running_requests: auto
   backend_params:
     max_total_tokens: 70000
 
 context:
+  max_running_requests: auto
   backend_params:
     model_path: ${OMNI_FLOW_MODEL_ROOT}
     variant: ref2va
@@ -10,6 +12,7 @@ context:
     max_total_tokens: 70000
 
 diffusion:
+  max_running_requests: auto
   backend_params:
     model_path: ${OMNI_FLOW_MODEL_ROOT}
     variant: ref2va
@@ -29,9 +32,10 @@ diffusion:
     max_model_batch_rows: 1
 
 muxer:
+  max_running_requests: auto
   backend_params:
     output_dir: ${OMNI_FLOW_MOT_OUTPUT_DIR}
 
 entry:
   # Keep logical request concurrency independent from physical batch width.
-  max_running_requests: 4
+  max_running_requests: 16

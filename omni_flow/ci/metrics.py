@@ -180,8 +180,6 @@ def compare_performance_baseline(
                     f"metric {name!r} is missing required {percentile} data "
                     "in the current run or baseline"
                 )
-            if expected <= 0:
-                continue
             configured_ratio = policy.get("max_regression_ratio")
             if configured_ratio is not None:
                 ratio_limit = float(configured_ratio)
@@ -200,6 +198,17 @@ def compare_performance_baseline(
                 if configured_absolute is not None
                 else float(slack.get(f"{name}.{percentile}", slack.get(name, 0.0)))
             )
+            if expected < 0:
+                raise ValueError(
+                    f"baseline metric {name!r}.{percentile} must be non-negative: {expected}"
+                )
+            if expected == 0:
+                if not lower_is_better:
+                    raise ValueError(
+                        f"higher-is-better baseline metric {name!r}.{percentile} must be positive: {expected}"
+                    )
+                if absolute == 0.0:
+                    continue
             allowed = (
                 expected * (1 + ratio_limit) + absolute
                 if lower_is_better
@@ -306,7 +315,19 @@ def assess_baseline_improvement(
             f"baseline key mismatch: expected {expected_key!r}, found {key!r}"
         )
     stored_policies = raw.get("metric_policies")
-    if stored_policies != metric_policies:
+    def promotion_contract(policies):
+        if not isinstance(policies, dict):
+            return policies
+        # Execution may tolerate regression; promotion always requires none.
+        # Preserve all other fields and the original persisted declarations.
+        return {
+            name: {key: value for key, value in policy.items()
+                   if key != "max_regression_ratio"}
+            if isinstance(policy, dict) else policy
+            for name, policy in policies.items()
+        }
+
+    if promotion_contract(stored_policies) != promotion_contract(metric_policies):
         raise ValueError(
             "baseline metric policies do not exactly match the current blocking "
             "metric declaration"
@@ -640,12 +661,21 @@ def _merge_preaggregated(
         result["count"] = sum(counts)
     for key in ("mean", "avg", "p50", "p95", "p99"):
         present = [
-            float(value[key])
+            (
+                float(value[key]),
+                float(value["count"])
+                if isinstance(value.get("count"), (int, float)) and float(value["count"]) > 0
+                else None,
+            )
             for value in values
             if isinstance(value.get(key), (int, float))
         ]
         if present:
-            result[key] = sum(present) / len(present)
+            if key in ("mean", "avg") and all(weight is not None for _, weight in present):
+                total_weight = sum(weight for _, weight in present if weight is not None)
+                result[key] = sum(item * weight for item, weight in present if weight is not None) / total_weight
+            else:
+                result[key] = sum(item for item, _ in present) / len(present)
     minima = [
         float(value["min"])
         for value in values

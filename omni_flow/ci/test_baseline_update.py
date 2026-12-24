@@ -799,8 +799,8 @@ def test_accuracy_capture_defers_missing_model_judge_until_finalize(tmp_path):
     evaluator.update(
         {
             "kind": "vision_judge",
-            "endpoint": "http://127.0.0.1:8181/request",
-            "protocol": "omniflow",
+            "endpoint": "http://127.0.0.1:8181/v1/chat/completions",
+            "protocol": "openai_chat",
             "model": "judge-fixture",
             "model_revision": "judge-r1",
         }
@@ -1341,3 +1341,198 @@ def test_repeated_performance_run_aggregates_into_one_workload_baseline(tmp_path
     assert aggregate["metrics"]["request_duration_ms"]["p50"] == 7
     captures = list((runner.store.run_root / "baseline-audit/captures").rglob("*.json"))
     assert len(captures) == 1
+
+
+@pytest.mark.parametrize('changed_field', ['batch_suites', 'batch_workload', 'batch_parallel_runs'])
+def test_mixed_batch_update_rejects_changed_workload(tmp_path, changed_field):
+    dimensions = {
+        'model': 'fixture', 'platform': 'cpu', 'topology': 'local',
+        'kind': 'performance', 'suite': 'mixed_batch',
+        'batch_scope': ['all_suites'], 'batch_suites': ['quality'],
+        'batch_workload': [{'suite': 'quality', 'run': 'sample', 'iteration': 1,
+                            'declared_samples': 16}],
+        'batch_parallel_runs': 1,
+        'service_request_queue': {'policy': 'fifo', 'max_concurrency': 4},
+    }
+    key = baseline_key(dimensions)
+    store = BaselineStore(tmp_path / 'baselines')
+    prepared = store.prepare_update(
+        kind='performance', key=key, git_sha=SHA,
+        metrics=_metrics(latency=10, success=1), dimensions=dimensions,
+        metadata={}, metric_policies=POLICIES, candidate_id='initial',
+    )
+    finalize_prepared_updates([prepared['decision']])
+    before = store.promoted_path(kind='performance', key=key).read_bytes()
+    changed = {**dimensions, changed_field: 2 if changed_field == 'batch_parallel_runs' else ['changed']}
+    with pytest.raises(ValueError, match=f'{changed_field} differs'):
+        store.prepare_update(
+            kind='performance', key=key, git_sha=SHA,
+            metrics=_metrics(latency=1, success=1), dimensions=changed,
+            metadata={}, metric_policies=POLICIES, candidate_id='changed',
+        )
+    assert store.promoted_path(kind='performance', key=key).read_bytes() == before
+
+
+def test_scoped_batch_initialization_requires_workload_evidence(tmp_path):
+    store = BaselineStore(tmp_path / 'baselines')
+    dimensions = {'model': 'fixture', 'platform': 'cpu', 'topology': 'local',
+                  'kind': 'performance', 'suite': 'mixed_batch',
+                  'batch_scope': ['all_suites']}
+    with pytest.raises(ValueError, match='batch_suites differs'):
+        store.prepare_update(
+            kind='performance', key=baseline_key(dimensions), git_sha=SHA,
+            metrics=_metrics(latency=10, success=1), dimensions=dimensions,
+            metadata={}, metric_policies=POLICIES, candidate_id='incomplete',
+        )
+    assert not list((tmp_path / 'baselines').rglob('*.json'))
+
+
+def test_unobserved_optional_promotion_metrics_bootstrap_and_existing_coverage(tmp_path):
+    store = BaselineStore(tmp_path / "baselines", audit_root=tmp_path / "audit")
+    optional = "mixed_batch_output_throughput_tokens_s"
+    policies = {**POLICIES, optional: {
+        "direction": "higher", "required": False, "statistic": "value",
+    }}
+
+    def prepare(metrics, candidate_id, policy=policies):
+        return store.prepare_update(
+            kind="performance", key="optional", git_sha=SHA,
+            metrics=metrics, dimensions={"model": "fixture"}, metadata={},
+            metric_policies=policy, candidate_id=candidate_id,
+        )
+
+    first = prepare(_metrics(latency=10, success=1), "initial")
+    captured = json.loads(Path(first["candidate"]).read_text())
+    assert captured["metric_policies"] == POLICIES
+    assert optional not in captured["metrics"]
+    assert optional in policies  # The deferred/source declaration remains intact.
+    finalize_prepared_updates([first["decision"]])
+    second = prepare(_metrics(latency=9, success=1), "improved")
+    assert second["would_update"] is True
+    # A newly observed field does not silently change an existing contract.
+    with pytest.raises(ValueError, match="policies do not exactly match"):
+        prepare({**_metrics(latency=9, success=1), optional: 2.0}, "new-field")
+
+    other = BaselineStore(tmp_path / "observed")
+    initial = other.prepare_update(
+        kind="performance", key="observed", git_sha=SHA,
+        metrics={**_metrics(latency=10, success=1), optional: 2.0},
+        dimensions={"model": "fixture"}, metadata={}, metric_policies=policies,
+        candidate_id="initial",
+    )
+    finalize_prepared_updates([initial["decision"]])
+    before = other.promoted_path(kind="performance", key="observed").read_bytes()
+    with pytest.raises(ValueError, match=f"missing declared blocking metric: {optional}"):
+        other.prepare_update(
+            kind="performance", key="observed", git_sha=SHA,
+            metrics=_metrics(latency=9, success=1), dimensions={"model": "fixture"},
+            metadata={}, metric_policies=policies, candidate_id="lost-coverage",
+        )
+    assert other.promoted_path(kind="performance", key="observed").read_bytes() == before
+
+
+@pytest.mark.parametrize("value", [None, float("nan"), float("inf")])
+def test_observed_invalid_optional_promotion_metric_still_fails(tmp_path, value):
+    with pytest.raises(ValueError):
+        BaselineStore(tmp_path).prepare_update(
+            kind="performance", key="invalid", git_sha=SHA,
+            metrics={**_metrics(latency=10, success=1), "optional": value},
+            dimensions={"model": "fixture"}, metadata={},
+            metric_policies={**POLICIES, "optional": {
+                "direction": "higher", "required": False, "statistic": "value",
+            }}, candidate_id="invalid",
+        )
+    assert not list(tmp_path.rglob("*.json"))
+
+
+@pytest.mark.parametrize("stored_ratio,current_ratio", [(None, 0.2), (0.1, 0.2), (0.2, None)])
+def test_promotion_ignores_only_execution_tolerance_and_remains_strict(tmp_path, stored_ratio, current_ratio):
+    import copy
+
+    path = tmp_path / "baseline.json"
+    stored = copy.deepcopy(POLICIES)
+    current = copy.deepcopy(POLICIES)
+    if stored_ratio is not None:
+        stored["latency_ms"]["max_regression_ratio"] = stored_ratio
+    if current_ratio is not None:
+        current["latency_ms"]["max_regression_ratio"] = current_ratio
+    path.write_text(json.dumps({
+        "baseline_key": "key", "metric_policies": stored,
+        "metrics": _metrics(latency=10, success=1),
+    }))
+    before = path.read_bytes()
+    original_current = copy.deepcopy(current)
+    for latency, better in [(10, False), (9, True), (11, False)]:
+        result = assess_baseline_improvement(
+            _metrics(latency=latency, success=1), path,
+            expected_key="key", metric_policies=current,
+        )
+        assert result["better"] is better
+        if latency == 11:
+            assert result["regressed"] == ["latency_ms.p50"]
+    assert path.read_bytes() == before
+    assert current == original_current
+
+
+@pytest.mark.parametrize("field,value", [
+    ("direction", "higher"), ("required", False), ("statistic", "mean"),
+    ("percentiles", ["p50", "p95"]), ("minimum", 0.9), ("maximum", 100),
+    ("absolute_slack", 5), ("future_contract_guard", True),
+])
+def test_promotion_rejects_other_policy_drift_with_execution_tolerance(tmp_path, field, value):
+    import copy
+
+    path = tmp_path / "baseline.json"
+    path.write_text(json.dumps({
+        "baseline_key": "key", "metric_policies": POLICIES,
+        "metrics": _metrics(latency=10, success=1),
+    }))
+    current = copy.deepcopy(POLICIES)
+    current["latency_ms"].update(max_regression_ratio=0.2, **{field: value})
+    with pytest.raises(ValueError, match="policies do not exactly match"):
+        assess_baseline_improvement(
+            _metrics(latency=9, success=1), path,
+            expected_key="key", metric_policies=current,
+        )
+
+
+def test_promotion_capture_keeps_execution_tolerance_policy(tmp_path):
+    import copy
+
+    store = BaselineStore(tmp_path / "baselines", audit_root=tmp_path / "audit")
+    initial = _prepare(store, key="key", candidate_id="initial", latency=10, success=1)
+    finalize_prepared_updates([initial["decision"]])
+    policies = copy.deepcopy(POLICIES)
+    policies["latency_ms"]["max_regression_ratio"] = 0.2
+    updated = store.prepare_update(
+        kind="performance", key="key", git_sha=SHA,
+        metrics=_metrics(latency=9, success=1), dimensions={"model": "fixture"},
+        metadata={}, metric_policies=policies, candidate_id="improved",
+    )
+    assert updated["would_update"] is True
+    capture = json.loads(Path(updated["candidate"]).read_text())
+    assert capture["metric_policies"] == policies
+    finalize_prepared_updates([updated["decision"]])
+    promoted = json.loads(store.promoted_path(kind="performance", key="key").read_text())
+    assert promoted["metric_policies"] == policies
+
+
+def test_failed_repeat_never_aggregates_or_captures_only_successful_iterations(tmp_path):
+    import shlex
+    marker=tmp_path/'executed'
+    manifest=_runner_manifest(marker)
+    manifest.execution.schedule='ordered'
+    run=manifest.suites[0].runs[0]
+    run.repeat=2
+    run.command=f'if test -e {shlex.quote(str(marker))}; then exit 7; fi; '+run.command
+    root=tmp_path/'baselines'
+    runner=SuiteRunner(manifest,RunContext('partial-repeat',tmp_path/'artifacts',manifest.name,'local','perf'),
+        baseline_root=root,baseline_mode='update',baseline_source_state={'dirty':False,'git_sha':SHA},git_sha=SHA)
+    summary=runner.run('perf')
+    assert summary['verdict']=='failed'
+    assert [r['verdict'] for r in summary['suites'][0]['runs']]==['passed','failed']
+    regression=summary['suites'][0]['performance_regression']
+    assert regression['measurement_available'] is False
+    assert regression['status']=='update_skipped' and regression['capture'] is None
+    assert summary['baseline_updates'][0]['status']=='skipped'
+    assert not list(root.glob('promoted/**/*.json'))

@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """并发请求测试脚本.
 
-参考 request.sh / request_multi_round.sh 的请求格式, 用 Python 并发地向
-omni-flow 的 /request 接口发起多个 session 的请求, 每个 session 支持:
+参考 request.sh / request_multi_round.sh 的请求格式, 用 Rust 并发地向
+OpenAI Chat Completions 接口发起多个 session 的请求, 每个 session 支持:
   - single 模式: 单轮一次 request
   - multi  模式: 多轮 (默认两次) request, 复用同一 session_id 触发 prefix cache
 
 --sessions: 要发出的请求链总数 (= session 总数, 单轮模式下即总 request 数).
---concurrency: 同时在飞的请求链数 (ThreadPool worker 数), 与 sessions 解耦.
+--concurrency: 同时在飞的请求链数 (Rust 请求链并发数), 与 sessions 解耦.
 
 用法示例:
   # 总共 64 个 session, 但同时只跑 16 路并发
@@ -17,19 +17,24 @@ omni-flow 的 /request 接口发起多个 session 的请求, 每个 session 支�
   python request_concurrent.py --mode multi --sessions 8 --concurrency 8 --rounds 2
 """
 
+import sys
+from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+
 import argparse
 import json
-import os
-import sys
-import time
 import uuid
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from typing import List, Optional
 
-import urllib.request
-import urllib.error
 
+from omni_flow.examples.tools.openai_chat_client import graph_envelope_to_chat
+
+
+from omni_flow.utils.client.batch import (discover_model, http_spec, run_sequences,
+    measured_wall_s, openai_result, native_frames, artifact_directory)
 
 ROUND0_MESSAGE = (
     "In the year 2150, climate disasters had reshaped the world. Most paper "
@@ -78,10 +83,11 @@ class RoundResult:
 class SessionResult:
     session_id: str
     rounds: List[RoundResult] = field(default_factory=list)
+    expected_rounds: Optional[int] = None
 
     @property
     def ok(self) -> bool:
-        return all(r.ok for r in self.rounds)
+        return bool(self.rounds) and (self.expected_rounds is None or len(self.rounds)==self.expected_rounds) and all(r.ok for r in self.rounds)
 
     @property
     def total_latency_s(self) -> float:
@@ -89,11 +95,8 @@ class SessionResult:
 
 
 def build_payload(session_id: str, content: str, max_new_tokens: int,
-                  temperature: float, top_k: int, ignore_eos: bool,
-                  function_trace_id: str = "") -> dict:
+                  temperature: float, top_k: int, ignore_eos: bool) -> dict:
     meta = {"session_id": session_id}
-    if function_trace_id:
-        meta["function_trace_id"] = function_trace_id
     return {
         "name": "send_request",
         "meta": meta,
@@ -110,18 +113,6 @@ def build_payload(session_id: str, content: str, max_new_tokens: int,
             }
         },
     }
-
-
-def post_json(url: str, payload: dict, timeout: float) -> tuple[int, str]:
-    data = json.dumps(payload).encode("utf-8")
-    req = urllib.request.Request(
-        url, data=data,
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        body = resp.read().decode("utf-8", errors="replace")
-        return resp.status, body
 
 
 _TOKEN_LIST_KEYS = (
@@ -178,62 +169,13 @@ def print_received_tokens(session_id: str, round_idx: int, body: str) -> None:
               flush=True)
 
 
-def run_one_round(url: str, session_id: str, round_idx: int, content: str,
-                  max_new_tokens: int, temperature: float, top_k: int,
-                  ignore_eos: bool, timeout: float,
-                  function_trace_id: str = "") -> RoundResult:
-    payload = build_payload(session_id, content, max_new_tokens,
-                            temperature, top_k, ignore_eos,
-                            function_trace_id)
-    t0 = time.perf_counter()
-    try:
-        status, body = post_json(url, payload, timeout)
-        latency = time.perf_counter() - t0
-        print_received_tokens(session_id, round_idx, body)
-        preview = body[:200].replace("\n", " ")
-        return RoundResult(session_id=session_id, round_idx=round_idx,
-                           ok=200 <= status < 300, status=status,
-                           latency_s=latency, response_preview=preview)
-    except urllib.error.HTTPError as e:
-        latency = time.perf_counter() - t0
-        return RoundResult(session_id=session_id, round_idx=round_idx,
-                           ok=False, status=e.code, latency_s=latency,
-                           error=f"HTTPError: {e.reason}")
-    except Exception as e:
-        latency = time.perf_counter() - t0
-        return RoundResult(session_id=session_id, round_idx=round_idx,
-                           ok=False, status=0, latency_s=latency,
-                           error=f"{type(e).__name__}: {e}")
-
-
-def run_session(url: str, session_id: str, messages: List[str],
-                per_round_max_new_tokens: List[int],
-                temperature: float, top_k: int, ignore_eos: bool,
-                timeout: float, verbose: bool,
-                function_trace_id: str = "") -> SessionResult:
-    result = SessionResult(session_id=session_id)
-    for i, content in enumerate(messages):
-        max_new = per_round_max_new_tokens[i]
-        rr = run_one_round(url, session_id, i, content, max_new,
-                           temperature, top_k, ignore_eos, timeout,
-                           function_trace_id)
-        result.rounds.append(rr)
-        if verbose:
-            tag = "OK" if rr.ok else "ERR"
-            extra = rr.error if rr.error else rr.response_preview[:120]
-            print(f"  [{tag}] sid={session_id} round={i} "
-                  f"status={rr.status} latency={rr.latency_s:.3f}s "
-                  f"=> {extra}", flush=True)
-        if not rr.ok:
-            break
-    return result
-
-
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--url", default="http://127.0.0.1:8181/request",
-                   help="omni-flow /request 接口地址")
+    p.add_argument("--native-output-dir",type=Path,help="retain native plans, events and executable identity here")
+    p.add_argument("--model", help="served model ID; discover once when omitted")
+    p.add_argument("--url", default="http://127.0.0.1:8181/v1/chat/completions",
+                   help="OpenAI Chat Completions 接口地址")
     p.add_argument("--mode", choices=["single", "multi"], default="single",
                    help="single: 每个 session 单轮; multi: 多轮")
     p.add_argument("--rounds", type=int, default=2,
@@ -242,15 +184,10 @@ def parse_args() -> argparse.Namespace:
                    help="要发出的请求链总数 (= session 总数). 缺省等于 "
                         "--concurrency, 保持与旧脚本行为兼容")
     p.add_argument("--concurrency", type=int, default=8,
-                   help="同时在飞的请求链数 (ThreadPool worker 数), 与 "
+                   help="同时在飞的请求链数 (Rust 请求链并发数), 与 "
                         "--sessions 解耦")
     p.add_argument("--warmup", type=int, default=0,
                    help="正式统计前完成的预热 session 数，不计入汇总 (默认 0)")
-    p.add_argument("--function-trace-id",
-                   default=os.environ.get("OMNI_FLOW_FUNCTION_TRACE_ID", ""),
-                   help="附加到指定正式请求的 FUNCTION_TRACE ID；warmup 不追踪")
-    p.add_argument("--trace-session-index", type=int, default=0,
-                   help="仅追踪该正式 session 下标 (默认 0)")
     p.add_argument("--max-new-tokens", type=int, default=512,
                    help="最后一轮(或单轮)的 max_new_tokens")
     p.add_argument("--prefill-max-new-tokens", type=int, default=1,
@@ -362,13 +299,9 @@ def main() -> int:
         print("ERROR: --sessions must be >= 1", file=sys.stderr)
         return 2
     workers = max(1, min(args.concurrency, total_sessions))
-    if args.function_trace_id and not (
-            0 <= args.trace_session_index < total_sessions):
-        print("ERROR: --trace-session-index must select an existing session",
-              file=sys.stderr)
-        return 2
 
-    ts = int(time.time())
+    model = args.model or discover_model(args.url)
+    ts = uuid.uuid4().hex[:12]
     sessions = [
         f"{args.session_prefix}-{ts}-{i}-{uuid.uuid4().hex[:6]}"
         for i in range(total_sessions)
@@ -376,53 +309,30 @@ def main() -> int:
 
     print(f"[config] url={args.url} mode={args.mode} rounds={rounds} "
           f"sessions={total_sessions} concurrency={workers} "
-          f"warmup={args.warmup} max_new_tokens={args.max_new_tokens} "
-          f"trace_session_index={args.trace_session_index if args.function_trace_id else 'off'}",
+          f"warmup={args.warmup} max_new_tokens={args.max_new_tokens}",
           flush=True)
 
-    if args.warmup:
-        warmup_workers = min(workers, args.warmup)
-        warmup_sessions = [
-            f"{args.session_prefix}-warmup-{ts}-{i}-{uuid.uuid4().hex[:6]}"
-            for i in range(args.warmup)
-        ]
-        print(f"[warmup] starting sessions={args.warmup} "
-              f"concurrency={warmup_workers}", flush=True)
-        with ThreadPoolExecutor(max_workers=warmup_workers) as pool:
-            warmup_futures = [
-                pool.submit(
-                    run_session, args.url, sid, round_messages, per_round_mnt,
-                    args.temperature, args.top_k, args.ignore_eos,
-                    args.timeout, False, "",
-                )
-                for sid in warmup_sessions
-            ]
-            warmup_results = [fut.result() for fut in as_completed(warmup_futures)]
-        if not all(result.ok for result in warmup_results):
-            failed = sum(not result.ok for result in warmup_results)
-            print(f"ERROR: warmup failed: {failed}/{args.warmup} sessions",
-                  file=sys.stderr)
-            return 1
-        print("[warmup] completed; starting measured requests", flush=True)
-
-    t0 = time.perf_counter()
-    results: List[SessionResult] = []
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = [
-            pool.submit(
-                run_session, args.url, sid, round_messages, per_round_mnt,
-                args.temperature, args.top_k, args.ignore_eos,
-                args.timeout, not args.quiet,
-                args.function_trace_id if i == args.trace_session_index else "",
-            )
-            for i, sid in enumerate(sessions)
-        ]
-        for fut in as_completed(futures):
-            results.append(fut.result())
-    wall = time.perf_counter() - t0
+    warmup_sessions = [f"{args.session_prefix}-warmup-{uuid.uuid4().hex}" for _ in range(args.warmup)]
+    def sequence(sid):
+        return [http_spec(args.url, graph_envelope_to_chat(build_payload(sid, content, per_round_mnt[i],
+            args.temperature, args.top_k, args.ignore_eos), args.url, model=model))
+            for i, content in enumerate(round_messages)]
+    directory=artifact_directory(args.native_output_dir,prefix="http-sequences")
+    native = run_sequences([sequence(sid) for sid in sessions], [sequence(sid) for sid in warmup_sessions],
+        concurrency=workers, warmup_concurrency=min(workers, max(1,args.warmup)),
+        timeout_s=args.timeout, directory=directory)
+    results = [SessionResult(session_id=sid,expected_rounds=rounds) for sid in sessions]
+    for row in native["requests"]:
+        index = int(row["id"].rsplit("-",1)[1]); group, round_idx = divmod(index, rounds)
+        value = openai_result(row)
+        body = json.dumps(native_frames(row, directory/"decoded")) if not row.get("error") else ""
+        if not args.quiet: print_received_tokens(sessions[group], round_idx, body)
+        results[group].rounds.append(RoundResult(sessions[group], round_idx, value["ok"],
+            row["status"], value["e2e_ms"]/1000, value["error"], body[:200]))
+    wall = measured_wall_s(native)
 
     summarize(results, wall, args.mode)
-    return 0 if all(r.ok for r in results) else 1
+    return 0 if native["passed"] and all(r.ok for r in results) else 1
 
 
 if __name__ == "__main__":

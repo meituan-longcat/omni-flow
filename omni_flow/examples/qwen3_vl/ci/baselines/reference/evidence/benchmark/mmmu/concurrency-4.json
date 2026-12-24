@@ -1,0 +1,77 @@
+{
+  "contract_version": 2,
+  "service": "candidate-perf-c4",
+  "backend": "omniflow",
+  "dataset": "mmmu",
+  "model_profile": "mixed_1_2_3_images",
+  "split": "validation",
+  "model": null,
+  "concurrency": 4,
+  "prewarmup": 2,
+  "warmup_success_count": 2,
+  "warmup_failure_count": 0,
+  "measurement_policy": {
+    "warmup_excluded_from_samples": true,
+    "warmup_excluded_from_wall_time": true,
+    "measured_request_count": 256,
+    "measured_concurrency": 4
+  },
+  "sample_count": 256,
+  "success_count": 256,
+  "success_rate": 1.0,
+  "parse_rate": 1.0,
+  "wall_time_s": 40.275,
+  "measured_request_count": 256,
+  "request_throughput_rps": 6.356259726419781,
+  "output_token_throughput_tps": 20.335065296632035,
+  "ttft_ms": {
+    "count": 256,
+    "avg": 522.42244140625,
+    "p50": 380.41049999999996,
+    "p95": 1421.68425,
+    "p99": 2285.723249999997,
+    "min": 71.514,
+    "max": 2717.56
+  },
+  "tpot_ms": {
+    "count": 256,
+    "avg": 44.69725,
+    "p50": 19.3235,
+    "p95": 165.99,
+    "p99": 364.49534999999855,
+    "min": 3.212,
+    "max": 517.534
+  },
+  "e2e_ms": {
+    "count": 256,
+    "avg": 620.75969140625,
+    "p50": 438.0955,
+    "p95": 1563.6565,
+    "p99": 2632.8798999999976,
+    "min": 93.43,
+    "max": 5145.261
+  },
+  "prediction_file": "/home/dongjingfu/code/omni-flow/artifacts/ci/qwen3-vl-benchmark-baseline-20260826-r6/models/qwen3_vl/qwen3_vl-09aa9be74a/qwen3-vl-benchmark-baseline-20260826-r6.qwen3_vl-09aa9be74a/cases/qwen3_vl/local/perf/benchmark_performance/mmmu_c4/iteration-001/case/outputs/mmmu_c4.jsonl",
+  "output_tokens": {
+    "count": 256,
+    "avg": 3.19921875,
+    "p50": 2.0,
+    "p95": 3.25,
+    "p99": 8.899999999999977,
+    "min": 2.0,
+    "max": 256.0
+  },
+  "metric": "rule_accuracy",
+  "score_protocol": "deterministic_rule_v1",
+  "score": 0.55859375,
+  "correct_count": 143,
+  "accuracy": 0.55859375,
+  "selection_protocol": "fixed_99_single_24_double_5_triple_sha256_v1",
+  "selection_digest_sha256": "5e71695b686fe7b6e33fe2ab0f712282c65611d8a81a18cebdc83a1514c3ab10",
+  "selected_sample_count": 256,
+  "image_count_distribution": {
+    "1": 227,
+    "2": 24,
+    "3": 5
+  }
+}

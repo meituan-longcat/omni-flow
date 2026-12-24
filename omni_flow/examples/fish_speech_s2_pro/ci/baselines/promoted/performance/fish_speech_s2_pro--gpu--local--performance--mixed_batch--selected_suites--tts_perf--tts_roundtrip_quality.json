@@ -1,0 +1,139 @@
+{
+  "baseline_key": "fish_speech_s2_pro--gpu--local--performance--mixed_batch--selected_suites--tts_perf--tts_roundtrip_quality",
+  "dimensions": {
+    "batch_parallel_runs": 2,
+    "batch_scope": [
+      "selected_suites",
+      "tts_perf",
+      "tts_roundtrip_quality"
+    ],
+    "batch_suites": [
+      "tts_perf",
+      "tts_roundtrip_quality"
+    ],
+    "batch_workload": [
+      {
+        "declared_samples": 16,
+        "iteration": 1,
+        "run": "synthesis_latency",
+        "suite": "tts_perf"
+      },
+      {
+        "declared_samples": 16,
+        "iteration": 1,
+        "run": "chinese_roundtrip",
+        "suite": "tts_roundtrip_quality"
+      }
+    ],
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 1,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "fish_speech_s2_pro",
+    "model_revision": "1de9996b6be38b745688de084d87a5633f714e4e",
+    "platform": "gpu",
+    "run_ids": [
+      "all_benchmarks"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "mixed_batch",
+    "topology": "local",
+    "variant": "local",
+    "workload_profile": "release"
+  },
+  "git_sha": "d1afed87c1dd23dfe1e8b46ea7bce5e92c9747f6",
+  "kind": "performance",
+  "metadata": {
+    "git_sha_role": "baseline import repository revision; execution source SHA is unverified unless recorded above",
+    "initialization": "user_authorized_current_measurements",
+    "legacy_key": "fish_speech_s2_pro--gpu--local--performance--mixed_batch--all_benchmarks",
+    "protected_master_eligible": false,
+    "source_files": {
+      "aggregate": {
+        "path": "artifacts/ci/fish-speech-offload-20260912-r3/models/fish_speech_s2_pro/fish_speech_s2_pro-local-56ed71fba2/fish-speech-offload-20260912-r3.fish_speech_s2_pro-local-56ed71fba2/aggregate/mixed_batch/local.json",
+        "sha256": "68f067ef5b26bf33ce2aa29c0cb1ce67e119c9f401ffd9f018964ce471fb341e"
+      },
+      "plan": {
+        "path": "artifacts/ci/fish-speech-offload-20260912-r3/models/fish_speech_s2_pro/fish_speech_s2_pro-local-56ed71fba2/fish-speech-offload-20260912-r3.fish_speech_s2_pro-local-56ed71fba2/plan.json",
+        "sha256": "8422d7797bbb2cbb9fbc14c4b9e93d56d0e8f907524ea20840d6b651f6cec298"
+      },
+      "schedule": {
+        "path": "artifacts/ci/fish-speech-offload-20260912-r3/models/fish_speech_s2_pro/fish_speech_s2_pro-local-56ed71fba2/fish-speech-offload-20260912-r3.fish_speech_s2_pro-local-56ed71fba2/execution/schedule.json",
+        "sha256": "02debcb3d94ee380b271b228003a6ddd3f8c9cb04e75ad6e015ddb31a540af8d"
+      },
+      "summary": {
+        "path": "artifacts/ci/fish-speech-offload-20260912-r3/models/fish_speech_s2_pro/fish_speech_s2_pro-local-56ed71fba2/fish-speech-offload-20260912-r3.fish_speech_s2_pro-local-56ed71fba2/summary.json",
+        "sha256": "97651e4e33296a3c83f5311f19f153141c49c69577e3d763d8a9908ad81d0807"
+      }
+    },
+    "source_git_sha": null,
+    "source_run_id": "fish-speech-offload-20260912-r3.fish_speech_s2_pro-local-56ed71fba2"
+  },
+  "metric_policies": {
+    "mixed_batch_duration_ms": {
+      "direction": "lower",
+      "required": true,
+      "statistic": "p50"
+    },
+    "mixed_batch_throughput_requests_s": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "p50"
+    },
+    "success_rate": {
+      "direction": "neutral",
+      "minimum": 1.0,
+      "required": true,
+      "statistic": "value"
+    }
+  },
+  "metrics": {
+    "mixed_batch_duration_ms": {
+      "count": 1,
+      "max": 31671.80033773184,
+      "mean": 31671.80033773184,
+      "min": 31671.80033773184,
+      "p50": 31671.80033773184,
+      "p95": 31671.80033773184,
+      "p99": 31671.80033773184,
+      "value": 31671.80033773184
+    },
+    "mixed_batch_throughput_requests_s": {
+      "count": 1,
+      "max": 1.010362519931561,
+      "mean": 1.010362519931561,
+      "min": 1.010362519931561,
+      "p50": 1.010362519931561,
+      "p95": 1.010362519931561,
+      "p99": 1.010362519931561,
+      "value": 1.010362519931561
+    },
+    "success_rate": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    }
+  },
+  "schema_version": "2.0"
+}

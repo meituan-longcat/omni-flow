@@ -1,0 +1,121 @@
+{
+  "baseline_key": "personaplex--gpu--local--performance--mixed_batch--all_benchmarks",
+  "dimensions": {
+    "datasets": {
+      "full_duplex_bench": {
+        "checksum": null,
+        "content_files": {},
+        "limit": 16,
+        "receipt": ".omni-flow-source-receipt.json",
+        "revision": "3e799c45a045256f47d5f1c9cda90157e2d2ec9e",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/benchmark/FullDuplexBench"
+      }
+    },
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 1,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "personaplex",
+    "model_ready_identity": {
+      "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/kyutai/moshiko-pytorch-bf16/tokenizer-e351c8d8-checkpoint125.safetensors": {
+        "sha256": "09b782f0629851a271227fb9d36db65c041790365f11bbe5d3d59369cf863f50",
+        "size_bytes": 384644900
+      },
+      "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/kyutai/moshiko-pytorch-bf16/tokenizer_spm_32k_3.model": {
+        "sha256": "78d4336533ddc26f9acf7250d7fb83492152196c6ea4212c841df76933f18d2d",
+        "size_bytes": 552778
+      }
+    },
+    "model_revision": "sha256:5b835137e88f168b508841410b3dd08a9705d34009703b3f2cc9e248c5a560b4",
+    "platform": "gpu",
+    "run_ids": [
+      "all_benchmarks"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "mixed_batch",
+    "topology": "local",
+    "variant": "local",
+    "workload_profile": "release"
+  },
+  "git_sha": "93f80b487cd5534d508d6331f21e344b89fec43e",
+  "kind": "performance",
+  "metadata": {
+    "bootstrap_reason": "user-authorized reuse of complete release mixed-batch measurement",
+    "source_aggregate": "artifacts/ci/personaplex-release-role-revert-20260901-r5/models/personaplex/personaplex-local-778181a5a2/personaplex-release-role-revert-20260901-r5.personaplex-local-778181a5a2/aggregate/mixed_batch/local.json",
+    "source_aggregate_sha256": "be8031309f631771298e29a8be8e8cc72c30d352b7e6dd47f734c612a7087daa",
+    "source_manifest": "omni_flow/examples/personaplex/ci/ci.yaml",
+    "source_pipeline_verdict": "passed",
+    "source_run_id": "personaplex-release-role-revert-20260901-r5",
+    "source_stage_verdict": "passed",
+    "workload_profile": "release",
+    "worktree_state": "reviewed_dirty_bringup"
+  },
+  "metric_policies": {
+    "mixed_batch_duration_ms": {
+      "direction": "lower",
+      "max_regression_ratio": 0.2,
+      "required": true,
+      "statistic": "p50"
+    },
+    "mixed_batch_throughput_requests_s": {
+      "direction": "higher",
+      "max_regression_ratio": 0.2,
+      "required": true,
+      "statistic": "p50"
+    },
+    "success_rate": {
+      "direction": "neutral",
+      "minimum": 1.0,
+      "required": true,
+      "statistic": "value"
+    }
+  },
+  "metrics": {
+    "mixed_batch_duration_ms": {
+      "count": 1,
+      "max": 985821.2445303798,
+      "mean": 985821.2445303798,
+      "min": 985821.2445303798,
+      "p50": 985821.2445303798,
+      "p95": 985821.2445303798,
+      "p99": 985821.2445303798,
+      "value": 985821.2445303798
+    },
+    "mixed_batch_throughput_requests_s": {
+      "count": 1,
+      "max": 0.06492049177788614,
+      "mean": 0.06492049177788614,
+      "min": 0.06492049177788614,
+      "p50": 0.06492049177788614,
+      "p95": 0.06492049177788614,
+      "p99": 0.06492049177788614,
+      "value": 0.06492049177788614
+    },
+    "success_rate": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    }
+  },
+  "schema_version": "2.0"
+}

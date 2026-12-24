@@ -167,6 +167,28 @@ def test_direct_score_reads_string_result_without_scoring_the_prompt(tmp_path):
     assert verdict["evaluations"][0]["actual"] == "这是模型生成的故宫介绍"
 
 
+def test_direct_score_strict_exact_preserves_whitespace_and_case(tmp_path):
+    result_path = tmp_path / "quality.json"
+    result_path.write_text(json.dumps({"text": "Lion "}), encoding="utf-8")
+    spec = EvaluatorSpec.model_validate(
+        {
+            "id": "strict_output",
+            "kind": "direct_score",
+            "metric": "strict_exact",
+            "reference": "lion",
+            "result_path": str(result_path),
+            "score_field": "text",
+            "blocking": True,
+            "tolerance": {"absolute_floor": 1.0},
+        }
+    )
+
+    verdict = evaluate([spec], EvaluationContext(case_dir=tmp_path))
+
+    assert verdict["passed"] is False
+    assert verdict["evaluations"][0]["score"] == 0.0
+
+
 def test_numeric_evaluators_reject_bool_and_non_finite_scores(tmp_path):
     result_path = tmp_path / "score.json"
     spec = EvaluatorSpec.model_validate(
@@ -377,6 +399,14 @@ def test_static_snapshot_keeps_outer_uncommitted_files_and_excludes_nested_repos
     with _snapshot_worktree(root, "snapshot/unit", source_files) as snapshot:
         snapshot_path = snapshot
         assert (snapshot / "tracked.py").is_file()
+        # Cloning with --no-checkout must not erase the source index: audits
+        # use ls-files, while untracked candidate files remain untracked.
+        assert subprocess.check_output(
+            ["git", "ls-files", "-z"], cwd=snapshot, env=git_environment
+        ) == b"tracked.py\0"
+        assert subprocess.check_output(
+            ["git", "show", ":tracked.py"], cwd=snapshot, env=git_environment
+        ) == b"TRACKED = True\n"
         assert (snapshot / "omni_flow/ci/current_static_change.py").is_file()
         assert not (snapshot / "ci_branch").exists()
         assert not (snapshot / "artifacts").exists()
@@ -1199,3 +1229,134 @@ def test_no_performance_spec_never_captures_performance(tmp_path):
     captures = _captured_candidates(tmp_path)
     assert not any("/performance/" in path.as_posix() for path in captures)
     assert len([path for path in captures if "/accuracy/" in path.as_posix()]) == 1
+
+
+@pytest.mark.parametrize("strategy", ["local", "distributed"])
+def test_redis_reset_stops_owned_local_workers_before_flush(tmp_path, monkeypatch, strategy):
+    from types import SimpleNamespace
+
+    manifest = _manifest()
+    manifest.runtime.accelerator_cleanup = True
+    context = RunContext("reset-owned", tmp_path, manifest.name, "local", "smoke")
+    runner = SuiteRunner(manifest, context)
+    calls = []
+
+    def cleanup(patterns, **kwargs):
+        calls.append(("cleanup", kwargs))
+        return {"matched_processes": [{"pid": 123}]}
+
+    def reset(*, boundary):
+        calls.append(("flush", boundary))
+        return {"boundary": boundary}
+
+    monkeypatch.setattr(runner_module, "cleanup_runtime", cleanup)
+    runner._managed_redis = SimpleNamespace(reset_database=reset)
+    previous = SimpleNamespace(deployment=SimpleNamespace(strategy=strategy))
+    report = runner._reset_managed_redis(previous, boundary="perf->exact")
+    assert calls[-1] == ("flush", "perf->exact")
+    assert report == {"boundary": "perf->exact"}
+    cleanup_path = runner.store.run_root / "managed_redis/worker_cleanup_0.json"
+    if strategy == "local":
+        assert calls[0] == ("cleanup", {"run_id": "reset-owned", "cleanup_shm": False})
+        assert json.loads(cleanup_path.read_text())["cleanup"]["matched_processes"]
+    else:
+        assert len(calls) == 1
+        assert not cleanup_path.exists()
+
+
+def test_per_run_start_failure_honors_fail_fast(tmp_path, monkeypatch):
+    manifest = _manifest()
+    suite = manifest.suites[0]
+    suite.restart_policy = "per_run"
+    suite.runs.append(suite.runs[0].model_copy(update={"id": "second"}))
+    context = RunContext("start-fail-fast", tmp_path, manifest.name, "single", "quality")
+    starts = []
+
+    def fail_start(self):
+        starts.append(True)
+        raise RuntimeError("fixture startup failure")
+
+    monkeypatch.setattr(runner_module.DeploymentLifecycle, "start", fail_start)
+    summary = SuiteRunner(manifest, context).run("quality", suite_ids=["quality-single"], fail_fast=True)
+    assert summary["verdict"] == "failed"
+    assert len(starts) == 1, summary
+    assert "fixture startup failure" in summary["suites"][0]["failure"]
+
+
+@pytest.mark.parametrize(
+    "wrong_marker,empty_reads,empty_after_success",
+    [(False, 1, False), (False, 30, False), (True, 1, False), (False, 0, True)],
+)
+def test_readiness_retries_transient_proc_environment_but_rejects_wrong_owner(
+    tmp_path, wrong_marker, empty_reads, empty_after_success
+):
+    from types import SimpleNamespace
+    import shutil
+    import threading
+    from omni_flow.ci.executor import CommandResult
+    from omni_flow.ci.lifecycle import DeploymentLifecycle
+
+    # Simulate empty procfs reads during exec without relying on a race,
+    # including a successful read followed by an empty second read.
+    probe_dir = tmp_path / "bin"
+    probe_dir.mkdir()
+    counter = tmp_path / "first-read"
+    grep = probe_dir / "grep"
+    grep.write_text(
+        '#!/bin/sh\n'
+        'n=0; if [ -e "$PROBE_ONCE" ]; then read n < "$PROBE_ONCE"; fi\n'
+        'echo "$((n+1))" > "$PROBE_ONCE"\n'
+        f'if [ "$n" -lt {empty_reads} ]; then exit 1; fi\n'
+        f'if [ {int(empty_after_success)} -eq 1 ] && [ "$n" -eq 1 ]; then exit 1; fi\n'
+        f'exec {shutil.which("grep")} "$@"\n'
+    )
+    grep.chmod(0o755)
+    child = subprocess.Popen(["sleep", "30"], env={**os.environ, "OMNI_CI_RUN_ID": "owned-probe"})
+
+    class ProbeExecutor:
+        def run(self, command, *, node, timeout_s):
+            result = subprocess.run(
+                ["/bin/bash", "-c", command], capture_output=True, text=True,
+                timeout=timeout_s,
+                env={**os.environ, "PATH": str(probe_dir)+os.pathsep+os.environ["PATH"],
+                     "PROBE_ONCE": str(counter)},
+            )
+            return CommandResult(command, node.id, result.returncode, 0, 0,
+                                 result.stdout, result.stderr)
+
+    lifecycle = object.__new__(DeploymentLifecycle)
+    lifecycle.state = SimpleNamespace(background_processes={"service": {
+        "pid": child.pid, "run_id": "wrong-probe" if wrong_marker else "owned-probe"
+    }}, results=[])
+    lifecycle.inventory = {"service": NodeBinding("service", "localhost", str(tmp_path))}
+    lifecycle.executor = ProbeExecutor()
+    lifecycle._state_lock = threading.Lock()
+    lifecycle._persist = lambda: None
+    lifecycle._background_log_tails = lambda nodes: {}
+    try:
+        if wrong_marker:
+            with pytest.raises(RuntimeError, match="lost run ownership"):
+                lifecycle._require_background_alive((SimpleNamespace(id="service"),))
+        else:
+            lifecycle._require_background_alive((SimpleNamespace(id="service"),))
+        assert counter.exists()
+        if wrong_marker:
+            assert int(counter.read_text()) == empty_reads + 1
+        assert child.poll() is None
+    finally:
+        child.terminate()
+        child.wait(timeout=5)
+
+
+def test_strict_exact_accepts_long_inline_reference_without_path_probe_failure(tmp_path):
+    reference = "这是一段很长的参考答案。" * 100
+    spec = EvaluatorSpec.model_validate({
+        "id": "long_inline", "kind": "direct_score", "metric": "strict_exact",
+        "reference": reference, "blocking": True,
+        "tolerance": {"absolute_floor": 1.0},
+    })
+    matched = evaluate([spec], EvaluationContext(case_dir=tmp_path, text=reference))
+    assert matched["passed"] is True
+    changed = evaluate([spec], EvaluationContext(case_dir=tmp_path, text=reference + "不同"))
+    assert changed["passed"] is False
+    assert changed["evaluations"][0]["score"] == 0.0

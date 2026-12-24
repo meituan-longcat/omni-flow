@@ -1,0 +1,105 @@
+{
+  "baseline_key": "deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu_p2dpa2_x2--accuracy--remote_pd_p2dpa2_x2",
+  "dimensions": {
+    "datasets": {
+      "gsm8k": {
+        "checksum": "sha256:ee7b8da9e381df27b9e3f7758a159ab2bdaa4dbaa910546cbbc47e0cb44e4f59",
+        "content_files": {},
+        "limit": 128,
+        "receipt": null,
+        "revision": "740312add88f781978c0658806c59bc2815b9866",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/mllminfer-hub/omni-flow/benchmark/GSM8K/main/test-00000-of-00001.parquet"
+      },
+      "mmlu_pro": {
+        "checksum": "sha256:0e24a191921c2f453518a537a8b2117bd137e7714d4ef1565e9ba06c1ecb9ad8",
+        "content_files": {},
+        "limit": 128,
+        "receipt": null,
+        "revision": "b189ec765aa7ed75c8acfea42df31fdae71f97be",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/mllminfer-hub/omni-flow/benchmark/MMLU-Pro/data/test-00000-of-00001.parquet"
+      }
+    },
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.9",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "pd-local-prefill",
+        "node": "orchestrator",
+        "platform": "gpu",
+        "runtime_version": null
+      },
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": null,
+        "device": "NVIDIA H20-3e",
+        "driver_version": null,
+        "dtype": null,
+        "machine_id": "pd-remote-decode",
+        "node": "remote_decode",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "accuracy",
+    "model": "deepseek_v2_llm_only",
+    "model_revision": "unconfigured",
+    "platform": "gpu",
+    "run_ids": [
+      "gsm8k_rule_accuracy",
+      "kv_state_contract",
+      "mmlu_pro_accuracy",
+      "pd_stress"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 8,
+      "policy": "fifo"
+    },
+    "strategy": "distributed",
+    "suite": "remote_pd_p2dpa2_x2",
+    "timing_identity": {
+      "pd_stress": "rust-client-send-to-drain-v1"
+    },
+    "topology": "remote_pd_2node_4gpu_p2dpa2_x2",
+    "variant": "remote_pd_2node_4gpu_p2dpa2_x2",
+    "workload_profile": "release"
+  },
+  "git_sha": "facf68133bb3f308e9c20ffb851736f8fdf0588e",
+  "kind": "accuracy",
+  "metadata": {
+    "materialized_from_passed_ci_result": true,
+    "refresh_reason": "Initial promoted accuracy baseline for remote_pd_2node_4gpu_p2dpa2_x2.",
+    "source_aggregate": "artifacts/ci/f3b6-w39w42-deepseek-remote-pd/models/deepseek_v2_llm_only/deepseek_v2_llm_only-fc7723e3d6/f3b6-w39w42-deepseek-remote-pd.deepseek_v2_llm_only-fc7723e3d6/aggregate/remote_pd_p2dpa2_x2/accuracy.json",
+    "source_aggregate_sha256": "778805a6207c423ba926d8e6578b140be46ded39b28e3d1f3a7cde8950aa6232",
+    "source_run_id": "f3b6-w39w42-deepseek-remote-pd",
+    "source_summary": "artifacts/ci/f3b6-w39w42-deepseek-remote-pd/summary.json",
+    "source_summary_sha256": "ff1bc3862845b0635bde1ff9b8bdd943ef3abeb75963ee032060376dc34b65f9"
+  },
+  "metric_policies": {
+    "gsm8k_accuracy": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "score"
+    },
+    "mmlu_pro_accuracy": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "score"
+    }
+  },
+  "metrics": {
+    "gsm8k_accuracy": {
+      "count": 1,
+      "score": 0.3046875
+    },
+    "mmlu_pro_accuracy": {
+      "count": 1,
+      "score": 0.2890625
+    }
+  },
+  "schema_version": "2.0"
+}

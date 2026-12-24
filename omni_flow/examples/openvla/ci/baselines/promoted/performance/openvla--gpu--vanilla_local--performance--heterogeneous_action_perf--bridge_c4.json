@@ -1,0 +1,84 @@
+{
+  "baseline_key": "openvla--gpu--vanilla_local--performance--heterogeneous_action_perf--bridge_c4",
+  "dimensions": {
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 1,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "openvla",
+    "model_revision": "unconfigured",
+    "platform": "gpu",
+    "run_ids": [
+      "bridge_c4"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 8,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "heterogeneous_action_perf",
+    "timing_identity": {
+      "bridge_c4": "rust-client-send-to-drain-v1"
+    },
+    "topology": "vanilla_local",
+    "variant": "vanilla_local",
+    "workload_profile": "release"
+  },
+  "git_sha": "d0263e2b2",
+  "kind": "performance",
+  "metadata": {
+    "materialized_from_passed_ci_result": true,
+    "source_aggregate": "sg100-v4-nvme-openvla-30/aggregate/heterogeneous_action_perf/performance.json",
+    "source_aggregate_sha256": "9cc488d2ec2a07d2418544556a3eda71b54dd5047efb05267e30d4603e04c765",
+    "source_git_sha": "d0263e2b2",
+    "source_run_id": "sg100-v4-nvme-openvla-30",
+    "source_summary": "sg100-v4-nvme-openvla-30.summary.json",
+    "source_summary_sha256": "4409dffca5f71500864e9c881141688e850bf98348304395c2e6c511cc0501eb"
+  },
+  "metrics": {
+    "action_values": {
+      "count": 12,
+      "max": 7.0,
+      "mean": 7.0,
+      "min": 7.0,
+      "p50": 7.0,
+      "p95": 7.0,
+      "p99": 7.0,
+      "total": 84.0,
+      "unit": "values"
+    },
+    "request_duration_ms": {
+      "count": 12,
+      "max": 659.332375,
+      "mean": 349.7821485833333,
+      "min": 176.53167,
+      "p50": 292.8246135,
+      "p95": 657.44412215,
+      "p99": 658.9547244299999,
+      "unit": "ms"
+    },
+    "request_throughput_rps": {
+      "count": 1,
+      "max": 10.964617165786516,
+      "mean": 10.964617165786516,
+      "min": 10.964617165786516,
+      "p50": 10.964617165786516,
+      "p95": 10.964617165786516,
+      "p99": 10.964617165786516,
+      "value": 10.964617165786516
+    }
+  },
+  "schema_version": "2.0"
+}

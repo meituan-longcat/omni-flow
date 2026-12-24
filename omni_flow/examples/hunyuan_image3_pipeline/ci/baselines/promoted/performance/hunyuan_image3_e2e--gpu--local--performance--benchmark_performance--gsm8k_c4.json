@@ -1,0 +1,181 @@
+{
+  "baseline_key": "hunyuan_image3_e2e--gpu--local--performance--benchmark_performance--gsm8k_c4",
+  "dimensions": {
+    "datasets": {
+      "gsm8k": {
+        "checksum": null,
+        "content_files": {},
+        "limit": 128,
+        "receipt": ".omni-flow-source-receipt.json",
+        "revision": "740312add88f781978c0658806c59bc2815b9866",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/benchmark/GSM8K"
+      }
+    },
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "hunyuan_image3_e2e",
+    "model_revision": "unconfigured",
+    "platform": "gpu",
+    "run_ids": [
+      "gsm8k_c4"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 8,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "benchmark_performance",
+    "timing_identity": {
+      "gsm8k_c4": "rust-client-send-to-drain-v1"
+    },
+    "topology": "local",
+    "variant": "local",
+    "workload_profile": "release"
+  },
+  "git_sha": "d0263e2b2",
+  "kind": "performance",
+  "metadata": {
+    "materialized_from_passed_ci_result": true,
+    "source_aggregate": "sg100-v7-nvme-hy3-bench-only-30/aggregate/benchmark_performance/performance/gsm8k_c4.json",
+    "source_aggregate_sha256": "2712dffae3e8a9778d0b0f3f32d6b5deed2c7f19fd35bf5f3d0fa3691f6211f5",
+    "source_git_sha": "d0263e2b2",
+    "source_run_id": "sg100-v7-nvme-hy3-bench-only-30",
+    "source_summary": "sg100-v7-nvme-hy3-bench-only-30.summary.json",
+    "source_summary_sha256": "d50c8e9a84ed5d701bbb33fe635acd77d87470da55d2555cf23d265f813eb8f9"
+  },
+  "metric_policies": {
+    "completion_rate": {
+      "direction": "neutral",
+      "required": true,
+      "statistic": "value"
+    },
+    "output_throughput_tokens_s": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "p50"
+    },
+    "output_tokens": {
+      "direction": "neutral",
+      "required": true,
+      "statistic": "p50"
+    },
+    "request_duration_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    },
+    "request_throughput_rps": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "p50"
+    },
+    "tpot_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    },
+    "ttft_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    }
+  },
+  "metrics": {
+    "completion_rate": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    },
+    "output_throughput_tokens_s": {
+      "count": 1,
+      "max": 0.7123950112283188,
+      "mean": 0.7123950112283188,
+      "min": 0.7123950112283188,
+      "p50": 0.7123950112283188,
+      "p95": 0.7123950112283188,
+      "p99": 0.7123950112283188,
+      "value": 0.7123950112283188
+    },
+    "output_tokens": {
+      "avg": 6.0234375,
+      "count": 128,
+      "max": 10.0,
+      "min": 3.0,
+      "p50": 6.0,
+      "p95": 8.0,
+      "p99": 9.730000000000004,
+      "unit": "tokens"
+    },
+    "request_duration_ms": {
+      "count": 128,
+      "max": 312452.845038,
+      "mean": 67488.32327421094,
+      "min": 902.626248,
+      "p50": 24955.771371,
+      "p95": 301558.40560495,
+      "p99": 312195.7654149,
+      "unit": "ms"
+    },
+    "request_throughput_rps": {
+      "count": 1,
+      "max": 0.11827050770068069,
+      "mean": 0.11827050770068069,
+      "min": 0.11827050770068069,
+      "p50": 0.11827050770068069,
+      "p95": 0.11827050770068069,
+      "p99": 0.11827050770068069,
+      "value": 0.11827050770068069
+    },
+    "tpot_ms": {
+      "avg": 188.29278125,
+      "count": 128,
+      "max": 778.459,
+      "min": 74.328,
+      "p50": 163.35649999999998,
+      "p95": 383.79294999999985,
+      "p99": 644.9239900000002,
+      "unit": "ms/token"
+    },
+    "ttft_ms": {
+      "avg": 66286.438625,
+      "count": 128,
+      "max": 311275.878,
+      "min": 345.972,
+      "p50": 23646.155,
+      "p95": 300359.55125,
+      "p99": 310722.60044999997,
+      "unit": "ms"
+    }
+  },
+  "schema_version": "2.0"
+}

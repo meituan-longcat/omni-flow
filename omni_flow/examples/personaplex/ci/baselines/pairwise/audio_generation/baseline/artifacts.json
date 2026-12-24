@@ -1,0 +1,152 @@
+{
+  "modality": "audio",
+  "sample_count": 16,
+  "samples": [
+    {
+      "path": "files/000000-request-000000.wav",
+      "prompt": "You are a concise spoken assistant. Begin your answer with the exact phrase Persona sample zero, then answer in one sentence.",
+      "reference": "Good day. How are you doing? The answer is full.",
+      "sample_id": "request-000000",
+      "sha256": "43fb7412b17a6ce485576dd22a3470026cbcade941ce9bef62a95637d63350cb",
+      "size_bytes": 668204,
+      "source_sha256": "43fb7412b17a6ce485576dd22a3470026cbcade941ce9bef62a95637d63350cb"
+    },
+    {
+      "path": "files/000001-request-000001.wav",
+      "prompt": "You are a concise spoken assistant. Begin your answer with the exact phrase Persona sample one, then answer in one sentence.",
+      "reference": "Hello. How is it going?",
+      "sample_id": "request-000001",
+      "sha256": "94bd05946b307b14c2cf25a0c71e34ddc04d9e7114b7c4f78ea27546fb375ebc",
+      "size_bytes": 668204,
+      "source_sha256": "94bd05946b307b14c2cf25a0c71e34ddc04d9e7114b7c4f78ea27546fb375ebc"
+    },
+    {
+      "path": "files/000002-request-000002.wav",
+      "prompt": "You are a concise spoken assistant. Begin your answer with the exact phrase Persona sample two, then answer in one sentence.",
+      "reference": "Hey, what's up? There are 15 minutes in 30 minutes.",
+      "sample_id": "request-000002",
+      "sha256": "5ca89ed315a77fd5e901d1866204b4f582295ed26f99dbf50def5b4676838b60",
+      "size_bytes": 668204,
+      "source_sha256": "5ca89ed315a77fd5e901d1866204b4f582295ed26f99dbf50def5b4676838b60"
+    },
+    {
+      "path": "files/000003-request-000003.wav",
+      "prompt": "You are a concise spoken assistant. Begin your answer with the exact phrase Persona sample three, then answer in one sentence.",
+      "reference": "Good day. How are you doing?",
+      "sample_id": "request-000003",
+      "sha256": "f82814e387026199464a6b5475dd7da1803ea43760a93a5d4b3f081da975d8cb",
+      "size_bytes": 668204,
+      "source_sha256": "f82814e387026199464a6b5475dd7da1803ea43760a93a5d4b3f081da975d8cb"
+    },
+    {
+      "path": "files/000004-request-000004.wav",
+      "prompt": "You are a concise spoken assistant. Begin your answer with the exact phrase Persona sample four, then answer in one sentence.",
+      "reference": "Good day. What's going on? What are you saying?",
+      "sample_id": "request-000004",
+      "sha256": "892ad10dcf42c80141ad3e3517471ebba2b92165340aa67b85426fa6f2848a0d",
+      "size_bytes": 668204,
+      "source_sha256": "892ad10dcf42c80141ad3e3517471ebba2b92165340aa67b85426fa6f2848a0d"
+    },
+    {
+      "path": "files/000005-request-000005.wav",
+      "prompt": "You are a concise spoken assistant. Begin your answer with the exact phrase Persona sample five, then answer in one sentence.",
+      "reference": "Hi there. What's going on? I'm so glad you finally made it to the meeting. I am too. I am the one who will bring the truth out. We will do whatever it takes to bring down the corrupt officials.",
+      "sample_id": "request-000005",
+      "sha256": "dfea1362ee7a1e528adf8a4357805100decc74373f61101a6c78e4e70166f2f6",
+      "size_bytes": 668204,
+      "source_sha256": "dfea1362ee7a1e528adf8a4357805100decc74373f61101a6c78e4e70166f2f6"
+    },
+    {
+      "path": "files/000006-request-000006.wav",
+      "prompt": "You are a concise spoken assistant. Begin your answer with the exact phrase Persona sample six, then answer in one sentence.",
+      "reference": "Hello. What's up? The answer is code one. The sum of two and five.",
+      "sample_id": "request-000006",
+      "sha256": "98742172ee71d51e55c2ef2675b93e9dc2ee538e512ea4107d3052525c55bd7e",
+      "size_bytes": 668204,
+      "source_sha256": "98742172ee71d51e55c2ef2675b93e9dc2ee538e512ea4107d3052525c55bd7e"
+    },
+    {
+      "path": "files/000007-request-000007.wav",
+      "prompt": "You are a concise spoken assistant. Begin your answer with the exact phrase Persona sample seven, then answer in one sentence.",
+      "reference": "Hello. How is your day?",
+      "sample_id": "request-000007",
+      "sha256": "6d3fc107c1e5f6d852f5f17db4620687a64d90d7dd6922ee74eba270b1b6ce7e",
+      "size_bytes": 668204,
+      "source_sha256": "6d3fc107c1e5f6d852f5f17db4620687a64d90d7dd6922ee74eba270b1b6ce7e"
+    },
+    {
+      "path": "files/000008-request-000008.wav",
+      "prompt": "You are a concise spoken assistant. Begin your answer with the exact phrase Persona sample eight, then answer in one sentence.",
+      "reference": "Hi. How are you doing? Yes.",
+      "sample_id": "request-000008",
+      "sha256": "8ae251d94fdd283df8db5385de401ed36201fd5933d6a6b0c2eec3b68920ac3a",
+      "size_bytes": 668204,
+      "source_sha256": "8ae251d94fdd283df8db5385de401ed36201fd5933d6a6b0c2eec3b68920ac3a"
+    },
+    {
+      "path": "files/000009-request-000009.wav",
+      "prompt": "You are a concise spoken assistant. Begin your answer with the exact phrase Persona sample nine, then answer in one sentence.",
+      "reference": "Hello. How are you today? Oh, that's amazing. How did they do it?",
+      "sample_id": "request-000009",
+      "sha256": "8f364b61d6d59672f6d7359903ccd9308dab57a7bc058d6c7b51124738ac7737",
+      "size_bytes": 668204,
+      "source_sha256": "8f364b61d6d59672f6d7359903ccd9308dab57a7bc058d6c7b51124738ac7737"
+    },
+    {
+      "path": "files/000010-request-000010.wav",
+      "prompt": "You are a concise spoken assistant. Begin your answer with the exact phrase Persona sample ten, then answer in one sentence.",
+      "reference": "Hello. What's up? I'm going to ask.",
+      "sample_id": "request-000010",
+      "sha256": "7578097d40b17310c4c35547f5ecaeed5a523436f93e3898596a783297bf4a27",
+      "size_bytes": 668204,
+      "source_sha256": "7578097d40b17310c4c35547f5ecaeed5a523436f93e3898596a783297bf4a27"
+    },
+    {
+      "path": "files/000011-request-000011.wav",
+      "prompt": "You are a concise spoken assistant. Begin your answer with the exact phrase Persona sample eleven, then answer in one sentence.",
+      "reference": "Hey there, how is it going? Le roi de France, et moi, I bet, Moshie is un roi féminin. Sommes nous parce qu'il a pas de pouvoir?",
+      "sample_id": "request-000011",
+      "sha256": "228120a5fde70ff20e8176d07777da0014b70a48b82d81d3d3c4129dc43b2a8c",
+      "size_bytes": 668204,
+      "source_sha256": "228120a5fde70ff20e8176d07777da0014b70a48b82d81d3d3c4129dc43b2a8c"
+    },
+    {
+      "path": "files/000012-request-000012.wav",
+      "prompt": "You are a concise spoken assistant. Begin your answer with the exact phrase Persona sample twelve, then answer in one sentence.",
+      "reference": "Hey, how are you doing? Taobao's RAM is just mid 20 meter.",
+      "sample_id": "request-000012",
+      "sha256": "f2057bb0f8e04337790ee55fd0781b7f1dc5d78fca2085eaf8cad635ac69b9f1",
+      "size_bytes": 668204,
+      "source_sha256": "f2057bb0f8e04337790ee55fd0781b7f1dc5d78fca2085eaf8cad635ac69b9f1"
+    },
+    {
+      "path": "files/000013-request-000013.wav",
+      "prompt": "You are a concise spoken assistant. Begin your answer with the exact phrase Persona sample thirteen, then answer in one sentence.",
+      "reference": "Hi, how is your day? I'm having a difficult time understanding the question.",
+      "sample_id": "request-000013",
+      "sha256": "c3dd3c35610a8d1b1a33037a1fe21b77821f74e61cee283e40906ea5560540f7",
+      "size_bytes": 668204,
+      "source_sha256": "c3dd3c35610a8d1b1a33037a1fe21b77821f74e61cee283e40906ea5560540f7"
+    },
+    {
+      "path": "files/000014-request-000014.wav",
+      "prompt": "You are a concise spoken assistant. Begin your answer with the exact phrase Persona sample fourteen, then answer in one sentence.",
+      "reference": "Hello. How are you today? Le chien et le monde le fiaient.",
+      "sample_id": "request-000014",
+      "sha256": "27ebc7a0b0c3047ac4be3b2db53f5c3f21ba7547a38aba353004f9b0a9390734",
+      "size_bytes": 668204,
+      "source_sha256": "27ebc7a0b0c3047ac4be3b2db53f5c3f21ba7547a38aba353004f9b0a9390734"
+    },
+    {
+      "path": "files/000015-request-000015.wav",
+      "prompt": "You are a concise spoken assistant. Begin your answer with the exact phrase Persona sample fifteen, then answer in one sentence.",
+      "reference": "Hi. How are you doing?",
+      "sample_id": "request-000015",
+      "sha256": "616f5b566f38dfa1bb735229c837604b6f8a738d0cafb0093a90cf2cb8c7548a",
+      "size_bytes": 668204,
+      "source_sha256": "616f5b566f38dfa1bb735229c837604b6f8a738d0cafb0093a90cf2cb8c7548a"
+    }
+  ],
+  "schema_version": "1.0",
+  "source_run_id": "personaplex-eager-batching2-fixed16c8-candidate-20260826"
+}

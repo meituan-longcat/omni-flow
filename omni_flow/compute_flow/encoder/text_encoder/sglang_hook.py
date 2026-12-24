@@ -7,7 +7,7 @@ from typing import Any, Dict, Mapping, Sequence
 
 import torch
 
-from omni_flow.compute_flow.diffusion import _common
+from omni_flow.compute_flow.utils import sglang_multimodal as _common
 
 from .base import TextEncoderBatch, TextEncoderHook, TextEncoderResult
 from .registry import register_text_encoder_hook

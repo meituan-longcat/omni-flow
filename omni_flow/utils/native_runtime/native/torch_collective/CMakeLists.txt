@@ -1,0 +1,20 @@
+cmake_minimum_required(VERSION 3.18)
+project(omni_torch_collective LANGUAGES CXX)
+find_package(Torch REQUIRED)
+find_package(Python3 REQUIRED COMPONENTS Interpreter Development)
+find_library(TORCH_PYTHON_LIBRARY torch_python PATHS "${TORCH_INSTALL_PREFIX}/lib" REQUIRED NO_DEFAULT_PATH)
+add_library(omni_torch_collective SHARED bridge.cpp)
+target_compile_features(omni_torch_collective PRIVATE cxx_std_20)
+# Some binary distributions package pybind11 separately from libtorch. The
+# selected headers must share libtorch_python's type registry ABI; a matching
+# Torch version alone does not establish that contract.
+set(OMNI_FLOW_PYBIND11_INCLUDE_DIR "" CACHE PATH "pybind11 headers matching the loaded libtorch_python")
+if(OMNI_FLOW_PYBIND11_INCLUDE_DIR)
+  if(NOT EXISTS "${OMNI_FLOW_PYBIND11_INCLUDE_DIR}/pybind11/detail/internals.h")
+    message(FATAL_ERROR "OMNI_FLOW_PYBIND11_INCLUDE_DIR must contain pybind11/detail/internals.h")
+  endif()
+  target_include_directories(omni_torch_collective BEFORE PRIVATE "${OMNI_FLOW_PYBIND11_INCLUDE_DIR}")
+endif()
+target_include_directories(omni_torch_collective PRIVATE ${TORCH_INCLUDE_DIRS} ${Python3_INCLUDE_DIRS})
+target_link_libraries(omni_torch_collective PRIVATE ${TORCH_LIBRARIES} ${TORCH_PYTHON_LIBRARY} Python3::Python)
+set_target_properties(omni_torch_collective PROPERTIES BUILD_RPATH "${TORCH_INSTALL_PREFIX}/lib")

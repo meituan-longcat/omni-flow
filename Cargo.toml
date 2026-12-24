@@ -1,0 +1,142 @@
+[workspace]
+resolver = "2"
+members = [
+    # Shared infrastructure.
+    "omni_flow/utils/redis_management",
+    "omni_flow/utils/native_runtime",
+    "omni_flow/utils/client/native",
+    "omni_flow/utils/client/bindings",
+    # Control Flow: pure Rust core and Python binding.
+    "omni_flow/control_flow/core",
+    "omni_flow/control_flow",
+    # Data Flow core/daemon, then shared Python SDK integration.
+    "omni_flow/data_flow",
+    "omni_flow/utils/native_sdk",
+    # Compute Flow: request entry, realtime entry and preprocessing.
+    "omni_flow/compute_flow/entry/native",
+    "omni_flow/compute_flow/entry/realtime_native",
+    "omni_flow/compute_flow/entry/graph_native",
+    "omni_flow/compute_flow/entry/preprocess/native",
+    "omni_flow/compute_flow/llm/native",
+    "omni_flow/compute_flow/diffusion/native",
+    "omni_flow/deploy/realtime_media/native",
+    # Application composition is above the framework and business crates.
+    "omni_flow/examples/native_bundle",
+    # Examples: native business adapters remain independent crates.
+    "benchmark/control_flow/native",
+    "benchmark/framework",
+    "benchmark/client",
+    "omni_flow/examples/personaplex/native_entry",
+    "omni_flow/examples/personaplex/native",
+    "omni_flow/examples/hunyuan_image3_pipeline/native",
+    "omni_flow/examples/fish_speech_s2_pro/native_entry",
+    "omni_flow/examples/qwen3_tts/native_entry",
+    "omni_flow/examples/qwen3_omni/native_entry",
+    "omni_flow/examples/qwen3_asr/native_entry",
+    "omni_flow/examples/longcat_next/native_entry",
+    "omni_flow/examples/hunyuan_image3_pipeline/native_entry",
+    "omni_flow/examples/whisper_asr/native_entry",
+    "omni_flow/examples/smolvla/native_entry",
+    "omni_flow/examples/openvla/native_entry",
+    "omni_flow/examples/cosmos3/native_entry",
+    "omni_flow/examples/minicpmo_4_5/native_entry",
+    "omni_flow/examples/minimax_h3_pipeline/native_entry",
+    "omni_flow/examples/lingbot_world_v2_pipeline/native_entry",
+    "omni_flow/examples/solar_h3_pipeline/native_entry",
+    "omni_flow/examples/lance_pipeline/native_entry",
+    "omni_flow/examples/bagel_pipeline/native_entry",
+    "omni_flow/examples/deepseek_v41_flash/native_entry",
+    "omni_flow/examples/qwen3_omni/native",
+    "omni_flow/examples/minicpmo_4_5/native",
+    "omni_flow/examples/smolvla/native",
+    "omni_flow/examples/openvla/native",
+    "omni_flow/examples/qwen3_vl/native",
+    "omni_flow/examples/bagel_pipeline/native",
+    "omni_flow/examples/lance_pipeline/native",
+    "omni_flow/examples/longcat_next/native",
+    "omni_flow/examples/whisper_asr/native",
+]
+# The always-Python cdylibs are built individually by maturin. Combining
+# extension-module with test executables unifies incompatible PyO3 link features.
+# Control Flow is safe here with its optional Python feature disabled.
+default-members = [
+    "omni_flow/utils/native_runtime",
+    "omni_flow/utils/client/native",
+    "omni_flow/utils/redis_management",
+    "omni_flow/control_flow/core",
+    "omni_flow/control_flow",
+    "omni_flow/data_flow",
+    "omni_flow/compute_flow/entry/native",
+    "omni_flow/compute_flow/entry/realtime_native",
+    "omni_flow/compute_flow/entry/graph_native",
+    "omni_flow/compute_flow/diffusion/native",
+    "omni_flow/compute_flow/llm/native",
+]
+exclude = ["sglang", "LongLive", "Sana", "SolarWM", "lingbot-world-v2"]
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 16
+
+[profile.fast]
+inherits = "release"
+lto = "off"
+codegen-units = 16
+incremental = true
+
+# Keep abort-on-panic for the standalone MM executable, never for Python wheels.
+[profile.daemon-release]
+inherits = "release"
+panic = "abort"
+
+[profile.daemon-fast]
+inherits = "fast"
+panic = "abort"
+
+[profile.dev]
+debug = 1
+
+# Shared versions and paths only; consumers retain their own feature/optional contracts.
+# omni-native-runtime owns the default CPU allocator and its system-library lookup.
+[workspace.dependencies]
+base64 = { version = "0.13.1" }
+blake2 = { version = "0.10" }
+blake3 = { version = "1.8.7" }
+futures-util = { version = "0.3" }
+getrandom = { version = "0.4" }
+http-body-util = { version = "0.1" }
+hyper = { version = "1" }
+hyper-util = { version = "0.1" }
+indexmap = { version = "2.14.2" }
+libc = { version = "0.2" }
+md5 = { version = "0.7" }
+num-bigint = { version = "0.4" }
+omni-flow-compute-entry = { path = "omni_flow/compute_flow/entry/native" }
+omni-flow-compute-entry-graph = { path = "omni_flow/compute_flow/entry/graph_native" }
+omni-flow-compute-entry-realtime = { path = "omni_flow/compute_flow/entry/realtime_native" }
+omni-flow-realtime-media = { path = "omni_flow/deploy/realtime_media/native" }
+omni-flow-diffusion-v2 = { path = "omni_flow/compute_flow/diffusion/native" }
+omni-flow-control = { path = "omni_flow/control_flow/core", package = "omni-flow-control-core" }
+omni-flow-data-flow-v2 = { path = "omni_flow/data_flow" }
+omni-flow-llm-engine = { path = "omni_flow/compute_flow/llm/native" }
+omni-native-runtime = { path = "omni_flow/utils/native_runtime" }
+omni-flow-client = { path = "omni_flow/utils/client/native" }
+omni-redis-connection = { path = "omni_flow/utils/redis_management" }
+parking_lot = { version = "0.12" }
+pkg-config = { version = "0.3" }
+pyo3 = { version = "0.23" }
+redis = { version = "0.27.6", default-features = false }
+rmp = { version = "0.8" }
+rmpv = { version = "1.3" }
+serde = { version = "1" }
+serde_json = { version = "1" }
+sha2 = { version = "0.10.9" }
+tempfile = { version = "3" }
+thiserror = { version = "2" }
+tokenizers = { version = "=0.23.2", default-features = false }
+tokio = { version = "1" }
+tokio-tungstenite = { version = "0.28" }
+tokio-util = { version = "0.7" }
+url = { version = "2" }
+zmq = { version = "0.10" }

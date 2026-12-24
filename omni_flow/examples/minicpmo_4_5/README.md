@@ -23,7 +23,7 @@ Token2Wav 状态流式生成 24 kHz 音频。
 | 流式生成与有序解码 | Role generator + `sequence_no` | codec token 分块、Token2Wav 状态隔离 |
 | 播放感知打断回滚 | graph cancel + 双模型 playback checkpoint | 回滚到最后实际播放的 Thinker/Talker 边界 |
 
-当前 Entry 已通过 `compute_flow/realtime` 接入麦克风连续上行、服务端 Silero VAD、
+当前 realtime 链通过独立的 `deploy/realtime_media` 在 Entry 前处理麦克风连续上行、服务端 Silero VAD、
 有序 graph call、epoch stale-output fence 和播放 checkpoint ACK。讲话期间按官方
 `streaming_prefill` 语义周期性提交“从本轮起点到当前时刻”的累计音频快照；VAD 停止后
 只执行一次正式生成，不会把每秒采集块错误地变成独立助手轮次。尚未完成的是
@@ -95,6 +95,21 @@ Token2Wav 复用 `AudioDecoderHook`，Talker Role 复用 `TtsSglangBackend`。�
 SGLang paged KV、History/RequestCache、codec chunk 排序和 decoder transport 不在本例重复
 实现；本目录只提供 MiniCPM-o 正确性所需的模型 hook。
 
+
+### 采样复现边界
+
+请求中的 `sampling_seed`（Talker 默认从 `tts_sampling_params.seed` 取值，缺省为 42）
+不单独保证重复输出。本仓库使用的 SGLang 只有在
+`backend_params.enable_deterministic_inference: true` 时才将请求 seed 放入采样批次；
+默认关闭时使用引擎普通随机采样。做版本对照时，应在两版的 Thinker、Talker 上同时
+启用该选项，并设置相同的 `backend_params.random_seed`，再核对实际启动参数。
+该设置可能改变执行内核，不能将其性能结果与默认模式直接比较。
+
+这只控制 LLM/codec 采样。Token2Wav 的 flow 在初始化时创建非持久随机噪声，HiFT
+也会生成随机声源/噪声；相同 codec 序列不保证 PCM 字节相同。排查 history 回归时，
+应先比较完整文本、codec 序列和 chunk 顺序，再使用原音频质量评测。不要通过调整
+参考答案或评分门限消除差异。
+
 ## 启动与请求
 
 建议使用五个 GPU 做首轮正确性验证，每个模型角色独占一个设备。模型路径应是本地目录；
@@ -131,6 +146,32 @@ bash omni_flow/examples/minicpmo_4_5/run_gradio_demo.sh
 浏览器远程使用麦克风时仍需要 HTTPS，可设置 `GRADIO_SSL_CERTFILE` 和
 `GRADIO_SSL_KEYFILE`，以满足浏览器麦克风的安全上下文要求。
 
+## 正式 CI
+
+准备 `ci/ci.yaml` 声明的权重、数据和 judge 环境后，从仓库根目录运行：
+
+```bash
+python -m omni_flow.ci examples --model minicpmo_4_5 \
+  --suite realtime_cancel_stability --suite multimodal_quality \
+  --suite multimodal_perf --suite audio_ab_quality \
+  --tier manual --workload-profile release --defer-judges
+```
+
+`multimodal_perf` 的图像+音频及视频请求在生成原有评审 WAV 的同时，记录实际非空
+PCM 首出 `audio_ttft_ms`、请求内块间隔均值/分位数、每块 PCM 时长和无额外预缓冲的
+模拟播放停顿。原始时间戳与样本数保存在每请求 `client.json` 的 `audio_timing.chunks`。
+首音频计时从 HTTP 发送前开始，不含本地请求编码；原有文本 TTFT/TPOT 仍单独保留。
+只有一块音频时 TPOT 为 `null`，CI 保留间隔样本覆盖率，不补零；请求内分位数不能
+解释为全部音频块的合并分位数。
+
+release 的 mixed 调度下，这些音频指标用于诊断，不是独立 blocking gate。既有 ASR
+精度门槛保留；`--defer-judges` 先留存同批 WAV，完成标准 deferred judge 和 resume
+finalize 后才有最终结论。2026-09-13 的正式复测已通过 128 次取消/恢复及两组性能请求，
+同批 20 个 WAV 通过原 ASR 门槛；取消批次 baseline 已更新。同配置再次运行两组性能
+请求及其 20 个 WAV 的正式 ASR/finalize 也已通过。C8 音频间隔仍存在尾部停顿，
+不据此更新音频时延 baseline 或放宽门槛。完整测量、精度结果及限制见
+[`INCREMENTAL_INPUTS_CI_PART_A.md`](../../ci/INCREMENTAL_INPUTS_CI_PART_A.md)。
+
 ## V1 与 realtime transport 边界
 
 - 支持 text/image/video/audio 输入，text 或 text+audio 输出。
@@ -140,9 +181,11 @@ bash omni_flow/examples/minicpmo_4_5/run_gradio_demo.sh
   decoder stream，因此音频无需等待全文结束。
   `/v1/realtime` 持续接收 `pcm_s16le/16kHz`，Silero VAD 将任意网络分包合并成完整用户
   utterance。可配置 prefill 周期默认一秒，每次只预填充累计快照，speech stopped 后才调用
-  唯一一次正式 `send_request`。摄像头在浏览器限频、缩放并压成 JPEG，Entry 使用
+  唯一一次正式 `send_request`。摄像头在浏览器限频、缩放并压成 JPEG，媒体前置组件使用
   `config.yaml` 中 `entry.realtime.video.provider=sampled_frames` 在本轮时间窗内去重并均匀
-  抽取至多八帧；`webui/model.yaml` 只保留浏览器可见的采集与编码参数。系统 prompt 和参考
+  抽取至多八帧；WebUI 可选提交版本化 canvas 特征，未提交时沿用原可选签名路径，仍限频和限制帧数。
+  canvas 特征不等同旧 OpenCV JPEG/AREA 数值；此候选尚未通过数值和集成验收，见
+  [部署与验证](../../deploy/realtime_media/README.md)。`webui/model.yaml` 保留采集与编码参数。系统 prompt 和参考
   音频使用 OpenBMB 官方中文语音助手模板，执行策略不下放到 WebUI。
 - 视觉/音频塔与 Talker condition projection 支持跨请求动态 batch；Talker 使用 Omni Flow
   RequestCache/paged-KV。Token2Wav 的公开实现仍是可变状态对象，本例在每次调用前后交换

@@ -4,25 +4,22 @@
 from __future__ import annotations
 
 import argparse
-import asyncio
 import base64
 import binascii
 import json
 import os
 import sys
-import time
 import uuid
 import wave
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-import aiohttp
 import numpy as np
 import soundfile as sf
 
 try:
-    from omni_flow.compute_flow.audio_metadata import (
+    from omni_flow.utils.audio_metadata import (
         WavMetadataError,
         wav_duration_seconds,
     )
@@ -33,7 +30,7 @@ try:
     from omni_flow.examples.personaplex.role_impl.audio_io import (
         resample_linear,
     )
-    from omni_flow.examples.benchmark.prompt_catalog import (
+    from omni_flow.ci.benchmark.prompt_catalog import (
         select_prompt,
         select_reference,
         write_prompt_record,
@@ -42,7 +39,7 @@ try:
 except ModuleNotFoundError:
     # Keep the executable script usable from outside the repository checkout.
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    from omni_flow.compute_flow.audio_metadata import (  # type: ignore[no-redef]
+    from omni_flow.utils.audio_metadata import (  # type: ignore[no-redef]
         WavMetadataError,
         wav_duration_seconds,
     )
@@ -53,12 +50,15 @@ except ModuleNotFoundError:
     from omni_flow.examples.personaplex.role_impl.audio_io import (  # type: ignore[no-redef]
         resample_linear,
     )
-    from omni_flow.examples.benchmark.prompt_catalog import (  # type: ignore[no-redef]
+    from omni_flow.ci.benchmark.prompt_catalog import (  # type: ignore[no-redef]
         select_prompt,
         select_reference,
         write_prompt_record,
         write_reference_record,
     )
+
+
+from omni_flow.ci.benchmark.audio_timing import AudioChunkTiming
 
 
 def read_pcm_wav(path: Path) -> tuple[np.ndarray, int]:
@@ -189,7 +189,7 @@ def decode_audio_event(event: dict) -> np.ndarray:
     return pcm
 
 
-def print_timing(timing: dict[str, float | int], *, input_seconds: float) -> None:
+def print_timing(timing: dict[str, Any], *, input_seconds: float) -> None:
     """Print only client-observed duplex milestones.
 
     Missing milestones are omitted instead of being represented by synthetic
@@ -228,7 +228,7 @@ def print_timing(timing: dict[str, float | int], *, input_seconds: float) -> Non
 
 
 def result_payload(
-    timing: dict[str, float | int],
+    timing: dict[str, Any],
     *,
     input_samples: int,
     output_path: Path,
@@ -305,6 +305,11 @@ def result_payload(
             "sample_rate": SAMPLE_RATE,
         },
         "metrics": metrics,
+        "audio_timing": {
+            **timing.get("_audio_timing", AudioChunkTiming()).summary(),
+            "clock": "time.perf_counter",
+            "origin": "request_started_before_websocket_connect",
+        },
     }
 
 
@@ -326,184 +331,9 @@ def atomic_write_json(path: Path, value: dict[str, Any]) -> None:
             temporary.unlink()
 
 
-async def converse(
-    args: argparse.Namespace,
-    pcm: np.ndarray,
-    timing: dict[str, float | int] | None = None,
-) -> tuple[np.ndarray, str]:
-    timing = timing if timing is not None else {}
-    timing.setdefault("frames_sent", 0)
-    timing.setdefault("frames_done", 0)
-    timing.setdefault("generated_frames_done", 0)
-    timing.setdefault("output_audio_frames", 0)
-    timing.setdefault("output_audio_samples", 0)
-    timing.setdefault("text_length_chars", 0)
-    session_id = args.session_id or f"personaplex-{uuid.uuid4().hex}"
-    generation_id = args.generation_id or session_id
-    url = websocket_url(args.url, session_id=session_id, generation_id=generation_id)
-    timeout = aiohttp.ClientTimeout(total=None, sock_connect=args.connect_timeout)
-    audio_parts: list[np.ndarray] = []
-    text_parts: list[str] = []
-    terminal = asyncio.Event()
-    response_frame_operations = frozenset({"open", "frame", "flush", "reset"})
-
-    async with aiohttp.ClientSession(timeout=timeout) as client:
-        async with client.ws_connect(
-            url,
-            heartbeat=20.0,
-            max_msg_size=16 * 1024 * 1024,
-        ) as ws:
-            timing["connected"] = time.perf_counter()
-            hello = await ws.receive_json(timeout=args.connect_timeout)
-            if hello.get("type") != "session.created":
-                raise RuntimeError(f"expected session.created, got {hello!r}")
-            if int(hello.get("sample_rate", 0)) != SAMPLE_RATE:
-                raise RuntimeError(f"unexpected server sample rate: {hello!r}")
-            if int(hello.get("frame_samples", 0)) != FRAME_SAMPLES:
-                raise RuntimeError(f"unexpected server frame size: {hello!r}")
-            timing["hello"] = time.perf_counter()
-
-            await ws.send_json(
-                {"type": "session.update", "persona": args.persona, "voice": args.voice}
-            )
-
-            async def send_audio() -> None:
-                started = asyncio.get_running_loop().time()
-                for frame_index, offset in enumerate(range(0, pcm.size, FRAME_SAMPLES)):
-                    chunk = np.ascontiguousarray(pcm[offset : offset + FRAME_SAMPLES], dtype="<f4")
-                    await ws.send_json(
-                        {
-                            "type": "input_audio_buffer.append",
-                            "format": "pcm_f32le",
-                            "sample_rate": SAMPLE_RATE,
-                            "audio": base64.b64encode(chunk.tobytes()).decode("ascii"),
-                        }
-                    )
-                    timing["frames_sent"] = int(timing["frames_sent"]) + 1
-                    if args.pace:
-                        deadline = started + (frame_index + 1) * FRAME_SAMPLES / SAMPLE_RATE
-                        await asyncio.sleep(max(0.0, deadline - asyncio.get_running_loop().time()))
-                await ws.send_json({"type": "input_audio_buffer.commit"})
-                timing["committed"] = time.perf_counter()
-
-            async def receive_output() -> None:
-                iterator = ws.__aiter__()
-                flush_deadline: float | None = None
-                post_flush_grace = float(getattr(args, "post_flush_grace", 0.25))
-                while True:
-                    try:
-                        if flush_deadline is None:
-                            message = await anext(iterator)
-                        else:
-                            remaining = flush_deadline - asyncio.get_running_loop().time()
-                            if remaining <= 0:
-                                return
-                            message = await asyncio.wait_for(anext(iterator), timeout=remaining)
-                    except StopAsyncIteration:
-                        if terminal.is_set():
-                            return
-                        raise RuntimeError("WebSocket closed before the flush completed")
-                    except asyncio.TimeoutError:
-                        # PersonaPlex sessions intentionally remain open after a
-                        # committed turn.  Silence for the bounded post-flush
-                        # grace period is therefore the normal success path.
-                        if terminal.is_set():
-                            return
-                        raise
-
-                    if message.type == aiohttp.WSMsgType.ERROR:
-                        raise RuntimeError(f"WebSocket error: {ws.exception()}")
-                    if message.type != aiohttp.WSMsgType.TEXT:
-                        if message.type in {
-                            aiohttp.WSMsgType.CLOSE,
-                            aiohttp.WSMsgType.CLOSED,
-                        }:
-                            if terminal.is_set():
-                                return
-                            raise RuntimeError("WebSocket closed before the flush completed")
-                        raise RuntimeError(
-                            f"unexpected WebSocket message type: {message.type!r}"
-                        )
-                    event = json.loads(message.data)
-                    if not isinstance(event, dict):
-                        raise RuntimeError("server event must be a JSON object")
-                    if args.raw_events:
-                        print(json.dumps(event, ensure_ascii=False), file=sys.stderr)
-                    kind = event.get("type")
-                    if kind == "session.updated":
-                        continue
-                    if kind == "response.text.delta":
-                        delta_value = event.get("text")
-                        if not isinstance(delta_value, str):
-                            raise RuntimeError("response.text.delta text must be a string")
-                        delta = delta_value
-                        if delta:
-                            timing.setdefault("first_text", time.perf_counter())
-                            timing["text_length_chars"] = (
-                                int(timing["text_length_chars"]) + len(delta)
-                            )
-                            text_parts.append(delta)
-                            print(delta, end="", flush=True)
-                    elif kind == "response.audio.delta":
-                        audio = decode_audio_event(event)
-                        if audio.size:
-                            timing.setdefault("first_audio", time.perf_counter())
-                            timing["output_audio_frames"] = (
-                                int(timing["output_audio_frames"]) + 1
-                            )
-                            timing["output_audio_samples"] = (
-                                int(timing["output_audio_samples"]) + int(audio.size)
-                            )
-                            audio_parts.append(audio)
-                    elif kind == "response.frame.done":
-                        operation = event.get("operation")
-                        if operation not in response_frame_operations:
-                            raise RuntimeError(
-                                "response.frame.done has invalid operation: "
-                                f"{operation!r}"
-                            )
-                        timing["frames_done"] = int(timing["frames_done"]) + 1
-                        if operation == "frame":
-                            observed_at = time.perf_counter()
-                            timing.setdefault("first_generated_frame_done", observed_at)
-                            timing["last_generated_frame_done"] = observed_at
-                            timing["generated_frames_done"] = (
-                                int(timing["generated_frames_done"]) + 1
-                            )
-                        if operation == "flush" and not terminal.is_set():
-                            timing.setdefault("flush_done", time.perf_counter())
-                            terminal.set()
-                            flush_deadline = (
-                                asyncio.get_running_loop().time() + post_flush_grace
-                            )
-                    elif kind == "error":
-                        raise RuntimeError(str(event.get("message") or "server error"))
-                    else:
-                        raise RuntimeError(f"unexpected server event type: {kind!r}")
-
-            sender = asyncio.create_task(send_audio())
-            receiver = asyncio.create_task(receive_output())
-            try:
-                await asyncio.wait_for(
-                    asyncio.gather(sender, receiver), timeout=args.request_timeout
-                )
-            except BaseException:
-                if not ws.closed:
-                    try:
-                        await ws.send_json({"type": "response.cancel"})
-                    except Exception:
-                        pass
-                for task in (sender, receiver):
-                    if not task.done():
-                        task.cancel()
-                await asyncio.gather(sender, receiver, return_exceptions=True)
-                raise
-
-    audio = np.concatenate(audio_parts) if audio_parts else np.zeros(0, dtype=np.float32)
-    return audio, "".join(text_parts)
 
 
-def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+def parse_args(argv: list[str] | None = None, *, request_id: str | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", required=True, type=Path, help="input PCM WAV or raw f32le")
     parser.add_argument("--output", type=Path, default=Path("personaplex_reply.wav"))
@@ -561,7 +391,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         if args.persona != "You are a helpful, natural spoken-dialogue assistant.":
             parser.error("--persona and --persona-catalog cannot be used together")
         try:
-            args.persona = select_prompt(args.persona_catalog)
+            args.persona = select_prompt(args.persona_catalog, request_id=request_id)
         except ValueError as error:
             parser.error(str(error))
     if args.reference_catalog:
@@ -572,7 +402,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         if not args.persona_catalog:
             parser.error("--reference-catalog requires --persona-catalog")
         try:
-            args.reference = select_reference(args.reference_catalog)
+            args.reference = select_reference(args.reference_catalog, request_id=request_id)
         except ValueError as error:
             parser.error(str(error))
     else:
@@ -583,71 +413,21 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = parse_args(argv)
-    timing: dict[str, float | int] = {}
-    input_samples = 0
-    output_path = args.output.expanduser().resolve()
-    exit_code = 1
-    error_message: str | None = None
+    from omni_flow.utils.client import batch as native_client
+    from omni_flow.ci.benchmark.native_benchmark import execute_prepared
+    from omni_flow.examples.personaplex.native_benchmark import prepare
+    argv=list(sys.argv[1:] if argv is None else argv)
+    args=parse_args(argv)
+    directory=native_client.invocation_directory(args.output.with_suffix(".native").resolve())
+    prepared=prepare({"argv":[sys.executable,__file__,*argv]},1,0,directory=directory)
     try:
-        pcm = load_input(
-            args.input.expanduser().resolve(),
-            input_format=args.input_format,
-            strict_sample_rate=args.strict_sample_rate,
-        )
-        if args.tail_seconds:
-            pcm = np.concatenate(
-                [pcm, np.zeros(round(args.tail_seconds * SAMPLE_RATE), dtype=np.float32)]
-            )
-        input_samples = int(pcm.size)
-        timing["request_started"] = time.perf_counter()
-        try:
-            audio, text = asyncio.run(converse(args, pcm, timing))
-        finally:
-            timing["request_finished"] = time.perf_counter()
-        if not audio.size:
-            raise RuntimeError("server produced no output audio")
-        if args.require_text and not text.strip():
-            raise RuntimeError("server produced no output text")
-        write_wav(output_path, audio)
-        if args.persona_catalog:
-            write_prompt_record(output_path, args.persona)
-        if args.reference_from_output_text:
-            write_reference_record(output_path, text.strip())
-        elif args.reference:
-            write_reference_record(output_path, args.reference)
-        if text_parts := text.strip():
-            print()
-            print(f"text: {text_parts}")
-        print(
-            f"reply: {audio.size / SAMPLE_RATE:.2f}s -> {output_path}",
-            file=sys.stderr,
-        )
-        print_timing(timing, input_seconds=input_samples / SAMPLE_RATE)
-        exit_code = 0
-    except KeyboardInterrupt:
-        print("\ncancelled", file=sys.stderr)
-        error_message = "cancelled"
-        exit_code = 130
-    except Exception as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        error_message = f"{type(exc).__name__}: {exc}"
-        exit_code = 1
+        raw=execute_prepared(prepared,concurrency=1,warmup_concurrency=1,timeout_s=args.request_timeout,directory=directory)
+        if not raw["requests"]: raise RuntimeError(f"native session did not start: {raw['errors']}")
+        result=prepared.evaluate(raw["requests"][0],directory)
+        print(json.dumps(result,ensure_ascii=False))
+        return 0 if raw["passed"] and result["passed"] else 1
     finally:
-        if "request_started" in timing and "request_finished" not in timing:
-            timing["request_finished"] = time.perf_counter()
-        if args.result_json is not None:
-            atomic_write_json(
-                args.result_json,
-                result_payload(
-                    timing,
-                    input_samples=input_samples,
-                    output_path=output_path,
-                    passed=exit_code == 0,
-                    error=error_message,
-                ),
-            )
-    return exit_code
+        prepared.close()
 
 
 if __name__ == "__main__":

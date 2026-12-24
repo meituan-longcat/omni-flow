@@ -26,11 +26,11 @@ resources:
       label_selector: <map<str,str>, optional>    # bundle_label_selector
       placement_strategy: <PACK|SPREAD|STRICT_PACK|STRICT_SPREAD, optional>  # 见 §4.6
       memory_manager:                             # 整体保留 v1 结构
-        hbm_capacity_gb: [<float>, ...]
         cpu_capacity_gb: <float>
-        global_params_cpu_radio: <float>
-        global_params_ssd_radio: <float>
-        disaggregation_ib_device: <str>
+        global_params_cpu_ratio: <float>            # 规范键；向后兼容别名 global_params_cpu_radio
+        global_params_ssd_ratio: <float>            # 规范键；向后兼容别名 global_params_ssd_radio
+        global_params_cpu_capacity_gb: <float>      # 与 global_params_cpu_ratio/radio 互斥
+        global_params_ssd_capacity_gb: <float>      # 与 global_params_ssd_ratio/radio 互斥
       roles:
         - name: <str, required>
           role_class: <python.dotted.path 或 脚本路径(.sh/.py), optional>
@@ -108,16 +108,25 @@ for role in roles_in_layer (按 yaml 顺序):
 
 > **重要**：cursor 推进的是"节点（bundle）数"，不是卡数。每个 bundle 已经按 `acc_per_node` 整体分配。
 
-**layer ≥ 1**：分两种模式落点，整 layer 共用一份「每 bundle 已用卡数」占用表 `used[]`：
+**叠加 layer**：分两种模式落点，同一 layer 按物理卡累计配额，不同 layer 独立计算：
 
 - **整 bundle 模式**（`accelerator >= acc_per_node`，如 TP 跨卡）：仍要求连续 `nodes` 个整节点空闲（`used[b]==0`），按 bundle 对齐分配。
 - **子集模式**（`accelerator < acc_per_node` 或小数）：多个 replica 采用**跨 bundle 轮询（round-robin）**——从轮询指针 `rr` 起找下一个仍有空位的 bundle，分到后 `rr` 推进到下一个节点。`rr` 在同一 layer 内**跨 role 持续推进**（不在每个 role 重置），使同一 role 的多副本、以及同 layer 多个子集 role 的副本尽量**均匀摊到不同节点**。
 
   例：2 节点 × 2 卡，`vision`/`decoder` 各 `replicas: 2`、`accelerator: 1` → `vision` 落 node0:cuda0 / node1:cuda0，`decoder` 落 node0:cuda1 / node1:cuda1（均匀跨机，无卡冲突）。
 
+  `0 < accelerator < 1` 按小数配额共享同一张卡。例如单卡上
+  `replicas: 4, accelerator: 0.25` 的四个副本均看到该卡；第五个副本会超额报错。
+  整卡副本不能使用同一 layer 已被小数副本部分占用的卡。小数配额是部署容量声明，
+  不提供显存或 GPU 执行时间的硬隔离；跨 layer 共置也需要用户预算实际显存。
+
   > 单节点场景（`num_nodes == 1`）退化为「同一 bundle 内顺次切 local id」，与改动前一致（如 hunyuan e2e：vision=cuda0、decoder=cuda1）。
 
 ### 4.3 跨 layer 推算 PG 形状
+
+显式 layer 0 仍提供物理容量。若编号从非零开始，选择第一个全部使用整卡的 layer
+作为容量层，再将其余 layer 作为叠加层。例如 encoder 位于 layer 1、每副本 0.25 卡，
+LLM 位于 layer 2、每副本 1 卡时，由 LLM 层提供 PG 容量。仅有小数层时拒绝启动。
 
 ```python
 # 每 layer 总卡数（小数允许，layer ≥ 1）
@@ -259,7 +268,7 @@ class SglangBackend(RoleImpl):
 
 比裸进程存活更精确，分两段：
 
-1. **进程死** → 直接 False（快路径，无网络开销），触发 `GroupRestartMonitor` 单角色重启。
+1. **进程死** → 直接 False（快路径，无网络开销），触发 `GroupRestartMonitor` 整组角色重启。
 2. **进程活** → 经服务发现查到子进程 RoleImpl 的 `ip:port`，用裸 pyzmq DEALER 问 `/status`：
    - `ready==True` → alive（并缓存，之后只快判进程存活）；
    - 未 ready：**冷启动宽限期**内（默认 300s，`OMNI_FLOW_SHELL_READY_GRACE_SEC` 可调，
@@ -323,7 +332,7 @@ resources:
       memory_manager: { hbm_capacity_gb: [0,0], cpu_capacity_gb: 8, ... }
       roles:
         - name: llm
-          role_class: omni_flow.compute_flow.llm.sglang_backend.SglangBackend
+          role_class: omni_flow.compute_flow.llm.llm_backend.SglangBackend
           replicas: 1
           resources:
             accelerator: 2
@@ -348,7 +357,7 @@ resources:
       memory_manager: { hbm_capacity_gb: [0,0], cpu_capacity_gb: 8, ... }
       roles:
         - name: llm
-          role_class: omni_flow.compute_flow.llm.sglang_backend.SglangBackend
+          role_class: omni_flow.compute_flow.llm.llm_backend.SglangBackend
           resource:
             replicas: 1
             accelerator: 2
@@ -529,3 +538,16 @@ roles:
 3. 指向 `SCHEMA_V2.md` 的链接
 
 理由：双版本并存会让校验逻辑复杂、推导规则歧义、用户难以排查错误。一刀切迁移在示例 yaml 数量很少（当前仅 3 个）、且都在仓库内的情况下成本可控。
+
+### Global parameter feedback 的预取层级
+
+`memory_manager.preload_feedback_tier` 可配置为 `l2`（默认，Host）或 `l3`（File）。
+该设置由接收端 MM 执行，仅作用于 graph 判定为向上游的 global parameter feedback。
+明确下游及同一参数的循环依赖优先注册的最高层；L1 空间不足时回退 L2。
+冷层空间不足时复用 global_param 安全驱逐，不自动逐层改投；正在被引用、IO 中或不可安全丢弃的页不会强制释放。
+配置层级必须实际注册，`l3` 还需配置对应 SSD 容量和路径。
+
+```yaml
+memory_manager:
+  preload_feedback_tier: l3
+```

@@ -17,10 +17,12 @@ INSTALL_SCRIPT = Path(__file__).with_name("install.sh")
 START_SCRIPT = Path(__file__).with_name("start.sh")
 
 
-def test_install_uses_numpy2_compatible_onnxruntime() -> None:
+def test_install_uses_shared_onnxruntime() -> None:
     script = INSTALL_SCRIPT.read_text(encoding="utf-8")
 
-    assert "onnxruntime==1.29.0" in script
+    setup = (Path(__file__).resolve().parents[3] / "setup.py").read_text()
+    assert "onnxruntime>=1.29.0" in setup
+    assert "onnxruntime==" not in script
     assert "onnxruntime==1.17.3" not in script
     assert "numpy==1.26" not in script
 
@@ -185,3 +187,40 @@ def test_request_forwards_explicit_language(tmp_path: Path) -> None:
 
     assert completed.returncode == 0, completed.stderr
     assert requests[0]["language"] == "Chinese"
+
+
+def test_sample_manifest_replaces_lone_surrogates_before_request(tmp_path: Path) -> None:
+    manifest = tmp_path / "samples.json"
+    manifest.write_text(
+        json.dumps(
+            {
+                "samples": [
+                    {
+                        "sample_id": "invalid-unicode",
+                        "text": "bad\udca7text",
+                        "reference": "bad\udca7text",
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    wav = _wav_bytes(b"\x00\x00" * 1600, 16000)
+    with _tts_server(body=wav, headers={"Content-Type": "audio/wav"}) as (
+        port,
+        requests,
+    ):
+        environment = _environment(port)
+        environment["OMNI_FLOW_TTS_SAMPLE_MANIFEST"] = str(manifest)
+        # The shell handoff must remain lossless even with ASCII stdout.
+        environment["PYTHONIOENCODING"] = "ascii"
+        completed = subprocess.run(
+            ["bash", str(SCRIPT), "fallback", str(tmp_path / "clean.wav")],
+            env=environment,
+            text=True,
+            capture_output=True,
+            timeout=10,
+        )
+
+    assert completed.returncode == 0, completed.stderr
+    assert requests[0]["input"] == "bad\ufffdtext"

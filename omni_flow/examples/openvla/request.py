@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import sys
 import uuid
@@ -70,17 +71,23 @@ def _write_result(path: Path, responses: list[dict]) -> None:
     )
 
 
-def main() -> None:
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--image", required=True)
     parser.add_argument("--state", nargs="+", type=float, default=[0.0])
     parser.add_argument("--task", required=True)
     parser.add_argument("--unnorm-key", default="bridge_orig")
     parser.add_argument("--session-id")
-    parser.add_argument("--url", default="http://127.0.0.1:8181/request")
+    parser.add_argument("--url", default=os.environ.get(
+        "OMNI_CI_SERVICE_ENDPOINT", "http://127.0.0.1:8181/v1/chat/completions"
+    ))
     parser.add_argument("--timeout", type=float, default=600.0)
     parser.add_argument("--result-json", type=Path)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    return args
+
+
+def build_payload(args):
     payload = {
         "name": "predict_action",
         "meta": {"session_id": args.session_id or f"openvla-{uuid.uuid4().hex}"},
@@ -97,6 +104,12 @@ def main() -> None:
             }
         },
     }
+    return payload
+
+
+def main() -> None:
+    args = parse_args()
+    payload = build_payload(args)
     responses = post_action_request(
         args.url,
         payload,
@@ -106,6 +119,12 @@ def main() -> None:
         print(json.dumps(action_response, indent=2))
     if args.result_json is not None:
         _write_result(args.result_json, responses)
+
+
+def prepare_native(options, requests, warmup, *, directory):
+    from omni_flow.ci.benchmark.action_native import prepare
+    return prepare(options, requests, warmup, directory=directory,
+                   parse_args=parse_args, build_payload=build_payload, write_result=_write_result)
 
 
 if __name__ == "__main__":

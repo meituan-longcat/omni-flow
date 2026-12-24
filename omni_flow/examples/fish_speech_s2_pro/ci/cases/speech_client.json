@@ -1,0 +1,14 @@
+{
+  "payload_defaults": {
+    "model_family": "fish_speech_s2_pro",
+    "stream_format": "audio",
+    "split_granularity": "none",
+    "max_segment_chars": 0,
+    "max_new_tokens": 1024,
+    "temperature": 0.8,
+    "top_p": 0.8,
+    "top_k": 30,
+    "repetition_penalty": 1.1,
+    "seed": 42
+  }
+}

@@ -28,6 +28,7 @@ codec composes with elastic slot recycling in batched duplex serving.
 """
 
 from __future__ import annotations
+from omni_flow.compute_flow.utils.modeling.backend import tensor_parallel_context
 
 import torch
 import torch.nn as nn
@@ -45,8 +46,10 @@ from .streaming_temporal import (
     _RingKV,
 )
 
-FRAME_SIZE = 1920
-CODEBOOKS = 8
+from omni_flow.examples.personaplex.role_impl.protocol import (
+    CODEBOOKS,
+    FRAME_SAMPLES as FRAME_SIZE,
+)
 
 
 def _map_moshi_codec_weights(
@@ -192,7 +195,7 @@ class _MimiTransformerLayer(nn.Module):
         context: TensorParallelContext | None = None,
     ) -> None:
         super().__init__()
-        self.context = context or TensorParallelContext()
+        self.context = tensor_parallel_context(context)
         self.dim = dim
         self.num_heads = num_heads
         self.head_dim = dim // num_heads
@@ -267,7 +270,7 @@ class _MimiStreamingTransformer(nn.Module):
         super().__init__()
         self.dim = int(dim)
         self.context = context
-        self.tp_context = tp_context or TensorParallelContext()
+        self.tp_context = tensor_parallel_context(tp_context)
         self.layers = nn.ModuleList(
             [
                 _MimiTransformerLayer(dim, num_heads, context=self.tp_context)
@@ -370,7 +373,7 @@ class PersonaPlexMimiCodec(nn.Module):
         from transformers import MimiConfig, MimiModel
 
         self.device = torch.device(device)
-        self.tp_context = tp_context or TensorParallelContext.from_torch_distributed()
+        self.tp_context = tensor_parallel_context(tp_context)
         if component not in {"full", "encoder", "decoder"}:
             raise ValueError(f"unsupported Mimi component {component!r}")
         self.component = component

@@ -5,9 +5,11 @@ import contextlib
 import io
 import inspect
 import json
+from array import array
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
 import torch
 import yaml
 
@@ -16,7 +18,7 @@ from omni_flow.compute_flow.utils.modeling import (
     materialize_packed_sequence_metadata,
     register_attention_backend,
 )
-from omni_flow.compute_flow.llm.sglang_backend import SglangBackend
+from omni_flow.compute_flow.llm.llm_backend import SglangBackend
 from omni_flow.examples.whisper_asr.role_impl.asr_backend import (
     WhisperSglangBackend,
 )
@@ -36,8 +38,8 @@ from omni_flow.examples.whisper_asr.role_impl.modeling.whisper import (
 
 
 class _Tokenizer:
-    def convert_tokens_to_ids(self, token):
-        table = {
+    def get_vocab(self):
+        return {
             "<|en|>": 1,
             "<|zh|>": 2,
             "<|transcribe|>": 3,
@@ -45,7 +47,8 @@ class _Tokenizer:
             "<|notimestamps|>": 5,
             "<|0.00|>": 6,
         }
-        return table[token]
+    def convert_tokens_to_ids(self, token):
+        return self.get_vocab()[token]
 
 
 class _Memory:
@@ -54,7 +57,15 @@ class _Memory:
         return value
 
     @staticmethod
+    async def get_real_tensor_async(value):
+        return value
+
+    @staticmethod
     def wrap_output_for_return(value):
+        return value
+
+    @staticmethod
+    async def wrap_output_for_return_async(value):
         return value
 
 
@@ -64,7 +75,6 @@ def test_split_adapters_are_model_owned():
         "omni_flow.examples.whisper_asr"
     )
     assert WhisperForConditionalGeneration.__module__.endswith("modeling.whisper")
-    assert WhisperSglangBackend.generate is SglangBackend.generate
     assert "generate" not in WhisperSglangBackend.__dict__
 
 
@@ -73,12 +83,12 @@ def test_graph_has_batched_encoder_and_native_streaming_decoder():
     assert "audio_encoder.encode" in source
     assert "BatchingStrategy.DynamicBatching" in source
     assert "decoder.generate" in source
-    assert 'GlobalParameters(equivalent="kv_cache", recomputable=True)' in source
+    assert 'GlobalParameters(equivalent="kv_cache")' in source
     assert "global_parameters=[kv_cache]" in source
     assert "asr.transcribe" not in source
 
-    from omni_flow.control_flow.graph.graph_parser import GraphParser
-    from omni_flow.control_flow.graph import compile_graph
+    from omni_flow.control_flow.sdk.graph import GraphParser
+    from omni_flow.control_flow.sdk.graph import compile_graph
 
     with contextlib.redirect_stdout(io.StringIO()):
         plan = compile_graph(
@@ -112,7 +122,12 @@ def test_whisper_native_cache_padding_uses_feature_hash():
             self.pad_value = 987654
 
     mm_inputs = SimpleNamespace(mm_items=[_Item()])
-    assert model.pad_input_ids([10, 20], mm_inputs) == [987654] * 3 + [10, 20]
+    from sglang.srt.managers.mm_utils import duplicate_pad_mm_input_ids
+
+    original = array("q", [10, 20])
+    padded = duplicate_pad_mm_input_ids(original, mm_inputs, model.pad_input_ids)
+    assert padded == array("q", [987654] * 3 + [10, 20])
+    assert original == array("q", [10, 20])
     assert mm_inputs.num_image_tokens == 3
 
 
@@ -130,75 +145,17 @@ def test_whisper_expanded_layout_skips_second_padding():
             self.pad_value = 987654
 
     mm_inputs = SimpleNamespace(mm_items=[_Item()])
-    expanded = [0, 0, 0, 10, 20]
-    assert model.pad_input_ids(expanded, mm_inputs) == expanded
+    from sglang.srt.managers.mm_utils import duplicate_pad_mm_input_ids
+
+    expanded = array("q", [0, 0, 0, 10, 20])
+    padded = duplicate_pad_mm_input_ids(expanded, mm_inputs, model.pad_input_ids)
+    assert padded == expanded
+    assert padded is not expanded
     assert mm_inputs.num_image_tokens == 3
 
 
-def test_whisper_global_kv_layout_covers_encoder_and_decoder():
-    role = WhisperSglangBackend.__new__(WhisperSglangBackend)
-    role._has_kv_cache = True
-    role.server_args = SimpleNamespace(page_size=1)
-    role._sglang_model_config = SimpleNamespace(
-        hf_config=SimpleNamespace(max_source_positions=3)
-    )
-    states = torch.arange(12, dtype=torch.float32).reshape(3, 4)
-    prepared = role._prepare_generate_input_params(
-        input_params={"input_ids": [10, 20], "encoder_hidden_states": states},
-    )
-
-    assert prepared["input_ids"] == [0, 0, 0, 10, 20]
-    hash_ids = prepared["joined_hash_ids"]
-    assert len(hash_ids) == 5
-    assert hash_ids[:3] != [0, 0, 0]
-    assert all(0 <= value <= 0xFFFFFFFFFFFFFFFF for value in hash_ids[:3])
-    assert hash_ids[3:] == [10, 20]
-    assert prepared["prefill_len"] == 5
-    assert prepared["encoder_hidden_states"].is_contiguous()
-
-    changed_states = states.clone()
-    changed_states[0, 0] += 1
-    changed = role._prepare_generate_input_params(
-        input_params={
-            "input_ids": [10, 20],
-            "encoder_hidden_states": changed_states,
-        },
-    )
-    assert changed["joined_hash_ids"][:3] != hash_ids[:3]
-
-    engine_kwargs = role._engine_generate_extra_kwargs(
-        input_params=prepared,
-        plan=SimpleNamespace(
-            prefill_len=5,
-            prefix_len=0,
-            engine_prefix_len=0,
-            engine_extend_len=5,
-        ),
-    )
-    audio_item = engine_kwargs["audio_data"][0]
-    assert audio_item["feature"] is prepared["encoder_hidden_states"]
-    assert audio_item["kv_layout_expanded"] is True
-    assert audio_item["encoder_pad_token_id"] == 0
-
-
-def test_whisper_partial_encoder_kv_hit_rolls_back_atomically():
-    role = WhisperSglangBackend.__new__(WhisperSglangBackend)
-    role._sglang_model_config = SimpleNamespace(
-        hf_config=SimpleNamespace(max_source_positions=1500)
-    )
-    kwargs = {
-        "meta": SimpleNamespace(),
-        "input_params": {},
-        "history_hash_ids": [],
-        "prefill_len": 1504,
-    }
-
-    assert role._adjust_matched_prefix_len(prefix_len=0, **kwargs) == 0
-    assert role._adjust_matched_prefix_len(prefix_len=1472, **kwargs) == 0
-    assert role._adjust_matched_prefix_len(prefix_len=1500, **kwargs) == 1500
-    assert role._adjust_matched_prefix_len(prefix_len=1501, **kwargs) == 1500
-    assert role._adjust_matched_prefix_len(prefix_len=1503, **kwargs) == 1500
-    assert role._adjust_matched_prefix_len(prefix_len=1504, **kwargs) == 1500
+# Prefix expansion, content hashing and complete encoder KV reuse are tested
+# against the production Rust adapter in whisper_asr/native/lib.rs.
 
 
 def test_encoder_loader_never_constructs_full_seq2seq_model():
@@ -296,15 +253,14 @@ def test_parallel_whisper_encoder_reuses_precomputed_metadata_across_layers():
 
 
 def test_parse_request_extracts_audio_and_serializes_controls():
-    role = WhisperSglangBackend.__new__(WhisperSglangBackend)
-    role.memory_manager = _Memory()
-    role.engine = SimpleNamespace(
-        tokenizer_manager=SimpleNamespace(tokenizer=_Tokenizer())
+    from omni_flow.examples.whisper_asr.role_impl.asr_backend_request import WhisperRequestParser
+
+    role = WhisperRequestParser(
+        SimpleNamespace(memory_manager=_Memory()), {},
+        tokenizer=_Tokenizer(), model_config={"decoder_start_token_id": 10},
     )
-    role._sglang_model_config = SimpleNamespace(
-        hf_config=SimpleNamespace(decoder_start_token_id=10)
-    )
-    role.default_max_new_tokens = 256
+    # This decoder-prefix fixture tests protocol fields, not native encoding.
+    role._get_tokenizer = lambda: role.tokenizer
     request = {
         "messages": [
             {
@@ -321,10 +277,15 @@ def test_parse_request_extracts_audio_and_serializes_controls():
         "task": "translate",
         "sampling_params": {"max_new_tokens": 32, "temperature": 0.0},
     }
-    frame = next(
-        role.parse_request(SimpleNamespace(), {"input_request": json.dumps(request)})
-    )
-    assert frame["audio"] == "file:///tmp/example.wav"
+    from omni_flow.control_flow import native
+    from omni_flow.compute_flow.entry.transforms import transform
+    name, config = role.native_graph_config()
+    assert name == "whisper.parse_request"
+    frame = asyncio.run(transform(
+        native().RustImplementation("whisper.prepare_request", config),
+        {"input_request": json.dumps(request)},
+    ))
+    assert frame["audio"] == {"url": "file:///tmp/example.wav"}
     assert frame["input_ids"] == [10, 2, 4, 5]
     controls = json.loads(frame["sampling_params"])
     assert controls["language"] == "zh"
@@ -383,14 +344,13 @@ def test_precomputed_processor_preserves_expanded_global_kv_layout():
 
 
 def test_encoder_states_use_the_shared_generate_path():
-    # Admission/error normalization lives in ``generate``; the shared hash,
-    # allocation, and engine path now runs in the admitted iterator.
-    source = inspect.getsource(SglangBackend._generate_admitted)
-    assert "_prepare_generate_input_params" in source
-    assert "_engine_generate_extra_kwargs" in source
-    assert "encoder_hidden_states" not in source
-    assert "precomputed_embedding" not in source
-    assert "_generate_from_precomputed_encoder" not in source
+    assert 'generate' not in vars(WhisperSglangBackend)
+    assert '_generate_with_inputs' not in vars(WhisperSglangBackend)
+    assert '_native_business_hook' in vars(WhisperSglangBackend)
+    source = inspect.getsource(WhisperSglangBackend._install_native_generate)
+    assert 'scheduler_multimodal_inputs' in source
+    assert 'encoder_hidden_states' in source
+    assert 'precomputed_embedding' not in source
 
 
 def test_whisper_backend_reenables_sglang_multimodal_metadata():

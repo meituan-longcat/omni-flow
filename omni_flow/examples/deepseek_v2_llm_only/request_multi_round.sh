@@ -1,8 +1,8 @@
 #!/bin/bash
-# 多轮请求测试：参考 sglang_backend_e2e.py 的 Round 0 / Round 1 思路。
+# 多轮请求测试：验证连续两轮 history/KV 复用。
 # 同一 session_id 下连续发送多个请求，让服务端自动复用前轮的 KV cache prefix。
 
-URL="http://127.0.0.1:8181/request"
+URL="http://127.0.0.1:8181/v1/chat/completions"
 SESSION_ID="multi-round-$(date +%s)"
 
 ROUND0_MESSAGE="In the year 2150, climate disasters had reshaped the world. Most paper books were gone—destroyed by floods, fires, or simply abandoned as digital screens took over. But in the ruins of an old city, a hidden building remained: The Central Archive, the last free public library. Its guardian, 70-year-old Professor Elias, refused to let knowledge die. "
@@ -18,9 +18,7 @@ ROUND1_MESSAGE="Every morning, Elias woke before sunrise to repair crumbling boo
 
 echo "ROUND0_MESSAGE: $ROUND0_MESSAGE"
 
-curl -X POST http://127.0.0.1:8181/request \
-  -H "Content-Type: application/json" \
-  -d @- <<EOF
+python3 omni_flow/examples/tools/openai_chat_client.py --url "$URL" <<EOF
 {
   "name": "send_request",
   "meta": {
@@ -45,9 +43,7 @@ EOF
 
 echo "ROUND1_MESSAGE: $ROUND1_MESSAGE"
 
-curl -X POST http://127.0.0.1:8181/request \
-  -H "Content-Type: application/json" \
-  -d @- <<EOF
+python3 omni_flow/examples/tools/openai_chat_client.py --url "$URL" <<EOF
 {
   "name": "send_request",
   "meta": {
@@ -72,7 +68,7 @@ EOF
 
 # echo "ROUND2_MESSAGE: $ROUND2_MESSAGE"
 
-# curl -X POST http://127.0.0.1:8181/request \
+# python3 omni_flow/examples/tools/openai_chat_client.py --url "$URL" <<EOF
 #   -H "Content-Type: application/json" \
 #   -d @- <<EOF
 # {

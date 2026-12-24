@@ -1,0 +1,1887 @@
+{
+  "artifacts_dir": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_reasoner-4deab21e3c/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_reasoner-4deab21e3c/cases/cosmos3/nano_reasoner/perf/diffusion_v2_nano_reasoner_perf/nano_heterogeneous_reasoner_c4/iteration-001/case/outputs/performance.requests/run-1788318169719341768-2402319",
+  "attempt_throughput_rps": 1.4908183902475711,
+  "command": [
+    "/usr/local/bin/python3",
+    "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/omni_flow/examples/cosmos3/ci/tools/heterogeneous_task_command.py",
+    "--cases",
+    "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/omni_flow/examples/cosmos3/ci/cases/diffusion_v2_reasoner_cases.json",
+    "--model-root",
+    "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/nvidia/Cosmos3-Nano",
+    "--variant",
+    "nano",
+    "--workload",
+    "reason",
+    "--steps",
+    "20",
+    "--frames",
+    "61",
+    "--height",
+    "480",
+    "--width",
+    "832",
+    "--max-new-tokens",
+    "64",
+    "--action-horizon",
+    "16",
+    "--seed-offset",
+    "100"
+  ],
+  "concurrency": 4,
+  "contract_version": 1,
+  "count": 4,
+  "failure_count": 0,
+  "measured_failure_count": 0,
+  "measurement_policy": {
+    "measured_concurrency": 4,
+    "measured_request_count": 4,
+    "warmup_excluded_from_samples": true,
+    "warmup_excluded_from_wall_time": true
+  },
+  "metric_coverage": {
+    "output_characters": {
+      "complete": true,
+      "expected_count": 4,
+      "missing_request_ids": [],
+      "observed_count": 4
+    },
+    "output_throughput_tokens_s": {
+      "complete": true,
+      "expected_count": 4,
+      "missing_request_ids": [],
+      "observed_count": 4
+    },
+    "output_tokens": {
+      "complete": true,
+      "expected_count": 4,
+      "missing_request_ids": [],
+      "observed_count": 4
+    },
+    "tpot_ms": {
+      "complete": true,
+      "expected_count": 4,
+      "missing_request_ids": [],
+      "observed_count": 4
+    },
+    "ttft_ms": {
+      "complete": true,
+      "expected_count": 4,
+      "missing_request_ids": [],
+      "observed_count": 4
+    }
+  },
+  "metric_coverage_errors": [],
+  "metric_coverage_policy": "complete_required",
+  "output_characters": {
+    "count": 4,
+    "max": 333.0,
+    "mean": 201.25,
+    "min": 137.0,
+    "p50": 167.5,
+    "p95": 312.74999999999994,
+    "p99": 328.94999999999993,
+    "total": 805.0
+  },
+  "output_throughput_tokens_s": {
+    "count": 4,
+    "max": 8933668.107765451,
+    "mean": 6577368.070580872,
+    "min": 5244397.4761215625,
+    "p50": 6065703.349218236,
+    "p95": 8550207.066083696,
+    "p99": 8856975.8994291,
+    "total": 26309472.282323487
+  },
+  "output_tokens": {
+    "count": 4,
+    "max": 64.0,
+    "mean": 46.0,
+    "min": 28.0,
+    "p50": 46.0,
+    "p95": 64.0,
+    "p99": 64.0,
+    "total": 184.0
+  },
+  "passed": true,
+  "protocol": "ndjson",
+  "request_duration_ms": {
+    "count": 4,
+    "max": 2669.008744880557,
+    "mean": 2656.2190535478294,
+    "min": 2618.8205275684595,
+    "p50": 2668.5234708711505,
+    "p95": 2668.9434858970344,
+    "p99": 2668.9956930838525
+  },
+  "request_throughput_rps": 1.4908183902475711,
+  "requests": 4,
+  "results": [
+    {
+      "command": [
+        "/usr/local/bin/python3",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/omni_flow/examples/cosmos3/ci/tools/heterogeneous_task_command.py",
+        "--cases",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/omni_flow/examples/cosmos3/ci/cases/diffusion_v2_reasoner_cases.json",
+        "--model-root",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/nvidia/Cosmos3-Nano",
+        "--variant",
+        "nano",
+        "--workload",
+        "reason",
+        "--steps",
+        "20",
+        "--frames",
+        "61",
+        "--height",
+        "480",
+        "--width",
+        "832",
+        "--max-new-tokens",
+        "64",
+        "--action-horizon",
+        "16",
+        "--seed-offset",
+        "100"
+      ],
+      "duration_ms": 2618.8205275684595,
+      "errors": [],
+      "metrics": {
+        "output_characters": 333.0,
+        "output_throughput_tokens_s": 5754145.53521606,
+        "output_tokens": 64,
+        "tpot_ms": 0.00017378774900285026,
+        "ttft_ms": 2559.4096779823303
+      },
+      "ok": true,
+      "phase": "measured",
+      "protocol_validation": {
+        "applicable": true,
+        "frame_count": 18,
+        "frames": [
+          {
+            "data": {
+              "output_text": "<think>",
+              "output_tokens": [
+                151667
+              ],
+              "step": [
+                5247
+              ]
+            },
+            "index": 0,
+            "kind": "wait",
+            "line_number": 1,
+            "received_at_ms": 2559.4096779823303
+          },
+          {
+            "data": {
+              "output_text": "\nThe image shows",
+              "output_tokens": [
+                198,
+                785,
+                2168,
+                4933
+              ],
+              "step": [
+                5248,
+                5249,
+                5250,
+                5251
+              ]
+            },
+            "index": 1,
+            "kind": "wait",
+            "line_number": 2,
+            "received_at_ms": 2559.4118628650904
+          },
+          {
+            "data": {
+              "output_text": " a long, narrow",
+              "output_tokens": [
+                264,
+                1293,
+                11,
+                15026
+              ],
+              "step": [
+                5252,
+                5253,
+                5254,
+                5255
+              ]
+            },
+            "index": 2,
+            "kind": "wait",
+            "line_number": 3,
+            "received_at_ms": 2559.412294998765
+          },
+          {
+            "data": {
+              "output_text": ", and winding path",
+              "output_tokens": [
+                11,
+                323,
+                53726,
+                1815
+              ],
+              "step": [
+                5256,
+                5257,
+                5258,
+                5259
+              ]
+            },
+            "index": 3,
+            "kind": "wait",
+            "line_number": 4,
+            "received_at_ms": 2559.412643313408
+          },
+          {
+            "data": {
+              "output_text": " or tunnel-like structure",
+              "output_tokens": [
+                476,
+                25629,
+                12681,
+                5944
+              ],
+              "step": [
+                5260,
+                5261,
+                5262,
+                5263
+              ]
+            },
+            "index": 4,
+            "kind": "wait",
+            "line_number": 5,
+            "received_at_ms": 2559.4131350517273
+          },
+          {
+            "data": {
+              "output_text": " with a series of",
+              "output_tokens": [
+                448,
+                264,
+                4013,
+                315
+              ],
+              "step": [
+                5264,
+                5265,
+                5266,
+                5267
+              ]
+            },
+            "index": 5,
+            "kind": "wait",
+            "line_number": 6,
+            "received_at_ms": 2559.413567185402
+          },
+          {
+            "data": {
+              "output_text": " small, evenly spaced",
+              "output_tokens": [
+                2613,
+                11,
+                41047,
+                63828
+              ],
+              "step": [
+                5268,
+                5269,
+                5270,
+                5271
+              ]
+            },
+            "index": 6,
+            "kind": "wait",
+            "line_number": 7,
+            "received_at_ms": 2559.4139248132706
+          },
+          {
+            "data": {
+              "output_text": ", and identical-looking",
+              "output_tokens": [
+                11,
+                323,
+                19516,
+                30248
+              ],
+              "step": [
+                5272,
+                5273,
+                5274,
+                5275
+              ]
+            },
+            "index": 7,
+            "kind": "wait",
+            "line_number": 8,
+            "received_at_ms": 2559.414179995656
+          },
+          {
+            "data": {
+              "output_text": " rectangular shapes or panels",
+              "output_tokens": [
+                51424,
+                20816,
+                476,
+                21285
+              ],
+              "step": [
+                5276,
+                5277,
+                5278,
+                5279
+              ]
+            },
+            "index": 8,
+            "kind": "wait",
+            "line_number": 9,
+            "received_at_ms": 2559.4149734824896
+          },
+          {
+            "data": {
+              "output_text": " lining both sides.",
+              "output_tokens": [
+                35371,
+                2176,
+                11067,
+                13
+              ],
+              "step": [
+                5280,
+                5281,
+                5282,
+                5283
+              ]
+            },
+            "index": 9,
+            "kind": "wait",
+            "line_number": 10,
+            "received_at_ms": 2559.415375813842
+          },
+          {
+            "data": {
+              "output_text": " The perspective is from",
+              "output_tokens": [
+                576,
+                13057,
+                374,
+                504
+              ],
+              "step": [
+                5284,
+                5285,
+                5286,
+                5287
+              ]
+            },
+            "index": 10,
+            "kind": "wait",
+            "line_number": 11,
+            "received_at_ms": 2559.4157483428717
+          },
+          {
+            "data": {
+              "output_text": " the entrance, looking",
+              "output_tokens": [
+                279,
+                19809,
+                11,
+                3330
+              ],
+              "step": [
+                5288,
+                5289,
+                5290,
+                5291
+              ]
+            },
+            "index": 11,
+            "kind": "wait",
+            "line_number": 12,
+            "received_at_ms": 2559.4159830361605
+          },
+          {
+            "data": {
+              "output_text": " down the length of",
+              "output_tokens": [
+                1495,
+                279,
+                3084,
+                315
+              ],
+              "step": [
+                5292,
+                5293,
+                5294,
+                5295
+              ]
+            },
+            "index": 12,
+            "kind": "wait",
+            "line_number": 13,
+            "received_at_ms": 2559.419250115752
+          },
+          {
+            "data": {
+              "output_text": " the path, which",
+              "output_tokens": [
+                279,
+                1815,
+                11,
+                892
+              ],
+              "step": [
+                5296,
+                5297,
+                5298,
+                5299
+              ]
+            },
+            "index": 13,
+            "kind": "wait",
+            "line_number": 14,
+            "received_at_ms": 2559.4197660684586
+          },
+          {
+            "data": {
+              "output_text": " creates a sense of",
+              "output_tokens": [
+                11450,
+                264,
+                5530,
+                315
+              ],
+              "step": [
+                5300,
+                5301,
+                5302,
+                5303
+              ]
+            },
+            "index": 14,
+            "kind": "wait",
+            "line_number": 15,
+            "received_at_ms": 2559.4199914485216
+          },
+          {
+            "data": {
+              "output_text": " depth and continuity.",
+              "output_tokens": [
+                7990,
+                323,
+                49006,
+                13
+              ],
+              "step": [
+                5304,
+                5305,
+                5306,
+                5307
+              ]
+            },
+            "index": 15,
+            "kind": "wait",
+            "line_number": 16,
+            "received_at_ms": 2559.420295059681
+          },
+          {
+            "data": {
+              "output_text": " The lighting appears",
+              "output_tokens": [
+                576,
+                17716,
+                7952
+              ],
+              "step": [
+                5308,
+                5309,
+                5310
+              ]
+            },
+            "index": 16,
+            "kind": "wait",
+            "line_number": 17,
+            "received_at_ms": 2559.4206266105175
+          },
+          {
+            "data": {
+              "__system_finish__": [],
+              "full_output_text": "<think>\nThe image shows a long, narrow, and winding path or tunnel-like structure with a series of small, evenly spaced, and identical-looking rectangular shapes or panels lining both sides. The perspective is from the entrance, looking down the length of the path, which creates a sense of depth and continuity. The lighting appears"
+            },
+            "index": 17,
+            "kind": "finish",
+            "line_number": 18,
+            "received_at_ms": 2559.4215523451567
+          }
+        ],
+        "mode": "ndjson",
+        "passed": true
+      },
+      "quality_expectations": [],
+      "request_dir": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_reasoner-4deab21e3c/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_reasoner-4deab21e3c/cases/cosmos3/nano_reasoner/perf/diffusion_v2_nano_reasoner_perf/nano_heterogeneous_reasoner_c4/iteration-001/case/outputs/performance.requests/run-1788318169719341768-2402319/request-000000",
+      "request_id": 0,
+      "required_files": [
+        {
+          "bytes": 495,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_reasoner-4deab21e3c/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_reasoner-4deab21e3c/cases/cosmos3/nano_reasoner/perf/diffusion_v2_nano_reasoner_perf/nano_heterogeneous_reasoner_c4/iteration-001/case/outputs/performance.requests/run-1788318169719341768-2402319/request-000000/result.json"
+        },
+        {
+          "bytes": 60,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_reasoner-4deab21e3c/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_reasoner-4deab21e3c/cases/cosmos3/nano_reasoner/perf/diffusion_v2_nano_reasoner_perf/nano_heterogeneous_reasoner_c4/iteration-001/case/outputs/performance.requests/run-1788318169719341768-2402319/request-000000/prompt.txt"
+        },
+        {
+          "bytes": 18,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_reasoner-4deab21e3c/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_reasoner-4deab21e3c/cases/cosmos3/nano_reasoner/perf/diffusion_v2_nano_reasoner_perf/nano_heterogeneous_reasoner_c4/iteration-001/case/outputs/performance.requests/run-1788318169719341768-2402319/request-000000/task.txt"
+        }
+      ],
+      "return_code": 0,
+      "stderr_bytes": 0,
+      "stdout_bytes": 2771,
+      "timed_out": false
+    },
+    {
+      "command": [
+        "/usr/local/bin/python3",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/omni_flow/examples/cosmos3/ci/tools/heterogeneous_task_command.py",
+        "--cases",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/omni_flow/examples/cosmos3/ci/cases/diffusion_v2_reasoner_cases.json",
+        "--model-root",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/nvidia/Cosmos3-Nano",
+        "--variant",
+        "nano",
+        "--workload",
+        "reason",
+        "--steps",
+        "20",
+        "--frames",
+        "61",
+        "--height",
+        "480",
+        "--width",
+        "832",
+        "--max-new-tokens",
+        "64",
+        "--action-horizon",
+        "16",
+        "--seed-offset",
+        "100"
+      ],
+      "duration_ms": 2669.008744880557,
+      "errors": [],
+      "metrics": {
+        "output_characters": 198.0,
+        "output_throughput_tokens_s": 8933668.107765451,
+        "output_tokens": 64,
+        "tpot_ms": 0.00011193610372997465,
+        "ttft_ms": 2641.0221233963966
+      },
+      "ok": true,
+      "phase": "measured",
+      "protocol_validation": {
+        "applicable": true,
+        "frame_count": 17,
+        "frames": [
+          {
+            "data": {
+              "output_text": "From",
+              "output_tokens": [
+                3830
+              ],
+              "step": [
+                197
+              ]
+            },
+            "index": 0,
+            "kind": "wait",
+            "line_number": 1,
+            "received_at_ms": 2641.0221233963966
+          },
+          {
+            "data": {
+              "output_text": " left to right:",
+              "output_tokens": [
+                2115,
+                311,
+                1290,
+                25
+              ],
+              "step": [
+                198,
+                199,
+                200,
+                201
+              ]
+            },
+            "index": 1,
+            "kind": "wait",
+            "line_number": 2,
+            "received_at_ms": 2641.0242673009634
+          },
+          {
+            "data": {
+              "output_text": " book, book,",
+              "output_tokens": [
+                2311,
+                11,
+                2311,
+                11
+              ],
+              "step": [
+                202,
+                203,
+                204,
+                205
+              ]
+            },
+            "index": 2,
+            "kind": "wait",
+            "line_number": 3,
+            "received_at_ms": 2641.0246305167675
+          },
+          {
+            "data": {
+              "output_text": " book, book,",
+              "output_tokens": [
+                2311,
+                11,
+                2311,
+                11
+              ],
+              "step": [
+                206,
+                207,
+                208,
+                209
+              ]
+            },
+            "index": 3,
+            "kind": "wait",
+            "line_number": 4,
+            "received_at_ms": 2641.0249769687653
+          },
+          {
+            "data": {
+              "output_text": " book, book,",
+              "output_tokens": [
+                2311,
+                11,
+                2311,
+                11
+              ],
+              "step": [
+                210,
+                211,
+                212,
+                213
+              ]
+            },
+            "index": 4,
+            "kind": "wait",
+            "line_number": 5,
+            "received_at_ms": 2641.025496646762
+          },
+          {
+            "data": {
+              "output_text": " book, book,",
+              "output_tokens": [
+                2311,
+                11,
+                2311,
+                11
+              ],
+              "step": [
+                214,
+                215,
+                216,
+                217
+              ]
+            },
+            "index": 5,
+            "kind": "wait",
+            "line_number": 6,
+            "received_at_ms": 2641.025936231017
+          },
+          {
+            "data": {
+              "output_text": " book, book,",
+              "output_tokens": [
+                2311,
+                11,
+                2311,
+                11
+              ],
+              "step": [
+                218,
+                219,
+                220,
+                221
+              ]
+            },
+            "index": 6,
+            "kind": "wait",
+            "line_number": 7,
+            "received_at_ms": 2641.026321798563
+          },
+          {
+            "data": {
+              "output_text": " book, book,",
+              "output_tokens": [
+                2311,
+                11,
+                2311,
+                11
+              ],
+              "step": [
+                222,
+                223,
+                224,
+                225
+              ]
+            },
+            "index": 7,
+            "kind": "wait",
+            "line_number": 8,
+            "received_at_ms": 2641.0265266895294
+          },
+          {
+            "data": {
+              "output_text": " book, book,",
+              "output_tokens": [
+                2311,
+                11,
+                2311,
+                11
+              ],
+              "step": [
+                226,
+                227,
+                228,
+                229
+              ]
+            },
+            "index": 8,
+            "kind": "wait",
+            "line_number": 9,
+            "received_at_ms": 2641.0268507897854
+          },
+          {
+            "data": {
+              "output_text": " book, book,",
+              "output_tokens": [
+                2311,
+                11,
+                2311,
+                11
+              ],
+              "step": [
+                230,
+                231,
+                232,
+                233
+              ]
+            },
+            "index": 9,
+            "kind": "wait",
+            "line_number": 10,
+            "received_at_ms": 2641.027169302106
+          },
+          {
+            "data": {
+              "output_text": " book, book,",
+              "output_tokens": [
+                2311,
+                11,
+                2311,
+                11
+              ],
+              "step": [
+                234,
+                235,
+                236,
+                237
+              ]
+            },
+            "index": 10,
+            "kind": "wait",
+            "line_number": 11,
+            "received_at_ms": 2641.0273518413305
+          },
+          {
+            "data": {
+              "output_text": " book, book,",
+              "output_tokens": [
+                2311,
+                11,
+                2311,
+                11
+              ],
+              "step": [
+                238,
+                239,
+                240,
+                241
+              ]
+            },
+            "index": 11,
+            "kind": "wait",
+            "line_number": 12,
+            "received_at_ms": 2641.0275660455227
+          },
+          {
+            "data": {
+              "output_text": " book, book,",
+              "output_tokens": [
+                2311,
+                11,
+                2311,
+                11
+              ],
+              "step": [
+                242,
+                243,
+                244,
+                245
+              ]
+            },
+            "index": 12,
+            "kind": "wait",
+            "line_number": 13,
+            "received_at_ms": 2641.02784730494
+          },
+          {
+            "data": {
+              "output_text": " book, book,",
+              "output_tokens": [
+                2311,
+                11,
+                2311,
+                11
+              ],
+              "step": [
+                246,
+                247,
+                248,
+                249
+              ]
+            },
+            "index": 13,
+            "kind": "wait",
+            "line_number": 14,
+            "received_at_ms": 2641.0280279815197
+          },
+          {
+            "data": {
+              "output_text": " book, book, book, book,",
+              "output_tokens": [
+                2311,
+                11,
+                2311,
+                11,
+                2311,
+                11,
+                2311,
+                11
+              ],
+              "step": [
+                250,
+                251,
+                252,
+                253,
+                254,
+                255,
+                256,
+                257
+              ]
+            },
+            "index": 14,
+            "kind": "wait",
+            "line_number": 15,
+            "received_at_ms": 2641.028566285968
+          },
+          {
+            "data": {
+              "output_text": " book, book",
+              "output_tokens": [
+                2311,
+                11,
+                2311
+              ],
+              "step": [
+                258,
+                259,
+                260
+              ]
+            },
+            "index": 15,
+            "kind": "wait",
+            "line_number": 16,
+            "received_at_ms": 2641.0291753709316
+          },
+          {
+            "data": {
+              "__system_finish__": [],
+              "full_output_text": "From left to right: book, book, book, book, book, book, book, book, book, book, book, book, book, book, book, book, book, book, book, book, book, book, book, book, book, book, book, book, book, book"
+            },
+            "index": 16,
+            "kind": "finish",
+            "line_number": 17,
+            "received_at_ms": 2641.030130907893
+          }
+        ],
+        "mode": "ndjson",
+        "passed": true
+      },
+      "quality_expectations": [],
+      "request_dir": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_reasoner-4deab21e3c/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_reasoner-4deab21e3c/cases/cosmos3/nano_reasoner/perf/diffusion_v2_nano_reasoner_perf/nano_heterogeneous_reasoner_c4/iteration-001/case/outputs/performance.requests/run-1788318169719341768-2402319/request-000001",
+      "request_id": 1,
+      "required_files": [
+        {
+          "bytes": 359,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_reasoner-4deab21e3c/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_reasoner-4deab21e3c/cases/cosmos3/nano_reasoner/perf/diffusion_v2_nano_reasoner_perf/nano_heterogeneous_reasoner_c4/iteration-001/case/outputs/performance.requests/run-1788318169719341768-2402319/request-000001/result.json"
+        },
+        {
+          "bytes": 68,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_reasoner-4deab21e3c/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_reasoner-4deab21e3c/cases/cosmos3/nano_reasoner/perf/diffusion_v2_nano_reasoner_perf/nano_heterogeneous_reasoner_c4/iteration-001/case/outputs/performance.requests/run-1788318169719341768-2402319/request-000001/prompt.txt"
+        },
+        {
+          "bytes": 21,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_reasoner-4deab21e3c/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_reasoner-4deab21e3c/cases/cosmos3/nano_reasoner/perf/diffusion_v2_nano_reasoner_perf/nano_heterogeneous_reasoner_c4/iteration-001/case/outputs/performance.requests/run-1788318169719341768-2402319/request-000001/task.txt"
+        }
+      ],
+      "return_code": 0,
+      "stderr_bytes": 0,
+      "stdout_bytes": 2317,
+      "timed_out": false
+    },
+    {
+      "command": [
+        "/usr/local/bin/python3",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/omni_flow/examples/cosmos3/ci/tools/heterogeneous_task_command.py",
+        "--cases",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/omni_flow/examples/cosmos3/ci/cases/diffusion_v2_reasoner_cases.json",
+        "--model-root",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/nvidia/Cosmos3-Nano",
+        "--variant",
+        "nano",
+        "--workload",
+        "reason",
+        "--steps",
+        "20",
+        "--frames",
+        "61",
+        "--height",
+        "480",
+        "--width",
+        "832",
+        "--max-new-tokens",
+        "64",
+        "--action-horizon",
+        "16",
+        "--seed-offset",
+        "100"
+      ],
+      "duration_ms": 2668.473256751895,
+      "errors": [],
+      "metrics": {
+        "output_characters": 137.0,
+        "output_throughput_tokens_s": 6377261.163220414,
+        "output_tokens": 28,
+        "tpot_ms": 0.000156807126822295,
+        "ttft_ms": 2627.4775080382824
+      },
+      "ok": true,
+      "phase": "measured",
+      "protocol_validation": {
+        "applicable": true,
+        "frame_count": 8,
+        "frames": [
+          {
+            "data": {
+              "output_text": "The",
+              "output_tokens": [
+                785
+              ],
+              "step": [
+                2407
+              ]
+            },
+            "index": 0,
+            "kind": "wait",
+            "line_number": 1,
+            "received_at_ms": 2627.4775080382824
+          },
+          {
+            "data": {
+              "output_text": " video shows a static",
+              "output_tokens": [
+                2766,
+                4933,
+                264,
+                1099
+              ],
+              "step": [
+                2408,
+                2409,
+                2410,
+                2411
+              ]
+            },
+            "index": 1,
+            "kind": "wait",
+            "line_number": 2,
+            "received_at_ms": 2627.4796035140753
+          },
+          {
+            "data": {
+              "output_text": " image of a keyboard with a repeated pattern",
+              "output_tokens": [
+                2168,
+                315,
+                264,
+                13625,
+                448,
+                264,
+                11504,
+                5383
+              ],
+              "step": [
+                2412,
+                2413,
+                2414,
+                2415,
+                2416,
+                2417,
+                2418,
+                2419
+              ]
+            },
+            "index": 2,
+            "kind": "wait",
+            "line_number": 3,
+            "received_at_ms": 2627.480398863554
+          },
+          {
+            "data": {
+              "output_text": " of Chinese characters.",
+              "output_tokens": [
+                315,
+                8453,
+                5766,
+                13
+              ],
+              "step": [
+                2420,
+                2421,
+                2422,
+                2423
+              ]
+            },
+            "index": 3,
+            "kind": "wait",
+            "line_number": 4,
+            "received_at_ms": 2627.4806763976812
+          },
+          {
+            "data": {
+              "output_text": " There are no actions",
+              "output_tokens": [
+                2619,
+                525,
+                902,
+                6168
+              ],
+              "step": [
+                2424,
+                2425,
+                2426,
+                2427
+              ]
+            },
+            "index": 4,
+            "kind": "wait",
+            "line_number": 5,
+            "received_at_ms": 2627.4811178445816
+          },
+          {
+            "data": {
+              "output_text": " or changes in the",
+              "output_tokens": [
+                476,
+                4344,
+                304,
+                279
+              ],
+              "step": [
+                2428,
+                2429,
+                2430,
+                2431
+              ]
+            },
+            "index": 5,
+            "kind": "wait",
+            "line_number": 6,
+            "received_at_ms": 2627.4815034121275
+          },
+          {
+            "data": {
+              "output_text": " video.",
+              "output_tokens": [
+                2766,
+                13,
+                151645
+              ],
+              "step": [
+                2432,
+                2433,
+                2434
+              ]
+            },
+            "index": 6,
+            "kind": "wait",
+            "line_number": 7,
+            "received_at_ms": 2627.4817418307066
+          },
+          {
+            "data": {
+              "__system_finish__": [],
+              "full_output_text": "The video shows a static image of a keyboard with a repeated pattern of Chinese characters. There are no actions or changes in the video."
+            },
+            "index": 7,
+            "kind": "finish",
+            "line_number": 8,
+            "received_at_ms": 2627.4820398539305
+          }
+        ],
+        "mode": "ndjson",
+        "passed": true
+      },
+      "quality_expectations": [],
+      "request_dir": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_reasoner-4deab21e3c/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_reasoner-4deab21e3c/cases/cosmos3/nano_reasoner/perf/diffusion_v2_nano_reasoner_perf/nano_heterogeneous_reasoner_c4/iteration-001/case/outputs/performance.requests/run-1788318169719341768-2402319/request-000002",
+      "request_id": 2,
+      "required_files": [
+        {
+          "bytes": 297,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_reasoner-4deab21e3c/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_reasoner-4deab21e3c/cases/cosmos3/nano_reasoner/perf/diffusion_v2_nano_reasoner_perf/nano_heterogeneous_reasoner_c4/iteration-001/case/outputs/performance.requests/run-1788318169719341768-2402319/request-000002/result.json"
+        },
+        {
+          "bytes": 51,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_reasoner-4deab21e3c/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_reasoner-4deab21e3c/cases/cosmos3/nano_reasoner/perf/diffusion_v2_nano_reasoner_perf/nano_heterogeneous_reasoner_c4/iteration-001/case/outputs/performance.requests/run-1788318169719341768-2402319/request-000002/prompt.txt"
+        },
+        {
+          "bytes": 25,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_reasoner-4deab21e3c/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_reasoner-4deab21e3c/cases/cosmos3/nano_reasoner/perf/diffusion_v2_nano_reasoner_perf/nano_heterogeneous_reasoner_c4/iteration-001/case/outputs/performance.requests/run-1788318169719341768-2402319/request-000002/task.txt"
+        }
+      ],
+      "return_code": 0,
+      "stderr_bytes": 0,
+      "stdout_bytes": 1201,
+      "timed_out": false
+    },
+    {
+      "command": [
+        "/usr/local/bin/python3",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/omni_flow/examples/cosmos3/ci/tools/heterogeneous_task_command.py",
+        "--cases",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/omni_flow/examples/cosmos3/ci/cases/diffusion_v2_reasoner_cases.json",
+        "--model-root",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/nvidia/Cosmos3-Nano",
+        "--variant",
+        "nano",
+        "--workload",
+        "reason",
+        "--steps",
+        "20",
+        "--frames",
+        "61",
+        "--height",
+        "480",
+        "--width",
+        "832",
+        "--max-new-tokens",
+        "64",
+        "--action-horizon",
+        "16",
+        "--seed-offset",
+        "100"
+      ],
+      "duration_ms": 2668.573684990406,
+      "errors": [],
+      "metrics": {
+        "output_characters": 137.0,
+        "output_throughput_tokens_s": 5244397.4761215625,
+        "output_tokens": 28,
+        "tpot_ms": 0.00019067967379534685,
+        "ttft_ms": 2640.2458865195513
+      },
+      "ok": true,
+      "phase": "measured",
+      "protocol_validation": {
+        "applicable": true,
+        "frame_count": 8,
+        "frames": [
+          {
+            "data": {
+              "output_text": "The",
+              "output_tokens": [
+                785
+              ],
+              "step": [
+                2411
+              ]
+            },
+            "index": 0,
+            "kind": "wait",
+            "line_number": 1,
+            "received_at_ms": 2640.2458865195513
+          },
+          {
+            "data": {
+              "output_text": " video shows a static",
+              "output_tokens": [
+                2766,
+                4933,
+                264,
+                1099
+              ],
+              "step": [
+                2412,
+                2413,
+                2414,
+                2415
+              ]
+            },
+            "index": 1,
+            "kind": "wait",
+            "line_number": 2,
+            "received_at_ms": 2640.2481831610203
+          },
+          {
+            "data": {
+              "output_text": " image of a keyboard with a blue background",
+              "output_tokens": [
+                2168,
+                315,
+                264,
+                13625,
+                448,
+                264,
+                6303,
+                4004
+              ],
+              "step": [
+                2416,
+                2417,
+                2418,
+                2419,
+                2420,
+                2421,
+                2422,
+                2423
+              ]
+            },
+            "index": 2,
+            "kind": "wait",
+            "line_number": 3,
+            "received_at_ms": 2640.24892821908
+          },
+          {
+            "data": {
+              "output_text": ". There are no",
+              "output_tokens": [
+                13,
+                2619,
+                525,
+                902
+              ],
+              "step": [
+                2424,
+                2425,
+                2426,
+                2427
+              ]
+            },
+            "index": 3,
+            "kind": "wait",
+            "line_number": 4,
+            "received_at_ms": 2640.24942740798
+          },
+          {
+            "data": {
+              "output_text": " changes or movements in",
+              "output_tokens": [
+                4344,
+                476,
+                19029,
+                304
+              ],
+              "step": [
+                2428,
+                2429,
+                2430,
+                2431
+              ]
+            },
+            "index": 4,
+            "kind": "wait",
+            "line_number": 5,
+            "received_at_ms": 2640.2502842247486
+          },
+          {
+            "data": {
+              "output_text": " the scene throughout the",
+              "output_tokens": [
+                279,
+                6109,
+                6814,
+                279
+              ],
+              "step": [
+                2432,
+                2433,
+                2434,
+                2435
+              ]
+            },
+            "index": 5,
+            "kind": "wait",
+            "line_number": 6,
+            "received_at_ms": 2640.250712633133
+          },
+          {
+            "data": {
+              "output_text": " video.",
+              "output_tokens": [
+                2766,
+                13,
+                151645
+              ],
+              "step": [
+                2436,
+                2437,
+                2438
+              ]
+            },
+            "index": 6,
+            "kind": "wait",
+            "line_number": 7,
+            "received_at_ms": 2640.2510348707438
+          },
+          {
+            "data": {
+              "__system_finish__": [],
+              "full_output_text": "The video shows a static image of a keyboard with a blue background. There are no changes or movements in the scene throughout the video."
+            },
+            "index": 7,
+            "kind": "finish",
+            "line_number": 8,
+            "received_at_ms": 2640.2513589709997
+          }
+        ],
+        "mode": "ndjson",
+        "passed": true
+      },
+      "quality_expectations": [],
+      "request_dir": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_reasoner-4deab21e3c/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_reasoner-4deab21e3c/cases/cosmos3/nano_reasoner/perf/diffusion_v2_nano_reasoner_perf/nano_heterogeneous_reasoner_c4/iteration-001/case/outputs/performance.requests/run-1788318169719341768-2402319/request-000003",
+      "request_id": 3,
+      "required_files": [
+        {
+          "bytes": 297,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_reasoner-4deab21e3c/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_reasoner-4deab21e3c/cases/cosmos3/nano_reasoner/perf/diffusion_v2_nano_reasoner_perf/nano_heterogeneous_reasoner_c4/iteration-001/case/outputs/performance.requests/run-1788318169719341768-2402319/request-000003/result.json"
+        },
+        {
+          "bytes": 66,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_reasoner-4deab21e3c/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_reasoner-4deab21e3c/cases/cosmos3/nano_reasoner/perf/diffusion_v2_nano_reasoner_perf/nano_heterogeneous_reasoner_c4/iteration-001/case/outputs/performance.requests/run-1788318169719341768-2402319/request-000003/prompt.txt"
+        },
+        {
+          "bytes": 24,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_reasoner-4deab21e3c/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_reasoner-4deab21e3c/cases/cosmos3/nano_reasoner/perf/diffusion_v2_nano_reasoner_perf/nano_heterogeneous_reasoner_c4/iteration-001/case/outputs/performance.requests/run-1788318169719341768-2402319/request-000003/task.txt"
+        }
+      ],
+      "return_code": 0,
+      "stderr_bytes": 0,
+      "stdout_bytes": 1201,
+      "timed_out": false
+    }
+  ],
+  "success_count": 4,
+  "success_rate": 1.0,
+  "successful_request_duration_ms": {
+    "count": 4,
+    "max": 2669.008744880557,
+    "mean": 2656.2190535478294,
+    "min": 2618.8205275684595,
+    "p50": 2668.5234708711505,
+    "p95": 2668.9434858970344,
+    "p99": 2668.9956930838525
+  },
+  "tool": "omni_flow_command_stress",
+  "tpot_ms": {
+    "count": 4,
+    "max": 0.00019067967379534685,
+    "mean": 0.0001583026633376167,
+    "min": 0.00011193610372997465,
+    "p50": 0.00016529743791257265,
+    "p95": 0.00018814588507647237,
+    "p99": 0.00019017291605157195,
+    "total": 0.0006332106533504668
+  },
+  "ttft_ms": {
+    "count": 4,
+    "max": 2641.0221233963966,
+    "mean": 2617.03879898414,
+    "min": 2559.4096779823303,
+    "p50": 2633.861697278917,
+    "p95": 2640.90568786487,
+    "p99": 2640.9988362900913,
+    "total": 10468.15519593656
+  },
+  "wall_time_s": 2.6830900572240353,
+  "warmup": 1,
+  "warmup_duration_ms": {
+    "count": 1,
+    "max": 5623.087091371417,
+    "mean": 5623.087091371417,
+    "min": 5623.087091371417,
+    "p50": 5623.087091371417,
+    "p95": 5623.087091371417,
+    "p99": 5623.087091371417
+  },
+  "warmup_failure_count": 0,
+  "warmup_results": [
+    {
+      "command": [
+        "/usr/local/bin/python3",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/omni_flow/examples/cosmos3/ci/tools/heterogeneous_task_command.py",
+        "--cases",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/omni_flow/examples/cosmos3/ci/cases/diffusion_v2_reasoner_cases.json",
+        "--model-root",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/nvidia/Cosmos3-Nano",
+        "--variant",
+        "nano",
+        "--workload",
+        "reason",
+        "--steps",
+        "20",
+        "--frames",
+        "61",
+        "--height",
+        "480",
+        "--width",
+        "832",
+        "--max-new-tokens",
+        "64",
+        "--action-horizon",
+        "16",
+        "--seed-offset",
+        "100"
+      ],
+      "duration_ms": 5623.087091371417,
+      "errors": [],
+      "metrics": {
+        "output_characters": 324.0,
+        "output_throughput_tokens_s": 5007086.225906735,
+        "output_tokens": 64,
+        "tpot_ms": 0.00019971695211198594,
+        "ttft_ms": 5581.6960372030735
+      },
+      "ok": true,
+      "phase": "warmup",
+      "protocol_validation": {
+        "applicable": true,
+        "frame_count": 17,
+        "frames": [
+          {
+            "data": {
+              "output_text": "<think>",
+              "output_tokens": [
+                151667
+              ],
+              "step": [
+                5247
+              ]
+            },
+            "index": 0,
+            "kind": "wait",
+            "line_number": 1,
+            "received_at_ms": 5581.6960372030735
+          },
+          {
+            "data": {
+              "output_text": "\nThe image shows a long, narrow",
+              "output_tokens": [
+                198,
+                785,
+                2168,
+                4933,
+                264,
+                1293,
+                11,
+                15026
+              ],
+              "step": [
+                5248,
+                5249,
+                5250,
+                5251,
+                5252,
+                5253,
+                5254,
+                5255
+              ]
+            },
+            "index": 1,
+            "kind": "wait",
+            "line_number": 2,
+            "received_at_ms": 5581.69961720705
+          },
+          {
+            "data": {
+              "output_text": ", and winding path",
+              "output_tokens": [
+                11,
+                323,
+                53726,
+                1815
+              ],
+              "step": [
+                5256,
+                5257,
+                5258,
+                5259
+              ]
+            },
+            "index": 2,
+            "kind": "wait",
+            "line_number": 3,
+            "received_at_ms": 5581.700356677175
+          },
+          {
+            "data": {
+              "output_text": " or tunnel-like structure",
+              "output_tokens": [
+                476,
+                25629,
+                12681,
+                5944
+              ],
+              "step": [
+                5260,
+                5261,
+                5262,
+                5263
+              ]
+            },
+            "index": 3,
+            "kind": "wait",
+            "line_number": 4,
+            "received_at_ms": 5581.700932234526
+          },
+          {
+            "data": {
+              "output_text": " with a series of",
+              "output_tokens": [
+                448,
+                264,
+                4013,
+                315
+              ],
+              "step": [
+                5264,
+                5265,
+                5266,
+                5267
+              ]
+            },
+            "index": 4,
+            "kind": "wait",
+            "line_number": 5,
+            "received_at_ms": 5581.701632589102
+          },
+          {
+            "data": {
+              "output_text": " small, evenly spaced",
+              "output_tokens": [
+                2613,
+                11,
+                41047,
+                63828
+              ],
+              "step": [
+                5268,
+                5269,
+                5270,
+                5271
+              ]
+            },
+            "index": 5,
+            "kind": "wait",
+            "line_number": 6,
+            "received_at_ms": 5581.702223047614
+          },
+          {
+            "data": {
+              "output_text": ", and identical-looking",
+              "output_tokens": [
+                11,
+                323,
+                19516,
+                30248
+              ],
+              "step": [
+                5272,
+                5273,
+                5274,
+                5275
+              ]
+            },
+            "index": 6,
+            "kind": "wait",
+            "line_number": 7,
+            "received_at_ms": 5581.70255087316
+          },
+          {
+            "data": {
+              "output_text": " rectangular shapes or blocks",
+              "output_tokens": [
+                51424,
+                20816,
+                476,
+                10010
+              ],
+              "step": [
+                5276,
+                5277,
+                5278,
+                5279
+              ]
+            },
+            "index": 7,
+            "kind": "wait",
+            "line_number": 8,
+            "received_at_ms": 5581.703199073672
+          },
+          {
+            "data": {
+              "output_text": " lining the sides.",
+              "output_tokens": [
+                35371,
+                279,
+                11067,
+                13
+              ],
+              "step": [
+                5280,
+                5281,
+                5282,
+                5283
+              ]
+            },
+            "index": 8,
+            "kind": "wait",
+            "line_number": 9,
+            "received_at_ms": 5581.703839823604
+          },
+          {
+            "data": {
+              "output_text": " The perspective is from",
+              "output_tokens": [
+                576,
+                13057,
+                374,
+                504
+              ],
+              "step": [
+                5284,
+                5285,
+                5286,
+                5287
+              ]
+            },
+            "index": 9,
+            "kind": "wait",
+            "line_number": 10,
+            "received_at_ms": 5581.704296171665
+          },
+          {
+            "data": {
+              "output_text": " one end of the",
+              "output_tokens": [
+                825,
+                835,
+                315,
+                279
+              ],
+              "step": [
+                5288,
+                5289,
+                5290,
+                5291
+              ]
+            },
+            "index": 10,
+            "kind": "wait",
+            "line_number": 11,
+            "received_at_ms": 5581.704717129469
+          },
+          {
+            "data": {
+              "output_text": " path looking down its",
+              "output_tokens": [
+                1815,
+                3330,
+                1495,
+                1181
+              ],
+              "step": [
+                5292,
+                5293,
+                5294,
+                5295
+              ]
+            },
+            "index": 11,
+            "kind": "wait",
+            "line_number": 12,
+            "received_at_ms": 5581.70504309237
+          },
+          {
+            "data": {
+              "output_text": " length, creating a",
+              "output_tokens": [
+                3084,
+                11,
+                6825,
+                264
+              ],
+              "step": [
+                5296,
+                5297,
+                5298,
+                5299
+              ]
+            },
+            "index": 12,
+            "kind": "wait",
+            "line_number": 13,
+            "received_at_ms": 5581.705387681723
+          },
+          {
+            "data": {
+              "output_text": " sense of depth and",
+              "output_tokens": [
+                5530,
+                315,
+                7990,
+                323
+              ],
+              "step": [
+                5300,
+                5301,
+                5302,
+                5303
+              ]
+            },
+            "index": 13,
+            "kind": "wait",
+            "line_number": 14,
+            "received_at_ms": 5581.70809969306
+          },
+          {
+            "data": {
+              "output_text": " continuity. The shapes",
+              "output_tokens": [
+                49006,
+                13,
+                576,
+                20816
+              ],
+              "step": [
+                5304,
+                5305,
+                5306,
+                5307
+              ]
+            },
+            "index": 14,
+            "kind": "wait",
+            "line_number": 15,
+            "received_at_ms": 5581.7083064466715
+          },
+          {
+            "data": {
+              "output_text": " appear to be",
+              "output_tokens": [
+                4994,
+                311,
+                387
+              ],
+              "step": [
+                5308,
+                5309,
+                5310
+              ]
+            },
+            "index": 15,
+            "kind": "wait",
+            "line_number": 16,
+            "received_at_ms": 5581.708619371057
+          },
+          {
+            "data": {
+              "__system_finish__": [],
+              "full_output_text": "<think>\nThe image shows a long, narrow, and winding path or tunnel-like structure with a series of small, evenly spaced, and identical-looking rectangular shapes or blocks lining the sides. The perspective is from one end of the path looking down its length, creating a sense of depth and continuity. The shapes appear to be"
+            },
+            "index": 16,
+            "kind": "finish",
+            "line_number": 17,
+            "received_at_ms": 5581.709608435631
+          }
+        ],
+        "mode": "ndjson",
+        "passed": true
+      },
+      "quality_expectations": [],
+      "request_dir": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_reasoner-4deab21e3c/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_reasoner-4deab21e3c/cases/cosmos3/nano_reasoner/perf/diffusion_v2_nano_reasoner_perf/nano_heterogeneous_reasoner_c4/iteration-001/case/outputs/performance.requests/run-1788318169719341768-2402319/warmup-000000",
+      "request_id": 0,
+      "required_files": [
+        {
+          "bytes": 486,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_reasoner-4deab21e3c/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_reasoner-4deab21e3c/cases/cosmos3/nano_reasoner/perf/diffusion_v2_nano_reasoner_perf/nano_heterogeneous_reasoner_c4/iteration-001/case/outputs/performance.requests/run-1788318169719341768-2402319/warmup-000000/result.json"
+        },
+        {
+          "bytes": 60,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_reasoner-4deab21e3c/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_reasoner-4deab21e3c/cases/cosmos3/nano_reasoner/perf/diffusion_v2_nano_reasoner_perf/nano_heterogeneous_reasoner_c4/iteration-001/case/outputs/performance.requests/run-1788318169719341768-2402319/warmup-000000/prompt.txt"
+        },
+        {
+          "bytes": 18,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_reasoner-4deab21e3c/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_reasoner-4deab21e3c/cases/cosmos3/nano_reasoner/perf/diffusion_v2_nano_reasoner_perf/nano_heterogeneous_reasoner_c4/iteration-001/case/outputs/performance.requests/run-1788318169719341768-2402319/warmup-000000/task.txt"
+        }
+      ],
+      "return_code": 0,
+      "stderr_bytes": 0,
+      "stdout_bytes": 2676,
+      "timed_out": false
+    }
+  ],
+  "warmup_success_count": 1
+}

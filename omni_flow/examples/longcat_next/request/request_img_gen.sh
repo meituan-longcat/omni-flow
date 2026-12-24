@@ -83,7 +83,7 @@ cat >"${PAYLOAD_FILE}" <<EOF
 EOF
 
 CLIENT_ARGS=(
-  --url "http://127.0.0.1:${PORT}/request"
+  --url "${OMNI_CI_SERVICE_ENDPOINT:-http://127.0.0.1:${PORT}/v1/chat/completions}"
   --payload "${PAYLOAD_FILE}"
   --media-kind image
 )
@@ -92,6 +92,9 @@ if [ -n "${OUTPUT_MEDIA:-}" ]; then
 fi
 if [ -n "${RESULT_JSON:-}" ]; then
   CLIENT_ARGS+=(--result-json "${RESULT_JSON}")
+fi
+if [[ -n "${OMNI_FLOW_EXPORT_REQUEST:-}" ]]; then
+  CLIENT_ARGS+=(--export-plan "$OMNI_FLOW_EXPORT_REQUEST")
 fi
 python3 "${SCRIPT_DIR}/media_client.py" "${CLIENT_ARGS[@]}"
 if [ -n "${OUTPUT_MEDIA:-}" ]; then

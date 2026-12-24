@@ -5,10 +5,10 @@ from __future__ import annotations
 from typing import Any, Optional
 
 import torch
+from sglang.srt.managers.req_types import MultimodalProcessorOutput
 from sglang.srt.managers.schedule_batch import (
     Modality,
     MultimodalDataItem,
-    MultimodalProcessorOutput,
 )
 from sglang.srt.multimodal.processors.base_processor import BaseMultimodalProcessor
 from sglang.srt.multimodal.processors.whisper import normalize_language_to_code

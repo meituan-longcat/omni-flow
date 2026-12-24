@@ -56,9 +56,7 @@ cat > "${TMPFILE}" <<EOF
 }
 EOF
 
-curl --fail-with-body --no-buffer --silent --show-error \
-  -X POST http://127.0.0.1:8181/request \
-  -H "Content-Type: application/json" \
-  --data-binary @"${TMPFILE}" | \
-  python3 "${_SCRIPT_DIR}/../../tools/omniflow_stream_protocol.py"
+python3 "${_SCRIPT_DIR}/../../tools/openai_chat_client.py" \
+  --url "${OMNI_CI_SERVICE_ENDPOINT:-http://127.0.0.1:8181/v1/chat/completions}" \
+  --input-file "${TMPFILE}"
 echo

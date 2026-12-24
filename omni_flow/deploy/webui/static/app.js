@@ -1,7 +1,9 @@
-import { installRequestTimeline } from "./request_timeline.js?v=20260804-profile-request-timeline";
-import { installFunctionTrace } from "./function_trace.js?v=20260805-perfetto-retry-60";
+import { installResources } from "./resources.js?v=20261217-v7";
+import { installProfiler } from "./profiler.js?v=20260916";
+import { installTimelineView } from "./timeline_view.js?v=20260916";
+import { installStreamingVideo } from "./streaming_video.js?v=20260915-stop-v7";
 
-import { encodeRealtimeVideoFrame } from "./realtime_media.js?v=20260903-mobile-media-fix-v18";
+import { encodeRealtimeVideoFrame, realtimeVideoSignature } from "./realtime_media.js?v=20261125-media-front-v1";
 import { RealtimeAudioDenoiser } from "./realtime_audio.js?v=20260903-mobile-media-fix-v18";
 import {
   PcmWavRecorder,
@@ -293,6 +295,8 @@ ensureDomBindings();
 const state = {
   ready: false,
   entryConnected: false,
+  allowEntrySwitch: true,
+  authRequired: false,
   entryUrl: "",
   catalog: null,
   catalogStatus: null,
@@ -324,7 +328,7 @@ const state = {
   pendingSettingsCommit: null,
   turnDone: null,
   speaking: false,
-  activeTab: "chat",
+  activeTab: "resources",
   realtime: false,
   realtimeVad: null,
   realtimeDuplex: null,
@@ -1742,11 +1746,12 @@ function modelStatusText() {
 
 function renderEntryConnectionUI() {
   const connected = state.entryConnected;
-  els.entryUrl.disabled = connected;
+  const locked = !state.allowEntrySwitch;
+  els.entryUrl.disabled = connected || locked;
   els.entryUrl.value = connected ? modelStatusText() : (state.entryUrl || DEFAULT_ENTRY_URL);
   els.entryUrl.title = connected
     ? (selectedModel()?.id || "Entry connected, but no model is available")
-    : "OmniFlow Entry URL";
+    : (locked ? "Entry URL switching is disabled (OMNI_WEBUI_ALLOW_ENTRY_SWITCH=0)" : "OmniFlow Entry URL");
   els.entryStatusDot.classList.toggle("connected", connected);
   els.btnEntryConnect.textContent = connected ? "Disconnect" : "Connect";
   els.btnEntryConnect.setAttribute("aria-pressed", String(connected));
@@ -2433,6 +2438,8 @@ async function connectEntry() {
   }
   state.entryConnected = true;
   renderEntryConnectionUI();
+  if (state.activeTab === "streaming-video") void streamingVideoTab.enter();
+  if (state.activeTab === "resources") resourcesView.refresh();
 }
 
 function disconnectEntry() {
@@ -2449,6 +2456,8 @@ function disconnectEntry() {
   renderFamilySelect();
   renderEmptyState();
   updateSendState();
+  if (state.activeTab === "streaming-video") void streamingVideoTab.enter();
+  resourcesView.reset();
 }
 
 async function loadCatalog(forceReload = false) {
@@ -3375,6 +3384,77 @@ function floatArrayToInt16Bytes(values) {
   return new Uint8Array(output.buffer);
 }
 
+const AUTH_TOKEN_STORAGE_KEY = "omni_webui_auth_token";
+let authFetchInstalled = false;
+
+function readWebUIAuthToken() {
+  try {
+    return String(sessionStorage.getItem(AUTH_TOKEN_STORAGE_KEY) || "").trim();
+  } catch (_error) {
+    return "";
+  }
+}
+
+function writeWebUIAuthToken(token) {
+  try {
+    if (token) sessionStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
+    else sessionStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+  } catch (_error) {
+    // Ignore storage unavailability in restricted browser contexts.
+  }
+}
+
+function promptWebUIAuthToken() {
+  const entered = window.prompt("Enter WebUI auth token (OMNI_WEBUI_AUTH_TOKEN):", "");
+  const token = String(entered || "").trim();
+  if (token) writeWebUIAuthToken(token);
+  return token;
+}
+
+function installAuthFetchBridge() {
+  if (authFetchInstalled) return;
+  authFetchInstalled = true;
+  const rawFetch = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    const rawUrl = typeof input === "string" ? input : (input instanceof Request ? input.url : String(input));
+    let resolved;
+    try {
+      resolved = new URL(rawUrl, window.location.href);
+    } catch (_error) {
+      return rawFetch(input, init);
+    }
+    if (resolved.origin !== window.location.origin) return rawFetch(input, init);
+    const basePath = new URL(".", window.location.href).pathname;
+    const relPath = resolved.pathname.startsWith(basePath)
+      ? resolved.pathname.slice(basePath.length)
+      : resolved.pathname.replace(/^\/+/, "");
+    const isProtectedPath = relPath.startsWith("api/") || relPath.startsWith("v1/");
+    if (!isProtectedPath) return rawFetch(input, init);
+    const withToken = (token) => {
+      const headers = new Headers(
+        init?.headers || (input instanceof Request ? input.headers : undefined)
+      );
+      if (token && !headers.has("X-Omni-WebUI-Token") && !headers.has("Authorization")) {
+        headers.set("X-Omni-WebUI-Token", token);
+      }
+      return { ...(init || {}), headers };
+    };
+    let token = readWebUIAuthToken();
+    let response = await rawFetch(input, withToken(token));
+    if (response.status === 401) {
+      const latest = readWebUIAuthToken();
+      if (latest && latest !== token) {
+        token = latest;
+      } else {
+        writeWebUIAuthToken("");
+        token = promptWebUIAuthToken();
+      }
+      if (token) response = await rawFetch(input, withToken(token));
+    }
+    return response;
+  };
+}
+
 function nativeDuplexUrl(config) {
   // Realtime uses the WebUI's same-origin bridge. Entry URLs such as
   // 127.0.0.1 or container hostnames are meaningful to the WebUI server, not
@@ -3388,6 +3468,10 @@ function nativeDuplexUrl(config) {
   const vadProfile = String(els.realtimeVadProfile?.value || "auto");
   if (["auto", "standard", "noise_resistant"].includes(vadProfile)) {
     url.searchParams.set("vad_profile", vadProfile);
+  }
+  if (state.authRequired) {
+    const token = readWebUIAuthToken();
+    if (token) url.searchParams.set("token", token);
   }
   const model = selectedModel();
   if (model?.id) url.searchParams.set("model", model.id);
@@ -3935,6 +4019,7 @@ class NativePcmDuplex {
     if (this.videoTimer) window.clearInterval(this.videoTimer);
     setRealtimePreviewStream(new MediaStream([videoTrack]), this.config.video);
     const canvas = document.createElement("canvas");
+    const featureCanvas = document.createElement("canvas");
     const fps = Math.max(0.1, Number(this.config.video?.sample_fps || 1));
     this.videoTimer = window.setInterval(() => {
       if (this.stopping || this.websocket?.readyState !== WebSocket.OPEN) return;
@@ -3945,6 +4030,7 @@ class NativePcmDuplex {
         format: "jpeg",
         timestamp_ms: Math.round(performance.now()),
         image: encoded,
+        signature: realtimeVideoSignature(canvas, featureCanvas),
       }));
     }, 1000 / fps);
   }
@@ -4555,6 +4641,7 @@ function bindEvents() {
     renderFamilyStatus();
     renderEmptyState();
     updateSendState();
+    if (state.activeTab === "streaming-video") void streamingVideoTab.enter();
   });
 
   els.btnModelSettings.addEventListener("click", () => {
@@ -4696,6 +4783,9 @@ async function bootstrap() {
       if (response.ok) {
         const payload = await response.json();
         initialEntryUrl = String(payload.entry_url || "").trim();
+        state.allowEntrySwitch = payload.allow_entry_switch !== false;
+        state.authRequired = Boolean(payload.auth_required);
+        if (state.authRequired) installAuthFetchBridge();
       }
     } catch (_error) {
       // setEntryUrl below reports the actionable connection error.
@@ -4727,8 +4817,8 @@ void bootstrap();
 
 // Timeline remains independent from chat initialization so it is always reachable.
 const timeline = {
-  last: null,
   profileSession: null,
+  profileUrl: null,
   profileBusy: false,
 };
 
@@ -4898,28 +4988,10 @@ function timelineUrl() {
   return entryFeatureUrl("timeline");
 }
 
-function functionTraceCaptureUrl() {
-  return entryFeatureUrl("function-trace/capture");
-}
 
 async function fetchTimeline() {
   if (timeline.profileSession || timeline.profileBusy) return;
-  const url = timelineUrl();
-  $("tl-status").textContent = `loading ${url} ...`;
-  try {
-    const response = await fetch(`api/timeline?url=${encodeURIComponent(url)}`);
-    const payload = await response.json();
-    if (!payload.ok) {
-      $("tl-status").textContent = `error: ${payload.error || `status ${payload.status}`}`;
-      return;
-    }
-    const report = payload.data?.report || {};
-    timeline.last = report;
-    $("tl-status").innerHTML = `ok — ${Object.keys(report).length} role(s) @ ${new Date().toLocaleTimeString()}<span class="tl-from">source: ${escapeHtml(payload.url || url)}</span>`;
-    renderTimelineReport(report);
-  } catch (error) {
-    $("tl-status").textContent = `fetch failed: ${error}`;
-  }
+  await timelineView.refresh();
 }
 
 function setTimelineProfileControls() {
@@ -4928,12 +5000,15 @@ function setTimelineProfileControls() {
   $("tl-profile-end").disabled = !active || timeline.profileBusy;
   $("tl-refresh").disabled = active || timeline.profileBusy;
   $("tl-request-timeline").disabled = active || timeline.profileBusy;
+  $("tl-request-select").disabled = timeline.profileBusy;
+  $("tl-request-search").disabled = timeline.profileBusy;
 }
 
 async function timelineProfile(action) {
   if (timeline.profileBusy) return;
-  const url = timelineUrl();
+  const url = timeline.profileUrl || timelineUrl();
   const session = timeline.profileSession;
+  timelineView.invalidate();
   const requestTimelineEnabled = $("tl-request-timeline").checked;
   timeline.profileBusy = true;
   setTimelineProfileControls();
@@ -4951,21 +5026,39 @@ async function timelineProfile(action) {
     });
     const payload = await response.json();
     if (!payload.ok) {
+      if (action === "stop") {
+        const partialReport = payload.data?.report || {};
+        timeline.profileSession = null;
+        timeline.profileUrl = null;
+        if (Object.keys(partialReport).length && url === timelineUrl()) {
+          timelineView.setAggregate(partialReport);
+        }
+        const ack = payload.data?.acknowledged_instances;
+        const total = payload.data?.discovered_instances;
+        const coverage = Number.isFinite(ack) && Number.isFinite(total) ? ` (${ack}/${total} instances)` : "";
+        $("tl-status").textContent = `profile stop incomplete${coverage}: ${payload.data?.error || payload.error || `status ${payload.status}`}`;
+        return;
+      }
       $("tl-status").textContent = `profile ${action} failed: ${payload.data?.error || payload.error || `status ${payload.status}`}`;
       return;
     }
     if (action === "start") {
       timeline.profileSession = payload.data.session;
+      timeline.profileUrl = url;
       // 后端已清空上一轮 request traces；同步清掉浏览器缓存，避免展示旧结果。
-      switchTabExtras.resetRequestTimeline?.(requestTimelineEnabled);
+      timelineView.reset();
       const requestStatus = requestTimelineEnabled ? "request timeline enabled" : "request timeline disabled";
       $("tl-status").innerHTML = `profiling — session ${escapeHtml(timeline.profileSession)}; ${requestStatus}; run workload, then click end profile<span class="tl-from">source: ${escapeHtml(payload.url || url)}</span>`;
     } else {
       const report = payload.data?.report || {};
       timeline.profileSession = null;
-      timeline.last = report;
-      $("tl-status").innerHTML = `profile complete — ${Object.keys(report).length} role(s) @ ${new Date().toLocaleTimeString()}; JSON: ${escapeHtml(payload.data.output_path || "unknown")}<span class="tl-from">directory: ${escapeHtml(payload.data.output_dir || "unknown")}</span>`;
-      renderTimelineReport(report);
+      timeline.profileUrl = null;
+      const download = payload.data.download_url
+        ? ` · <a class="tl-download" href="${escapeHtml(payload.data.download_url)}" download>download JSON</a>`
+        : "";
+      $("tl-status").innerHTML = `profile complete — ${Object.keys(report).length} role(s) @ ${new Date().toLocaleTimeString()}; JSON: ${escapeHtml(payload.data.output_path || "unknown")}${download}<span class="tl-from">directory: ${escapeHtml(payload.data.output_dir || "unknown")}</span>`;
+      if (url === timelineUrl()) timelineView.setAggregate(report);
+      else { timelineView.reset(); $("tl-status").textContent = `Capture finished at ${url}; refresh to view the connected Entry.`; }
     }
   } catch (error) {
     $("tl-status").textContent = `profile ${action} failed: ${error}`;
@@ -4976,6 +5069,15 @@ async function timelineProfile(action) {
 }
 
 const switchTabExtras = {};
+const resourcesView = installResources({
+  $,
+  getEntryUrl: () => String(state.entryUrl || "").trim(),
+  isConnected: () => Boolean(state.entryConnected),
+});
+
+const streamingVideoTab = installStreamingVideo({
+  getConnection: () => ({ connected: state.entryConnected, model: selectedModel() }),
+});
 
 function switchTab(name) {
   setMobileHistoryOpen(false);
@@ -4984,10 +5086,14 @@ function switchTab(name) {
   document.querySelectorAll(".tab").forEach((tab) => tab.classList.toggle("active", tab.dataset.tab === name));
   $("pane-chat").classList.toggle("hidden", name !== "chat");
   $("pane-realtime").classList.toggle("hidden", name !== "realtime");
+  $("pane-streaming-video").classList.toggle("hidden", name !== "streaming-video");
+  document.querySelector(".topbar-secondary")?.classList.toggle("hidden", name === "streaming-video" || name === "resources");
+  if (name === "streaming-video") void streamingVideoTab.enter();
+  else streamingVideoTab.leave();
   $("pane-timeline").classList.toggle("hidden", name !== "timeline");
   $("timeline-actions").classList.toggle("hidden", name !== "timeline");
-  $("model-settings-entry").classList.toggle("hidden", ["timeline", "request-timeline", "function-trace"].includes(name));
-  if (["timeline", "request-timeline", "function-trace"].includes(name) && state.showSettings) {
+  $("model-settings-entry").classList.toggle("hidden", ["streaming-video", "timeline", "profiler", "resources"].includes(name));
+  if (["streaming-video", "timeline", "profiler", "resources"].includes(name) && state.showSettings) {
     state.showSettings = false;
     els.modelSettings.classList.add("hidden");
     els.btnModelSettings.setAttribute("aria-expanded", "false");
@@ -5003,15 +5109,11 @@ function switchTab(name) {
       updateRealtimeControl();
     });
   }
-  $("pane-request-timeline").classList.toggle("hidden", name !== "request-timeline");
-  $("pane-function-trace").classList.toggle("hidden", name !== "function-trace");
-  if (name === "request-timeline") {
-    switchTabExtras.requestTimeline?.();
-  }
-  else switchTabExtras.leaveRequestTimeline?.();
-  if (name === "function-trace") switchTabExtras.functionTrace?.();
-  else switchTabExtras.leaveFunctionTrace?.();
-  if (name === "timeline" && timeline.last == null) void fetchTimeline();
+  $("pane-resources").classList.toggle("hidden", name !== "resources");
+  if (name === "resources") resourcesView.enter(); else resourcesView.leave();
+  $("pane-profiler").classList.toggle("hidden", name !== "profiler");
+  if (name === "profiler") switchTabExtras.profiler?.();
+  if (name === "timeline") timelineView.enter();
 }
 
 document.querySelectorAll(".tab").forEach((tab) => tab.addEventListener("click", () => switchTab(tab.dataset.tab)));
@@ -5019,5 +5121,7 @@ $("tl-refresh").addEventListener("click", () => void fetchTimeline());
 $("tl-profile-start").addEventListener("click", () => void timelineProfile("start"));
 $("tl-profile-end").addEventListener("click", () => void timelineProfile("stop"));
 setTimelineProfileControls();
-installRequestTimeline({ $, escapeHtml, switchTabExtras, timelineUrl });
-installFunctionTrace({ $, escapeHtml, switchTabExtras, captureUrl: functionTraceCaptureUrl });
+const timelineView = installTimelineView({ $, timelineUrl, renderReport: renderTimelineReport });
+
+installProfiler({ $, switchTabExtras, entryUrl: () => state.entryUrl || DEFAULT_ENTRY_URL });
+switchTab("resources");

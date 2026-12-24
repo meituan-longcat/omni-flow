@@ -1,0 +1,21 @@
+service:
+  id: solar-h3-local
+  name: SolarWM H3 (Omni Flow)
+
+models:
+  - id: solar-h3-stream
+    label: SolarWM H3 · Streaming Video
+    family: solar-h3
+    task: video_generation
+    mode: interactive
+    capabilities:
+      input_modalities: [text, image]
+      output_modalities: [video]
+      streaming_video: true
+      interactive_camera: true
+    realtime:
+      enabled: false
+      vad: {enabled: false}
+      video: {enabled: false}
+    request_defaults:
+      graph_name: generate_stream_video

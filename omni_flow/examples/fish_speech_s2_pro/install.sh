@@ -9,40 +9,14 @@ PYTHON_BIN="${PYTHON:-python3}"
 
 PIP_DOWNLOAD_ARGS=(--timeout 120 --retries 10)
 
-# Foundational packages are owned by the existing OmniFlow/SGLang environment.
-# Do not list them as direct pip requirements: even without --upgrade, pip may
-# replace an installed compatible version with the newest release (notably
-# protobuf). The Descript packages are installed --no-deps below because their
-# protobuf<3.20 metadata is stale and incompatible with modern Ray/ONNX stacks.
-"${PYTHON_BIN}" -m pip install "${PIP_DOWNLOAD_ARGS[@]}" \
-  hydra-core==1.3.2 \
-  omegaconf==2.3.0 \
-  "argbind>=0.3.7" \
-  einops \
-  soundfile \
-  pyloudnorm \
-  importlib-resources \
-  scipy \
-  julius \
-  ffmpy \
-  ipython \
-  rich \
-  matplotlib \
-  "librosa>=0.11.0" \
-  pystoi \
-  torch-stoi \
-  flatten-dict \
-  markdown2 \
-  randomname \
-  tensorboard==2.14.1 \
-  tqdm
-
-"${PYTHON_BIN}" -m pip install "${PIP_DOWNLOAD_ARGS[@]}" --no-deps \
+# Common audio/configuration dependencies are declared by setup.py.
+# Preserve protobuf 6.x. The installation gate checks this exact upstream
+# metadata exception with real audio/TensorBoard protobuf roundtrips.
+PYTHON="${PYTHON_BIN}" bash "${PROJECT_ROOT}/docker/pip_install.sh" "${PIP_DOWNLOAD_ARGS[@]}" --no-deps \
   descript-audiotools==0.7.2 \
   descript-audio-codec==1.0.0
 
-echo "NOTE: descript-audiotools has stale protobuf<3.20 package metadata."
-echo "      OmniFlow intentionally preserves the host framework's protobuf."
+echo "NOTE: upstream protobuf<3.20 metadata is preserved; docker/check_dependencies.py validates the compatibility exception."
 
 PYTHONPATH="${PROJECT_ROOT}:${PYTHONPATH:-}" "${PYTHON_BIN}" - <<'PY'
 import grpc

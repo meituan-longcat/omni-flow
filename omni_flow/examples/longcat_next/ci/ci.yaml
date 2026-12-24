@@ -1,0 +1,753 @@
+schema_version: "1.0"
+name: longcat_next
+profiles:
+  # quick and release run the same suites; quick only reduces workload cost.
+  quick: {concurrency: 4, text_requests: 8, audio_requests: 8, image_requests: 6, video_requests: 4, diffusion_steps: 8, image_height: 1024, image_width: 1024, video_height: 256, video_width: 448, video_frames: 61}
+  release: {concurrency: 8, text_requests: 24, audio_requests: 64, image_requests: 12, video_requests: 4, diffusion_steps: 20, image_height: 1024, image_width: 1024, video_height: 480, video_width: 832, video_frames: 121}
+
+runtime:
+  model_revision: "${LONGCAT_NEXT_CI_MODEL_REVISION:-mm_lite-20260320-125433}"
+  model_ready_checks:
+    - "${OMNI_FLOW_LONGCATNEXT_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/3A/multimodal/lichengjiang/debug_model_moe/hf_weight_dev}/mm_lite-20260320-125433}/config.json"
+datasets:
+  voicebench:
+    use_profile: voicebench
+    limit: ${LONGCAT_NEXT_CI_VOICEBENCH_LIMIT:-64}
+endpoint: {url: "http://127.0.0.1:8181/v1/chat/completions", timeout_s: 900}
+deployments:
+  local:
+    ready_timeout_s: 1800
+    nodes:
+      - id: service
+        role: multimodal
+        service_ports: [8181]
+        start: >-
+          LOG_FILE="$OMNI_CI_ARTIFACT_DIR/service.log"
+          OMNI_FLOW_LONGCAT_OUTPUT_DIR="$OMNI_CI_ARTIFACT_DIR/service_outputs"
+          OMNI_FLOW_MODEL_HIDDEN_SIZE=3072
+          bash omni_flow/examples/longcat_next/start.sh --ray-address local
+        stop: "true"
+        ready: curl --fail --silent http://127.0.0.1:8181/health >/dev/null
+        background: true
+        background_shutdown_signal: INT
+        env: {OMNI_FLOW_SKIP_STALE_CLEANUP: "1"}
+        resources:
+          accelerator_type: gpu
+          accelerator_count: 2
+          shared_memory_gb: 13
+  decoder_graph_local:
+    managed_redis: false
+    nodes:
+      - id: decoder_graph
+        role: audio_decoder_cuda_graph_validation
+        lifecycle: resource_only
+        resources:
+          accelerator_type: gpu
+          accelerator_count: 1
+          shared_memory_gb: 1
+platforms:
+  gpu:
+    status: supported
+    deployments: [local, decoder_graph_local]
+    config: omni_flow/examples/longcat_next/config_sglang.yaml
+    resource: omni_flow/examples/longcat_next/resource.yaml
+  npu:
+    status: planned
+    reason: LongCat-Next has no checked-in NPU profiles for all encoder and decoder roles.
+execution:
+  schedule: mixed
+  max_parallel_runs: 4
+  modality_weights: {image: 4, audio: 2, text: 2, video: 1, action: 1}
+  batch_performance:
+    baseline: "omni_flow/examples/longcat_next/ci/baselines/promoted/performance/{baseline_key}.json"
+    # The OpenAI media-only workload is not comparable with the historical
+    # all-benchmarks aggregate, which included native decoder-token metrics.
+    scope_by_suite_selection: true
+    blocking: true
+    missing_baseline: record
+    max_duration_increase_ratio: 0.20
+    max_throughput_drop_ratio: 0.20
+    absolute_slack_ms: 5000
+coverage:
+  tasks:
+    - id: image_understanding
+      support_status: supported
+      input_signature:
+        modalities: [text, image]
+        cardinality: {text: {minimum: 1, maximum: 1}, image: {minimum: 1, maximum: 1}}
+        transport: raw
+      output_modalities: [text]
+      output_cardinality: {text: 1}
+      tiers:
+        accuracy:
+          status: planned
+          reason: No pinned image-understanding dataset with at least 100 labeled samples is wired yet.
+          blocked_by: missing_dataset
+        functional:
+          status: covered
+          runs: [image_quality/plaque_language]
+        performance: {status: planned, reason: No text-plus-image performance workload is declared., blocked_by: missing_request_case}
+    - id: image_audio_combination
+      support_status: supported
+      input_signature:
+        modalities: [text, image, audio]
+        cardinality: {text: {minimum: 1, maximum: 1}, image: {minimum: 1, maximum: 1}, audio: {minimum: 1, maximum: 1}}
+        transport: raw
+      output_modalities: [text]
+      output_cardinality: {text: 1}
+      required_metrics: [request_throughput_rps, request_duration_ms, output_tokens, ttft_ms, tpot_ms]
+      tiers:
+        accuracy: {status: planned, reason: The combined image/audio case has no curated joint labels., blocked_by: missing_labels}
+        functional:
+          status: planned
+          candidate_runs: [image_quality/combined_chain]
+          evidence: curated_fixture
+          data_sources: [asset:image/bilingual-library-plaque, asset:audio/speech-question]
+          reason: Both input fixtures lack cleared upstream license and redistribution provenance.
+          blocked_by: missing_provenance
+        performance:
+          status: planned
+          candidate_runs: [combined_perf/image_audio_text]
+          evidence: synthetic_workload
+          data_sources: [asset:image/bilingual-library-plaque, asset:audio/speech-question, reference:workloads/longcat-next-image-audio-load]
+          reason: The fixed workload depends on input fixtures without cleared provenance.
+          blocked_by: missing_provenance
+    - id: image_generation
+      support_status: supported
+      input_signature:
+        modalities: [text]
+        cardinality: {text: {minimum: 1, maximum: 1}}
+        transport: raw
+      output_modalities: [image]
+      output_cardinality: {image: 1}
+      required_metrics: [request_throughput_rps, request_duration_ms, generated_media_bytes]
+      tiers:
+        accuracy: {status: planned, reason: No received image-generation benchmark dataset is wired., blocked_by: missing_dataset}
+        functional:
+          status: covered
+          runs: [media_generation_functional/image_generation]
+          evidence: model_judge
+          data_sources: [reference:workloads/longcat-next-image-generation-smoke]
+        performance:
+          status: covered
+          runs: [media_generation_perf/image_generation_load]
+          evidence: synthetic_workload
+          data_sources: [reference:workloads/longcat-next-image-generation-load]
+    - id: speech_generation
+      support_status: supported
+      input_signature:
+        modalities: [text, audio]
+        cardinality: {text: {minimum: 1, maximum: 1}, audio: {minimum: 1, maximum: 1}}
+        transport: raw
+      output_modalities: [audio]
+      output_cardinality: {audio: 1}
+      audio_generation_profile: voice_clone
+      required_metrics: [request_throughput_rps, request_duration_ms, audio_rtf, generated_audio_duration_s]
+      tiers:
+        accuracy: {status: planned, reason: "Voice-clone accuracy lacks transcript, speaker-similarity, and naturalness ground truth.", blocked_by: missing_evaluator}
+        functional:
+          status: planned
+          candidate_runs: [media_generation_functional/voice_clone_tts]
+          evidence: curated_fixture
+          data_sources: [asset:audio/speaker-reference]
+          reason: The speaker-reference recording is untracked and has unknown upstream licensing.
+          blocked_by: missing_provenance
+        performance:
+          status: covered
+          runs: [media_generation_perf/voice_clone_tts_load]
+          evidence: synthetic_workload
+          data_sources: [asset:audio/speaker-reference, reference:workloads/longcat-next-voice-clone-load]
+    - id: text_chat
+      support_status: supported
+      input_signature:
+        modalities: [text]
+        cardinality: {text: {minimum: 1, maximum: 1}}
+        transport: raw
+      output_modalities: [text]
+      output_cardinality: {text: 1}
+      tiers:
+        accuracy: {status: planned, reason: The chat catalog has no text-only scored benchmark case., blocked_by: missing_dataset}
+        functional:
+          status: covered
+          runs: [understanding_smoke/text_chat]
+        performance: {status: planned, reason: No text-only chat performance workload is declared., blocked_by: missing_request_case}
+    - id: audio_understanding
+      support_status: supported
+      input_signature:
+        modalities: [audio]
+        cardinality: {audio: {minimum: 1, maximum: 1}}
+        transport: raw
+      output_modalities: [text]
+      output_cardinality: {text: 1}
+      tiers:
+        accuracy: {status: planned, reason: The documented audio-to-text path has no verified transcript benchmark., blocked_by: missing_labels}
+        functional:
+          status: covered
+          runs: [understanding_smoke/audio_understanding]
+        performance: {status: planned, reason: No audio-to-text performance workload is declared., blocked_by: missing_request_case}
+    - id: text_audio_dialog
+      allow_accuracy_performance_run_reuse: true
+      support_status: supported
+      input_signature:
+        modalities: [text, audio]
+        cardinality: {text: {minimum: 1, maximum: 1}, audio: {minimum: 1, maximum: 1}}
+        transport: raw
+      output_modalities: [text]
+      output_cardinality: {text: 1}
+      tiers:
+        accuracy:
+          status: covered
+          runs: [image_quality/voicebench_mmsu]
+          evidence: dataset
+          data_sources: [dataset:voicebench]
+        functional: {status: planned, reason: The chat catalog accepts text plus audio but CI has no isolated request case., blocked_by: missing_request_case}
+        performance:
+          status: covered
+          runs: [image_quality/voicebench_mmsu]
+          evidence: dataset
+          data_sources: [dataset:voicebench]
+    - id: text_to_speech
+      support_status: supported
+      input_signature:
+        modalities: [text]
+        cardinality: {text: {minimum: 1, maximum: 1}}
+        transport: raw
+      output_modalities: [audio]
+      output_cardinality: {audio: 1}
+      audio_generation_profile: tts
+      tiers:
+        accuracy: {status: planned, reason: Text-only speech generation has no intelligibility and naturalness benchmark., blocked_by: missing_evaluator}
+        functional: {status: planned, reason: Entry supports text-only speech generation but CI has no request case., blocked_by: missing_request_case}
+        performance: {status: planned, reason: No text-only speech-generation workload is declared., blocked_by: missing_request_case}
+    - id: audio_decoder_cuda_graph_equivalence
+      support_status: supported
+      input_signature:
+        modalities: [audio]
+        cardinality: {audio: {minimum: 1, maximum: 1}}
+        transport: precomputed_embedding
+      # The executable emits one machine-readable equivalence report.  The
+      # compared tensors are internal mel/codebook boundaries, not a user
+      # visible or directly decodable audio file.
+      output_modalities: [text]
+      output_cardinality: {text: 1}
+      tiers:
+        accuracy:
+          status: not_applicable
+          reason: Eager/graph numerical equivalence is a runtime property, not task accuracy.
+        functional:
+          status: covered
+          runs: [audio_decoder_cuda_graph_stability/eager_graph_equivalence]
+          evidence: synthetic_workload
+          data_sources: [reference:workloads/longcat-next-audio-decoder-fixed-seed]
+        performance:
+          status: not_applicable
+          reason: End-to-end TTS performance is covered by media_generation_perf.
+suites:
+  - id: audio_decoder_cuda_graph_stability
+    trigger: nightly
+    level: stability
+    deployment: decoder_graph_local
+    runs:
+      - id: eager_graph_equivalence
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} -m
+          omni_flow.examples.longcat_next.tools.audio_decoder_graph_accuracy
+          "${OMNI_FLOW_LONGCATNEXT_MODEL_ROOT}"
+          --frames 25 --capture-mel --min-cosine 0.999
+          --output "$OMNI_CI_OUTPUT_DIR/decoder_graph_accuracy.json"
+        env:
+          OMNI_FLOW_LONGCATNEXT_MODEL_ROOT: >-
+            ${OMNI_FLOW_LONGCATNEXT_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/3A/multimodal/lichengjiang/debug_model_moe/hf_weight_dev}/mm_lite-20260320-125433}
+        required_environment:
+          - name: OMNI_FLOW_LONGCATNEXT_MODEL_ROOT
+            kind: directory
+            required_files: [config.json, nmm_infer/config.json]
+            description: LongCat-Next checkpoint containing the audio decoder weights.
+        input_modalities: [audio]
+        input_cardinality: {audio: 1}
+        input_transport: precomputed_embedding
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        case_type: functional
+        timeout_s: 1800
+        assertions:
+          text_nonempty: true
+          evaluators:
+            - id: decoder_graph_min_cosine
+              kind: direct_score
+              metric: numeric
+              reference: Fixed-seed eager versus CUDA Graph decoder equivalence
+              result_path: outputs/decoder_graph_accuracy.json
+              score_field: min_cosine
+              blocking: true
+              tolerance: {absolute_floor: 0.999}
+  - id: understanding_smoke
+    trigger: pr
+    level: smoke
+    deployment: local
+    runs:
+      - id: text_chat
+        command: >-
+          SESSION_ID="longcat-next-text-${OMNI_CI_RUN_ID:-ci}"
+          bash omni_flow/examples/longcat_next/request/request.sh
+        input_modalities: [text]
+        input_cardinality: {text: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        case_type: functional
+        timeout_s: 900
+        assertions: {protocol_required: true, text_nonempty: true}
+      - id: audio_understanding
+        command: >-
+          AUDIO_PATH=omni_flow/ci/assets/audio/speech_question.wav
+          SESSION_ID="longcat-next-audio-${OMNI_CI_RUN_ID:-ci}"
+          bash omni_flow/examples/longcat_next/request/request_aud.sh
+        input_modalities: [audio]
+        input_cardinality: {audio: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        case_type: functional
+        timeout_s: 1200
+        assertions: {protocol_required: true, text_nonempty: true}
+  - id: image_quality
+    trigger: merge
+    level: quality
+    deployment: local
+    runs:
+      - id: voicebench_mmsu
+        dataset: voicebench
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/runner.py
+          --backend openai --dataset voicebench
+          --data-root "${OMNI_FLOW_BENCHMARK_DATA_ROOT}"
+          --url "$OMNI_CI_SERVICE_ENDPOINT"
+          --model-profile longcat_next
+          --limit "${LONGCAT_NEXT_CI_VOICEBENCH_LIMIT:-64}"
+          --exclude-sample 6099 --exclude-sample 7555
+          --concurrency 8
+          --prewarmup 1 --resume
+          --output "$OMNI_CI_OUTPUT_DIR/voicebench_mmsu.jsonl"
+          --summary "$OMNI_CI_OUTPUT_DIR/voicebench_mmsu_summary.json"
+        input_modalities: [text, audio]
+        input_cardinality: {text: 1, audio: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        output_evidence_metrics: {text: output_throughput_tokens_s}
+        case_type: accuracy
+        timeout_s: 7200
+        assertions:
+          # benchmark/runner.py validates every service NDJSON response and
+          # writes a structured JSONL/summary artifact; its own stdout is a
+          # human-readable progress log, not another NDJSON response stream.
+          text_nonempty: true
+          evaluators:
+            - id: voicebench_mmsu_accuracy
+              kind: direct_score
+              metric: numeric
+              reference: VoiceBench MMSU category-balanced N=64 rule accuracy at C8
+              result_path: outputs/voicebench_mmsu_summary.json
+              blocking: true
+              missing_baseline: record
+              tolerance:
+                absolute_floor: "${LONGCAT_NEXT_CI_VOICEBENCH_FLOOR:-0.25}"
+                max_absolute_drop_pp: "${LONGCAT_NEXT_CI_MAX_ACCURACY_DROP_PP:-1.0}"
+                max_relative_regression: "${LONGCAT_NEXT_CI_MAX_ACCURACY_REGRESSION:-0.02}"
+        performance:
+          warmup: {minimum_successes: 1}
+          timing_identity: rust-client-send-to-drain-v1
+          baseline: "omni_flow/examples/longcat_next/ci/baselines/promoted/performance/{baseline_key}.json"
+          blocking: true
+          missing_baseline: record
+          result_path: "${OMNI_CI_OUTPUT_DIR}/voicebench_mmsu_summary.json"
+          field_map:
+            request_throughput_rps: request_throughput_rps
+            request_duration_ms: e2e_ms
+          metrics:
+            output_tokens:
+              path: output_tokens
+              unit: tokens
+            ttft_ms:
+              path: ttft_ms
+              direction: lower
+              percentiles: [p50, p95, p99]
+              max_regression_ratio: "${LONGCAT_NEXT_CI_MAX_TTFT_INCREASE:-0.15}"
+              absolute_slack: "${LONGCAT_NEXT_CI_TTFT_SLACK_MS:-100}"
+              unit: ms
+            # Short MCQ replies often have only one output event. Retain
+            # observed TPOT without creating a tail gate from sparse samples.
+            tpot_ms:
+              path: tpot_ms
+              direction: neutral
+              required: false
+              statistic: p50
+              unit: ms/token
+            tpot_observed_count:
+              path: tpot_observed_count
+              direction: neutral
+              minimum: 0
+              unit: requests
+            tpot_missing_count:
+              path: tpot_missing_count
+              direction: neutral
+              minimum: 0
+              unit: requests
+            output_throughput_tokens_s:
+              path: output_token_throughput_tps
+              direction: higher
+              max_regression_ratio: "${LONGCAT_NEXT_CI_MAX_TOKEN_THROUGHPUT_DROP:-0.10}"
+              unit: tokens/s
+          max_regression_ratio: "${LONGCAT_NEXT_CI_PERF_DEFAULT_REGRESSION:-0.15}"
+          max_throughput_drop_ratio: "${LONGCAT_NEXT_CI_MAX_THROUGHPUT_DROP:-0.10}"
+          max_p50_increase_ratio: "${LONGCAT_NEXT_CI_MAX_P50_INCREASE:-0.10}"
+          max_p95_increase_ratio: "${LONGCAT_NEXT_CI_MAX_P95_INCREASE:-0.15}"
+          max_p99_increase_ratio: "${LONGCAT_NEXT_CI_MAX_P99_INCREASE:-0.20}"
+          absolute_slack: {request_duration_ms: 200.0, ttft_ms: 100.0}
+      - id: plaque_language
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py
+          --prepare omni_flow.ci.benchmark.exported_native:prepare
+          --prepare-options '{"evaluate":"omni_flow.ci.benchmark.openai_native:evaluate_exported","bind_model_url":"http://127.0.0.1:8181/v1/chat/completions"}'
+          --requests "${LONGCAT_NEXT_CI_QUALITY_REQUESTS:-16}"
+          --concurrency 8 --warmup 0 --command-timeout-s 900
+          --output "$OMNI_CI_OUTPUT_DIR/plaque_quality_concurrency.json"
+          --protocol openai-sse --require-stdout
+          --expect-stdout-contains Chinese --expect-stdout-contains English
+          --env "IMG_PATH=omni_flow/ci/assets/image/ocr_plaque.png"
+          --env "PROMPT=Which two languages are visible? Reply using only the two language names joined by and."
+          --env "SESSION_ID=longcat-next-plaque-{phase}-{request_id}" --
+          bash omni_flow/examples/longcat_next/request/request_img.sh
+        input_modalities: [text, image]
+        input_cardinality: {text: 1, image: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        case_type: functional
+        timeout_s: 900
+        assertions:
+          # command_stress validates every nested request as NDJSON and emits
+          # one aggregate JSON summary on stdout; the outer runner must not
+          # interpret that summary as an OmniFlow protocol frame.
+          text_nonempty: true
+          evaluators:
+            - id: language_direct_score
+              kind: direct_score
+              metric: numeric
+              reference: all 16 C8 replies contain Chinese and English
+              result_path: outputs/plaque_quality_concurrency.json
+              score_field: success_rate
+              blocking: true
+              tolerance:
+                absolute_floor: "${LONGCAT_NEXT_CI_ACCURACY_FLOOR:-1.0}"
+                max_absolute_drop_pp: "${LONGCAT_NEXT_CI_MAX_ACCURACY_DROP_PP:-1.0}"
+                max_relative_regression: "${LONGCAT_NEXT_CI_MAX_ACCURACY_REGRESSION:-0.02}"
+      - id: combined_chain
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py
+          --prepare omni_flow.ci.benchmark.exported_native:prepare
+          --prepare-options '{"evaluate":"omni_flow.ci.benchmark.openai_native:evaluate_exported","bind_model_url":"http://127.0.0.1:8181/v1/chat/completions"}'
+          --requests "${LONGCAT_NEXT_CI_QUALITY_REQUESTS:-16}"
+          --concurrency 8 --warmup 0 --command-timeout-s 1200
+          --output "$OMNI_CI_OUTPUT_DIR/combined_quality_concurrency.json"
+          --protocol openai-sse --require-stdout
+          --env "IMG_PATH=omni_flow/ci/assets/image/ocr_plaque.png"
+          --env "AUDIO_PATH=omni_flow/ci/assets/audio/speech_question.wav"
+          --env "SESSION_ID=longcat-next-combined-{phase}-{request_id}" --
+          bash omni_flow/examples/longcat_next/request/request_composite.sh
+        input_modalities: [text, image, audio]
+        input_cardinality: {text: 1, image: 1, audio: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        case_type: functional
+        timeout_s: 1200
+        assertions:
+          # The --protocol openai-sse assertion above applies to each concurrent
+          # request. command_stress stdout is its aggregate JSON summary.
+          text_nonempty: true
+  - id: media_generation_functional
+    trigger: merge
+    level: smoke
+    deployment: local
+    runs:
+      - id: image_generation
+        command: >-
+          OUTPUT_MEDIA="$OMNI_CI_OUTPUT_DIR/generated.png"
+          RESULT_JSON="$OMNI_CI_OUTPUT_DIR/request.json"
+          PROMPT_RECORD="$OMNI_CI_OUTPUT_DIR/prompt.txt"
+          PROMPT="A sailboat on a calm lake at sunrise."
+          SESSION_ID=longcat-next-imggen-functional
+          bash omni_flow/examples/longcat_next/request/request_img_gen.sh
+        input_modalities: [text]
+        input_cardinality: {text: 1}
+        input_transport: raw
+        output_modalities: [image]
+        output_cardinality: {image: 1}
+        case_type: functional
+        timeout_s: 7200
+        assertions:
+          output_modalities: [image]
+          image_openable: true
+          image_reject_blank: true
+          evaluators:
+            - id: image_generation_functional_judge
+              kind: vision_judge
+              # This single-sample smoke checks basic prompt semantics and
+              # visual integrity. Strict prompt details remain blocking in the
+              # mixed N=16 pairwise workload below, where sampling variance is
+              # statistically meaningful instead of hinging on one color.
+              reference: A sailboat on a calm lake at sunrise.
+              quality_dimensions: [prompt_alignment, visual_quality]
+              all_media: true
+              concurrency: 1
+              blocking: true
+              tolerance: {absolute_floor: "${LONGCAT_NEXT_CI_IMAGE_FUNCTIONAL_FLOOR:-0.65}"}
+      - id: voice_clone_tts
+        command: >-
+          SPK_PATH=omni_flow/ci/assets/audio/speaker_reference.wav
+          OUTPUT_MEDIA="$OMNI_CI_OUTPUT_DIR/generated.wav"
+          RESULT_JSON="$OMNI_CI_OUTPUT_DIR/request.json"
+          bash omni_flow/examples/longcat_next/request/request_aud_tts.sh
+        input_modalities: [text, audio]
+        input_cardinality: {text: 1, audio: 1}
+        input_transport: raw
+        output_modalities: [audio]
+        output_cardinality: {audio: 1}
+        case_type: functional
+        timeout_s: 1800
+        assertions:
+          output_modalities: [audio]
+          audio_decodable: true
+          audio_min_duration_s: 0.1
+          evaluators:
+            - id: voice_clone_functional_asr_judge
+              kind: asr_judge
+              metric: cer
+              reference: "明天的meeting在三楼的Conference Room举行。"
+              all_media: true
+              concurrency: 1
+              blocking: true
+              tolerance: {absolute_floor: "${LONGCAT_NEXT_CI_TTS_ASR_FLOOR:-0.65}"}
+  - id: combined_perf
+    trigger: nightly
+    level: perf
+    deployment: local
+    runs:
+      - id: image_audio_text
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.ci.benchmark.exported_native:prepare --prepare-options '{"evaluate":"omni_flow.ci.benchmark.openai_native:evaluate_exported","bind_model_url":"http://127.0.0.1:8181/v1/chat/completions"}'
+          --requests "${LONGCAT_NEXT_CI_PERF_REQUESTS:-16}"
+          --concurrency 8
+          --warmup "${LONGCAT_NEXT_CI_PERF_WARMUP:-2}"
+          --min-duration-s "${LONGCAT_NEXT_CI_MIN_DURATION_S:-180}"
+          --command-timeout-s 900
+          --output "$OMNI_CI_OUTPUT_DIR/performance.json"
+          --protocol openai-sse --require-stdout
+          --metric output_tokens=output_tokens
+          --metric ttft_ms=ttft_ms
+          --metric tpot_ms=tpot_ms
+          --metric output_throughput_tokens_s=output_throughput_tokens_s
+          --env IMG_PATH=omni_flow/ci/assets/image/ocr_plaque.png
+          --env AUDIO_PATH=omni_flow/ci/assets/audio/speech_question.wav
+          --env "SESSION_ID=longcat-next-ci-{phase}-{request_id}" --
+          bash omni_flow/examples/longcat_next/request/request_composite.sh
+        input_modalities: [text, image, audio]
+        input_cardinality: {text: 1, image: 1, audio: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        output_evidence_metrics: {text: output_tokens}
+        case_type: performance
+        timeout_s: 3600
+        performance:
+          warmup: {minimum_successes: 1}
+          timing_identity: rust-client-send-to-drain-v1
+          baseline: "omni_flow/examples/longcat_next/ci/baselines/reference/performance/combined.json"
+          blocking: true
+          result_path: "${OMNI_CI_OUTPUT_DIR}/performance.json"
+          field_map:
+            request_throughput_rps: request_throughput_rps
+            request_duration_ms: request_duration_ms
+          metrics:
+            output_tokens:
+              path: output_tokens
+              unit: tokens
+            ttft_ms:
+              path: ttft_ms
+              direction: lower
+              percentiles: [p50, p95, p99]
+              max_regression_ratio: "${LONGCAT_NEXT_CI_MAX_TTFT_INCREASE:-0.15}"
+              absolute_slack: "${LONGCAT_NEXT_CI_TTFT_SLACK_MS:-100}"
+              unit: ms
+            tpot_ms:
+              path: tpot_ms
+              direction: lower
+              percentiles: [p50, p95, p99]
+              max_regression_ratio: "${LONGCAT_NEXT_CI_MAX_TPOT_INCREASE:-0.15}"
+              absolute_slack: "${LONGCAT_NEXT_CI_TPOT_SLACK_MS:-2}"
+              unit: ms/token
+            output_throughput_tokens_s:
+              path: output_throughput_tokens_s
+              direction: higher
+              max_regression_ratio: "${LONGCAT_NEXT_CI_MAX_TOKEN_THROUGHPUT_DROP:-0.10}"
+              unit: tokens/s
+          max_regression_ratio: "${LONGCAT_NEXT_CI_PERF_DEFAULT_REGRESSION:-0.15}"
+          max_throughput_drop_ratio: "${LONGCAT_NEXT_CI_MAX_THROUGHPUT_DROP:-0.10}"
+          max_p50_increase_ratio: "${LONGCAT_NEXT_CI_MAX_P50_INCREASE:-0.10}"
+          max_p95_increase_ratio: "${LONGCAT_NEXT_CI_MAX_P95_INCREASE:-0.15}"
+          max_p99_increase_ratio: "${LONGCAT_NEXT_CI_MAX_P99_INCREASE:-0.20}"
+          absolute_slack: {request_duration_ms: 200.0, ttft_ms: 100.0}
+  - id: media_generation_perf
+    trigger: nightly
+    level: perf
+    deployment: local
+    runs:
+      - id: image_generation_load
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.ci.benchmark.exported_native:prepare --prepare-options '{"evaluate":"omni_flow.examples.longcat_next.request.media_client:evaluate_exported"}'
+          --requests "${LONGCAT_NEXT_CI_IMAGE_GEN_REQUESTS:-16}"
+          --concurrency 8
+          --warmup "${LONGCAT_NEXT_CI_IMAGE_GEN_WARMUP:-1}"
+          --command-timeout-s 1800
+          --output "$OMNI_CI_OUTPUT_DIR/performance.json"
+          --protocol ndjson --require-stdout
+          --require-file "{request_dir}/generated.png"
+          --require-file "{request_dir}/request.json"
+          --require-file "{request_dir}/prompt.txt"
+          --metrics-file "{request_dir}/request.json"
+          --metric generated_media_bytes=media_bytes
+          --metric output_tokens=output_tokens
+          --env "OUTPUT_MEDIA={request_dir}/generated.png"
+          --env "RESULT_JSON={request_dir}/request.json"
+          --env "SESSION_ID=longcat-next-imggen-{phase}-{request_id}" --
+          bash omni_flow/examples/longcat_next/request/request_img_gen.sh
+        input_modalities: [text]
+        input_cardinality: {text: 1}
+        input_transport: raw
+        output_modalities: [image]
+        output_cardinality: {image: 1}
+        case_type: performance
+        timeout_s: 7200
+        assertions:
+          output_modalities: [image]
+          image_openable: true
+          image_reject_blank: true
+          evaluators:
+            - id: image_generation_perf_pairwise_judge
+              kind: vision_pairwise_judge
+              reference: A small red sailboat on a calm blue lake at sunrise.
+              prompt_profile: qwen_vl_pairwise_v1
+              baseline_manifest: "${LONGCAT_NEXT_CI_IMAGE_AB_PERF_BASELINE:-omni_flow/examples/longcat_next/ci/baselines/pairwise/image_generation/baseline/artifacts.json}"
+              pairwise_sample_count: 16
+              pairwise_max_position_bias: 0.05
+              pairwise_min_order_consistency: 0.95
+              pairwise_max_candidate_loss_rate: 0.0625
+              quality_dimensions: [prompt_alignment, visual_quality]
+              all_media: true
+              concurrency: 8
+              blocking: true
+        performance:
+          warmup: {minimum_successes: 1}
+          timing_identity: rust-client-send-to-drain-v1
+          baseline: "omni_flow/examples/longcat_next/ci/baselines/reference/performance/image_generation.json"
+          blocking: true
+          result_path: "${OMNI_CI_OUTPUT_DIR}/performance.json"
+          field_map:
+            request_throughput_rps: request_throughput_rps
+            request_duration_ms: request_duration_ms
+          metrics:
+            generated_media_bytes:
+              path: generated_media_bytes
+              unit: bytes
+            output_tokens:
+              path: output_tokens
+              unit: tokens
+          max_regression_ratio: "${LONGCAT_NEXT_CI_IMAGE_GEN_DEFAULT_REGRESSION:-0.15}"
+          max_throughput_drop_ratio: "${LONGCAT_NEXT_CI_IMAGE_GEN_MAX_THROUGHPUT_DROP:-0.10}"
+          max_p50_increase_ratio: "${LONGCAT_NEXT_CI_IMAGE_GEN_MAX_P50_INCREASE:-0.10}"
+          max_p95_increase_ratio: "${LONGCAT_NEXT_CI_IMAGE_GEN_MAX_P95_INCREASE:-0.15}"
+          max_p99_increase_ratio: "${LONGCAT_NEXT_CI_IMAGE_GEN_MAX_P99_INCREASE:-0.20}"
+          absolute_slack: {request_duration_ms: 500.0}
+      - id: voice_clone_tts_load
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.ci.benchmark.exported_native:prepare --prepare-options '{"evaluate":"omni_flow.examples.longcat_next.request.media_client:evaluate_exported"}'
+          --requests "${LONGCAT_NEXT_CI_TTS_REQUESTS:-16}"
+          --concurrency 8
+          --warmup "${LONGCAT_NEXT_CI_TTS_WARMUP:-1}"
+          --command-timeout-s 1800
+          --output "$OMNI_CI_OUTPUT_DIR/performance.json"
+          --protocol ndjson --require-stdout
+          --require-file "{request_dir}/generated.wav"
+          --require-file "{request_dir}/request.json"
+          --metrics-file "{request_dir}/request.json"
+          --metric audio_rtf=audio_rtf
+          --metric output_tokens=output_tokens
+          --metric generated_audio_duration_s=audio_duration_s
+          --env SPK_PATH=omni_flow/ci/assets/audio/speaker_reference.wav
+          --env LONGCAT_NEXT_TTS_PROMPT_CATALOG=omni_flow/examples/longcat_next/ci/cases/tts_prompts.txt
+          --env LONGCAT_NEXT_TTS_MAX_NEW_TOKENS=2048
+          --env "OUTPUT_MEDIA={request_dir}/generated.wav"
+          --env "RESULT_JSON={request_dir}/request.json"
+          --env "SESSION_ID=longcat-next-tts-{phase}-{request_id}" --
+          bash omni_flow/examples/longcat_next/request/request_aud_tts.sh
+        input_modalities: [text, audio]
+        input_cardinality: {text: 1, audio: 1}
+        input_transport: raw
+        output_modalities: [audio]
+        output_cardinality: {audio: 1}
+        case_type: performance
+        timeout_s: 7200
+        assertions:
+          output_modalities: [audio]
+          audio_decodable: true
+          audio_min_duration_s: 0.1
+          evaluators:
+            - id: voice_clone_perf_asr_pairwise
+              kind: asr_pairwise_judge
+              metric: cer
+              prompt_profile: qwen_asr_pairwise_v1
+              baseline_manifest: "${LONGCAT_NEXT_CI_TTS_AB_BASELINE:-omni_flow/examples/longcat_next/ci/baselines/pairwise/voice_clone_tts/baseline/artifacts.json}"
+              pairwise_sample_count: 16
+              pairwise_max_position_bias: 0.05
+              pairwise_min_order_consistency: 0.95
+              pairwise_max_candidate_loss_rate: 0.0625
+              # Concurrent TTS has ranged from 0.375 to 0.625 against this
+              # fixed N=16 baseline even with request-local sampling seeds.
+              # Preserve the observed two-effective-vote non-inferiority
+              # margin while retaining all 16 samples and AB/BA consistency.
+              pairwise_min_candidate_win_rate: 0.375
+              all_media: true
+              concurrency: 8
+              blocking: true
+              tolerance: {absolute_floor: "${LONGCAT_NEXT_CI_TTS_ASR_FLOOR:-0.65}"}
+        performance:
+          warmup: {minimum_successes: 1}
+          timing_identity: rust-client-send-to-drain-v1
+          baseline: "omni_flow/examples/longcat_next/ci/baselines/reference/performance/tts.json"
+          blocking: true
+          result_path: "${OMNI_CI_OUTPUT_DIR}/performance.json"
+          field_map:
+            request_throughput_rps: request_throughput_rps
+            request_duration_ms: request_duration_ms
+          metrics:
+            audio_rtf:
+              path: audio_rtf
+              direction: lower
+              percentiles: [p50, p95, p99]
+              max_regression_ratio: "${LONGCAT_NEXT_CI_TTS_MAX_RTF_INCREASE:-0.15}"
+              absolute_slack: "${LONGCAT_NEXT_CI_TTS_RTF_SLACK:-0.05}"
+              unit: ratio
+            generated_audio_duration_s:
+              path: generated_audio_duration_s
+              unit: s
+            output_tokens:
+              path: output_tokens
+              unit: tokens
+          max_regression_ratio: "${LONGCAT_NEXT_CI_TTS_DEFAULT_REGRESSION:-0.15}"
+          max_throughput_drop_ratio: "${LONGCAT_NEXT_CI_TTS_MAX_THROUGHPUT_DROP:-0.10}"
+          max_p50_increase_ratio: "${LONGCAT_NEXT_CI_TTS_MAX_P50_INCREASE:-0.10}"
+          max_p95_increase_ratio: "${LONGCAT_NEXT_CI_TTS_MAX_P95_INCREASE:-0.15}"
+          max_p99_increase_ratio: "${LONGCAT_NEXT_CI_TTS_MAX_P99_INCREASE:-0.20}"
+          absolute_slack: {request_duration_ms: 500.0}

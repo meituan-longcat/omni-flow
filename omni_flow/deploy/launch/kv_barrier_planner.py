@@ -20,9 +20,35 @@ actor 内通过 ``omni_flow.compute_flow.utils.kv_pool_barrier.wait()`` 在评�
 
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
+from omni_flow.compute_flow.defaults import (
+    ENV_KV_BARRIERS,
+    ENV_KV_CAPACITY_GROUPS,
+    ENV_KV_SYNC_EXPECTED_AUTO,
+)
 
-ENV_KV_BARRIERS = "OMNI_FLOW_KV_BARRIERS"
-ENV_KV_SYNC_EXPECTED_AUTO = "OMNI_FLOW_KV_SYNC_EXPECTED_AUTO"
+
+def has_sglang_kv_config(role_config: Dict[str, Any], role_class: str = "") -> bool:
+    """Recognize KV owners in both direct LLM and diffusion backbone config."""
+    # The SGLang ServerArgs default can supply mem_fraction_static, so the
+    # launch planner must not require an explicit value in YAML.
+    sglang_keys = {
+        "mem_fraction_static", "request_cache_config", "page_size",
+        "chunked_prefill_size", "enable_omni_kv_cache", "kv_pool_token_share",
+    }
+    direct = any(
+        isinstance(role_config.get(key), dict)
+        and bool(sglang_keys.intersection(role_config[key]))
+        for key in ("backend_params", "llm_backbone_params")
+    )
+    backend = role_config.get("backend_params") or {}
+    aligner = (backend.get("forced_aligner") or {}) if isinstance(backend, dict) else {}
+    sglang_role = "sglang" in role_class.lower()
+    return direct or sglang_role or (
+        isinstance(aligner, dict)
+        and aligner.get("enabled") is True
+        and isinstance(aligner.get("sglang_params"), dict)
+        and bool(aligner["sglang_params"])
+    )
 
 
 @dataclass(frozen=True)
@@ -77,6 +103,11 @@ def iter_flagged_bundle_members(
                         devs = bundle_local_devices.get((gname, bidx))
                         if devs is None:
                             continue
+                    elif (
+                        replica_idx < len(local_ids_per_replica)
+                        and bundle_pos < len(local_ids_per_replica[replica_idx])
+                    ):
+                        devs = local_ids_per_replica[replica_idx][bundle_pos]
                     else:
                         devs = list(range(acc_per_node))
                     # incr_per_device：该 role 在本 bundle 上会跑几个 sglang TP rank
@@ -118,10 +149,38 @@ class RoleBarrierAssignment:
     role: str
     replica_idx: int
     barriers: List[Tuple[str, int]] = field(default_factory=list)  # (full_name, expected)
+    capacity_groups: List[Tuple[str, int]] = field(default_factory=list)
 
     def env_value(self) -> str:
         """编码为 OMNI_FLOW_KV_BARRIERS 环境变量值。"""
         return ";".join(f"{name}:{exp}" for name, exp in self.barriers)
+
+    def capacity_env_value(self) -> str:
+        return ";".join(f"{name}:{exp}" for name, exp in self.capacity_groups)
+
+
+def plan_kv_capacity_groups(
+    groups: List[Dict[str, Any]], kv_role_flags: Dict[str, bool], epoch: str,
+) -> Dict[Tuple[str, str, int], RoleBarrierAssignment]:
+    """Plan a capacity quorum only for KV-owning roles sharing one device."""
+    by_device: Dict[BarrierKey, List[FlaggedBundleMember]] = {}
+    for member in iter_flagged_bundle_members(groups, kv_role_flags):
+        for device in member.devs:
+            by_device.setdefault(
+                BarrierKey(member.group, member.bundle, device), []
+            ).append(member)
+    assignments: Dict[Tuple[str, str, int], RoleBarrierAssignment] = {}
+    for key, members in by_device.items():
+        if len(members) < 2:
+            continue
+        name = key.name(epoch).replace("kv_barrier", "kv_capacity")
+        for member in members:
+            identity = (member.group, member.role, member.replica_idx)
+            assignment = assignments.setdefault(
+                identity, RoleBarrierAssignment(member.role, member.replica_idx)
+            )
+            assignment.capacity_groups.append((name, len(members)))
+    return assignments
 
 
 def plan_kv_barriers(
@@ -158,9 +217,7 @@ def plan_kv_barriers(
     ):
         for dev in m.devs:
             key = BarrierKey(m.group, m.bundle, dev)
-            members_by_key.setdefault(key, []).append(
-                (m.role, m.replica_idx, m.incr_per_device)
-            )
+            members_by_key.setdefault(key, []).append((m.role, m.replica_idx, 1))
 
     # 2. 仅保留 ≥2 个成员的 device，作为真正的 barrier
     real_barriers: Dict[BarrierKey, List[Tuple[str, int, int]]] = {
@@ -293,6 +350,10 @@ def plan_kv_sync_expected_by_role(
         resource_by_member: List[Tuple[FlaggedBundleMember, str]] = []
         for member in group_members:
             resources = tuple(role_kv_pool_resources.get(member.role, ()))
+            if not resources and member.role in role_kv_pool_resources:
+                # A private-KV engine or a memory-only participant joins the
+                # weight-load barrier, but never negotiates a shared GP pool.
+                continue
             if not resources:
                 # Backward compatibility for graphs produced by an older
                 # flag extractor: marked SGLang roles historically implied

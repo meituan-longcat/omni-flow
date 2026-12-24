@@ -25,10 +25,10 @@ from omni_flow.examples.qwen3_tts.request import normalize_qwen3_tts_request
 from omni_flow.examples.qwen3_tts.role_impl.sampling import (
     derive_qwen3_tts_sampling_seeds,
 )
-from omni_flow.compute_flow.utils.gen_page_ids import (
-    HISTORY_INPUT_EMBS_KEY,
-    HISTORY_INPUT_HASH_IDS_KEY,
-    HISTORY_INPUT_IDS_KEY,
+from omni_flow.data_flow.client.sequence.identity import (
+    SEQUENCE_INPUT_EMBS_KEY,
+    SEQUENCE_INPUT_HASH_IDS_KEY,
+    SEQUENCE_INPUT_IDS_KEY,
 )
 
 register_qwen3_tts_hf_config()
@@ -48,6 +48,17 @@ class Qwen3TTSTalker(MultimodalEmbeddingOverlayMixin, _BaseQwen3TTSTalker):
     """Add sparse prompt preparation and native model.sample hooks."""
 
     multimodal_pad_token_ids = (TTS_CONDITION_TOKEN_ID,)
+
+    def get_input_token_domain(self):
+        from omni_flow.compute_flow.llm.input_tokens import InputTokenDomain
+        vocab = int(self.config.vocab_size)
+        width = vocab + 1
+        end = (int(self.config.text_vocab_size) + 1) * width
+        if end > TTS_CONDITION_TOKEN_ID:
+            raise ValueError("packed text/codec IDs overlap the conditioning marker")
+        return InputTokenDomain(((0, vocab), (width, end),
+                                 (TTS_CONDITION_TOKEN_ID, TTS_CONDITION_TOKEN_ID + 1)))
+
     _tts_wrapper: Any = None
     _codec_repetition_state_attr = "_omni_qwen3_tts_seen_codec_tokens"
     _default_codec_repetition_penalty = 1.05
@@ -57,7 +68,10 @@ class Qwen3TTSTalker(MultimodalEmbeddingOverlayMixin, _BaseQwen3TTSTalker):
     def _normalize_predictor_graph_batch_sizes(
         server_args: object, *, max_batch_size: int
     ) -> tuple[int, ...]:
-        raw = getattr(server_args, "cuda_graph_bs", None)
+        from omni_flow.compute_flow.llm.backends.sglang.initialization import decode_graph_batch_sizes
+        raw = decode_graph_batch_sizes(server_args)
+        if raw == ():
+            return ()
         if raw is None:
             raw = (1, 2, 4, *range(8, max_batch_size + 1, 4))
         sizes = sorted(
@@ -73,8 +87,8 @@ class Qwen3TTSTalker(MultimodalEmbeddingOverlayMixin, _BaseQwen3TTSTalker):
         from omni_flow.examples.qwen3_tts.compat import load_qwen3_tts_processor
 
         from qwen_tts import Qwen3TTSModel
-        from sglang.srt.server_args import get_global_server_args
-        checkpoint = get_global_server_args().model_path
+        from sglang.srt.runtime_context import get_model
+        checkpoint = get_model().model_path
         defaults_path = os.path.join(checkpoint, "generation_config.json")
         generate_defaults = {}
         if os.path.exists(defaults_path):
@@ -93,10 +107,10 @@ class Qwen3TTSTalker(MultimodalEmbeddingOverlayMixin, _BaseQwen3TTSTalker):
         """Load reference-audio tokenizer only for Base voice cloning."""
         if self.speech_tokenizer is not None:
             return
-        from sglang.srt.server_args import get_global_server_args
+        from sglang.srt.runtime_context import get_model
         from qwen_tts import Qwen3TTSTokenizer
 
-        checkpoint = get_global_server_args().model_path
+        checkpoint = get_model().model_path
         device = str(next(self.parameters()).device)
         dtype = next(self.parameters()).dtype
         self.load_speech_tokenizer(
@@ -111,6 +125,10 @@ class Qwen3TTSTalker(MultimodalEmbeddingOverlayMixin, _BaseQwen3TTSTalker):
         self, *, text_id: int | None = None, codec_id: int | None = None
     ) -> int:
         """Encode a reversible text/codec pair into one positive int32 ID."""
+        if text_id is not None and not 0 <= int(text_id) < int(self.config.text_vocab_size):
+            raise ValueError("text token outside text embedding vocabulary")
+        if codec_id is not None and not 0 <= int(codec_id) < int(self.config.vocab_size):
+            raise ValueError("codec token outside codec embedding vocabulary")
         if text_id is None:
             if codec_id is None:
                 raise ValueError("Qwen3-TTS prompt token has no component")
@@ -466,45 +484,20 @@ class Qwen3TTSTalker(MultimodalEmbeddingOverlayMixin, _BaseQwen3TTSTalker):
         )
         return codec_embeds + text_embeds
 
-    def embedding_lookup(self, input_ids_list, device, kwargs):
-        requests = list(kwargs.get("requests") or [])
-        if len(requests) != len(input_ids_list):
-            raise ValueError("Qwen3-TTS embedding metadata does not match batch")
-        wrapper = self._ensure_tts_wrapper()
-        outputs = []
-        for index, raw in enumerate(requests):
-            request = normalize_qwen3_tts_request(
-                raw,
-                default_voice=str(
-                    kwargs.get("default_qwen_voice", "Vivian")
-                ),
+    def prepare_prefill_graph_body_inputs(
+        self,
+        input_ids: torch.Tensor,
+        positions: torch.Tensor,
+        forward_batch: Any,
+    ) -> dict[str, Any]:
+        del positions
+        return {
+            "input_embeds": self.resolve_prefill_embeddings(
+                input_ids,
+                forward_batch,
+                native_embed_fn=self._native_prompt_embeddings,
             )
-            state = build_qwen3_tts_state(request)
-            prompt_ids, special_positions, conditioning_rows = (
-                self._prepare_sparse_prompt(state, wrapper)
-            )
-            conditioning = torch.zeros(
-                len(prompt_ids),
-                int(self.config.hidden_size),
-                device=self.device,
-                dtype=self.dtype,
-            )
-            if special_positions:
-                positions = torch.tensor(
-                    special_positions,
-                    dtype=torch.long,
-                    device=self.device,
-                )
-                conditioning.index_copy_(
-                    0,
-                    positions,
-                    torch.stack(conditioning_rows, dim=0).to(
-                        device=self.device, dtype=self.dtype
-                    ),
-                )
-            input_ids_list[index][:] = prompt_ids
-            outputs.append(conditioning.to(device=device))
-        return outputs
+        }
 
     def forward(
         self,
@@ -515,14 +508,11 @@ class Qwen3TTSTalker(MultimodalEmbeddingOverlayMixin, _BaseQwen3TTSTalker):
         input_embeds_are_projected: bool = False,
     ):
         forward_mode = forward_batch.forward_mode
-        cache_inputs = getattr(forward_batch, "request_cache_input", {}) or {}
         if forward_mode.is_extend():
-            native = self._native_prompt_embeddings(input_ids)
-            cached = cache_inputs.get(HISTORY_INPUT_EMBS_KEY)
-            input_embeds = (
-                native
-                if cached is None
-                else self.merge_request_cache_embeddings(native, forward_batch)
+            input_embeds = self.resolve_prefill_embeddings(
+                input_ids,
+                forward_batch,
+                native_embed_fn=self._native_prompt_embeddings,
             )
         elif forward_mode.is_decode():
             input_embeds = resolve_decode_feedback_embeddings(
@@ -555,9 +545,10 @@ class Qwen3TTSTalker(MultimodalEmbeddingOverlayMixin, _BaseQwen3TTSTalker):
     def capture_one_decode(self, forward_batch, model_runner) -> None:
         """Initialize fixed-shape RequestCache inputs before graph capture."""
         del model_runner
+        self.warmup_predictor_cuda_graphs()
         buffers = forward_batch.request_cache_input
-        buffers[HISTORY_INPUT_IDS_KEY].zero_()
-        buffers[HISTORY_INPUT_EMBS_KEY].zero_()
+        buffers[SEQUENCE_INPUT_IDS_KEY].zero_()
+        buffers[SEQUENCE_INPUT_EMBS_KEY].zero_()
         steps = getattr(self, "_request_cache_generation_steps", None)
         if steps is None:
             steps = {}
@@ -580,17 +571,55 @@ class Qwen3TTSTalker(MultimodalEmbeddingOverlayMixin, _BaseQwen3TTSTalker):
         vocab_size: int,
         device: torch.device,
     ) -> torch.Tensor:
-        """Return request-local semantic codec history on the sampling device."""
-        seen = getattr(req, self._codec_repetition_state_attr, None)
+        """Preserve history across scheduler request wrapper reconstruction."""
+        states = getattr(self, "_codec_repetition_states", None)
+        if states is None:
+            states = {}
+            self._codec_repetition_states = states
+        key = self._codec_repetition_request_key(req)
+        if key in getattr(self, "_codec_repetition_finalized_keys", {}):
+            return torch.zeros(vocab_size, dtype=torch.bool, device=device)
+        seen = states.get(key)
         if (
             seen is None
             or seen.shape != (vocab_size,)
             or seen.dtype != torch.bool
-            or seen.device != device
         ):
             seen = torch.zeros(vocab_size, dtype=torch.bool, device=device)
-            setattr(req, self._codec_repetition_state_attr, seen)
+        elif seen.device != device:
+            seen = seen.to(device=device)
+        states[key] = seen
         return seen
+
+    @staticmethod
+    def _codec_repetition_request_key(req: Any) -> tuple[str, str]:
+        raw = getattr(req, "input_extra_infos", {}) or {}
+        if isinstance(raw, str):
+            raw = json.loads(raw)
+        omni = raw.get("omni_flow", {}) if isinstance(raw, dict) else {}
+        return (
+            str(getattr(req, "rid", id(req))),
+            str(omni.get("session_id", "")),
+        )
+
+    def _start_codec_repetition_state(self, req: Any) -> None:
+        """Reset a stable session/request key at its prefill boundary."""
+        key = self._codec_repetition_request_key(req)
+        getattr(self, "_codec_repetition_states", {}).pop(key, None)
+        getattr(self, "_codec_repetition_finalized_keys", {}).pop(key, None)
+
+    def _finalize_codec_repetition_state(self, req: Any) -> None:
+        """Drop device history and reject post-terminal overlap updates."""
+        key = self._codec_repetition_request_key(req)
+        getattr(self, "_codec_repetition_states", {}).pop(key, None)
+        finalized = getattr(self, "_codec_repetition_finalized_keys", None)
+        if finalized is None:
+            finalized = {}
+            self._codec_repetition_finalized_keys = finalized
+        finalized[key] = None
+        # Bound the late-write guard in long-lived serving actors.
+        while len(finalized) > 4096:
+            finalized.pop(next(iter(finalized)))
 
     def _codec_repetition_penalties(
         self, reqs: list[Any]
@@ -690,6 +719,10 @@ class Qwen3TTSTalker(MultimodalEmbeddingOverlayMixin, _BaseQwen3TTSTalker):
                     f"vocabulary: [{minimum}, {maximum}] vs {vocab_size}"
                 )
         for index, req in enumerate(reqs):
+            if self._codec_repetition_request_key(req) in getattr(
+                self, "_codec_repetition_finalized_keys", {}
+            ):
+                continue
             seen = self._codec_seen_tokens(
                 req,
                 vocab_size=vocab_size,
@@ -729,6 +762,9 @@ class Qwen3TTSTalker(MultimodalEmbeddingOverlayMixin, _BaseQwen3TTSTalker):
         )
         semantic_logits = logits_output.next_token_logits
         reqs = list(forward_batch.reqs)
+        if not forward_batch.forward_mode.is_decode():
+            for req in reqs:
+                self._start_codec_repetition_state(req)
         self._apply_codec_repetition_penalty(semantic_logits, reqs)
         self._suppress_reserved_codec_tokens(semantic_logits)
         sampled = sample_func(logits_output, forward_batch)
@@ -772,12 +808,22 @@ class Qwen3TTSTalker(MultimodalEmbeddingOverlayMixin, _BaseQwen3TTSTalker):
             [row[1] for row in feedback_rows],
         )
         eos = sampled == int(self.config.codec_eos_token_id)
+        for is_eos, req, step in zip(
+            eos.reshape(-1).detach().cpu().tolist(), reqs, generation_steps, strict=True
+        ):
+            max_new_tokens = getattr(
+                getattr(req, "sampling_params", None), "max_new_tokens", None
+            )
+            if is_eos or (
+                max_new_tokens is not None and int(step) + 1 >= int(max_new_tokens)
+            ):
+                self._finalize_codec_repetition_state(req)
         codes = mask_finished_audio_codes(codes, eos)
         return sampled, {
-            HISTORY_INPUT_IDS_KEY: sampled.reshape(-1, 1).to(torch.int32),
-            HISTORY_INPUT_HASH_IDS_KEY: feedback_hash_ids,
+            SEQUENCE_INPUT_IDS_KEY: sampled.reshape(-1, 1).to(torch.int32),
+            SEQUENCE_INPUT_HASH_IDS_KEY: feedback_hash_ids,
             "audio_codes": codes,
-            HISTORY_INPUT_EMBS_KEY: feedback,
+            SEQUENCE_INPUT_EMBS_KEY: feedback,
         }
 
 

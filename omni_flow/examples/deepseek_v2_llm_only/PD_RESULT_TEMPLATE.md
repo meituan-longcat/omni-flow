@@ -16,7 +16,7 @@ JSON/log artifacts.
 | decode host / replicas × TP / NIC / GID | `33.29.16.119` / TODO / `mlx5_1` / `11` |
 | Ray address | `10.245.0.216:6380` |
 | Redis address | `10.245.0.216:17379` |
-| model | `/path/to/DeepSeek-V2-Lite` |
+| model | `/mnt/hdfs/zw04mlnn01/checkpoint/llm_platform/model/DeepSeek-V2-Lite` |
 | strict metadata | `true` on prefill and decode |
 | watermark offload | TODO |
 | request count / concurrency | TODO / TODO |

@@ -1,0 +1,206 @@
+{
+  "baseline_key": "qwen3_asr--gpu--local--performance--mixed_batch--selected_suites--asr_perf--asr_quality",
+  "dimensions": {
+    "batch_parallel_runs": 3,
+    "batch_scope": [
+      "selected_suites",
+      "asr_perf",
+      "asr_quality"
+    ],
+    "batch_suites": [
+      "asr_perf",
+      "asr_quality"
+    ],
+    "batch_workload": [
+      {
+        "declared_samples": 16,
+        "iteration": 1,
+        "run": "concurrent_audio",
+        "suite": "asr_perf"
+      },
+      {
+        "declared_samples": 16,
+        "iteration": 1,
+        "run": "fleurs_en_zh",
+        "suite": "asr_quality"
+      },
+      {
+        "declared_samples": 16,
+        "iteration": 1,
+        "run": "librispeech_test_clean",
+        "suite": "asr_quality"
+      }
+    ],
+    "datasets": {
+      "fleurs_en_zh": {
+        "checksum": null,
+        "content_files": {
+          "data/cmn_hans_cn/audio/test.tar.gz": "sha256:09d19ad18f5d7e91076880807e866cd16abd924c7052b55f71cdae91714fc166",
+          "data/cmn_hans_cn/test.tsv": "sha256:5734461648f816181d7dab5fc79204b18c4b9bc2cd5138225b25c72d18385d21",
+          "data/en_us/audio/test.tar.gz": "sha256:d9c2e37b41aacd41bc283554a0a82b5476b36887049774ecb2819dcaaa55a356",
+          "data/en_us/test.tsv": "sha256:74c046239374deeb60fa63f258f907388093a32bcaa3140965f70ef05c79f7ca"
+        },
+        "limit": 16,
+        "receipt": null,
+        "revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/benchmark/FLEURS-en-zh"
+      },
+      "librispeech_asr": {
+        "checksum": null,
+        "content_files": {
+          "clean/test/0000.parquet": "sha256:7113aa4c3cf963fb54697145719a7725f984c8836d1c494a554cbb9f1a017df0"
+        },
+        "limit": 16,
+        "receipt": null,
+        "revision": "71cacbfb7e2354c4226d01e70d77d5fca3d04ba1",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/benchmark/LibriSpeech-ASR"
+      }
+    },
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 1,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "qwen3_asr",
+    "model_revision": "7278e1e70fe206f11671096ffdd38061171dd6e5",
+    "platform": "gpu",
+    "run_ids": [
+      "all_benchmarks"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "mixed_batch",
+    "topology": "local",
+    "variant": "local",
+    "workload_profile": "release"
+  },
+  "git_sha": "d1afed87c1dd23dfe1e8b46ea7bce5e92c9747f6",
+  "kind": "performance",
+  "metadata": {
+    "authorization": "如果缺失基线的，按照当前环境执行结果补齐基线",
+    "git_sha_role": "import revision; source execution revision is unverified unless explicitly recorded",
+    "independent_regression_validated": false,
+    "initialization": "user_authorized_current_environment_missing_baseline",
+    "legacy_key": "qwen3_asr--gpu--local--performance--mixed_batch--all_benchmarks",
+    "protected_master_eligible": false,
+    "source_files": {
+      "aggregate": {
+        "path": "artifacts/ci/env-audit-20260910-ours-release-r2/models/qwen3_asr/qwen3_asr-local-827807f558/env-audit-20260910-ours-release-r2.qwen3_asr-local-827807f558/aggregate/mixed_batch/local.json",
+        "sha256": "21115834ac263f14bba2c38774eb9ce44c48e38d9ed75b087391dfabda23003e"
+      },
+      "plan": {
+        "path": "artifacts/ci/env-audit-20260910-ours-release-r2/models/qwen3_asr/qwen3_asr-local-827807f558/env-audit-20260910-ours-release-r2.qwen3_asr-local-827807f558/plan.json",
+        "sha256": "5c6edbd3ada48820bbdd249f195d470a57f3e529b54789b2f3e8f87ae2a4d467"
+      },
+      "schedule": {
+        "path": "artifacts/ci/env-audit-20260910-ours-release-r2/models/qwen3_asr/qwen3_asr-local-827807f558/env-audit-20260910-ours-release-r2.qwen3_asr-local-827807f558/execution/schedule.json",
+        "sha256": "a0e54ff6cf8ab0b81ec0abf96feccadfca3df56ee8e83ff460c1edbd0b1c9d63"
+      },
+      "summary": {
+        "path": "artifacts/ci/env-audit-20260910-ours-release-r2/models/qwen3_asr/qwen3_asr-local-827807f558/env-audit-20260910-ours-release-r2.qwen3_asr-local-827807f558/summary.json",
+        "sha256": "4f87569012b21913767fbf26b17d6a7c62d3d73495145cd88d731054045dd0cd"
+      }
+    },
+    "source_git_sha": null,
+    "source_run_id": "env-audit-20260910-ours-release-r2.qwen3_asr-local-827807f558"
+  },
+  "metric_policies": {
+    "mixed_batch_duration_ms": {
+      "direction": "lower",
+      "required": true,
+      "statistic": "p50"
+    },
+    "mixed_batch_output_throughput_tokens_s": {
+      "direction": "higher",
+      "required": false,
+      "statistic": "value"
+    },
+    "mixed_batch_throughput_requests_s": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "p50"
+    },
+    "success_rate": {
+      "direction": "neutral",
+      "minimum": 1.0,
+      "required": true,
+      "statistic": "value"
+    }
+  },
+  "metrics": {
+    "mixed_batch_duration_ms": {
+      "count": 1,
+      "max": 22202.085733413696,
+      "mean": 22202.085733413696,
+      "min": 22202.085733413696,
+      "p50": 22202.085733413696,
+      "p95": 22202.085733413696,
+      "p99": 22202.085733413696,
+      "value": 22202.085733413696
+    },
+    "mixed_batch_output_throughput_tokens_s": {
+      "count": 1,
+      "max": 57.0667105430185,
+      "mean": 57.0667105430185,
+      "min": 57.0667105430185,
+      "p50": 57.0667105430185,
+      "p95": 57.0667105430185,
+      "p99": 57.0667105430185,
+      "value": 57.0667105430185
+    },
+    "mixed_batch_output_token_requests": {
+      "count": 1,
+      "max": 48.0,
+      "mean": 48.0,
+      "min": 48.0,
+      "p50": 48.0,
+      "p95": 48.0,
+      "p99": 48.0,
+      "value": 48.0
+    },
+    "mixed_batch_output_tokens": {
+      "count": 1,
+      "max": 1267.0,
+      "mean": 1267.0,
+      "min": 1267.0,
+      "p50": 1267.0,
+      "p95": 1267.0,
+      "p99": 1267.0,
+      "value": 1267.0
+    },
+    "mixed_batch_throughput_requests_s": {
+      "count": 1,
+      "max": 2.161959041882311,
+      "mean": 2.161959041882311,
+      "min": 2.161959041882311,
+      "p50": 2.161959041882311,
+      "p95": 2.161959041882311,
+      "p99": 2.161959041882311,
+      "value": 2.161959041882311
+    },
+    "success_rate": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    }
+  },
+  "schema_version": "2.0"
+}

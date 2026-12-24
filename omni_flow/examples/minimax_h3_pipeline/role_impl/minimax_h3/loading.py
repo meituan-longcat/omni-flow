@@ -141,9 +141,12 @@ def load_native_h3_transformer(
         tp_context = TensorParallelContext()
     if not isinstance(tp_context, TensorParallelContext):
         raise H3NativeLoadError("tp_context must be TensorParallelContext")
-    if target.type == "cuda":
-        torch.cuda.set_device(target)
-        torch.cuda.reset_peak_memory_stats(target)
+    from omni_flow.compute_flow.utils.device import DeviceAdapter
+
+    device_adapter = DeviceAdapter(target)
+    if device_adapter.is_accelerator:
+        device_adapter.activate()
+        device_adapter.reset_peak_memory_stats()
 
     with torch.device("meta"):
         model = MiniMaxH3NativeTransformer(
@@ -218,8 +221,8 @@ def load_native_h3_transformer(
     )
     model.requires_grad_(False)
     model.eval()
-    if target.type == "cuda":
-        torch.cuda.synchronize(target)
+    if device_adapter.is_accelerator:
+        device_adapter.synchronize()
     elapsed = time.perf_counter() - started
     stats = H3NativeLoadStats(
         str(path),
@@ -228,8 +231,8 @@ def load_native_h3_transformer(
         len(loaded),
         logical_bytes,
         elapsed,
-        (torch.cuda.max_memory_allocated(target) if target.type == "cuda" else None),
-        (torch.cuda.max_memory_reserved(target) if target.type == "cuda" else None),
+        (device_adapter.max_memory_allocated() if device_adapter.is_accelerator else None),
+        (device_adapter.max_memory_reserved() if device_adapter.is_accelerator else None),
     )
     return model, stats
 
@@ -263,6 +266,7 @@ def load_managed_h3_transformer(
         import torch
         from safetensors import safe_open
         from omni_flow.compute_flow.utils.modeling import load_model
+        from omni_flow.compute_flow.utils.modeling.backend import ModelParallelBinding
         from omni_flow.compute_flow.utils.modeling.parallel import (
             TensorParallelContext,
         )
@@ -272,7 +276,7 @@ def load_managed_h3_transformer(
             "managed H3 loading requires torch+safetensors+OmniFlow"
         ) from exc
     from .native import MiniMaxH3NativeTransformer
-    from omni_flow.compute_flow.diffusion_v2.config import QuantizationConfig
+    from omni_flow.compute_flow.diffusion.config import QuantizationConfig
 
     quantization = QuantizationConfig.from_mapping(quantization_config or {})
 
@@ -413,8 +417,9 @@ def load_managed_h3_transformer(
         model._omni_flow_quantization_report = configure_h3_quantization(
             model, quantization
         )
-        if target.type == "cuda":
-            torch.cuda.synchronize(target)
+        from omni_flow.compute_flow.utils.device import DeviceAdapter
+
+        DeviceAdapter(target).synchronize()
 
     quant_identity = (
         "none"
@@ -429,6 +434,7 @@ def load_managed_h3_transformer(
 
     return load_model(
         build_model=build_model,
+        parallel_binding=ModelParallelBinding(tensor=tp_context),
         load_weights=load_weights,
         weight_root=f"{path}::minimax_h3_native_v1::quant_{quant_identity}",
         target_device=target,

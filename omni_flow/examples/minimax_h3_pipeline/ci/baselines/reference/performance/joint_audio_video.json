@@ -1,0 +1,546 @@
+{
+  "artifacts_dir": "artifacts/ci/diffusion-v2-capture-20260825-c4-baseline2/models/minimax_h3_pipeline/minimax_h3_pipeline-3aff9ebfed/diffusion-v2-capture-20260825-c4-baseline2.minimax_h3_pipeline-3aff9ebfed/cases/minimax_h3_pipeline/tp2_local/perf/joint_av_perf/t2va_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787665320021510048-605759",
+  "attempt_throughput_rps": 0.024655302660465717,
+  "audio_frames": {
+    "count": 4,
+    "max": 71680.0,
+    "mean": 71680.0,
+    "min": 71680.0,
+    "p50": 71680.0,
+    "p95": 71680.0,
+    "p99": 71680.0,
+    "total": 286720.0
+  },
+  "command": [
+    "python3",
+    "omni_flow/examples/benchmark/catalog_command.py",
+    "--prompt-catalog",
+    "omni_flow/examples/minimax_h3_pipeline/ci/cases/h3_av_prompts.txt",
+    "--reference-catalog",
+    "omni_flow/examples/minimax_h3_pipeline/ci/cases/h3_av_references.txt",
+    "--",
+    "python3",
+    "omni_flow/examples/minimax_h3_pipeline/ci_request.py",
+    "--prompt",
+    "{prompt}",
+    "--expected-transcript",
+    "{reference}",
+    "--seed",
+    "{request_id}",
+    "--steps",
+    "50",
+    "--height",
+    "256",
+    "--width",
+    "448",
+    "--duration",
+    "4",
+    "--output-video",
+    "{request_dir}/generated.mp4",
+    "--output-audio",
+    "{request_dir}/generated.wav",
+    "--report",
+    "{request_dir}/report.json"
+  ],
+  "concurrency": 4,
+  "contract_version": 1,
+  "count": 4,
+  "decode_seconds": {
+    "count": 4,
+    "max": 2.80357478,
+    "mean": 2.424210972,
+    "min": 1.300115189,
+    "p50": 2.7965769595000003,
+    "p95": 2.8025886218,
+    "p99": 2.80337754836,
+    "total": 9.696843888
+  },
+  "denoise_seconds": {
+    "count": 4,
+    "max": 40.053848791,
+    "mean": 39.7002601075,
+    "min": 38.686009985999995,
+    "p50": 40.0305908265,
+    "p95": 40.0517406154,
+    "p99": 40.05342715588,
+    "total": 158.80104043
+  },
+  "failure_count": 0,
+  "generated_media_bytes": {
+    "count": 4,
+    "max": 421860.0,
+    "mean": 267968.0,
+    "min": 170071.0,
+    "p50": 239970.5,
+    "p95": 398777.1,
+    "p99": 417243.4199999999,
+    "total": 1071872.0
+  },
+  "measured_failure_count": 0,
+  "measurement_policy": {
+    "measured_concurrency": 4,
+    "measured_request_count": 4,
+    "warmup_excluded_from_samples": true,
+    "warmup_excluded_from_wall_time": true
+  },
+  "metric_coverage": {
+    "audio_frames": {
+      "complete": true,
+      "expected_count": 4,
+      "missing_request_ids": [],
+      "observed_count": 4
+    },
+    "decode_seconds": {
+      "complete": true,
+      "expected_count": 4,
+      "missing_request_ids": [],
+      "observed_count": 4
+    },
+    "denoise_seconds": {
+      "complete": true,
+      "expected_count": 4,
+      "missing_request_ids": [],
+      "observed_count": 4
+    },
+    "generated_media_bytes": {
+      "complete": true,
+      "expected_count": 4,
+      "missing_request_ids": [],
+      "observed_count": 4
+    },
+    "mux_seconds": {
+      "complete": true,
+      "expected_count": 4,
+      "missing_request_ids": [],
+      "observed_count": 4
+    }
+  },
+  "metric_coverage_errors": [],
+  "mux_seconds": {
+    "count": 4,
+    "max": 0.488559688,
+    "mean": 0.43312778775,
+    "min": 0.368412596,
+    "p50": 0.43776943349999997,
+    "p95": 0.48204742195,
+    "p99": 0.48725723479,
+    "total": 1.732511151
+  },
+  "passed": true,
+  "protocol": "auto",
+  "request_duration_ms": {
+    "count": 4,
+    "max": 162222.63057529926,
+    "mean": 103085.88029630482,
+    "min": 43220.72376124561,
+    "p50": 103450.08342433721,
+    "p95": 156409.9204373546,
+    "p99": 161060.08854771033
+  },
+  "request_throughput_rps": 0.024655302660465717,
+  "requests": 4,
+  "results": [
+    {
+      "command": [
+        "python3",
+        "omni_flow/examples/benchmark/catalog_command.py",
+        "--prompt-catalog",
+        "omni_flow/examples/minimax_h3_pipeline/ci/cases/h3_av_prompts.txt",
+        "--reference-catalog",
+        "omni_flow/examples/minimax_h3_pipeline/ci/cases/h3_av_references.txt",
+        "--",
+        "python3",
+        "omni_flow/examples/minimax_h3_pipeline/ci_request.py",
+        "--prompt",
+        "{prompt}",
+        "--expected-transcript",
+        "{reference}",
+        "--seed",
+        "0",
+        "--steps",
+        "50",
+        "--height",
+        "256",
+        "--width",
+        "448",
+        "--duration",
+        "4",
+        "--output-video",
+        "artifacts/ci/diffusion-v2-capture-20260825-c4-baseline2/models/minimax_h3_pipeline/minimax_h3_pipeline-3aff9ebfed/diffusion-v2-capture-20260825-c4-baseline2.minimax_h3_pipeline-3aff9ebfed/cases/minimax_h3_pipeline/tp2_local/perf/joint_av_perf/t2va_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787665320021510048-605759/request-000000/generated.mp4",
+        "--output-audio",
+        "artifacts/ci/diffusion-v2-capture-20260825-c4-baseline2/models/minimax_h3_pipeline/minimax_h3_pipeline-3aff9ebfed/diffusion-v2-capture-20260825-c4-baseline2.minimax_h3_pipeline-3aff9ebfed/cases/minimax_h3_pipeline/tp2_local/perf/joint_av_perf/t2va_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787665320021510048-605759/request-000000/generated.wav",
+        "--report",
+        "artifacts/ci/diffusion-v2-capture-20260825-c4-baseline2/models/minimax_h3_pipeline/minimax_h3_pipeline-3aff9ebfed/diffusion-v2-capture-20260825-c4-baseline2.minimax_h3_pipeline-3aff9ebfed/cases/minimax_h3_pipeline/tp2_local/perf/joint_av_perf/t2va_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787665320021510048-605759/request-000000/report.json"
+      ],
+      "duration_ms": 43220.72376124561,
+      "errors": [],
+      "metrics": {
+        "audio_frames": 71680.0,
+        "decode_seconds": 2.796153527,
+        "denoise_seconds": 38.686009985999995,
+        "generated_media_bytes": 267974.0,
+        "mux_seconds": 0.430394286
+      },
+      "ok": true,
+      "phase": "measured",
+      "protocol_validation": {
+        "applicable": false,
+        "frame_count": 0,
+        "frames": [],
+        "mode": "auto",
+        "passed": true
+      },
+      "quality_expectations": [],
+      "request_dir": "artifacts/ci/diffusion-v2-capture-20260825-c4-baseline2/models/minimax_h3_pipeline/minimax_h3_pipeline-3aff9ebfed/diffusion-v2-capture-20260825-c4-baseline2.minimax_h3_pipeline-3aff9ebfed/cases/minimax_h3_pipeline/tp2_local/perf/joint_av_perf/t2va_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787665320021510048-605759/request-000000",
+      "request_id": 0,
+      "required_files": [
+        {
+          "bytes": 267974,
+          "exists": true,
+          "path": "artifacts/ci/diffusion-v2-capture-20260825-c4-baseline2/models/minimax_h3_pipeline/minimax_h3_pipeline-3aff9ebfed/diffusion-v2-capture-20260825-c4-baseline2.minimax_h3_pipeline-3aff9ebfed/cases/minimax_h3_pipeline/tp2_local/perf/joint_av_perf/t2va_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787665320021510048-605759/request-000000/generated.mp4"
+        },
+        {
+          "bytes": 143438,
+          "exists": true,
+          "path": "artifacts/ci/diffusion-v2-capture-20260825-c4-baseline2/models/minimax_h3_pipeline/minimax_h3_pipeline-3aff9ebfed/diffusion-v2-capture-20260825-c4-baseline2.minimax_h3_pipeline-3aff9ebfed/cases/minimax_h3_pipeline/tp2_local/perf/joint_av_perf/t2va_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787665320021510048-605759/request-000000/generated.wav"
+        },
+        {
+          "bytes": 6568,
+          "exists": true,
+          "path": "artifacts/ci/diffusion-v2-capture-20260825-c4-baseline2/models/minimax_h3_pipeline/minimax_h3_pipeline-3aff9ebfed/diffusion-v2-capture-20260825-c4-baseline2.minimax_h3_pipeline-3aff9ebfed/cases/minimax_h3_pipeline/tp2_local/perf/joint_av_perf/t2va_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787665320021510048-605759/request-000000/report.json"
+        }
+      ],
+      "return_code": 0,
+      "stderr_bytes": 0,
+      "stdout_bytes": 5691,
+      "timed_out": false
+    },
+    {
+      "command": [
+        "python3",
+        "omni_flow/examples/benchmark/catalog_command.py",
+        "--prompt-catalog",
+        "omni_flow/examples/minimax_h3_pipeline/ci/cases/h3_av_prompts.txt",
+        "--reference-catalog",
+        "omni_flow/examples/minimax_h3_pipeline/ci/cases/h3_av_references.txt",
+        "--",
+        "python3",
+        "omni_flow/examples/minimax_h3_pipeline/ci_request.py",
+        "--prompt",
+        "{prompt}",
+        "--expected-transcript",
+        "{reference}",
+        "--seed",
+        "1",
+        "--steps",
+        "50",
+        "--height",
+        "256",
+        "--width",
+        "448",
+        "--duration",
+        "4",
+        "--output-video",
+        "artifacts/ci/diffusion-v2-capture-20260825-c4-baseline2/models/minimax_h3_pipeline/minimax_h3_pipeline-3aff9ebfed/diffusion-v2-capture-20260825-c4-baseline2.minimax_h3_pipeline-3aff9ebfed/cases/minimax_h3_pipeline/tp2_local/perf/joint_av_perf/t2va_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787665320021510048-605759/request-000001/generated.mp4",
+        "--output-audio",
+        "artifacts/ci/diffusion-v2-capture-20260825-c4-baseline2/models/minimax_h3_pipeline/minimax_h3_pipeline-3aff9ebfed/diffusion-v2-capture-20260825-c4-baseline2.minimax_h3_pipeline-3aff9ebfed/cases/minimax_h3_pipeline/tp2_local/perf/joint_av_perf/t2va_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787665320021510048-605759/request-000001/generated.wav",
+        "--report",
+        "artifacts/ci/diffusion-v2-capture-20260825-c4-baseline2/models/minimax_h3_pipeline/minimax_h3_pipeline-3aff9ebfed/diffusion-v2-capture-20260825-c4-baseline2.minimax_h3_pipeline-3aff9ebfed/cases/minimax_h3_pipeline/tp2_local/perf/joint_av_perf/t2va_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787665320021510048-605759/request-000001/report.json"
+      ],
+      "duration_ms": 123471.22965566814,
+      "errors": [],
+      "metrics": {
+        "audio_frames": 71680.0,
+        "decode_seconds": 2.80357478,
+        "denoise_seconds": 40.039794287,
+        "generated_media_bytes": 170071.0,
+        "mux_seconds": 0.368412596
+      },
+      "ok": true,
+      "phase": "measured",
+      "protocol_validation": {
+        "applicable": false,
+        "frame_count": 0,
+        "frames": [],
+        "mode": "auto",
+        "passed": true
+      },
+      "quality_expectations": [],
+      "request_dir": "artifacts/ci/diffusion-v2-capture-20260825-c4-baseline2/models/minimax_h3_pipeline/minimax_h3_pipeline-3aff9ebfed/diffusion-v2-capture-20260825-c4-baseline2.minimax_h3_pipeline-3aff9ebfed/cases/minimax_h3_pipeline/tp2_local/perf/joint_av_perf/t2va_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787665320021510048-605759/request-000001",
+      "request_id": 1,
+      "required_files": [
+        {
+          "bytes": 170071,
+          "exists": true,
+          "path": "artifacts/ci/diffusion-v2-capture-20260825-c4-baseline2/models/minimax_h3_pipeline/minimax_h3_pipeline-3aff9ebfed/diffusion-v2-capture-20260825-c4-baseline2.minimax_h3_pipeline-3aff9ebfed/cases/minimax_h3_pipeline/tp2_local/perf/joint_av_perf/t2va_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787665320021510048-605759/request-000001/generated.mp4"
+        },
+        {
+          "bytes": 143438,
+          "exists": true,
+          "path": "artifacts/ci/diffusion-v2-capture-20260825-c4-baseline2/models/minimax_h3_pipeline/minimax_h3_pipeline-3aff9ebfed/diffusion-v2-capture-20260825-c4-baseline2.minimax_h3_pipeline-3aff9ebfed/cases/minimax_h3_pipeline/tp2_local/perf/joint_av_perf/t2va_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787665320021510048-605759/request-000001/generated.wav"
+        },
+        {
+          "bytes": 6557,
+          "exists": true,
+          "path": "artifacts/ci/diffusion-v2-capture-20260825-c4-baseline2/models/minimax_h3_pipeline/minimax_h3_pipeline-3aff9ebfed/diffusion-v2-capture-20260825-c4-baseline2.minimax_h3_pipeline-3aff9ebfed/cases/minimax_h3_pipeline/tp2_local/perf/joint_av_perf/t2va_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787665320021510048-605759/request-000001/report.json"
+        }
+      ],
+      "return_code": 0,
+      "stderr_bytes": 0,
+      "stdout_bytes": 5688,
+      "timed_out": false
+    },
+    {
+      "command": [
+        "python3",
+        "omni_flow/examples/benchmark/catalog_command.py",
+        "--prompt-catalog",
+        "omni_flow/examples/minimax_h3_pipeline/ci/cases/h3_av_prompts.txt",
+        "--reference-catalog",
+        "omni_flow/examples/minimax_h3_pipeline/ci/cases/h3_av_references.txt",
+        "--",
+        "python3",
+        "omni_flow/examples/minimax_h3_pipeline/ci_request.py",
+        "--prompt",
+        "{prompt}",
+        "--expected-transcript",
+        "{reference}",
+        "--seed",
+        "2",
+        "--steps",
+        "50",
+        "--height",
+        "256",
+        "--width",
+        "448",
+        "--duration",
+        "4",
+        "--output-video",
+        "artifacts/ci/diffusion-v2-capture-20260825-c4-baseline2/models/minimax_h3_pipeline/minimax_h3_pipeline-3aff9ebfed/diffusion-v2-capture-20260825-c4-baseline2.minimax_h3_pipeline-3aff9ebfed/cases/minimax_h3_pipeline/tp2_local/perf/joint_av_perf/t2va_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787665320021510048-605759/request-000002/generated.mp4",
+        "--output-audio",
+        "artifacts/ci/diffusion-v2-capture-20260825-c4-baseline2/models/minimax_h3_pipeline/minimax_h3_pipeline-3aff9ebfed/diffusion-v2-capture-20260825-c4-baseline2.minimax_h3_pipeline-3aff9ebfed/cases/minimax_h3_pipeline/tp2_local/perf/joint_av_perf/t2va_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787665320021510048-605759/request-000002/generated.wav",
+        "--report",
+        "artifacts/ci/diffusion-v2-capture-20260825-c4-baseline2/models/minimax_h3_pipeline/minimax_h3_pipeline-3aff9ebfed/diffusion-v2-capture-20260825-c4-baseline2.minimax_h3_pipeline-3aff9ebfed/cases/minimax_h3_pipeline/tp2_local/perf/joint_av_perf/t2va_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787665320021510048-605759/request-000002/report.json"
+      ],
+      "duration_ms": 83428.93719300628,
+      "errors": [],
+      "metrics": {
+        "audio_frames": 71680.0,
+        "decode_seconds": 2.797000392,
+        "denoise_seconds": 40.021387366000006,
+        "generated_media_bytes": 421860.0,
+        "mux_seconds": 0.488559688
+      },
+      "ok": true,
+      "phase": "measured",
+      "protocol_validation": {
+        "applicable": false,
+        "frame_count": 0,
+        "frames": [],
+        "mode": "auto",
+        "passed": true
+      },
+      "quality_expectations": [],
+      "request_dir": "artifacts/ci/diffusion-v2-capture-20260825-c4-baseline2/models/minimax_h3_pipeline/minimax_h3_pipeline-3aff9ebfed/diffusion-v2-capture-20260825-c4-baseline2.minimax_h3_pipeline-3aff9ebfed/cases/minimax_h3_pipeline/tp2_local/perf/joint_av_perf/t2va_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787665320021510048-605759/request-000002",
+      "request_id": 2,
+      "required_files": [
+        {
+          "bytes": 421860,
+          "exists": true,
+          "path": "artifacts/ci/diffusion-v2-capture-20260825-c4-baseline2/models/minimax_h3_pipeline/minimax_h3_pipeline-3aff9ebfed/diffusion-v2-capture-20260825-c4-baseline2.minimax_h3_pipeline-3aff9ebfed/cases/minimax_h3_pipeline/tp2_local/perf/joint_av_perf/t2va_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787665320021510048-605759/request-000002/generated.mp4"
+        },
+        {
+          "bytes": 143438,
+          "exists": true,
+          "path": "artifacts/ci/diffusion-v2-capture-20260825-c4-baseline2/models/minimax_h3_pipeline/minimax_h3_pipeline-3aff9ebfed/diffusion-v2-capture-20260825-c4-baseline2.minimax_h3_pipeline-3aff9ebfed/cases/minimax_h3_pipeline/tp2_local/perf/joint_av_perf/t2va_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787665320021510048-605759/request-000002/generated.wav"
+        },
+        {
+          "bytes": 6576,
+          "exists": true,
+          "path": "artifacts/ci/diffusion-v2-capture-20260825-c4-baseline2/models/minimax_h3_pipeline/minimax_h3_pipeline-3aff9ebfed/diffusion-v2-capture-20260825-c4-baseline2.minimax_h3_pipeline-3aff9ebfed/cases/minimax_h3_pipeline/tp2_local/perf/joint_av_perf/t2va_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787665320021510048-605759/request-000002/report.json"
+        }
+      ],
+      "return_code": 0,
+      "stderr_bytes": 0,
+      "stdout_bytes": 5697,
+      "timed_out": false
+    },
+    {
+      "command": [
+        "python3",
+        "omni_flow/examples/benchmark/catalog_command.py",
+        "--prompt-catalog",
+        "omni_flow/examples/minimax_h3_pipeline/ci/cases/h3_av_prompts.txt",
+        "--reference-catalog",
+        "omni_flow/examples/minimax_h3_pipeline/ci/cases/h3_av_references.txt",
+        "--",
+        "python3",
+        "omni_flow/examples/minimax_h3_pipeline/ci_request.py",
+        "--prompt",
+        "{prompt}",
+        "--expected-transcript",
+        "{reference}",
+        "--seed",
+        "3",
+        "--steps",
+        "50",
+        "--height",
+        "256",
+        "--width",
+        "448",
+        "--duration",
+        "4",
+        "--output-video",
+        "artifacts/ci/diffusion-v2-capture-20260825-c4-baseline2/models/minimax_h3_pipeline/minimax_h3_pipeline-3aff9ebfed/diffusion-v2-capture-20260825-c4-baseline2.minimax_h3_pipeline-3aff9ebfed/cases/minimax_h3_pipeline/tp2_local/perf/joint_av_perf/t2va_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787665320021510048-605759/request-000003/generated.mp4",
+        "--output-audio",
+        "artifacts/ci/diffusion-v2-capture-20260825-c4-baseline2/models/minimax_h3_pipeline/minimax_h3_pipeline-3aff9ebfed/diffusion-v2-capture-20260825-c4-baseline2.minimax_h3_pipeline-3aff9ebfed/cases/minimax_h3_pipeline/tp2_local/perf/joint_av_perf/t2va_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787665320021510048-605759/request-000003/generated.wav",
+        "--report",
+        "artifacts/ci/diffusion-v2-capture-20260825-c4-baseline2/models/minimax_h3_pipeline/minimax_h3_pipeline-3aff9ebfed/diffusion-v2-capture-20260825-c4-baseline2.minimax_h3_pipeline-3aff9ebfed/cases/minimax_h3_pipeline/tp2_local/perf/joint_av_perf/t2va_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787665320021510048-605759/request-000003/report.json"
+      ],
+      "duration_ms": 162222.63057529926,
+      "errors": [],
+      "metrics": {
+        "audio_frames": 71680.0,
+        "decode_seconds": 1.300115189,
+        "denoise_seconds": 40.053848791,
+        "generated_media_bytes": 211967.0,
+        "mux_seconds": 0.445144581
+      },
+      "ok": true,
+      "phase": "measured",
+      "protocol_validation": {
+        "applicable": false,
+        "frame_count": 0,
+        "frames": [],
+        "mode": "auto",
+        "passed": true
+      },
+      "quality_expectations": [],
+      "request_dir": "artifacts/ci/diffusion-v2-capture-20260825-c4-baseline2/models/minimax_h3_pipeline/minimax_h3_pipeline-3aff9ebfed/diffusion-v2-capture-20260825-c4-baseline2.minimax_h3_pipeline-3aff9ebfed/cases/minimax_h3_pipeline/tp2_local/perf/joint_av_perf/t2va_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787665320021510048-605759/request-000003",
+      "request_id": 3,
+      "required_files": [
+        {
+          "bytes": 211967,
+          "exists": true,
+          "path": "artifacts/ci/diffusion-v2-capture-20260825-c4-baseline2/models/minimax_h3_pipeline/minimax_h3_pipeline-3aff9ebfed/diffusion-v2-capture-20260825-c4-baseline2.minimax_h3_pipeline-3aff9ebfed/cases/minimax_h3_pipeline/tp2_local/perf/joint_av_perf/t2va_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787665320021510048-605759/request-000003/generated.mp4"
+        },
+        {
+          "bytes": 143438,
+          "exists": true,
+          "path": "artifacts/ci/diffusion-v2-capture-20260825-c4-baseline2/models/minimax_h3_pipeline/minimax_h3_pipeline-3aff9ebfed/diffusion-v2-capture-20260825-c4-baseline2.minimax_h3_pipeline-3aff9ebfed/cases/minimax_h3_pipeline/tp2_local/perf/joint_av_perf/t2va_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787665320021510048-605759/request-000003/generated.wav"
+        },
+        {
+          "bytes": 6565,
+          "exists": true,
+          "path": "artifacts/ci/diffusion-v2-capture-20260825-c4-baseline2/models/minimax_h3_pipeline/minimax_h3_pipeline-3aff9ebfed/diffusion-v2-capture-20260825-c4-baseline2.minimax_h3_pipeline-3aff9ebfed/cases/minimax_h3_pipeline/tp2_local/perf/joint_av_perf/t2va_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787665320021510048-605759/request-000003/report.json"
+        }
+      ],
+      "return_code": 0,
+      "stderr_bytes": 0,
+      "stdout_bytes": 5691,
+      "timed_out": false
+    }
+  ],
+  "success_count": 4,
+  "success_rate": 1.0,
+  "successful_request_duration_ms": {
+    "count": 4,
+    "max": 162222.63057529926,
+    "mean": 103085.88029630482,
+    "min": 43220.72376124561,
+    "p50": 103450.08342433721,
+    "p95": 156409.9204373546,
+    "p99": 161060.08854771033
+  },
+  "tool": "omni_flow_command_stress",
+  "wall_time_s": 162.2369051836431,
+  "warmup": 1,
+  "warmup_duration_ms": {
+    "count": 1,
+    "max": 45525.575486943126,
+    "mean": 45525.575486943126,
+    "min": 45525.575486943126,
+    "p50": 45525.575486943126,
+    "p95": 45525.575486943126,
+    "p99": 45525.575486943126
+  },
+  "warmup_failure_count": 0,
+  "warmup_results": [
+    {
+      "command": [
+        "python3",
+        "omni_flow/examples/benchmark/catalog_command.py",
+        "--prompt-catalog",
+        "omni_flow/examples/minimax_h3_pipeline/ci/cases/h3_av_prompts.txt",
+        "--reference-catalog",
+        "omni_flow/examples/minimax_h3_pipeline/ci/cases/h3_av_references.txt",
+        "--",
+        "python3",
+        "omni_flow/examples/minimax_h3_pipeline/ci_request.py",
+        "--prompt",
+        "{prompt}",
+        "--expected-transcript",
+        "{reference}",
+        "--seed",
+        "0",
+        "--steps",
+        "50",
+        "--height",
+        "256",
+        "--width",
+        "448",
+        "--duration",
+        "4",
+        "--output-video",
+        "artifacts/ci/diffusion-v2-capture-20260825-c4-baseline2/models/minimax_h3_pipeline/minimax_h3_pipeline-3aff9ebfed/diffusion-v2-capture-20260825-c4-baseline2.minimax_h3_pipeline-3aff9ebfed/cases/minimax_h3_pipeline/tp2_local/perf/joint_av_perf/t2va_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787665320021510048-605759/warmup-000000/generated.mp4",
+        "--output-audio",
+        "artifacts/ci/diffusion-v2-capture-20260825-c4-baseline2/models/minimax_h3_pipeline/minimax_h3_pipeline-3aff9ebfed/diffusion-v2-capture-20260825-c4-baseline2.minimax_h3_pipeline-3aff9ebfed/cases/minimax_h3_pipeline/tp2_local/perf/joint_av_perf/t2va_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787665320021510048-605759/warmup-000000/generated.wav",
+        "--report",
+        "artifacts/ci/diffusion-v2-capture-20260825-c4-baseline2/models/minimax_h3_pipeline/minimax_h3_pipeline-3aff9ebfed/diffusion-v2-capture-20260825-c4-baseline2.minimax_h3_pipeline-3aff9ebfed/cases/minimax_h3_pipeline/tp2_local/perf/joint_av_perf/t2va_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787665320021510048-605759/warmup-000000/report.json"
+      ],
+      "duration_ms": 45525.575486943126,
+      "errors": [],
+      "metrics": {
+        "audio_frames": 71680.0,
+        "decode_seconds": 2.678322199,
+        "denoise_seconds": 38.832813327000004,
+        "generated_media_bytes": 267682.0,
+        "mux_seconds": 0.429222274
+      },
+      "ok": true,
+      "phase": "warmup",
+      "protocol_validation": {
+        "applicable": false,
+        "frame_count": 0,
+        "frames": [],
+        "mode": "auto",
+        "passed": true
+      },
+      "quality_expectations": [],
+      "request_dir": "artifacts/ci/diffusion-v2-capture-20260825-c4-baseline2/models/minimax_h3_pipeline/minimax_h3_pipeline-3aff9ebfed/diffusion-v2-capture-20260825-c4-baseline2.minimax_h3_pipeline-3aff9ebfed/cases/minimax_h3_pipeline/tp2_local/perf/joint_av_perf/t2va_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787665320021510048-605759/warmup-000000",
+      "request_id": 0,
+      "required_files": [
+        {
+          "bytes": 267682,
+          "exists": true,
+          "path": "artifacts/ci/diffusion-v2-capture-20260825-c4-baseline2/models/minimax_h3_pipeline/minimax_h3_pipeline-3aff9ebfed/diffusion-v2-capture-20260825-c4-baseline2.minimax_h3_pipeline-3aff9ebfed/cases/minimax_h3_pipeline/tp2_local/perf/joint_av_perf/t2va_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787665320021510048-605759/warmup-000000/generated.mp4"
+        },
+        {
+          "bytes": 143438,
+          "exists": true,
+          "path": "artifacts/ci/diffusion-v2-capture-20260825-c4-baseline2/models/minimax_h3_pipeline/minimax_h3_pipeline-3aff9ebfed/diffusion-v2-capture-20260825-c4-baseline2.minimax_h3_pipeline-3aff9ebfed/cases/minimax_h3_pipeline/tp2_local/perf/joint_av_perf/t2va_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787665320021510048-605759/warmup-000000/generated.wav"
+        },
+        {
+          "bytes": 6563,
+          "exists": true,
+          "path": "artifacts/ci/diffusion-v2-capture-20260825-c4-baseline2/models/minimax_h3_pipeline/minimax_h3_pipeline-3aff9ebfed/diffusion-v2-capture-20260825-c4-baseline2.minimax_h3_pipeline-3aff9ebfed/cases/minimax_h3_pipeline/tp2_local/perf/joint_av_perf/t2va_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787665320021510048-605759/warmup-000000/report.json"
+        }
+      ],
+      "return_code": 0,
+      "stderr_bytes": 0,
+      "stdout_bytes": 5687,
+      "timed_out": false
+    }
+  ],
+  "warmup_success_count": 1
+}

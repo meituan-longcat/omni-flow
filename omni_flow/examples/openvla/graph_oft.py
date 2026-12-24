@@ -5,13 +5,7 @@ publication is an LLM backend hook on the common ``generate`` interface; the
 learned L1 head is an action-decoder hook.
 """
 
-from omni_flow.control_flow.graph.graph_define import (
-    BatchingStrategy,
-    Placeholder,
-    Role,
-    SessionLoadBalance,
-)
-
+from omni_flow.control_flow.sdk.graph import KeyedLoadBalance, BatchingStrategy, Placeholder, Role, SessionLoadBalance
 
 vision_encoder = Role(launch_order=0)
 action_decoder = Role(launch_order=0)
@@ -35,11 +29,22 @@ input_request = Placeholder()
     action_token_mask,
     sampling_params,
     decode_context,
-) = llm.parse_request(inputs_or=[[input_request]], config={"join_mode": True})
+) = entry.parse_request(
+    inputs_or=[[input_request]],
+    config={
+        "join_mode": True,
+        "request_parser": {
+            "implementation": "openvla_oft.parse_request",
+            "class": "omni_flow.examples.openvla.role_impl.llm_oft_request.OpenVLAOFTRequestParser",
+            "source_role": "llm",
+        },
+    },
+)
 
 # VLM vision tower and multimodal projector.
 image_emb = vision_encoder.encode(
-    inputs_or=[[vit_image]],
+    load_balance=KeyedLoadBalance(input_key_name="hash_id"),
+    inputs_or=[[vit_image, hash_id]],
     input_name_map={"vit_image": "image"},
     batching_strategy=BatchingStrategy.DynamicBatching,
 )
@@ -47,31 +52,18 @@ image_emb = vision_encoder.encode(
 # placeholders.  Unlike SmolVLA, OFT does not need a reusable prefix KV:
 # the complete multimodal sequence is consumed by one fully bidirectional LLM
 # forward, matching the OFT training-time attention contract.
-(
-    joined_input_ids,
-    joined_hash_ids,
-    joined_emb,
-    multimodal_fill_mask,
-    openvla_zero_token_mask,
-    joined_action_token_mask,
-    openvla_proprio_rows,
-    openvla_proprio_mask,
-    openvla_oft_attention_block_ids,
-    prefill_len,
-    kv_prefix_len,
-    joined_max_new_tokens,
-    need_decode,
-    joined_sampling_params,
-    joined_decode_context,
-) = llm.join_input(
+
+# One LLM forward only.  ``joined_action_token_mask`` selects the official
+# 56-position OFT feature window (8 actions * 7 axes) from the final layer.
+action_features, decode_context_after_llm, inference_metadata = llm.generate(
+    output_name_map={
+        "hidden_states": "action_features",
+        "decode_context": "decode_context_after_llm",
+        "generation_metadata": "inference_metadata",
+    },
+    load_balance=SessionLoadBalance(),
     inputs_or=[
-        [
-            image_emb,
-            modality_offset,
-            modality_source_length,
-            pad_token_id,
-            hash_id,
-        ],
+        [image_emb, modality_offset, modality_source_length, pad_token_id, hash_id],
         [
             full_text_ids,
             normalized_proprio,
@@ -86,49 +78,8 @@ image_emb = vision_encoder.encode(
         ],
     ],
     activate_by_count={"image_emb": vit_count, "full_text_ids": 1},
-    output_name_map={
-        "joined_modality_mask": "multimodal_fill_mask",
-        "openvla_action_token_mask": "joined_action_token_mask",
-        "max_new_tokens": "joined_max_new_tokens",
-        "sampling_params": "joined_sampling_params",
-        "decode_context": "joined_decode_context",
-    },
     passthrough_keys={"sampling_params": {}, "decode_context": {}},
-    load_balance=SessionLoadBalance(),
-)
-
-# One LLM forward only.  ``joined_action_token_mask`` selects the official
-# 56-position OFT feature window (8 actions * 7 axes) from the final layer.
-action_features, decode_context_after_llm, inference_metadata = llm.generate(
-    inputs_or=[[
-        joined_input_ids,
-        joined_hash_ids,
-        joined_emb,
-        multimodal_fill_mask,
-        openvla_zero_token_mask,
-        openvla_proprio_rows,
-        openvla_proprio_mask,
-        openvla_oft_attention_block_ids,
-        prefill_len,
-        kv_prefix_len,
-        joined_max_new_tokens,
-        need_decode,
-        joined_sampling_params,
-        joined_action_token_mask,
-        joined_decode_context,
-    ]],
-    output_name_map={
-        "hidden_states": "action_features",
-        "decode_context": "decode_context_after_llm",
-        "generation_metadata": "inference_metadata",
-    },
-    input_name_map={
-        "joined_action_token_mask": "openvla_action_token_mask",
-        "joined_max_new_tokens": "max_new_tokens",
-        "joined_sampling_params": "sampling_params",
-        "joined_decode_context": "decode_context",
-    },
-    load_balance=SessionLoadBalance(),
+    config={"assemble_input": True},
 )
 
 # Learned decoder work: L1 MLP -> [B,H,D], then deterministic unnormalization.

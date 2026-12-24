@@ -1,0 +1,12 @@
+[package]
+name = "omni-flow-smolvla-entry"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+omni-flow-compute-entry = { workspace = true }
+omni-flow-compute-entry-graph = { workspace = true }
+omni-flow-control = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }

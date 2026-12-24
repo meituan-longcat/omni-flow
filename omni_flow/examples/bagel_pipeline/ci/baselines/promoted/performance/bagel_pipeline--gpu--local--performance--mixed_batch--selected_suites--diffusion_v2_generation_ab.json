@@ -1,0 +1,129 @@
+{
+  "baseline_key": "bagel_pipeline--gpu--local--performance--mixed_batch--selected_suites--diffusion_v2_generation_ab",
+  "dimensions": {
+    "batch_parallel_runs": 1,
+    "batch_scope": [
+      "selected_suites",
+      "diffusion_v2_generation_ab"
+    ],
+    "batch_suites": [
+      "diffusion_v2_generation_ab"
+    ],
+    "batch_workload": [
+      {
+        "declared_samples": 4,
+        "iteration": 1,
+        "run": "text_to_image_c4_distinct",
+        "suite": "diffusion_v2_generation_ab"
+      }
+    ],
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "bagel_pipeline",
+    "model_revision": "unconfigured",
+    "platform": "gpu",
+    "run_ids": [
+      "all_benchmarks"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 8,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "mixed_batch",
+    "topology": "local",
+    "variant": "local",
+    "workload_profile": "release"
+  },
+  "git_sha": "6bb10c94de0f1edfd69dfd6f0d5293246c3222c2",
+  "kind": "performance",
+  "metadata": {
+    "status": "approved_contract_rebuild",
+    "purpose": "Correct stale service queue contract using an independent same-revision Engine control; no optimization success claim.",
+    "source_run_id": "diffusion-6bb-reference-images-r2",
+    "source_aggregate": {
+      "path": "omni_flow/examples/bagel_pipeline/ci/cases/baseline-evidence/queue8-20261013/control-aggregate.json",
+      "sha256": "0982fe119c79e004169336715b67585d77ecd20a60d61c3b8f65de13f67cc412"
+    },
+    "previous_baseline": {
+      "path": "omni_flow/examples/bagel_pipeline/ci/cases/baseline-evidence/queue8-20261013/previous-baseline.json",
+      "sha256": "b90fc6a5b9cf53b48cac7cd8c2600e82ad9fb73a5793b50a97adcd59242cbc8e"
+    },
+    "source_verdict": "failed only at stale mixed-batch queue contract; both quality evaluators passed",
+    "quality": {
+      "bagel_image_ab": 0.5,
+      "bagel_generation_vision": 0.7
+    },
+    "accuracy_baselines_unchanged": true,
+    "thresholds_unchanged": true,
+    "independent_regression_validated": false,
+    "protected_master_eligible": false,
+    "authorization": "2026-10-13 user: 采用干净对照重建这一条性能基线，保留原精度基线和门限",
+    "control_limitations": "Clean tracked Python at 6bb10c94; shared native binaries include migration API additions. Source run failed only the obsolete queue contract. This is not evidence of migration performance benefit."
+  },
+  "metric_policies": {
+    "mixed_batch_duration_ms": {
+      "direction": "lower",
+      "required": true,
+      "statistic": "p50"
+    },
+    "mixed_batch_throughput_requests_s": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "p50"
+    },
+    "success_rate": {
+      "direction": "neutral",
+      "minimum": 1.0,
+      "required": true,
+      "statistic": "value"
+    }
+  },
+  "metrics": {
+    "mixed_batch_duration_ms": {
+      "count": 1,
+      "max": 39322.1692815423,
+      "mean": 39322.1692815423,
+      "min": 39322.1692815423,
+      "p50": 39322.1692815423,
+      "p95": 39322.1692815423,
+      "p99": 39322.1692815423,
+      "value": 39322.1692815423
+    },
+    "mixed_batch_throughput_requests_s": {
+      "count": 1,
+      "max": 0.10172378770256674,
+      "mean": 0.10172378770256674,
+      "min": 0.10172378770256674,
+      "p50": 0.10172378770256674,
+      "p95": 0.10172378770256674,
+      "p99": 0.10172378770256674,
+      "value": 0.10172378770256674
+    },
+    "success_rate": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    }
+  },
+  "schema_version": "2.0"
+}

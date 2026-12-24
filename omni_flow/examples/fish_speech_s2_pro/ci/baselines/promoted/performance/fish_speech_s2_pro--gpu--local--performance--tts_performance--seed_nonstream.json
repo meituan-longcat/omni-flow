@@ -1,0 +1,161 @@
+{
+  "baseline_key": "fish_speech_s2_pro--gpu--local--performance--tts_performance--seed_nonstream",
+  "dimensions": {
+    "datasets": {
+      "seed_tts_eval": {
+        "checksum": null,
+        "content_files": {
+          "README.md": "sha256:358d7f01d2059239bb702f56e6438b05c0782176ca0ece96dc7b2fe05a491360",
+          "seedtts_testset.tar": "sha256:65b49df7a5f4714042f9849fa216326f0d77dfe37496878b9b2240a0d2a2f4f9"
+        },
+        "limit": 128,
+        "receipt": null,
+        "revision": "752f4297f090c46bb1a55a1f7439e5944ddefe8d",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/mllminfer-hub/omni-flow/benchmark/Seed-TTS-Eval"
+      }
+    },
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 1,
+        "cuda_version": "12.9",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "fish_speech_s2_pro",
+    "model_revision": "unconfigured",
+    "platform": "gpu",
+    "run_ids": [
+      "seed_nonstream"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 8,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "tts_performance",
+    "timing_identity": {
+      "seed_nonstream": "rust-client-send-to-drain-v1"
+    },
+    "topology": "local",
+    "variant": "local",
+    "workload_profile": "release"
+  },
+  "git_sha": "17554d4f7",
+  "kind": "performance",
+  "metadata": {
+    "materialized_from_passed_ci_result": true,
+    "source_aggregate": "artifacts/ci/ops-s6-fish-w17/models/fish_speech_s2_pro/fish_speech_s2_pro-local-56ed71fba2/ops-s6-fish-w17.fish_speech_s2_pro-local-56ed71fba2/aggregate/tts_performance/performance/seed_nonstream.json",
+    "source_aggregate_sha256": "84929461fc03a7591aa3c3a3c81874ae8734d1616898472d9eadcaea9701b7fb",
+    "source_git_sha": "17554d4f7",
+    "source_run_id": "ops-s6-fish-w17",
+    "source_summary": "artifacts/ci/ops-s6-fish-w17/summary.json",
+    "source_summary_sha256": "7f96fe4eb0b0e512ecee977a228e5bfe3a8c74b35814a10dd9ec15e8694b3688"
+  },
+  "metrics": {
+    "audio_chunks": {
+      "count": 128,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "total": 128.0,
+      "unit": "chunks"
+    },
+    "audio_duration_s": {
+      "count": 128,
+      "max": 7.801904761904762,
+      "mean": 4.584126984126984,
+      "min": 1.7182766439909296,
+      "p50": 4.551111111111111,
+      "p95": 6.62465306122449,
+      "p99": 7.717848526077098,
+      "total": 586.7682539682539,
+      "unit": "s"
+    },
+    "audio_rtf": {
+      "count": 128,
+      "max": 0.38361879735576926,
+      "mean": 0.3186444788695144,
+      "min": 0.28589989115625003,
+      "p50": 0.31538008893755376,
+      "p95": 0.3465967872568919,
+      "p99": 0.3760117799433661,
+      "total": 40.786493295297845,
+      "unit": "x"
+    },
+    "audio_throughput_s_per_s": {
+      "count": 1,
+      "max": 12.589629208571921,
+      "mean": 12.589629208571921,
+      "min": 12.589629208571921,
+      "p50": 12.589629208571921,
+      "p95": 12.589629208571921,
+      "p99": 12.589629208571921,
+      "value": 12.589629208571921
+    },
+    "e2e_ms": {
+      "count": 128,
+      "max": 2366.826241,
+      "mean": 1445.9819074140626,
+      "min": 654.373595,
+      "p50": 1433.2016985,
+      "p95": 2029.8240102499994,
+      "p99": 2356.69118637,
+      "total": 185085.684149,
+      "unit": "ms"
+    },
+    "inter_chunk_gap_ms": {
+      "count": 128,
+      "max": 0.0,
+      "mean": 0.0,
+      "min": 0.0,
+      "p50": 0.0,
+      "p95": 0.0,
+      "p99": 0.0,
+      "total": 0.0,
+      "unit": "ms"
+    },
+    "inter_chunk_jitter_ms": {
+      "count": 128,
+      "max": 0.0,
+      "mean": 0.0,
+      "min": 0.0,
+      "p50": 0.0,
+      "p95": 0.0,
+      "p99": 0.0,
+      "total": 0.0,
+      "unit": "ms"
+    },
+    "request_duration_ms": {
+      "count": 128,
+      "max": 2366.826241,
+      "mean": 1445.9819074140626,
+      "min": 654.373595,
+      "p50": 1433.2016985,
+      "p95": 2029.8240102499994,
+      "p99": 2356.69118637,
+      "unit": "ms"
+    },
+    "request_throughput_rps": {
+      "count": 1,
+      "max": 2.74635263206382,
+      "mean": 2.74635263206382,
+      "min": 2.74635263206382,
+      "p50": 2.74635263206382,
+      "p95": 2.74635263206382,
+      "p99": 2.74635263206382,
+      "value": 2.74635263206382
+    }
+  },
+  "schema_version": "2.0"
+}

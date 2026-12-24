@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+from omni_flow.utils.native_runtime.calls import paired_adapter_call
+from omni_flow.compute_flow.utils.resource_program import resource_program
+
 from typing import Any, Dict, Mapping, Tuple
 
 import torch
 
-from omni_flow.compute_flow.encoder.cuda_graph import EncoderCUDAGraphRunner
+from omni_flow.compute_flow.encoder.role import packed_output_frames
 from omni_flow.compute_flow.encoder.role import BatchedEncoderRoleBase
-from omni_flow.control_flow.roles.role import RequestMeta
+from omni_flow.compute_flow.encoder.output import preserve_output_declaration
+from omni_flow.control_flow.sdk.role import RequestMeta
 from omni_flow.utils import logging
 
 from .base import ActionEncoderResult
@@ -52,17 +56,6 @@ class BatchedActionEncoderRole(BatchedEncoderRoleBase[ActionEncoderResult]):
         )
 
     @staticmethod
-    def _create_cuda_graph(params: Mapping[str, Any]) -> EncoderCUDAGraphRunner:
-        return EncoderCUDAGraphRunner(
-            enabled=bool(params.get("enable_cuda_graph", False)),
-            warmup_steps=int(params.get("cuda_graph_warmup_steps", 2)),
-            max_entries=int(params.get("cuda_graph_max_entries", 8)),
-            verify_replay=bool(params.get("cuda_graph_verify_replay", False)),
-            verify_atol=float(params.get("cuda_graph_verify_atol", 1e-2)),
-            verify_rtol=float(params.get("cuda_graph_verify_rtol", 1e-2)),
-        )
-
-    @staticmethod
     def _unwrap_action(params: Mapping[str, Any]) -> Any:
         payload = params.get("action", params.get("actions"))
         if isinstance(payload, list) and len(payload) == 1:
@@ -86,9 +79,9 @@ class BatchedActionEncoderRole(BatchedEncoderRoleBase[ActionEncoderResult]):
                 "action hook split must return ActionEncoderResult, got "
                 f"{type(result)!r}"
             )
-        result.embedding = result.embedding.detach().to("cpu").contiguous()
+        result.embedding = preserve_output_declaration(result.embedding, result.embedding.detach().contiguous())
         result.auxiliary = {
-            name: value.detach().to("cpu").contiguous()
+            name: preserve_output_declaration(value, value.detach().contiguous())
             for name, value in result.auxiliary.items()
         }
         return result
@@ -104,17 +97,17 @@ class BatchedActionEncoderRole(BatchedEncoderRoleBase[ActionEncoderResult]):
         tensors.update(result.auxiliary)
         return tensors
 
+    @resource_program
     def _query_cached_result(
         self, meta: RequestMeta, cache_key: str
     ) -> Dict[str, torch.Tensor] | None:
-        cached = self._query_cached_tensor_bundle(
-            meta,
-            storage_name=_ACTION_CACHE_BUNDLE_PARAM,
-            cache_key=cache_key,
-            device="cpu",
-        )
+        cached = yield from self._query_resident_tensor_bundle.steps(
+            self, meta, storage_name=_ACTION_CACHE_BUNDLE_PARAM, cache_key=cache_key)
         return None if cached is None else cached[0]
 
+    _query_cached_result_async = _query_cached_result.asynchronous
+
+    @resource_program
     def _publish_cached_result(
         self,
         meta: RequestMeta,
@@ -122,29 +115,20 @@ class BatchedActionEncoderRole(BatchedEncoderRoleBase[ActionEncoderResult]):
         result: ActionEncoderResult | Dict[str, torch.Tensor],
     ) -> Dict[str, torch.Tensor]:
         tensors = result if isinstance(result, dict) else self._result_tensors(result)
-        pooled, _ = self._publish_cached_tensor_bundle(
-            meta,
-            storage_name=_ACTION_CACHE_BUNDLE_PARAM,
-            cache_key=cache_key,
-            tensors=tensors,
-            device="cpu",
-        )
+        pooled, _ = yield from self._publish_resident_tensor_bundle.steps(
+            self, meta, storage_name=_ACTION_CACHE_BUNDLE_PARAM,
+            cache_key=cache_key, tensors=tensors)
         return pooled
 
-    def _publish_tensor(
-        self, name: str, tensor: torch.Tensor, meta: RequestMeta
-    ) -> torch.Tensor:
-        shared = self.memory_manager.create_output(
-            name,
-            req_id=meta.gc_id,
-            session_id=meta.session_id,
-            shape=tuple(tensor.shape),
-            dtype=tensor.dtype,
-            device="cpu",
-        )
-        shared.copy_(tensor)
-        return shared
+    _publish_cached_result_async = _publish_cached_result.asynchronous
 
+    def _batch_result_output_frame(self, result):
+        if not self._is_default_paired_method("_publish_tensor", BatchedActionEncoderRole):
+            return None
+        return result if isinstance(result, dict) else self._result_tensors(result)
+
+    @packed_output_frames
+    @resource_program
     def _wrap_result(
         self,
         meta: RequestMeta,
@@ -153,19 +137,18 @@ class BatchedActionEncoderRole(BatchedEncoderRoleBase[ActionEncoderResult]):
         pool_backed: bool = False,
     ) -> Dict[str, Any]:
         tensors = result if isinstance(result, dict) else self._result_tensors(result)
-        frame = (
-            dict(tensors)
-            if pool_backed
-            else {
-                name: self._publish_tensor(name, tensor, meta)
-                for name, tensor in tensors.items()
-            }
-        )
-        return self.memory_manager.wrap_output_for_return(frame)
+        if pool_backed:
+            return dict(tensors)
+        if self._is_default_paired_method("_publish_tensor", BatchedActionEncoderRole):
+            return (yield from self._publish_tensors.steps(self, meta, tensors))
+        frame = {}
+        for name, tensor in tensors.items():
+            frame[name] = (
+                yield paired_adapter_call(self, "_publish_tensor", name, tensor, meta)
+            )
+        return frame
 
-    async def encode(self, batch, batch_rid):
-        del batch_rid
-        return await self._encode_dynamic_batch(batch)
+    _wrap_result_async = _wrap_result.asynchronous
 
 
 __all__ = ["BatchedActionEncoderRole"]

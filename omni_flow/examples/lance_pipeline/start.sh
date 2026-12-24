@@ -49,8 +49,7 @@ case "${MODE}" in
 esac
 
 cd "${PROJECT_ROOT}"
-: "${OMNI_FLOW_LANCE_ROOT:?set OMNI_FLOW_LANCE_ROOT to the Lance model assets directory}"
-export OMNI_FLOW_LANCE_ROOT
+export OMNI_FLOW_LANCE_ROOT="${OMNI_FLOW_LANCE_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/bytedance-research/Lance}"
 export OMNI_FLOW_MODEL_ROOT="${OMNI_FLOW_MODEL_ROOT:-${OMNI_FLOW_LANCE_ROOT}/${DEFAULT_MODEL}}"
 export OMNI_FLOW_LANCE_VIT_PATH="${OMNI_FLOW_LANCE_VIT_PATH:-${OMNI_FLOW_LANCE_ROOT}/Qwen2.5-VL-ViT}"
 export OMNI_FLOW_LANCE_VAE_PATH="${OMNI_FLOW_LANCE_VAE_PATH:-${OMNI_FLOW_LANCE_ROOT}/Wan2.2_VAE.pth}"

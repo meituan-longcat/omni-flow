@@ -20,9 +20,10 @@ class ScheduledBenchmark:
     instance: RunInstance
     declared_samples: int
     pairwise_samples: int
+    min_duration_s: float | None = None
 
     def as_dict(self) -> dict:
-        return {
+        result = {
             "ordinal": self.ordinal,
             "suite_id": self.plan.suite.id,
             "run_id": self.instance.run_id,
@@ -31,6 +32,9 @@ class ScheduledBenchmark:
             "declared_samples": self.declared_samples,
             "pairwise_samples": self.pairwise_samples,
         }
+        if self.min_duration_s is not None:
+            result["min_duration_s"] = self.min_duration_s
+        return result
 
 
 def build_schedule(
@@ -91,6 +95,7 @@ def build_schedule(
             instance=instance,
             declared_samples=declared_samples(instance),
             pairwise_samples=pairwise_samples(instance),
+            min_duration_s=declared_min_duration_s(instance),
         )
         for index, (plan, instance) in enumerate(selected, start=1)
     ]
@@ -114,6 +119,18 @@ def pairwise_samples(instance: RunInstance) -> int:
         ),
         default=0,
     )
+
+
+def declared_min_duration_s(instance: RunInstance) -> float | None:
+    command = instance.command or ""
+    match = re.search(
+        r"(?<!\S)--min-duration-s\s+[\"']?"
+        r"(?:\$\{[A-Za-z_][A-Za-z0-9_]*:-([0-9.]+)\}|([0-9.]+))[\"']?",
+        command,
+    )
+    if match:
+        return float(match.group(1) or match.group(2))
+    return None
 
 
 def declared_samples(instance: RunInstance) -> int:

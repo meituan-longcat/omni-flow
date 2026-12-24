@@ -9,9 +9,8 @@ echo $ROUND01_MESSAGE
 
 FULL_MESSAGE=$ROUND01_MESSAGE$ROUND01_MESSAGE$ROUND01_MESSAGE
 
-curl -X POST http://127.0.0.1:8181/request \
-  -H "Content-Type: application/json" \
-  -d @- <<EOF
+python3 omni_flow/examples/tools/openai_chat_client.py \
+  --url http://127.0.0.1:8181/v1/chat/completions <<EOF
 {
   "name": "send_request",
   "meta": {

@@ -1,0 +1,266 @@
+{
+  "identities": {
+    "direct": "a40801e1a4034e876176a40a4e970b59",
+    "prefix": "80a11e6be5a0e6ca44a5873be07a5709",
+    "abc": "ee0c65b93251d74af8edff8e40dfc260",
+    "event": "0bb4f5587e688a7c1a288c450c3de996",
+    "delivery": "150c0c2f46510879762d4030065643a9",
+    "terminal_event": "312323c180497a5f28af5fdedcb55045",
+    "terminal_delivery": "fa58fe1fe89aa73bdfb01d13710825a4",
+    "occurrence": "a77b8bc16f0a109c19c5d71198186d70",
+    "root_lease": "cf9335b3418363d9812f8eb8987f6b17"
+  },
+  "events": [
+    {
+      "version": "token-path/v1",
+      "message_type": "data_event",
+      "request": {
+        "session_id": "会话/α",
+        "gc_id": "gc"
+      },
+      "event_id": "0bb4f5587e688a7c1a288c450c3de996",
+      "delivery_id": "150c0c2f46510879762d4030065643a9",
+      "activation_id": "a40801e1a4034e876176a40a4e970b59",
+      "source_node": "source",
+      "target_node": "sink",
+      "route_id": "route",
+      "group_id": "group",
+      "slot_id": "slot",
+      "path": [
+        {
+          "node_key": "source",
+          "activation_id": "a40801e1a4034e876176a40a4e970b59",
+          "yield_ordinal": 0,
+          "event_id": "0bb4f5587e688a7c1a288c450c3de996"
+        }
+      ],
+      "payload": {
+        "中文": [
+          1,
+          {
+            "nested": true
+          }
+        ]
+      },
+      "order_lane_id": "lane",
+      "predecessor_delivery_id": null,
+      "order_event_id": null,
+      "broadcast_ordinal": 0,
+      "lease_id": null,
+      "user_meta": {},
+      "framework_meta": {}
+    },
+    {
+      "version": "token-path/v1",
+      "message_type": "delivery_settlement",
+      "request": {
+        "session_id": "会话/α",
+        "gc_id": "gc"
+      },
+      "event_id": "0bb4f5587e688a7c1a288c450c3de996",
+      "delivery_id": "150c0c2f46510879762d4030065643a9",
+      "activation_id": "a40801e1a4034e876176a40a4e970b59",
+      "source_node": "source",
+      "target_node": "sink",
+      "route_id": "route",
+      "group_id": "group",
+      "slot_id": "slot",
+      "path": [
+        {
+          "node_key": "source",
+          "activation_id": "a40801e1a4034e876176a40a4e970b59",
+          "yield_ordinal": 0,
+          "event_id": "0bb4f5587e688a7c1a288c450c3de996"
+        }
+      ],
+      "outcome": "SKIPPED",
+      "order_lane_id": "lane",
+      "predecessor_delivery_id": null,
+      "order_event_id": null,
+      "broadcast_ordinal": 0,
+      "lease_id": null,
+      "reason": null,
+      "detail": {}
+    },
+    {
+      "version": "token-path/v1",
+      "message_type": "activation_terminal_settlement",
+      "request": {
+        "session_id": "会话/α",
+        "gc_id": "gc"
+      },
+      "event_id": "312323c180497a5f28af5fdedcb55045",
+      "delivery_id": "fa58fe1fe89aa73bdfb01d13710825a4",
+      "activation_id": "a40801e1a4034e876176a40a4e970b59",
+      "source_node": "source",
+      "target_node": "sink",
+      "route_id": "route",
+      "group_id": "group",
+      "slot_id": "slot",
+      "path": [
+        {
+          "node_key": "source",
+          "activation_id": "a40801e1a4034e876176a40a4e970b59",
+          "yield_ordinal": 0,
+          "event_id": "0bb4f5587e688a7c1a288c450c3de996"
+        }
+      ],
+      "outcome": "EMPTY",
+      "order_lane_id": "lane",
+      "predecessor_delivery_id": null,
+      "order_event_id": null,
+      "broadcast_ordinal": 0,
+      "lease_id": null,
+      "reason": null,
+      "detail": {}
+    },
+    {
+      "version": "token-path/v1",
+      "message_type": "activation_settlement",
+      "request": {
+        "session_id": "会话/α",
+        "gc_id": "gc"
+      },
+      "settlement_id": "ef119227da1865f1b9c65077c472fbb4",
+      "node_key": "sink",
+      "order_lane_id": "lane",
+      "order_event_id": "order",
+      "outcome": "DONE",
+      "activation_ids": [
+        "a",
+        "b"
+      ],
+      "reason": null
+    },
+    {
+      "version": "token-path/v1",
+      "message_type": "lease_seal",
+      "request": {
+        "session_id": "会话/α",
+        "gc_id": "gc"
+      },
+      "seal_id": "d5760fb5e6c5c904ae3991a05445f675",
+      "scope_id": "scope",
+      "occurrence_key": "occurrence",
+      "slot_id": "slot",
+      "lease_id": "holder",
+      "child_ids": [
+        "child-a",
+        "child-b"
+      ],
+      "outcome": "SUCCESS",
+      "reason": null
+    },
+    {
+      "version": "token-path/v1",
+      "message_type": "lease_seal_batch",
+      "request": {
+        "session_id": "会话/α",
+        "gc_id": "gc"
+      },
+      "batch_id": "a167dee12b1c1d6f6b8216c3795d3bef",
+      "seals": [
+        {
+          "version": "token-path/v1",
+          "message_type": "lease_seal",
+          "request": {
+            "session_id": "会话/α",
+            "gc_id": "gc"
+          },
+          "seal_id": "d5760fb5e6c5c904ae3991a05445f675",
+          "scope_id": "scope",
+          "occurrence_key": "occurrence",
+          "slot_id": "slot",
+          "lease_id": "holder",
+          "child_ids": [
+            "child-a",
+            "child-b"
+          ],
+          "outcome": "SUCCESS",
+          "reason": null
+        }
+      ]
+    },
+    {
+      "version": "token-path/v1",
+      "message_type": "work_batch",
+      "request": {
+        "session_id": "会话/α",
+        "gc_id": "gc"
+      },
+      "message_id": "work",
+      "opened": [
+        "child"
+      ],
+      "closed": [
+        "root"
+      ],
+      "terminal_status": null,
+      "reason": ""
+    },
+    {
+      "version": "token-path/v1",
+      "message_type": "work_batch",
+      "request": {
+        "session_id": "会话/α",
+        "gc_id": "gc"
+      },
+      "message_id": "cancel",
+      "opened": [],
+      "closed": [],
+      "terminal_status": "CANCELLED",
+      "reason": "stop"
+    },
+    {
+      "version": "token-path/v1",
+      "message_type": "result_envelope",
+      "request": {
+        "session_id": "会话/α",
+        "gc_id": "gc"
+      },
+      "result_id": "428bc5e819eac9c8b6eabf8999f2a469",
+      "sequence": 0,
+      "kind": "wait",
+      "data": {
+        "value": 1
+      },
+      "success": null,
+      "terminal_status": null,
+      "error": null
+    },
+    {
+      "version": "token-path/v1",
+      "message_type": "result_envelope",
+      "request": {
+        "session_id": "会话/α",
+        "gc_id": "gc"
+      },
+      "result_id": "dd96232a7068c3eb26fa370522a6ed06",
+      "sequence": 1,
+      "kind": "error",
+      "data": {
+        "error_msg": "bad"
+      },
+      "success": null,
+      "terminal_status": null,
+      "error": "bad"
+    },
+    {
+      "version": "token-path/v1",
+      "message_type": "result_envelope",
+      "request": {
+        "session_id": "会话/α",
+        "gc_id": "gc"
+      },
+      "result_id": "0c7e60b1c32a7e2ad7b9b637eec80521",
+      "sequence": 2,
+      "kind": "system_finish",
+      "data": {
+        "__system_finish__": []
+      },
+      "success": true,
+      "terminal_status": "SUCCEEDED",
+      "error": null
+    }
+  ]
+}

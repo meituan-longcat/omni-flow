@@ -76,3 +76,25 @@ def test_forward_command_loads_official_action_chunk(tmp_path: Path, monkeypatch
     assert command[command.index("--width") + 1] == "256"
     assert command[command.index("--fps") + 1] == "20"
     assert command[command.index("--output-media") + 1].endswith("generated.mp4")
+
+
+def test_forward_judge_retains_exact_client_conditioning(tmp_path: Path, monkeypatch) -> None:
+    model_root = _model_root(tmp_path)
+    case = load_cases(ROOT / "ci/cases/diffusion_v2_forward_cases.json", model_root)[0]
+    original = Path(case["media"])
+    expected = original.read_bytes()
+    request_dir = tmp_path / "request"
+    monkeypatch.setenv("OMNI_STRESS_REQUEST_ID", "0")
+    args = argparse.Namespace(
+        request_client=Path("request.py"), variant="edge", workload="forward",
+        steps=8, frames=17, height=480, width=832, max_new_tokens=64,
+        action_horizon=16, seed_offset=100,
+    )
+    command = build_command(args, case, request_dir)
+    actual_input = Path(command[command.index("--media") + 1])
+    declared_input = request_dir / (request_dir / "conditioning.txt").read_text().strip()
+    assert actual_input == declared_input.resolve()
+    assert actual_input != original
+    original.write_bytes(b"changed after snapshot")
+    assert actual_input.read_bytes() == expected
+    assert (request_dir / "media.txt").read_text().strip() == str(actual_input)

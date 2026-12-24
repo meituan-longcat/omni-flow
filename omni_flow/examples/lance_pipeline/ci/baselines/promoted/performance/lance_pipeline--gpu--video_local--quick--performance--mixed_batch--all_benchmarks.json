@@ -1,0 +1,166 @@
+{
+  "baseline_key": "lance_pipeline--gpu--video_local--quick--performance--mixed_batch--all_benchmarks",
+  "dimensions": {
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "lance_pipeline",
+    "model_ready_identity": {
+      "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/bytedance-research/Lance/Lance_3B/llm_config.json": {
+        "sha256": "7ed3eed5be6924cc800e8a5e53fc405c1aab1aaf36bad65c33403b36c56827f5",
+        "size_bytes": 1373
+      },
+      "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/bytedance-research/Lance/Lance_3B_Video/llm_config.json": {
+        "sha256": "7ed3eed5be6924cc800e8a5e53fc405c1aab1aaf36bad65c33403b36c56827f5",
+        "size_bytes": 1373
+      },
+      "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/bytedance-research/Lance/Qwen2.5-VL-ViT/vit.safetensors": {
+        "sha256": "78714e560781576a00c030e60383db3c71698083d0c5d493dc628c10dc1a9094",
+        "size_bytes": 1337407560
+      },
+      "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/bytedance-research/Lance/Wan2.2_VAE.pth": {
+        "sha256": "20eb789667fa5e60e7516bf509512f6cb61f01b0aa0695eadaea930c13892b36",
+        "size_bytes": 2818839170
+      }
+    },
+    "model_revision": "7395315758865e6f56ab87ad06a88c7ac172f056",
+    "platform": "gpu",
+    "run_ids": [
+      "all_benchmarks"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "mixed_batch",
+    "topology": "video_local",
+    "variant": "video_local",
+    "workload_profile": "quick"
+  },
+  "git_sha": "3d75a18a0bde1281ee055c1edab22900309be9c5-dirty-content-hash",
+  "kind": "performance",
+  "metadata": {
+    "run_instance_ids": [
+      "video_understanding_functional.synthetic_video_understanding.001",
+      "video_editing_functional.video_edit.001",
+      "video_input_perf.synthetic_video_load.001",
+      "diffusion_v2_video_generation_ab.text_to_video_c4_distinct.001"
+    ],
+    "schedule": "execution/schedule.json",
+    "scope": "mixed_batch",
+    "source_run_id": "quick-lance-video-4-20260902-r18.lance_pipeline-video_local-f1c9710156"
+  },
+  "metric_policies": {
+    "mixed_batch_duration_ms": {
+      "direction": "lower",
+      "max_regression_ratio": 0.2,
+      "required": true,
+      "statistic": "p50"
+    },
+    "mixed_batch_output_throughput_tokens_s": {
+      "direction": "higher",
+      "max_regression_ratio": 0.2,
+      "required": false,
+      "statistic": "value"
+    },
+    "mixed_batch_output_token_requests": {
+      "direction": "neutral",
+      "required": false,
+      "statistic": "value"
+    },
+    "mixed_batch_output_tokens": {
+      "direction": "neutral",
+      "required": false,
+      "statistic": "value"
+    },
+    "mixed_batch_throughput_requests_s": {
+      "direction": "higher",
+      "max_regression_ratio": 0.2,
+      "required": true,
+      "statistic": "p50"
+    },
+    "success_rate": {
+      "direction": "neutral",
+      "minimum": 1.0,
+      "required": true,
+      "statistic": "value"
+    }
+  },
+  "metrics": {
+    "mixed_batch_duration_ms": {
+      "count": 1,
+      "max": 480962.62284740806,
+      "mean": 480962.62284740806,
+      "min": 480962.62284740806,
+      "p50": 480962.62284740806,
+      "p95": 480962.62284740806,
+      "p99": 480962.62284740806,
+      "value": 480962.62284740806
+    },
+    "mixed_batch_output_throughput_tokens_s": {
+      "count": 1,
+      "max": 0.3888036016040446,
+      "mean": 0.3888036016040446,
+      "min": 0.3888036016040446,
+      "p50": 0.3888036016040446,
+      "p95": 0.3888036016040446,
+      "p99": 0.3888036016040446,
+      "value": 0.3888036016040446
+    },
+    "mixed_batch_output_token_requests": {
+      "count": 1,
+      "max": 2.0,
+      "mean": 2.0,
+      "min": 2.0,
+      "p50": 2.0,
+      "p95": 2.0,
+      "p99": 2.0,
+      "value": 2.0
+    },
+    "mixed_batch_output_tokens": {
+      "count": 1,
+      "max": 187.0,
+      "mean": 187.0,
+      "min": 187.0,
+      "p50": 187.0,
+      "p95": 187.0,
+      "p99": 187.0,
+      "value": 187.0
+    },
+    "mixed_batch_throughput_requests_s": {
+      "count": 1,
+      "max": 0.01663330915953132,
+      "mean": 0.01663330915953132,
+      "min": 0.01663330915953132,
+      "p50": 0.01663330915953132,
+      "p95": 0.01663330915953132,
+      "p99": 0.01663330915953132,
+      "value": 0.01663330915953132
+    },
+    "success_rate": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    }
+  },
+  "schema_version": "2.0"
+}

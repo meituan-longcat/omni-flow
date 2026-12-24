@@ -1,0 +1,81 @@
+{
+  "baseline_key": "openvla--gpu--vanilla_local--accuracy--heterogeneous_action_ab",
+  "dimensions": {
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 1,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "accuracy",
+    "model": "openvla",
+    "model_revision": "47a0ec7fc4ec123775a391911046cf33cf9ed83f;oft=c2d0f9fbbd82674683b397ff923168a12f6a307b",
+    "platform": "gpu",
+    "run_ids": [
+      "bridge_c4"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "heterogeneous_action_ab",
+    "topology": "vanilla_local",
+    "variant": "vanilla_local",
+    "workload_profile": "release"
+  },
+  "git_sha": "d1afed87c1dd23dfe1e8b46ea7bce5e92c9747f6",
+  "kind": "accuracy",
+  "metadata": {
+    "authorization": "如果一些ci没有baseline以当前测试数据为baseline写入",
+    "git_sha_role": "baseline import repository revision; source execution SHA is only attested when source_git_sha is present",
+    "initialization": "user_authorized_current_measurements",
+    "missing_baseline_only_failure_accepted": false,
+    "protected_master_eligible": false,
+    "source_files": {
+      "aggregate": {
+        "path": "artifacts/ci/other9-openvla-release-20260910-r2/models/openvla/openvla-vanilla_local-8db776066d/other9-openvla-release-20260910-r2.openvla-vanilla_local-8db776066d/aggregate/heterogeneous_action_ab/accuracy.json",
+        "sha256": "7d7965616811e31f167f5e92178f910d6018b4446b64e15503792403e18ead1c"
+      },
+      "evaluation_0": {
+        "path": "artifacts/ci/other9-openvla-release-20260910-r2/models/openvla/openvla-vanilla_local-8db776066d/other9-openvla-release-20260910-r2.openvla-vanilla_local-8db776066d/cases/openvla/vanilla_local/quality/heterogeneous_action_ab/bridge_c4/iteration-001/case/metrics/evaluations.json",
+        "sha256": "f801e01265cf2a64404c93913b1ccdc80942ac4078cd7b95a2100dbeb2056a92"
+      },
+      "plan": {
+        "path": "artifacts/ci/other9-openvla-release-20260910-r2/models/openvla/openvla-vanilla_local-8db776066d/other9-openvla-release-20260910-r2.openvla-vanilla_local-8db776066d/plan.json",
+        "sha256": "f35b34cdec9a1e90947d9a30eed8bbdf91367ce505ffcbbf344541fe40d0d545"
+      },
+      "summary": {
+        "path": "artifacts/ci/other9-openvla-release-20260910-r2/models/openvla/openvla-vanilla_local-8db776066d/other9-openvla-release-20260910-r2.openvla-vanilla_local-8db776066d/summary.json",
+        "sha256": "087d8db40f16d033175925ec5aab744a36263127f3ddae11e9c6dda7e80c808b"
+      }
+    },
+    "source_git_sha": null,
+    "source_run_id": "other9-openvla-release-20260910-r2.openvla-vanilla_local-8db776066d",
+    "source_run_verdict": "passed",
+    "source_worktree_cleanliness": "unverified"
+  },
+  "metric_policies": {
+    "openvla_action_tensor_ab": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "score"
+    }
+  },
+  "metrics": {
+    "openvla_action_tensor_ab": {
+      "count": 1,
+      "score": 0.75
+    }
+  },
+  "schema_version": "2.0"
+}

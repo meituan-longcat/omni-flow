@@ -34,12 +34,12 @@ from sglang.srt.models.deepseek_v2 import (
 
 # from mllminfer.src.llm.utils.utils import append_full_output_infos_to_req
 
-from omni_flow.compute_flow.utils.gen_page_ids import HISTORY_INPUT_IDS_KEY, HISTORY_INPUT_HASH_IDS_KEY, HISTORY_INPUT_EMBS_KEY
+from omni_flow.data_flow.client.sequence.identity import SEQUENCE_INPUT_IDS_KEY, SEQUENCE_INPUT_HASH_IDS_KEY, SEQUENCE_INPUT_EMBS_KEY
 
 logger = logging.getLogger(__name__)
 
 if os.environ.get("OMNI_FLOW_USE_FLUENTLLM", "0") == "1":
-    from sglang.srt.managers.expert_distribution import get_global_expert_distribution_recorder
+    from sglang.srt.eplb.expert_distribution import get_global_expert_distribution_recorder
 
     def forward(
         self,
@@ -86,15 +86,21 @@ class DeepseekV2OmniTestForCausalLM(DeepseekV2ForCausalLM):
         input_ids: torch.Tensor,
         positions: torch.Tensor,
         forward_batch: ForwardBatch,
+        pp_proxy_tensors=None,
     ) -> torch.Tensor:
         input_tensor_dict = getattr(forward_batch, "request_cache_input", {}) or {}
         # Legacy history graphs provide a complete embedding sequence.  The
         # default simple graph binds only kv_cache, so no RequestCache
         # embedding exists and DeepseekV2Model performs its native lookup from
         # the complete input_ids tensor.
-        input_embeds = input_tensor_dict.get(HISTORY_INPUT_EMBS_KEY)
+        input_embeds = input_tensor_dict.get(SEQUENCE_INPUT_EMBS_KEY)
         # logger.info(f"input_ids: {input_ids} input_embeds: {input_embeds}")
-        hidden_states = self.model(input_ids, positions, forward_batch, input_embeds=input_embeds)
+        hidden_states = self.model(
+            input_ids, positions, forward_batch,
+            input_embeds=input_embeds, pp_proxy_tensors=pp_proxy_tensors,
+        )
+        if not self.model.pp_group.is_last_rank:
+            return hidden_states
         # model 返回值可能是 (hidden_states, aux_hidden_states) tuple，取第一个
         if isinstance(hidden_states, tuple):
             hidden_states = hidden_states[0]
@@ -139,7 +145,7 @@ class DeepseekV2OmniTestForCausalLM(DeepseekV2ForCausalLM):
         audio_ids = output_text_ids.view(output_text_ids.shape[0], 1).repeat(1, 4) + 10000
         output_tensors = {
             "audio_tokens": audio_ids.to(torch.int64),
-            HISTORY_INPUT_HASH_IDS_KEY: output_text_ids,
+            SEQUENCE_INPUT_HASH_IDS_KEY: output_text_ids,
         }
         # Only the legacy history graph needs generated-token embeddings for
         # the next RequestCache step.  The default KV-only graph has no such
@@ -147,8 +153,8 @@ class DeepseekV2OmniTestForCausalLM(DeepseekV2ForCausalLM):
         request_cache_input = (
             getattr(forward_batch, "request_cache_input", {}) or {}
         )
-        if HISTORY_INPUT_EMBS_KEY in request_cache_input:
-            output_tensors[HISTORY_INPUT_EMBS_KEY] = self.model.embed_tokens(
+        if SEQUENCE_INPUT_EMBS_KEY in request_cache_input:
+            output_tensors[SEQUENCE_INPUT_EMBS_KEY] = self.model.embed_tokens(
                 output_text_ids
             )
         return output_text_ids, output_tensors

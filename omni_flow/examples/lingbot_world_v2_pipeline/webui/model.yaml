@@ -1,0 +1,28 @@
+service:
+  id: lingbot-world-v2-local
+  name: LingBot World V2 (Omni Flow)
+
+models:
+  - id: lingbot-world-v2-stream
+    label: LingBot World V2 14B · Streaming
+    family: lingbot-world-v2
+    task: video_generation
+    mode: interactive
+    capabilities:
+      input_modalities: [text, image]
+      output_modalities: [video]
+      streaming_video: true
+      interactive_camera: true
+      fixed_camera_trajectory: false
+      pause_when_idle: true
+    realtime:
+      enabled: false
+      vad: {enabled: false}
+      video: {enabled: false}
+    request_defaults:
+      graph_name: generate_lingbot_world_stream
+      num_frames: 81
+      fps: 16
+    constraints:
+      min_frames: 5
+      max_frames: 1021

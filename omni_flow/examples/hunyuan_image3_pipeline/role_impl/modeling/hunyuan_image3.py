@@ -92,6 +92,7 @@ Architecture summary (from config.json)
 """
 
 from __future__ import annotations
+from omni_flow.compute_flow.utils.modeling.regions import tensor_graph_region
 
 import logging
 import os
@@ -104,21 +105,19 @@ from transformers import PretrainedConfig
 
 # --- community sglang imports -----------------------------------------------
 # Distributed primitives.
-from sglang.srt.distributed import (
-    get_tensor_model_parallel_world_size,
-    tensor_model_parallel_all_reduce,
-)
+from sglang.srt.distributed.parallel_state import (get_tensor_model_parallel_world_size)
+from sglang.srt.distributed import (tensor_model_parallel_all_reduce)
 
 # Attention TP shard helpers (DP-attention aware).
-from sglang.srt.layers.dp_attention import (
-    get_attention_tp_group,
-    get_attention_tp_rank,
-    get_attention_tp_size,
+from sglang.srt.distributed.parallel_state import (
+    get_attn_tp_group as get_attention_tp_group,
+    get_attn_tensor_model_parallel_rank as get_attention_tp_rank,
+    get_attn_tensor_model_parallel_world_size as get_attention_tp_size,
 )
 
 # Layer primitives.
 from omni_flow.compute_flow.utils.modeling import RMSNorm
-from omni_flow.compute_flow.utils.modeling.cache_dit import (
+from omni_flow.compute_flow.diffusion.backends.torch.cache_dit_state import (
     TorchCacheDitRegistry,
 )
 from omni_flow.compute_flow.llm.modeling_base import (
@@ -132,9 +131,9 @@ from sglang.srt.layers.linear import (
     RowParallelLinear,
 )
 from sglang.srt.layers.logits_processor import LogitsProcessor, LogitsProcessorOutput
-from omni_flow.compute_flow.utils.gen_page_ids import (
-    HISTORY_INPUT_HASH_IDS_KEY,
-    HISTORY_INPUT_EMBS_KEY,
+from omni_flow.data_flow.client.sequence.identity import (
+    SEQUENCE_INPUT_HASH_IDS_KEY,
+    SEQUENCE_INPUT_EMBS_KEY,
 )
 ATTENTION_BLOCK_IDS_KEY = "attention_block_ids"
 FORWARD_POSITIONS_KEY = "forward_positions"
@@ -160,7 +159,9 @@ from sglang.srt.model_loader.weight_utils import default_weight_loader
 # Misc utils. ``LazyValue`` and ``add_prefix`` live under ``utils.common`` in
 # community sglang; ``utils.__init__`` may or may not re-export them.  Import
 # from the canonical path.
-from sglang.srt.utils.common import LazyValue, add_prefix, make_layers_non_pp
+from sglang.srt.layers.utils.common import add_prefix
+from sglang.srt.layers.utils.layer_list import make_layers
+from sglang.srt.utils.common import LazyValue
 
 
 logger = logging.getLogger(__name__)
@@ -459,6 +460,7 @@ def _hunyuan_image3_fp32_routing(
 # ---------------------------------------------------------------------------
 # Standard SwiGLU MLP (used as shared_mlp inside MoE blocks)
 # ---------------------------------------------------------------------------
+@tensor_graph_region
 class HunyuanImage3MLP(nn.Module):
     """SwiGLU MLP using community sglang's MergedColumnParallelLinear /
     RowParallelLinear.
@@ -567,6 +569,7 @@ class HunyuanImage3MoE(nn.Module):
         # routing already does the clamp+divide normalisation in fp32).
         self.topk = TopK(
             top_k=top_k,
+            layer_id=layer_id,
             renormalize=False,
             use_grouped_topk=False,
             custom_routing_function=_hunyuan_image3_fp32_routing,
@@ -893,7 +896,7 @@ class HunyuanImage3Model(nn.Module):
         # applied during construction.  Building a raw ModuleList bypasses
         # the configured offloader and makes the colocated AR + diffusion
         # deployment require two fully resident backbone copies.
-        self.layers = make_layers_non_pp(
+        self.layers = make_layers(
             config.num_hidden_layers,
             lambda idx, prefix: HunyuanImage3DecoderLayer(
                     config=config,
@@ -1863,9 +1866,9 @@ class HunyuanImage3ForCausalLM(MultimodalEmbeddingOverlayMixin, nn.Module):
         
         omni-flow 多模态注入路径:
           - join_input 把 vision 输出的 ``image_embeds`` 写入 history_info 的
-            ``history_input_embs`` 字段（对应 image-run 的 placeholder 位置）。
-          - sglang RequestCache.read_from_request_cache 把 history_input_embs
-            拷贝到 ``forward_batch.request_cache_input["history_input_embs"]``。
+            ``input_embs`` 字段（对应 image-run 的 placeholder 位置）。
+          - sglang RequestCache.read_from_request_cache 把 input_embs
+            拷贝到 ``forward_batch.request_cache_input["input_embs"]``。
           - 本 forward 先计算 ``embed_tokens(input_ids)``，再使用定长 bool mask
             仅覆盖 ``<img>`` 位置。该 ``torch.where`` 路径保持 CUDA Graph
             capture/replay 形状不变，separator 和所有普通 token 不被缓存零行覆盖。
@@ -1898,7 +1901,12 @@ class HunyuanImage3ForCausalLM(MultimodalEmbeddingOverlayMixin, nn.Module):
             row_lengths = getattr(forward_batch, "extend_seq_lens_cpu", None)
             if row_lengths is not None:
                 extra["_dit_row_lengths"] = [
-                    int(value) for value in row_lengths.tolist()
+                    int(value)
+                    for value in (
+                        row_lengths.tolist()
+                        if hasattr(row_lengths, "tolist")
+                        else row_lengths
+                    )
                 ]
             # E2E TI2I: cond image embeddings injection.
             #
@@ -1921,6 +1929,8 @@ class HunyuanImage3ForCausalLM(MultimodalEmbeddingOverlayMixin, nn.Module):
                 input_embeds=input_embeds,
                 extra=extra,
             )
+            if extra.get("image_embeds") is not None or extra.get("vae_latents") is not None:
+                input_embeds = self._inject_cond_timestep_embeds(input_ids, input_embeds)
             input_embeds = self._dit_pre_forward(input_embeds, extra)
             # Override positions with DiT 2D mRoPE layout. HunyuanImage3
             # rotary embedding accepts [3, N] (T, H, W); the rest of the
@@ -2324,8 +2334,8 @@ class HunyuanImage3ForCausalLM(MultimodalEmbeddingOverlayMixin, nn.Module):
         - 调框架的 sample_func 拿 next_token_ids（兼容 fluentllm 的 (ids, None)
           tuple 旧形态）
         - 把 next_token_ids 重新过 embed_tokens 拿 hidden_states，作为
-          ``history_input_embs`` 缓存（下一轮 prefill 需要 emb 续接而不是 ids）
-        - 把 next_token_ids 自己作为 ``history_input_hash_ids``（int64）
+          ``input_embs`` 缓存（下一轮 prefill 需要 emb 续接而不是 ids）
+        - 把 next_token_ids 自己作为 ``sequence_hash_ids``（int64）
         hunyuan understanding 任务无 audio 输出，相比 deepseek 不返回 ``audio_tokens``。
 
         Stage transitions (auto / think_recaption mode):
@@ -2353,8 +2363,8 @@ class HunyuanImage3ForCausalLM(MultimodalEmbeddingOverlayMixin, nn.Module):
         # prefix rows and remain sourced from history under the fill mask.
         hidden_states = self.model.embed_tokens(next_token_ids)
         return next_token_ids, {
-            HISTORY_INPUT_HASH_IDS_KEY: next_token_ids,
-            HISTORY_INPUT_EMBS_KEY: hidden_states,
+            SEQUENCE_INPUT_HASH_IDS_KEY: next_token_ids,
+            SEQUENCE_INPUT_EMBS_KEY: hidden_states,
         }
 
     # ---------------------------------------------------------------
@@ -2840,7 +2850,7 @@ def build_hunyuan_image3_joint_full_mask(forward_batch, qo_indptr, bs, ctx):
         if required:
             raise RuntimeError("HunyuanImage3 custom mask contains no attention block")
         return None, None
-    from omni_flow.compute_flow.utils.sglang_custom_mask import (
+    from omni_flow.compute_flow.utils.attention_masks import (
         CompactAttentionMask,
     )
 
@@ -2849,9 +2859,7 @@ def build_hunyuan_image3_joint_full_mask(forward_batch, qo_indptr, bs, ctx):
 
 # Registration is mandatory. Import/registration failures must abort startup;
 # otherwise denoise silently falls back to an incorrect global mask.
-from omni_flow.compute_flow.utils.sglang_custom_mask import (
-    register_sglang_custom_mask,
-)
+from omni_flow.compute_flow.utils.attention_masks import register_custom_mask as register_sglang_custom_mask
 
 register_sglang_custom_mask(
     "hunyuan_image3_joint_full", build_hunyuan_image3_joint_full_mask

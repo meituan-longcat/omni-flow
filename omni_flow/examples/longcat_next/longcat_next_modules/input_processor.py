@@ -6,7 +6,9 @@ from .state_machine import StateEnum, StateMachine, StateMachineInput
 from sglang.srt.managers.schedule_batch import Req
 from typing import Dict, List
 from sglang.srt.model_executor.forward_batch_info import ForwardBatch, ForwardMode
-from sglang.srt.layers.dp_attention import get_attention_tp_rank
+from sglang.srt.distributed.parallel_state import (
+    get_attn_tensor_model_parallel_rank as get_attention_tp_rank,
+)
 from .mllm_over_embedding import  MllmOverEmbedding
 from .special_token import init_spt, get_spt
 from . import logger

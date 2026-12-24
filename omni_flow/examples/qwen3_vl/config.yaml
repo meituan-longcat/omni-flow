@@ -2,6 +2,7 @@
 # export OMNI_FLOW_MODEL_HIDDEN_SIZE and OMNI_FLOW_QWEN3_VL_DEEPSTACK_SIZE
 # (the latter is hidden_size * number_of_deepstack_visual_indexes).
 llm:
+  max_running_requests: auto
   dynamic_batching: {}
   backend_params:
     model_path: ${OMNI_FLOW_MODEL_ROOT}
@@ -13,29 +14,33 @@ llm:
     base_gpu_id: 0
     trust_remote_code:
     dtype: bfloat16
-    attention_backend: sdpa
+
+    # Keep the explicit KV token budget used by the validated deployment.
+    # Keep KV allocation independent of free device memory when colocating
+    # the decoder and vision pipeline.
     max_total_tokens: 49152
     chunked_prefill_size: 4096
-    page_size: 64
+    enable_mixed_chunk:
+    page_size: 128
     mem_fraction_static: 0.8
     max_running_requests: ${OMNI_FLOW_QWEN3_VL_MAX_RUNNING_REQUESTS}
-    attention_backend: triton
+    attention_backend: fa3
     request_cache_config:
+      request_cache_sparse_input_names: [input_embs, input_deepstack_embeds]
       request_cache_name_dtype_dim:
-        - "history_input_embs,bfloat16,${OMNI_FLOW_MODEL_HIDDEN_SIZE}"
+        - "input_embs,bfloat16,${OMNI_FLOW_MODEL_HIDDEN_SIZE}"
         - "input_deepstack_embeds,bfloat16,${OMNI_FLOW_QWEN3_VL_DEEPSTACK_SIZE}"
         - "qwen3_vl_mrope_positions,int64,3"
       request_cache_input_names:
-        - history_input_embs
+        - input_embs
         - input_deepstack_embeds
         - qwen3_vl_mrope_positions
       request_cache_output_names:
-        - input_deepstack_embeds
         - qwen3_vl_mrope_positions
       request_cache_server_output_names: []
-      request_cache_feedback_names: []
 
 vision_encoder:
+  max_running_requests: auto
   # CPU is the compatibility default. Accelerator keeps Fast ImageProcessor
   # outputs resident on the Vision device through dynamic batching and ViT.
   processor_device: accelerator
@@ -55,7 +60,7 @@ vision_encoder:
     dtype: bfloat16
     attention_backend: fa3
     output_name: image_emb
-    enable_cuda_graph: false
+    enable_cuda_graph: true
     cuda_graph_warmup_steps: 1
     cuda_graph_max_entries: 8
     cuda_graph_verify_replay: false

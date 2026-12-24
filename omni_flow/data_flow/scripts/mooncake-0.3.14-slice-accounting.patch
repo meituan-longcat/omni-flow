@@ -1,0 +1,55 @@
+diff --git a/mooncake-transfer-engine/include/transport/transport.h b/mooncake-transfer-engine/include/transport/transport.h
+index 40ab578..12fd4ef 100644
+--- a/mooncake-transfer-engine/include/transport/transport.h
++++ b/mooncake-transfer-engine/include/transport/transport.h
+@@ -444,6 +444,7 @@ class Transport {
+             for (uint64_t i = tail_; i != head_; i++) {
+                 auto slice = lazy_delete_slices_[i % kLazyDeleteSliceCapacity];
+                 delete slice;
++                freed_.fetch_add(1, std::memory_order_relaxed);
+             }
+         }
+ 
+@@ -452,6 +453,7 @@ class Transport {
+ 
+             if (head_ - tail_ == 0) {
+                 slice = new Slice();
++                allocated_.fetch_add(1, std::memory_order_relaxed);
+                 slice->from_cache = false;
+             } else {
+                 slice = lazy_delete_slices_[tail_ % kLazyDeleteSliceCapacity];
+@@ -478,6 +480,7 @@ class Transport {
+ 
+             if (head_ - tail_ == kLazyDeleteSliceCapacity) {
+                 delete slice;
++                freed_.fetch_add(1, std::memory_order_relaxed);
+                 return;
+             }
+             lazy_delete_slices_[head_ % kLazyDeleteSliceCapacity] = slice;
+@@ -487,6 +490,8 @@ class Transport {
+         const static size_t kLazyDeleteSliceCapacity = 4096;
+         std::vector<Slice *> lazy_delete_slices_;
+         uint64_t head_, tail_;
++        // Count actual heap objects across thread-local cache handoffs.
++        inline static std::atomic<uint64_t> allocated_{0}, freed_{0};
+     };
+ 
+     struct TransferTask {
+diff --git a/mooncake-transfer-engine/src/transfer_engine_c.cpp b/mooncake-transfer-engine/src/transfer_engine_c.cpp
+index 8745dca..b2cfd45 100644
+--- a/mooncake-transfer-engine/src/transfer_engine_c.cpp
++++ b/mooncake-transfer-engine/src/transfer_engine_c.cpp
+@@ -26,6 +26,13 @@
+ 
+ using namespace mooncake;
+ 
++extern "C" int omniFlowSliceCounts(uint64_t* allocated, uint64_t* freed) {
++    if (!allocated || !freed) return -1;
++    *allocated = Transport::ThreadLocalSliceCache::allocated_.load(std::memory_order_relaxed);
++    *freed = Transport::ThreadLocalSliceCache::freed_.load(std::memory_order_relaxed);
++    return 0;
++}
++
+ extern "C" uint32_t omniFlowTransportABI() { return 1; }
+ static void reportException(const char* operation) noexcept {
+     std::fprintf(stderr, "Mooncake C ABI: exception in %s\n", operation);

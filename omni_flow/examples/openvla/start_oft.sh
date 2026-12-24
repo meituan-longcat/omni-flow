@@ -6,10 +6,12 @@ PROJECT_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
 cd "${PROJECT_ROOT}"
 source omni_flow/deploy/create_env.sh
 
+export OMNI_FLOW_VLA_HTTP_PORT="${OMNI_FLOW_VLA_HTTP_PORT:-8182}"
+export OMNI_FLOW_MODEL_ROOT="${OMNI_FLOW_MODEL_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/moojink/openvla-7b-oft-finetuned-libero-goal}"
+export OMNI_FLOW_OPENVLA_ASSETS="${OMNI_FLOW_OPENVLA_ASSETS:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/openvla/openvla-7b}"
+export OMNI_FLOW_OPENVLA_OFT_SGLANG_CONFIG="${OMNI_FLOW_OPENVLA_OFT_SGLANG_CONFIG:-${SCRIPT_DIR}/sglang_config_oft.json}"
 : "${OMNI_FLOW_MODEL_ROOT:?set the local OpenVLA-OFT checkpoint directory}"
 : "${OMNI_FLOW_OPENVLA_ASSETS:?set the local OpenVLA architecture/tokenizer assets directory}"
-export OMNI_FLOW_MODEL_ROOT OMNI_FLOW_OPENVLA_ASSETS
-export OMNI_FLOW_OPENVLA_OFT_SGLANG_CONFIG="${OMNI_FLOW_OPENVLA_OFT_SGLANG_CONFIG:-${SCRIPT_DIR}/sglang_config_oft.json}"
 
 test -f "${OMNI_FLOW_MODEL_ROOT}/model.safetensors.index.json" || {
   echo "missing OpenVLA-OFT checkpoint index: ${OMNI_FLOW_MODEL_ROOT}/model.safetensors.index.json" >&2

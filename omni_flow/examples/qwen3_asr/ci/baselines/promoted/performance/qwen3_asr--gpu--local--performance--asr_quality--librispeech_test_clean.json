@@ -1,0 +1,146 @@
+{
+  "baseline_key": "qwen3_asr--gpu--local--performance--asr_quality--librispeech_test_clean",
+  "dimensions": {
+    "datasets": {
+      "librispeech_asr": {
+        "checksum": null,
+        "content_files": {
+          "clean/test/0000.parquet": "sha256:7113aa4c3cf963fb54697145719a7725f984c8836d1c494a554cbb9f1a017df0"
+        },
+        "limit": 16,
+        "receipt": null,
+        "revision": "71cacbfb7e2354c4226d01e70d77d5fca3d04ba1",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/mllminfer-hub/omni-flow/benchmark/LibriSpeech-ASR"
+      }
+    },
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 1,
+        "cuda_version": "12.9",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "qwen3_asr",
+    "model_revision": "7278e1e70fe206f11671096ffdd38061171dd6e5",
+    "platform": "gpu",
+    "run_ids": [
+      "librispeech_test_clean"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "asr_quality",
+    "timing_identity": {
+      "librispeech_test_clean": "rust-client-send-to-drain-v1"
+    },
+    "topology": "local",
+    "variant": "local",
+    "warmup_policy": {
+      "librispeech_test_clean": {
+        "concurrency": 8,
+        "execution_schedule": "mixed",
+        "successes": 8
+      }
+    },
+    "workload_profile": "release"
+  },
+  "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+  "kind": "performance",
+  "metadata": {
+    "hardware": [
+      {
+        "attributes": {
+          "accelerator_count": "1",
+          "accelerator_model": "NVIDIA H20-3e",
+          "accelerator_type": "gpu",
+          "cuda_version": "12.9",
+          "device_ids": "0",
+          "driver_version": "550.127.08",
+          "machine_id": "local-h20",
+          "pd": "supported",
+          "pool": "multimodal"
+        },
+        "host": "127.0.0.1",
+        "node": "service"
+      }
+    ],
+    "run_id": "librispeech_test_clean",
+    "run_instance_ids": [
+      "asr_quality.librispeech_test_clean.001"
+    ]
+  },
+  "metric_policies": {},
+  "metrics": {
+    "audio_rtf": {
+      "avg": 0.17530794786729859,
+      "count": 1688,
+      "max": 0.484646,
+      "min": 0.026968,
+      "p50": 0.16445300000000002,
+      "p95": 0.37781409999999993,
+      "p99": 0.4213493899999998,
+      "unit": "ratio"
+    },
+    "audio_rtf_coverage": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    },
+    "output_text_characters": {
+      "avg": 109.44016587677726,
+      "count": 1688,
+      "max": 399.0,
+      "min": 34.0,
+      "p50": 78.0,
+      "p95": 399.0,
+      "p99": 399.0,
+      "unit": "characters"
+    },
+    "request_duration_ms": {
+      "count": 1688,
+      "max": 1288.393593,
+      "mean": 854.0827502944313,
+      "min": 208.250296,
+      "p50": 864.8075524999999,
+      "p95": 1076.3592141,
+      "p99": 1137.0547513099991,
+      "unit": "ms"
+    },
+    "request_throughput_rps": {
+      "count": 1,
+      "max": 9.335293154560167,
+      "mean": 9.335293154560167,
+      "min": 9.335293154560167,
+      "p50": 9.335293154560167,
+      "p95": 9.335293154560167,
+      "p99": 9.335293154560167,
+      "value": 9.335293154560167
+    },
+    "success_rate": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    }
+  },
+  "schema_version": "2.0"
+}

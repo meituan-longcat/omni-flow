@@ -1,0 +1,556 @@
+schema_version: "1.0"
+name: qwen3_vl
+profiles:
+  # quick and release run the same suites; quick only reduces workload cost.
+  quick: {concurrency: 4, text_requests: 8, audio_requests: 8, image_requests: 6, video_requests: 4, diffusion_steps: 8, image_height: 1024, image_width: 1024, video_height: 256, video_width: 448, video_frames: 61}
+  # Promoted image accuracy evidence uses N=16; preserve that sample set.
+  release: {concurrency: 8, text_requests: 64, audio_requests: 16, image_requests: 16, video_requests: 4, diffusion_steps: 20, image_height: 1024, image_width: 1024, video_height: 480, video_width: 832, video_frames: 121}
+
+runtime:
+  model_revision: "${QWEN3_VL_CI_MODEL_REVISION:-unconfigured}"
+  model_ready_checks:
+    - "${OMNI_FLOW_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/Qwen/Qwen3-VL-8B-Instruct}/config.json"
+datasets:
+  gsm8k:
+    uri: "${OMNI_FLOW_BENCHMARK_DATA_ROOT}/GSM8K"
+    format: parquet
+    split: test
+    revision: "740312add88f781978c0658806c59bc2815b9866"
+    receipt: .omni-flow-source-receipt.json
+    limit: "${QWEN3_VL_CI_GSM8K_LIMIT:-128}"
+  mmlu_pro:
+    uri: "${OMNI_FLOW_BENCHMARK_DATA_ROOT}/MMLU-Pro"
+    format: parquet
+    split: test
+    revision: "b189ec765aa7ed75c8acfea42df31fdae71f97be"
+    receipt: .omni-flow-source-receipt.json
+    limit: "${QWEN3_VL_CI_MMLU_PRO_LIMIT:-128}"
+  realworldqa:
+    use_profile: realworldqa
+    limit: ${QWEN3_VL_CI_REALWORLDQA_LIMIT:-128}
+  mmmu:
+    uri: "${OMNI_FLOW_BENCHMARK_DATA_ROOT}/MMMU"
+    format: parquet
+    split: validation
+    revision: 98e6ac0cb9b7b2cd2c991b85a50762edc4aedc68
+    content_files:
+      Accounting/validation-00000-of-00001.parquet: "sha256:f1bedfc8ad70d24f8c1daa50a309d9b3b88ea14caea60299b648c69049fa870f"
+      Agriculture/validation-00000-of-00001.parquet: "sha256:f95765c549ebaeedd89c14bfe39d1deefcb9ec6b8b082f5945ffc547f2c4e20c"
+      Architecture_and_Engineering/validation-00000-of-00001.parquet: "sha256:09792c72c949565ba9378366562818d9687eba5b4f6fc3e84482a8862cf4dd9c"
+      Art/validation-00000-of-00001.parquet: "sha256:d86be1080d7a33a76e9b98f0df0d7ebacbd37b1c29927bbf592489cc4b996c57"
+      Art_Theory/validation-00000-of-00001.parquet: "sha256:ba4e709ace78695df3b2ed8859e7cfb36e3cd9c60abd5a0fade9800653b695d6"
+      Basic_Medical_Science/validation-00000-of-00001.parquet: "sha256:577102f6f742471a947a82579df0ffa8b7bfd1b10dc2eadbf90f9ea5ff0cddd4"
+      Biology/validation-00000-of-00001.parquet: "sha256:644e5b10eb90689a0e41a7c738526113551f59ab5e66c44a870e6bca52d39e08"
+      Chemistry/validation-00000-of-00001.parquet: "sha256:ff62af1b99c6f60d2b2228bf438152d9e44c06e42455d5eb5e229954aa95b00b"
+      Clinical_Medicine/validation-00000-of-00001.parquet: "sha256:2c3d29a6c838e279974731ea92fa459e15107f9213970a9a4f9312c1f102bd58"
+      Computer_Science/validation-00000-of-00001.parquet: "sha256:73c8ef8ba23a050b85c524363614801cdc73db36ad7a7348643006766da037f5"
+      Design/validation-00000-of-00001.parquet: "sha256:c69b48ecde9ad80bb8b530dec4da99ae051b17f90abefd2b98230313580c5b7f"
+      Diagnostics_and_Laboratory_Medicine/validation-00000-of-00001.parquet: "sha256:cefb7363510a05284dd8a0b12cb7cc7f20843c65d6b7101eefe3929d4061a592"
+      Economics/validation-00000-of-00001.parquet: "sha256:1a6b0ef6edf3eb76f2fae37cbff28d6723eec4bd94d4b3d6e676aa4ea924d95b"
+      Electronics/validation-00000-of-00001.parquet: "sha256:558d6970c95c9961c63da8b1ebd7a885524059a83838fa67e6be8c6522a536ba"
+      Energy_and_Power/validation-00000-of-00001.parquet: "sha256:46f8d320be746b990145c4e2bf6b88fc493f0e8e322759ee2a9e2fcc8ee404b5"
+      Finance/validation-00000-of-00001.parquet: "sha256:194f838578ac4fe08c0784b833bfbd89087a0bd2e83dc02c89e7d4e9d5b6d326"
+      Geography/validation-00000-of-00001.parquet: "sha256:536505f8dc6199713effcd7cf9b8ae2da2325e51ec17d0fcfabc75956965701c"
+      History/validation-00000-of-00001.parquet: "sha256:fe6ba5fa13133d43afbd63abfe75b49ac45c5de566ac896fbc370cb1492c8f82"
+      Literature/validation-00000-of-00001.parquet: "sha256:3ad02815b3af320c574b254c7a2134f31288a360c0168035ee051c8946cb8b1b"
+      Manage/validation-00000-of-00001.parquet: "sha256:838ecee5c3c9708b3fb70e414b83bfee35725814290908a853b24d06bbd832fe"
+      Marketing/validation-00000-of-00001.parquet: "sha256:0b4854d8a509e8e0f401255d5788fd83e489e4d5d5207826856dcffa1157feb2"
+      Materials/validation-00000-of-00001.parquet: "sha256:6881364f70c6911f0610005ad5aaf10f4394a7f578ead566e528b574da534e54"
+      Math/validation-00000-of-00001.parquet: "sha256:ebe73665a3b1db2bfd33ae67a00efcf86b6d817463a12d995e30716d69aae8e7"
+      Mechanical_Engineering/validation-00000-of-00001.parquet: "sha256:8381e04c04dc8e0b3a21404e251a1fc2deb52d3f5b2485e5e8bc99e4907d21d7"
+      Music/validation-00000-of-00001.parquet: "sha256:132f8e3965276788f1b5388c39565d5475b8eb61af3142522be446e9a131af8f"
+      Pharmacy/validation-00000-of-00001.parquet: "sha256:93bc3de041d8f69b9e7cd29886ad68f26ac5b11bdf221cabb5f84b8b8d8ca6a9"
+      Physics/validation-00000-of-00001.parquet: "sha256:649a7c85ae9f1aa0762059eca0c082e3862f669f07a1283c36ada31def2c391d"
+      Psychology/validation-00000-of-00001.parquet: "sha256:16101fe448e07ce654d95b5ef5793988fb6e7f5fe42b94575c33c9ffbd4ad919"
+      Public_Health/validation-00000-of-00001.parquet: "sha256:c8525f7af4a47ffd3c2959816147911203782c8e1116267f4e6e54026ef0f923"
+      Sociology/validation-00000-of-00001.parquet: "sha256:a38e31036b6cfb6df82c069f2715b8df0158969405e86a08c1732c334638ac32"
+    limit: "${QWEN3_VL_CI_MMMU_LIMIT:-128}"
+  videomme:
+    uri: "${OMNI_FLOW_BENCHMARK_DATA_ROOT}/VideoMME"
+    format: parquet
+    split: test
+    revision: "ead1408f75b618502df9a1d8e0950166bf0a2a0b"
+    receipt: .omni-flow-source-receipt.json
+    limit: "${QWEN3_VL_CI_VIDEOMME_LIMIT:-16}"
+endpoint: {url: "http://127.0.0.1:8181/v1/chat/completions", timeout_s: 900}
+deployments:
+  local:
+    ready_timeout_s: 1200
+    nodes:
+      - id: service
+        role: vlm
+        service_ports: [8181]
+        start: >-
+          LOG_FILE="$OMNI_CI_ARTIFACT_DIR/service.log"
+          bash omni_flow/examples/qwen3_vl/start.sh --ray-address local
+        stop: "true"
+        ready: curl --fail --silent http://127.0.0.1:8181/health >/dev/null
+        background: true
+        background_shutdown_signal: INT
+        env:
+          OMNI_FLOW_SKIP_STALE_CLEANUP: "1"
+          OMNI_FLOW_MODEL_HIDDEN_SIZE: "4096"
+          OMNI_FLOW_QWEN3_VL_DEEPSTACK_SIZE: "12288"
+        resources:
+          accelerator_type: gpu
+          accelerator_count: 1
+          node_count: 1
+          shared_memory_gb: 11
+platforms:
+  gpu:
+    status: supported
+    deployments: [local]
+    config: omni_flow/examples/qwen3_vl/config.yaml
+    resource: omni_flow/examples/qwen3_vl/resource.yaml
+  npu:
+    status: planned
+    reason: Qwen3-VL has no checked-in NPU split vision and decoder resource profile.
+execution:
+  schedule: mixed
+  max_parallel_runs: 4
+  modality_weights: {image: 4, audio: 2, text: 2, video: 1, action: 1}
+  batch_performance:
+    baseline: "omni_flow/examples/qwen3_vl/ci/baselines/promoted/performance/{baseline_key}.json"
+    blocking: true
+    missing_baseline: record
+    max_duration_increase_ratio: 0.20
+    max_throughput_drop_ratio: 0.20
+    absolute_slack_ms: 5000
+coverage:
+  tasks:
+    - id: image_understanding_benchmark
+      support_status: supported
+      allow_accuracy_performance_run_reuse: true
+      input_signature:
+        modalities: [text, image]
+        cardinality: {text: {minimum: 1, maximum: 1}, image: {minimum: 1, maximum: 3}}
+      output_modalities: [text]
+      output_cardinality: {text: 1}
+      required_metrics: [request_throughput_rps, request_duration_ms, output_tokens, ttft_ms, tpot_ms]
+      tiers:
+        accuracy:
+          status: covered
+          runs: [benchmark_performance/realworldqa_c4, benchmark_performance/mmmu_c4]
+          evidence: dataset
+          data_sources: [dataset:realworldqa, dataset:mmmu]
+        functional: {status: planned, reason: No non-scoring text-plus-image functional request case is declared., blocked_by: missing_request_case}
+        performance:
+          status: covered
+          runs: [benchmark_performance/realworldqa_c4, benchmark_performance/mmmu_c4]
+          evidence: dataset
+          data_sources: [dataset:realworldqa, dataset:mmmu]
+    - id: image_understanding_fixture
+      support_status: supported
+      input_signature:
+        modalities: [text, image]
+        cardinality: {text: {minimum: 1, maximum: 1}, image: {minimum: 1, maximum: 1}}
+      output_modalities: [text]
+      output_cardinality: {text: 1}
+      tiers:
+        accuracy:
+          status: planned
+          candidate_runs: [fixture_quality/beach_ground_truth]
+          evidence: curated_fixture
+          data_sources: [asset:image/woman-and-dog-on-beach]
+          reason: The beach fixture is checksum-pinned but its upstream license and redistribution provenance remain unresolved.
+          blocked_by: missing_provenance
+        functional: {status: not_applicable, reason: This row records only the provisional fixture accuracy evidence.}
+        performance: {status: not_applicable, reason: Performance is declared on the benchmark capability row.}
+    - id: video_understanding
+      support_status: supported
+      allow_accuracy_performance_run_reuse: true
+      input_signature:
+        modalities: [text, video]
+        cardinality: {text: {minimum: 1, maximum: 1}, video: {minimum: 1, maximum: 1}}
+      output_modalities: [text]
+      output_cardinality: {text: 1}
+      required_metrics: [request_throughput_rps, request_duration_ms, output_tokens, ttft_ms, tpot_ms]
+      tiers:
+        accuracy:
+          status: covered
+          runs: [benchmark_performance/videomme_c4]
+          evidence: dataset
+          data_sources: [dataset:videomme]
+        functional:
+          status: covered
+          runs: [fixture_quality/synthetic_video_motion]
+          evidence: curated_fixture
+          data_sources: [asset:video/synthetic-motion-v1]
+        performance:
+          status: covered
+          runs: [benchmark_performance/videomme_c4]
+          evidence: dataset
+          data_sources: [dataset:videomme]
+    - id: text_understanding
+      support_status: supported
+      allow_accuracy_performance_run_reuse: true
+      input_signature:
+        modalities: [text]
+        cardinality: {text: {minimum: 1, maximum: 1}}
+      output_modalities: [text]
+      output_cardinality: {text: 1}
+      required_metrics: [request_throughput_rps, request_duration_ms, output_tokens, ttft_ms, tpot_ms]
+      tiers:
+        accuracy:
+          status: covered
+          runs: [benchmark_performance/gsm8k_c4, benchmark_performance/mmlu_pro_c4]
+          evidence: dataset
+          data_sources: [dataset:gsm8k, dataset:mmlu_pro]
+        functional: {status: not_applicable, reason: The scored text-only benchmarks exercise the serving protocol directly.}
+        performance:
+          status: covered
+          runs: [benchmark_performance/gsm8k_c4, benchmark_performance/mmlu_pro_c4]
+          evidence: dataset
+          data_sources: [dataset:gsm8k, dataset:mmlu_pro]
+suites:
+  - id: fixture_quality
+    trigger: merge
+    level: quality
+    deployment: local
+    runs:
+      - id: beach_ground_truth
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py
+          --prepare omni_flow.ci.benchmark.exported_native:prepare
+          --prepare-options '{"evaluate":"omni_flow.ci.benchmark.openai_native:evaluate_exported"}'
+          --requests "${QWEN3_VL_CI_FIXTURE_REQUESTS:-16}"
+          --concurrency 4 --warmup 0 --command-timeout-s 600
+          --output "$OMNI_CI_OUTPUT_DIR/beach_quality_concurrency.json"
+          --require-stdout --expect-stdout-contains beach --
+          ${OMNI_CI_PYTHON:-python3} omni_flow/examples/qwen3_vl/request.py
+          --image omni_flow/ci/assets/image/beach_dog.jpeg
+          --prompt "Where are the woman and dog sitting? Answer with one word."
+          --max-new-tokens 32 --require-output
+          --session-id "qwen3-vl-quality-{phase}-{request_id}"
+        input_modalities: [text, image]
+        input_cardinality: {text: 1, image: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        case_type: accuracy
+        timeout_s: 600
+        assertions:
+          text_nonempty: true
+          evaluators:
+            - id: beach_direct_score
+              kind: direct_score
+              metric: numeric
+              reference: all 16 C4 replies contain beach
+              result_path: outputs/beach_quality_concurrency.json
+              score_field: success_rate
+              blocking: true
+              tolerance:
+                absolute_floor: "${QWEN3_VL_CI_FIXTURE_ACCURACY_FLOOR:-1.0}"
+                max_absolute_drop_pp: "${QWEN3_VL_CI_MAX_ACCURACY_DROP_PP:-1.0}"
+                max_relative_regression: "${QWEN3_VL_CI_MAX_ACCURACY_REGRESSION:-0.03}"
+      - id: synthetic_video_motion
+        command: |
+          set -e
+          fixture="$OMNI_CI_OUTPUT_DIR/inputs/synthetic_motion_v1.mp4"
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/assets/scripts/generate_video_fixture.py \
+            --output "$fixture" >/dev/null
+          exec ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py \
+            --prepare omni_flow.ci.benchmark.exported_native:prepare \
+            --prepare-options '{"evaluate":"omni_flow.ci.benchmark.openai_native:evaluate_exported"}' \
+            --requests "${QWEN3_VL_CI_FIXTURE_REQUESTS:-16}" \
+            --concurrency 4 --warmup 0 --command-timeout-s 600 \
+            --output "$OMNI_CI_OUTPUT_DIR/video_quality_concurrency.json" \
+            --require-stdout -- \
+            ${OMNI_CI_PYTHON:-python3} omni_flow/examples/qwen3_vl/request.py \
+            --video "$fixture" \
+            --prompt "Describe the motion in this synthetic video briefly." \
+            --max-new-tokens 64 --require-output \
+            --session-id "qwen3-vl-video-quality-{phase}-{request_id}"
+        input_modalities: [text, video]
+        input_cardinality: {text: 1, video: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        synthetic: true
+        timeout_s: 900
+        assertions:
+          text_nonempty: true
+  - id: benchmark_performance
+    trigger: nightly
+    level: perf
+    deployment: local
+    restart_policy: once
+    runs:
+      - id: gsm8k_c4
+        command: >-
+          bash omni_flow/ci/benchmark/gsm8k/run.sh --backend openai
+          --limit "${QWEN3_VL_CI_PERF_LIMIT:-256}" --concurrency 4
+          --prewarmup 2 --min-duration-s "${QWEN3_VL_CI_MIN_DURATION_S:-180}"
+          --run-name candidate-perf-c4
+          --output "$OMNI_CI_OUTPUT_DIR/gsm8k_c4.jsonl"
+          --summary "$OMNI_CI_OUTPUT_DIR/gsm8k_c4_summary.json"
+        input_modalities: [text]
+        input_cardinality: {text: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        output_evidence_metrics: {text: output_tokens}
+        dataset: gsm8k
+        # One measured C4 run supplies both accuracy and performance evidence.
+        case_type: accuracy
+        timeout_s: 7200
+        assertions:
+          text_nonempty: true
+          evaluators:
+            - id: gsm8k_score
+              kind: direct_score
+              metric: numeric
+              reference: GSM8K rule accuracy
+              result_path: outputs/gsm8k_c4_summary.json
+              blocking: true
+              missing_baseline: record
+              tolerance:
+                absolute_floor: "${QWEN3_VL_CI_GSM8K_FLOOR:-0.0}"
+                # Release uses N64: one changed answer is 1.56 percentage points.
+                max_absolute_drop_pp: "${QWEN3_VL_CI_GSM8K_MAX_ACCURACY_DROP_PP:-5.0}"
+                max_relative_regression: "${QWEN3_VL_CI_GSM8K_MAX_ACCURACY_REGRESSION:-0.15}"
+        performance: &benchmark_performance_contract
+          timing_identity: rust-client-send-to-drain-v1
+          baseline: "omni_flow/examples/qwen3_vl/ci/baselines/promoted/performance/{baseline_key}.json"
+          blocking: true
+          missing_baseline: record
+          result_path: "${OMNI_CI_OUTPUT_DIR}/gsm8k_c4_summary.json"
+          warmup: {minimum_successes: 1}
+          field_map:
+            request_throughput_rps: request_throughput_rps
+            request_duration_ms: e2e_ms
+          metrics:
+            output_tokens: {path: output_tokens, unit: tokens}
+            output_throughput_tokens_s:
+              path: output_token_throughput_tps
+              direction: neutral
+              unit: tokens/s
+            ttft_ms:
+              path: ttft_ms
+              direction: lower
+              percentiles: [p50]
+              max_regression_ratio: "${QWEN3_VL_CI_MAX_TTFT_INCREASE:-0.15}"
+              absolute_slack: "${QWEN3_VL_CI_TTFT_SLACK_MS:-50}"
+              unit: ms
+            tpot_ms:
+              path: tpot_ms
+              direction: lower
+              percentiles: [p50]
+              max_regression_ratio: "${QWEN3_VL_CI_MAX_TPOT_INCREASE:-0.15}"
+              absolute_slack: "${QWEN3_VL_CI_TPOT_SLACK_MS:-2}"
+              unit: ms/token
+            success_rate:
+              path: success_rate
+              statistic: value
+              minimum: 1.0
+              unit: ratio
+          max_regression_ratio: "${QWEN3_VL_CI_PERF_DEFAULT_REGRESSION:-0.12}"
+          max_throughput_drop_ratio: "${QWEN3_VL_CI_MAX_THROUGHPUT_DROP:-0.10}"
+          max_p50_increase_ratio: "${QWEN3_VL_CI_MAX_P50_INCREASE:-0.10}"
+          max_p95_increase_ratio: "${QWEN3_VL_CI_MAX_P95_INCREASE:-0.15}"
+          max_p99_increase_ratio: "${QWEN3_VL_CI_MAX_P99_INCREASE:-0.20}"
+          absolute_slack: {request_duration_ms: 100.0, ttft_ms: 50.0, tpot_ms: 2.0}
+      - id: mmlu_pro_c4
+        command: >-
+          bash omni_flow/ci/benchmark/mmlu_pro/run.sh --backend openai
+          --limit "${QWEN3_VL_CI_PERF_LIMIT:-256}" --concurrency 4
+          --exclude-sample 3492 --exclude-sample 4660 --exclude-sample 11848
+          --exclude-sample 6805 --exclude-sample 9422 --exclude-sample 10501
+          --exclude-sample 11710 --exclude-sample 1310 --exclude-sample 8040
+          --exclude-sample 8485 --exclude-sample 8735 --exclude-sample 11733
+          --prewarmup 2 --min-duration-s "${QWEN3_VL_CI_MIN_DURATION_S:-180}"
+          --run-name candidate-perf-c4
+          --output "$OMNI_CI_OUTPUT_DIR/mmlu_pro_c4.jsonl"
+          --summary "$OMNI_CI_OUTPUT_DIR/mmlu_pro_c4_summary.json"
+        input_modalities: [text]
+        input_cardinality: {text: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        output_evidence_metrics: {text: output_tokens}
+        dataset: mmlu_pro
+        # One measured C4 run supplies both accuracy and performance evidence.
+        case_type: accuracy
+        timeout_s: 7200
+        assertions:
+          text_nonempty: true
+          evaluators:
+            - id: mmlu_pro_score
+              kind: direct_score
+              metric: numeric
+              reference: MMLU-Pro category-balanced rule accuracy
+              result_path: outputs/mmlu_pro_c4_summary.json
+              blocking: true
+              missing_baseline: record
+              tolerance:
+                absolute_floor: "${QWEN3_VL_CI_MMLU_PRO_FLOOR:-0.0}"
+                # Release uses N64 after excluding BF16-volatile CoT rows: one changed answer is 1.56 pp.
+                max_absolute_drop_pp: "${QWEN3_VL_CI_MMLU_PRO_MAX_ACCURACY_DROP_PP:-5.0}"
+                max_relative_regression: "${QWEN3_VL_CI_MMLU_PRO_MAX_ACCURACY_REGRESSION:-0.15}"
+        performance:
+          <<: *benchmark_performance_contract
+          timing_identity: rust-client-send-to-drain-v1
+          result_path: "${OMNI_CI_OUTPUT_DIR}/mmlu_pro_c4_summary.json"
+      - id: realworldqa_c4
+        command: >-
+          bash omni_flow/ci/benchmark/realworldqa/run.sh --backend openai
+          --limit "${QWEN3_VL_CI_PERF_LIMIT:-256}" --concurrency 4
+          --prewarmup 2 --min-duration-s "${QWEN3_VL_CI_MIN_DURATION_S:-180}"
+          --run-name candidate-perf-c4
+          --output "$OMNI_CI_OUTPUT_DIR/realworldqa_c4.jsonl"
+          --summary "$OMNI_CI_OUTPUT_DIR/realworldqa_c4_summary.json"
+        input_modalities: [text, image]
+        input_cardinality: {text: 1, image: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        output_evidence_metrics: {text: output_tokens}
+        dataset: realworldqa
+        # One measured C4 run supplies both accuracy and performance evidence.
+        case_type: accuracy
+        timeout_s: 7200
+        assertions:
+          text_nonempty: true
+          evaluators:
+            - id: realworldqa_score
+              kind: direct_score
+              metric: numeric
+              reference: RealWorldQA deterministic accuracy
+              result_path: outputs/realworldqa_c4_summary.json
+              blocking: true
+              missing_baseline: record
+              tolerance:
+                absolute_floor: "${QWEN3_VL_CI_REALWORLDQA_FLOOR:-0.55}"
+                # Release uses N16: one changed answer is 6.25 percentage points.
+                max_absolute_drop_pp: "${QWEN3_VL_CI_REALWORLDQA_MAX_ACCURACY_DROP_PP:-6.25}"
+                max_relative_regression: "${QWEN3_VL_CI_REALWORLDQA_MAX_ACCURACY_REGRESSION:-0.10}"
+        performance:
+          <<: *benchmark_performance_contract
+          timing_identity: rust-client-send-to-drain-v1
+          result_path: "${OMNI_CI_OUTPUT_DIR}/realworldqa_c4_summary.json"
+          metrics:
+            output_tokens: {path: output_tokens, unit: tokens}
+            output_throughput_tokens_s:
+              path: output_token_throughput_tps
+              direction: neutral
+              unit: tokens/s
+            ttft_ms:
+              path: ttft_ms
+              direction: lower
+              percentiles: [p50]
+              max_regression_ratio: "${QWEN3_VL_CI_MAX_TTFT_INCREASE:-0.15}"
+              absolute_slack: "${QWEN3_VL_CI_TTFT_SLACK_MS:-50}"
+              unit: ms
+            # RealWorldQA emits 2-token answers, so TPOT reflects a single
+            # inter-token gap that interleaves with concurrent C4 image prefills.
+            tpot_ms:
+              path: tpot_ms
+              direction: neutral
+              percentiles: [p50]
+              unit: ms/token
+            success_rate:
+              path: success_rate
+              statistic: value
+              minimum: 1.0
+              unit: ratio
+      - id: mmmu_c4
+        command: >-
+          bash omni_flow/ci/benchmark/mmmu/run.sh --backend openai --model-profile mixed_1_2_3_images
+          --limit "${QWEN3_VL_CI_PERF_LIMIT:-256}" --concurrency 4
+          --prewarmup 2 --min-duration-s "${QWEN3_VL_CI_MIN_DURATION_S:-180}"
+          --run-name candidate-perf-c4
+          --output "$OMNI_CI_OUTPUT_DIR/mmmu_c4.jsonl"
+          --summary "$OMNI_CI_OUTPUT_DIR/mmmu_c4_summary.json"
+        input_modalities: [text, image]
+        input_cardinality: {text: 1, image: 3}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        output_evidence_metrics: {text: output_tokens}
+        dataset: mmmu
+        # One measured C4 run supplies both accuracy and performance evidence.
+        case_type: accuracy
+        timeout_s: 7200
+        assertions:
+          text_nonempty: true
+          evaluators:
+            - id: mmmu_score
+              kind: direct_score
+              metric: numeric
+              reference: MMMU fixed mixed 1/2/3-image accuracy
+              result_path: outputs/mmmu_c4_summary.json
+              blocking: true
+              missing_baseline: record
+              tolerance:
+                absolute_floor: "${QWEN3_VL_CI_MMMU_FLOOR:-0.0}"
+                # Release uses N16: one changed answer is 6.25 percentage points.
+                max_absolute_drop_pp: "${QWEN3_VL_CI_MMMU_MAX_ACCURACY_DROP_PP:-6.25}"
+                max_relative_regression: "${QWEN3_VL_CI_MMMU_MAX_ACCURACY_REGRESSION:-0.15}"
+        performance:
+          <<: *benchmark_performance_contract
+          timing_identity: rust-client-send-to-drain-v1
+          result_path: "${OMNI_CI_OUTPUT_DIR}/mmmu_c4_summary.json"
+          metrics:
+            output_tokens: {path: output_tokens, unit: tokens}
+            output_throughput_tokens_s:
+              path: output_token_throughput_tps
+              direction: neutral
+              unit: tokens/s
+            ttft_ms:
+              path: ttft_ms
+              direction: lower
+              percentiles: [p50]
+              max_regression_ratio: "${QWEN3_VL_CI_MAX_TTFT_INCREASE:-0.15}"
+              absolute_slack: "${QWEN3_VL_CI_TTFT_SLACK_MS:-50}"
+              unit: ms
+            # MMMU emits 2-token answers, so TPOT reflects a single inter-token gap under mixed concurrency.
+            tpot_ms:
+              path: tpot_ms
+              direction: neutral
+              percentiles: [p50]
+              unit: ms/token
+            success_rate:
+              path: success_rate
+              statistic: value
+              minimum: 1.0
+              unit: ratio
+      - id: videomme_c4
+        command: >-
+          bash omni_flow/ci/benchmark/videomme/run.sh --backend openai
+          --limit "${QWEN3_VL_CI_VIDEO_PERF_LIMIT:-64}" --concurrency 4
+          --timeout 3600 --prewarmup 2 --min-duration-s "${QWEN3_VL_CI_MIN_DURATION_S:-180}"
+          --run-name candidate-perf-c4
+          --output "$OMNI_CI_OUTPUT_DIR/videomme_c4.jsonl"
+          --summary "$OMNI_CI_OUTPUT_DIR/videomme_c4_summary.json"
+        input_modalities: [text, video]
+        input_cardinality: {text: 1, video: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        output_evidence_metrics: {text: output_tokens}
+        dataset: videomme
+        # One measured C4 run supplies both accuracy and performance evidence.
+        case_type: accuracy
+        timeout_s: 14400
+        assertions:
+          text_nonempty: true
+          evaluators:
+            - id: videomme_score
+              kind: direct_score
+              metric: numeric
+              reference: Video-MME no-subtitle deterministic subset accuracy
+              result_path: outputs/videomme_c4_summary.json
+              blocking: true
+              missing_baseline: record
+              tolerance:
+                absolute_floor: "${QWEN3_VL_CI_VIDEOMME_FLOOR:-0.0}"
+                # Release uses N4: one changed answer is 25 percentage points.
+                max_absolute_drop_pp: "${QWEN3_VL_CI_VIDEOMME_MAX_ACCURACY_DROP_PP:-25.0}"
+                max_relative_regression: "${QWEN3_VL_CI_VIDEOMME_MAX_ACCURACY_REGRESSION:-1.0}"
+        performance:
+          <<: *benchmark_performance_contract
+          timing_identity: rust-client-send-to-drain-v1
+          result_path: "${OMNI_CI_OUTPUT_DIR}/videomme_c4_summary.json"
+          # VideoMME emits two-token choices, so TPOT is computed from a single
+          # token interval and needs millisecond-scale absolute jitter slack.
+          absolute_slack: {request_duration_ms: 250.0, ttft_ms: 100.0, tpot_ms: 10.0}

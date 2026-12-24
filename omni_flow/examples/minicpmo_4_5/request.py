@@ -2,26 +2,23 @@
 
 from __future__ import annotations
 
+
 import argparse
 import base64
 import json
 import mimetypes
 import os
 import sys
-import time
 import uuid
 import wave
 from pathlib import Path
-from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
 
 try:
     from omni_flow.compute_flow.entry.stream_protocol import (
         StreamProtocolError,
         parse_frame,
-        validate_frames,
     )
-    from omni_flow.examples.benchmark.prompt_catalog import (
+    from omni_flow.ci.benchmark.prompt_catalog import (
         select_prompt,
         select_reference,
         write_prompt_record,
@@ -33,14 +30,16 @@ except ModuleNotFoundError:
     from omni_flow.compute_flow.entry.stream_protocol import (  # type: ignore[no-redef]
         StreamProtocolError,
         parse_frame,
-        validate_frames,
     )
-    from omni_flow.examples.benchmark.prompt_catalog import (  # type: ignore[no-redef]
+    from omni_flow.ci.benchmark.prompt_catalog import (  # type: ignore[no-redef]
         select_prompt,
         select_reference,
         write_prompt_record,
         write_reference_record,
     )
+
+
+from omni_flow.utils.client.sync_http import open_response
 
 
 def data_url(path: str) -> str:
@@ -49,9 +48,12 @@ def data_url(path: str) -> str:
     return f"data:{mime};base64,{base64.b64encode(file.read_bytes()).decode()}"
 
 
-def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+from omni_flow.examples.tools.openai_chat_client import graph_envelope_to_chat, iter_native_frames
+
+
+def parse_args(argv: list[str] | None = None, *, request_id=None) -> argparse.Namespace:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--url", default="http://127.0.0.1:8183/request")
+    parser.add_argument("--url", default="http://127.0.0.1:8183/v1/chat/completions")
     parser.add_argument("--text", default="请描述你看到和听到的内容。")
     parser.add_argument("--text-catalog")
     parser.add_argument("--reference-catalog")
@@ -88,14 +90,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         if args.text != "请描述你看到和听到的内容。":
             parser.error("--text and --text-catalog cannot be used together")
         try:
-            args.text = select_prompt(args.text_catalog)
+            args.text = select_prompt(args.text_catalog, request_id=request_id)
         except ValueError as error:
             parser.error(str(error))
     if args.reference_catalog:
         if not args.text_catalog:
             parser.error("--reference-catalog requires --text-catalog")
         try:
-            args.reference = select_reference(args.reference_catalog)
+            args.reference = select_reference(args.reference_catalog, request_id=request_id)
         except ValueError as error:
             parser.error(str(error))
     else:
@@ -172,143 +174,88 @@ def build_request(args: argparse.Namespace) -> dict:
     return body
 
 
+def prepare_native(options, requests, warmup, *, directory):
+    from omni_flow.utils.client import batch as native_client
+    from omni_flow.ci.benchmark.native_benchmark import Prepared, rebase_artifact_path, template_row_id
+    from omni_flow.ci.benchmark.native_command import input_cases
+    bound, specs = {}, {"requests": [], "warmup": []}
+    for identity, path, argv in input_cases(options, requests, warmup, directory):
+        args = parse_args(argv, request_id=identity.rsplit("-", 1)[1])
+        if args.min_audio_duration_s < 0:
+            raise ValueError("minimum audio duration must be nonnegative")
+        body = build_request(args)
+        payload = graph_envelope_to_chat(body, args.url, model=body["input_params"]["input_request"]["model"])
+        spec = native_client.http_spec(args.url, payload)
+        if not args.text_only:
+            spec["output_json_pointers"].append("/choices/0/delta/audio/data")
+        specs["warmup" if identity.startswith("warmup-") else "requests"].append(spec)
+        bound[identity] = args
+    def evaluate(row, path):
+        base_args = bound[template_row_id(row)]
+        if template_row_id(row) != row["id"]:
+            row_args = argparse.Namespace(**vars(base_args))
+            if base_args.output_audio:
+                row_args.output_audio = str(rebase_artifact_path(base_args.output_audio, directory, row, path))
+            if base_args.result_json:
+                row_args.result_json = str(rebase_artifact_path(base_args.result_json, directory, row, path))
+            return evaluate_response(row, path, row_args)
+        return evaluate_response(row, path, base_args)
+    return Prepared(specs["requests"], specs["warmup"], evaluate)
+
+
+def evaluate_response(row, path, args):
+    from omni_flow.ci.benchmark.audio_native import analyze_audio_stream
+    value = analyze_audio_stream(row)
+    text = value["text"]
+    if args.require_text and not text.strip():
+        raise ValueError("response completed without generated text")
+    audio = None
+    if args.output_audio:
+        if not value["pcm"] or not value["format"]:
+            raise ValueError("response completed without decoder audio")
+        _, rate, channels, bits = value["format"]
+        frames = len(value["pcm"]) // (channels*(bits//8))
+        duration = frames/rate
+        if duration < args.min_audio_duration_s:
+            raise ValueError("decoder audio is shorter than the required duration")
+        target = Path(args.output_audio)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        temporary = target.with_name(f".{target.name}.tmp.{os.getpid()}")
+        with wave.open(str(temporary), "wb") as output:
+            output.setparams((channels, bits//8, rate, 0, "NONE", "not compressed"))
+            output.writeframes(value["pcm"])
+        os.replace(temporary, target)
+        audio = dict(audio_file=str(target), sample_rate=rate, channels=channels,
+                     pcm_bytes=len(value["pcm"]), frames=frames, duration_s=duration)
+        if args.text_catalog:
+            write_prompt_record(target, args.text)
+        if args.reference:
+            write_reference_record(target, args.reference)
+    report = dict(schema_version="1.0", passed=True, text=text, text_length_chars=len(text),
+                  e2e_ms=(row["drained_ns"]-row["start_ns"])/1e6, audio=audio,
+                  audio_timing=dict(value["timing"], clock="CLOCK_MONOTONIC/client-host/ns"))
+    _write_result(args.result_json, report)
+    return dict(report, ok=True, error="")
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     if args.min_audio_duration_s < 0:
         raise SystemExit("--min-audio-duration-s must be non-negative")
-    started = time.monotonic()
     body = build_request(args)
-    request = Request(
-        args.url,
-        data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
-        headers={
-            "Content-Type": "application/json",
-            "Accept": "application/x-ndjson",
-        },
-        method="POST",
-    )
-    pcm_chunks: list[bytes] = []
-    audio_format: tuple[int, int, int] | None = None
-    text_parts: list[str] = []
-    final_text = ""
-    events: list[dict] = []
-    try:
-        with urlopen(request, timeout=3600) as response:
-            for raw_line in response:
-                if raw_line.strip():
-                    event = parse_frame(raw_line, line_number=len(events) + 1)
-                    events.append(event)
-                    kind = event.get("kind")
-                    data = event.get("data")
-                    if kind == "error":
-                        print(json.dumps(event, ensure_ascii=False), flush=True)
-                        continue
-                    assert isinstance(data, dict)
-                    if kind == "finish":
-                        final_text = str(data.get("full_output_text") or "")
-                    if kind == "wait":
-                        text = str(data.get("output_text") or "")
-                        if text:
-                            text_parts.append(text)
-                    audio = data.get("audio") or {}
-                    encoded = audio.get("data")
-                    if encoded:
-                        if audio.get("format") != "pcm_s16le":
-                            raise RuntimeError(
-                                f"unsupported decoder audio format: {audio.get('format')!r}"
-                            )
-                        current_format = (
-                            int(audio.get("sample_rate", 24000)),
-                            int(audio.get("channels", 1)),
-                            int(audio.get("bit_depth", 16)),
-                        )
-                        if audio_format is None:
-                            audio_format = current_format
-                        elif audio_format != current_format:
-                            raise RuntimeError(
-                                f"decoder audio format changed: {audio_format} -> {current_format}"
-                            )
-                        pcm_chunks.append(base64.b64decode(encoded, validate=True))
-                    print(json.dumps(event, ensure_ascii=False), flush=True)
-    except HTTPError as exc:
-        detail = exc.read().decode("utf-8", errors="replace")
-        raise SystemExit(f"HTTP {exc.code}: {detail}") from exc
-    except URLError as exc:
-        raise SystemExit(f"request failed: {exc.reason}") from exc
-    try:
-        validate_frames(events)
-    except StreamProtocolError as error:
-        # Preserve this CLI's established distinction: an early EOF is a
-        # command failure, while malformed/error/post-finish frames are
-        # protocol exceptions useful to Python callers.
-        if (
-            not any(event.get("kind") == "finish" for event in events)
-            and not any(event.get("kind") == "error" for event in events)
-        ):
+    model = body["input_params"]["input_request"]["model"]
+    payload = graph_envelope_to_chat(body, args.url, model=model)
+    with open_response(args.url, payload, timeout=3600) as response:
+        events = []
+        for raw in iter_native_frames(response):
+            event = parse_frame(raw, line_number=len(events)+1)
+            events.append(event)
+            print(json.dumps(event, ensure_ascii=False), flush=True)
+        try:
+            result = evaluate_response(response.row, Path(args.result_json or ".").parent, args)
+        except ValueError as error:
             raise SystemExit(str(error)) from error
-        raise
-    if args.require_text and not (final_text or "".join(text_parts)).strip():
-        raise SystemExit("response completed without generated text")
-    audio_report: dict | None = None
-    if args.output_audio:
-        if not pcm_chunks or audio_format is None:
-            raise SystemExit("response completed without decoder audio")
-        sample_rate, channels, bit_depth = audio_format
-        if bit_depth != 16:
-            raise RuntimeError(f"unsupported decoder bit depth: {bit_depth}")
-        pcm = b"".join(pcm_chunks)
-        frame_width = channels * (bit_depth // 8)
-        if not pcm:
-            raise SystemExit("response completed with empty decoder PCM")
-        if len(pcm) % frame_width:
-            raise SystemExit(
-                "decoder PCM byte count is not aligned to the declared "
-                f"frame width: bytes={len(pcm)} frame_width={frame_width}"
-            )
-        frames = len(pcm) // frame_width
-        if frames <= 0:
-            raise SystemExit("response completed with zero decoder audio frames")
-        duration_s = frames / sample_rate
-        if duration_s < args.min_audio_duration_s:
-            raise SystemExit(
-                "decoder audio is shorter than the required duration: "
-                f"actual={duration_s:.6f}s minimum={args.min_audio_duration_s:.6f}s"
-            )
-        output = Path(args.output_audio)
-        output.parent.mkdir(parents=True, exist_ok=True)
-        temporary = output.with_name(f".{output.name}.tmp.{os.getpid()}")
-        with wave.open(str(temporary), "wb") as destination:
-            destination.setnchannels(channels)
-            destination.setsampwidth(bit_depth // 8)
-            destination.setframerate(sample_rate)
-            destination.writeframes(pcm)
-        os.replace(temporary, output)
-        if args.text_catalog:
-            write_prompt_record(output, args.text)
-        if args.reference:
-            write_reference_record(output, args.reference)
-        audio_report = {
-            "audio_file": str(output),
-            "sample_rate": sample_rate,
-            "channels": channels,
-            "pcm_bytes": len(pcm),
-            "frames": frames,
-            "duration_s": duration_s,
-        }
-        print(
-            json.dumps({"client_output": audio_report}, ensure_ascii=False),
-            file=sys.stderr,
-            flush=True,
-        )
-    text = final_text or "".join(text_parts)
-    _write_result(args.result_json, {
-        "schema_version": "1.0",
-        "passed": True,
-        "text": text,
-        "text_length_chars": len(text),
-        "e2e_ms": (time.monotonic() - started) * 1000.0,
-        "audio": audio_report,
-    })
+    if result["audio"]:
+        print(json.dumps({"client_output": result["audio"]}, ensure_ascii=False), file=sys.stderr, flush=True)
     return 0
 
 

@@ -1,0 +1,41 @@
+{
+  "batch_performance": {
+    "completed_at_epoch_s": 1791895611.4591792,
+    "completed_runs": 1,
+    "declared_samples": 4,
+    "duration_ms": 39322.1692815423,
+    "request_throughput_rps": 0.10172378770256674,
+    "scheduled_runs": 1,
+    "started_at_epoch_s": 1791895572.1369994
+  },
+  "declared_sample_totals": {
+    "image": 4
+  },
+  "max_parallel_runs": 1,
+  "max_service_concurrency": 8,
+  "modality_weights": {
+    "action": 1,
+    "audio": 2,
+    "image": 4,
+    "text": 2,
+    "video": 1
+  },
+  "mode": "mixed",
+  "ordering": "stable_weighted_modality_fifo",
+  "pairwise_sample_totals": {
+    "image": 4
+  },
+  "runs": [
+    {
+      "declared_samples": 4,
+      "modality": "image",
+      "ordinal": 1,
+      "pairwise_samples": 4,
+      "run_id": "text_to_image_c4_distinct",
+      "run_instance_id": "diffusion_v2_generation_ab.text_to_image_c4_distinct.001",
+      "status": "passed",
+      "suite_id": "diffusion_v2_generation_ab"
+    }
+  ],
+  "schema_version": "1.0"
+}

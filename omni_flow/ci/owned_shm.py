@@ -34,7 +34,14 @@ class OwnedSharedMemory:
     def environment(self) -> dict[str, str]:
         if self._record is None:
             raise OwnedSharedMemoryError("owned shared-memory directory is not ready")
-        return {"OMNI_FLOW_SHM_PREFIX": str(self.path)}
+        return {
+            "OMNI_FLOW_SHM_PREFIX": str(self.path),
+            # MediaBlobStore otherwise falls back to the shared global
+            # /dev/shm/omni_flow_media directory, which may be owned by a
+            # different user. Keep media blobs inside the same exact,
+            # marker-verified CI allocation as tmp buffers.
+            "OMNI_FLOW_MEDIA_ROOT": str(self.path / "media"),
+        }
 
     def start(self) -> dict[str, Any]:
         if self.path.exists() or self.path.is_symlink():

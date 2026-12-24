@@ -19,8 +19,7 @@ RESOURCE_CONFIG="omni_flow/examples/longcat_next/resource.yaml"
 CONFIG_PATH="omni_flow/examples/longcat_next/config_sglang.yaml"
 
 # 模型根目录（外部可覆盖）
-: "${OMNI_FLOW_LONGCATNEXT_MODEL_ROOT:?set OMNI_FLOW_LONGCATNEXT_MODEL_ROOT to the LongCat checkpoint directory}"
-export OMNI_FLOW_LONGCATNEXT_MODEL_ROOT
+export OMNI_FLOW_LONGCATNEXT_MODEL_ROOT="${OMNI_FLOW_LONGCATNEXT_MODEL_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/3A/multimodal/lichengjiang/debug_model_moe/hf_weight_dev/mm_lite-20260320-125433}"
 export OMNI_FLOW_LONGCAT_OUTPUT_DIR="${OMNI_FLOW_LONGCAT_OUTPUT_DIR:-${SCRIPT_DIR}/output}"
 mkdir -p "${OMNI_FLOW_LONGCAT_OUTPUT_DIR}"
 

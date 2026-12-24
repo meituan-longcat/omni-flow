@@ -1,0 +1,30 @@
+request_parser:
+  max_running_requests: auto
+  backend_params:
+    max_frames: 1021
+encoder:
+  max_running_requests: auto
+  backend_params:
+    model_path: ${LINGBOT_WORLD_V2_MODEL}
+    device: cuda:0
+diffusion:
+  max_running_requests: auto
+  backend_params:
+    model_path: ${LINGBOT_WORLD_V2_MODEL}
+    device: cuda:0
+    local_attn_size: 18
+    sink_size: 6
+    max_inflight_chunks: 2
+decoder:
+  max_running_requests: auto
+  backend_params:
+    model_path: ${LINGBOT_WORLD_V2_MODEL}
+    device: cuda:0
+    max_sessions: 8
+    session_ttl_seconds: 1800
+muxer:
+  max_running_requests: auto
+entry:
+  max_running_requests: 32
+  max_video_sessions: 4
+

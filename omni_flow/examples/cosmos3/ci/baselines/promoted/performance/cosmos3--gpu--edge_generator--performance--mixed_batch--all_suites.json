@@ -1,0 +1,157 @@
+{
+  "baseline_key": "cosmos3--gpu--edge_generator--performance--mixed_batch--all_suites",
+  "dimensions": {
+    "batch_parallel_runs": 2,
+    "batch_scope": [
+      "all_suites"
+    ],
+    "batch_suites": [
+      "diffusion_v2_edge_multitask_perf"
+    ],
+    "batch_workload": [
+      {
+        "declared_samples": 4,
+        "iteration": 1,
+        "min_duration_s": 180.0,
+        "run": "edge_heterogeneous_forward_c4",
+        "suite": "diffusion_v2_edge_multitask_perf"
+      },
+      {
+        "declared_samples": 4,
+        "iteration": 1,
+        "min_duration_s": 180.0,
+        "run": "edge_heterogeneous_generation_c4",
+        "suite": "diffusion_v2_edge_multitask_perf"
+      }
+    ],
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.9",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "cosmos3",
+    "model_revision": "9eff1178c4e6dcbed1e27c8113109a6cd6d3706e;nano=411f42a8fdfb8c5b2583cb8786e0938f49796eaa",
+    "platform": "gpu",
+    "run_ids": [
+      "all_benchmarks"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "mixed_batch",
+    "timing_identity": {
+      "edge_heterogeneous_forward_c4": "rust-client-send-to-drain-v1",
+      "edge_heterogeneous_generation_c4": "rust-client-send-to-drain-v1"
+    },
+    "topology": "edge_generator",
+    "variant": "edge_generator",
+    "workload_profile": "release"
+  },
+  "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+  "kind": "performance",
+  "metadata": {
+    "run_instance_ids": [
+      "diffusion_v2_edge_multitask_perf.edge_heterogeneous_generation_c4.001",
+      "diffusion_v2_edge_multitask_perf.edge_heterogeneous_forward_c4.001"
+    ],
+    "schedule": "execution/schedule.json",
+    "scope": "mixed_batch"
+  },
+  "metric_policies": {
+    "mixed_batch_duration_ms": {
+      "direction": "lower",
+      "max_regression_ratio": 0.2,
+      "required": true,
+      "statistic": "p50"
+    },
+    "mixed_batch_measured_requests": {
+      "direction": "neutral",
+      "required": false,
+      "statistic": "value"
+    },
+    "mixed_batch_output_throughput_tokens_s": {
+      "direction": "higher",
+      "max_regression_ratio": 0.2,
+      "required": false,
+      "statistic": "value"
+    },
+    "mixed_batch_output_token_requests": {
+      "direction": "neutral",
+      "required": false,
+      "statistic": "value"
+    },
+    "mixed_batch_output_tokens": {
+      "direction": "neutral",
+      "required": false,
+      "statistic": "value"
+    },
+    "mixed_batch_throughput_requests_s": {
+      "direction": "higher",
+      "max_regression_ratio": 0.2,
+      "required": true,
+      "statistic": "p50"
+    },
+    "success_rate": {
+      "direction": "neutral",
+      "minimum": 1.0,
+      "required": true,
+      "statistic": "value"
+    }
+  },
+  "metrics": {
+    "mixed_batch_duration_ms": {
+      "count": 1,
+      "max": 252752.8986185789,
+      "mean": 252752.8986185789,
+      "min": 252752.8986185789,
+      "p50": 252752.8986185789,
+      "p95": 252752.8986185789,
+      "p99": 252752.8986185789,
+      "value": 252752.8986185789
+    },
+    "mixed_batch_measured_requests": {
+      "count": 1,
+      "max": 41.0,
+      "mean": 41.0,
+      "min": 41.0,
+      "p50": 41.0,
+      "p95": 41.0,
+      "p99": 41.0,
+      "value": 41.0
+    },
+    "mixed_batch_throughput_requests_s": {
+      "count": 1,
+      "max": 0.16221376777115326,
+      "mean": 0.16221376777115326,
+      "min": 0.16221376777115326,
+      "p50": 0.16221376777115326,
+      "p95": 0.16221376777115326,
+      "p99": 0.16221376777115326,
+      "value": 0.16221376777115326
+    },
+    "success_rate": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    }
+  },
+  "schema_version": "2.0"
+}

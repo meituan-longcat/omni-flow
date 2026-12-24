@@ -1,11 +1,12 @@
+import asyncio
 import ast
 import json
 from pathlib import Path
 
 import yaml
 
-from omni_flow.control_flow.graph.compiler import compile_graph
-from omni_flow.control_flow.graph.graph_parser import GraphParser
+from omni_flow.control_flow.sdk.graph import compile_graph
+from omni_flow.control_flow.sdk.graph import GraphParser
 from omni_flow.examples.cosmos3.role_impl.reasoner_llm import (
     Cosmos3ReasonerBackend,
 )
@@ -19,17 +20,18 @@ def test_graphs_are_explicit_and_do_not_use_monolithic_predict():
         source = (ROOT / name).read_text()
         ast.parse(source)
         assert ".predict(" not in source
-        assert "build_generator_prefix(llm, input_request, kv_cache)" in source
+        assert "build_generator_prefix(entry, llm, input_request, kv_cache)" in source
         assert "diffusion.generate(" in source
         assert "global_parameters=[kv_cache]" in source
         assert "history_info" not in source
         assert "cond_input_ids" not in source
     prefix = (ROOT / "generator_prefix.py").read_text()
     ast.parse(prefix)
-    assert "llm.parse_request(" in prefix
+    assert "entry.parse_request(" in prefix
     assert "llm.generate(" in prefix
-    assert "llm.join_input(" not in prefix
-    assert 'config={"as_llm_prefill": True}' in prefix
+    assert "llm._assemble_generate_input(" not in prefix
+    parsed = GraphParser(str(ROOT / "graph_video.py"), cur_role=None).structured_graph
+    assert parsed.interface_nodes["llm.interface.generate"].config["as_llm_prefill"] is True
     assert "global_parameters=[kv_cache]" in prefix
 
 
@@ -47,6 +49,7 @@ def test_all_graphs_parse_and_compile():
 
 def test_generator_prefix_output_names_match_backend_frames():
     expected_parse = {
+        "hash_id",
         "positive_input_ids",
         "negative_input_ids",
         "condition_video",
@@ -64,7 +67,7 @@ def test_generator_prefix_output_names_match_backend_frames():
     }
     for name in ("graph_video.py", "graph_action.py", "graph_forward.py"):
         parsed = GraphParser(str(ROOT / name), cur_role=None).structured_graph
-        parse_node = parsed.interface_nodes["llm.interface.parse_request"]
+        parse_node = parsed.interface_nodes["entry.interface.parse_request"]
         prefill_node = parsed.interface_nodes["llm.interface.generate"]
         assert {value[0] for value in parse_node.outputs.values()} == expected_parse
         assert {value[0] for value in prefill_node.outputs.values()} == expected_prefill
@@ -78,42 +81,26 @@ def test_reasoner_is_a_split_vit_join_ar_graph():
         assert ".predict(" not in source
         assert "vision_encoder.encode(" in source
         assert "BatchingStrategy.DynamicBatching" in source
-        assert "reasoner_llm.join_input(" in source
-        assert "reasoner_llm.reason(" in source
+        assert "reasoner_llm.generate(" in source
+        assert "reasoner_llm.generate(" in source
         assert "diffusion." not in source
-        assert "global_parameters=[reasoner_history_info, reasoner_kv_cache]" in source
-        assert (
-            'reasoner_history_info = GlobalParameters(equivalent="history_info")'
-            in source
-        )
-        assert 'equivalent="kv_cache", recomputable=True' in source
+        assert "global_parameters=[reasoner_kv_cache]" in source
+        assert "reasoner_history_info" not in source
+        assert 'equivalent="kv_cache"' in source
         assert "entry = RoleRef()" in source
 
 
-def test_reasoner_direct_answer_request_disables_checkpoint_thinking_template():
-    calls = []
-
-    class Tokenizer:
-        def apply_chat_template(self, messages, **kwargs):
-            calls.append((messages, kwargs))
-            return [1, 2, 3]
-
-    backend = object.__new__(Cosmos3ReasonerBackend)
-    ids = backend._messages_to_prompt_ids(
-        [{"role": "user", "content": "answer directly"}],
-        Tokenizer(),
-        request={"enable_thinking": False},
-    )
-
-    assert ids == [1, 2, 3]
-    assert calls[0][1]["enable_thinking"] is False
+def test_reasoner_graphs_bind_native_thinking_policy():
+    # Token-level direct/thinking behavior is exercised by test_native_request.
+    for name in ("graph_reasoner.py", "graph_reasoner_edge.py"):
+        assert '"implementation": "cosmos3.reasoner_parse_request"' in (ROOT / name).read_text()
 
 
 def test_only_nano_reasoner_persists_deepstack_rows():
     nano = (ROOT / "graph_reasoner.py").read_text()
     edge = (ROOT / "graph_reasoner_edge.py").read_text()
-    assert "input_deepstack_embeds_joined" in nano
-    assert "input_deepstack_embeds_joined" not in edge
+    assert "input_deepstack_embeds" in nano
+    assert "input_deepstack_embeds" not in edge
 
 
 def test_reasoner_encoder_owns_aligned_timestamp_layout():
@@ -155,9 +142,8 @@ def test_generator_disables_cross_request_radix_prefix_reuse():
 
 def test_generator_roles_advertise_the_same_shared_kv_budget():
     config = yaml.safe_load((ROOT / "config.yaml").read_text())
-    expected = "${OMNI_FLOW_COSMOS_MAX_TOTAL_TOKENS}"
-    assert config["llm"]["backend_params"]["max_total_tokens"] == expected
-    assert config["diffusion"]["llm_backbone_params"]["max_total_tokens"] == expected
+    assert "max_total_tokens" not in config["llm"]["backend_params"]
+    assert "max_total_tokens" not in config["diffusion"]["llm_backbone_params"]
     assert config["llm"]["backend_params"]["max_running_requests"] == (
         "${OMNI_FLOW_COSMOS_MAX_RUNNING_REQUESTS}"
     )
@@ -169,12 +155,8 @@ def test_generator_roles_advertise_the_same_shared_kv_budget():
     )
     start = (ROOT / "start.sh").read_text()
     assert (
-        'export OMNI_FLOW_COSMOS_MAX_TOTAL_TOKENS="'
-        '${OMNI_FLOW_COSMOS_MAX_TOTAL_TOKENS:-131072}"' in start
-    )
-    assert (
         'export OMNI_FLOW_COSMOS_MAX_RUNNING_REQUESTS="'
-        '${OMNI_FLOW_COSMOS_MAX_RUNNING_REQUESTS:-4}"' in start
+        '${OMNI_FLOW_COSMOS_MAX_RUNNING_REQUESTS:-16}"' in start
     )
     assert (
         'export OMNI_FLOW_COSMOS_MAX_INFLIGHT_REQUESTS="'
@@ -205,6 +187,16 @@ def test_nano_generator_perf_uses_official_quality_configuration():
     assert 'dashcam view of a coastal mountain road' in ci
 
 
+def test_nano_reasoner_perf_measures_a_fixed_generation_length():
+    manifest = yaml.safe_load((ROOT / "ci" / "ci.yaml").read_text())
+    suite = next(
+        item for item in manifest["suites"] if item["id"] == "nano_reasoner_perf"
+    )
+    assert len(suite["runs"]) == 2
+    for run in suite["runs"]:
+        assert "--max-new-tokens 100 --ignore-eos" in run["command"]
+
+
 def test_official_i2v_pairwise_judge_samples_temporal_state_changes():
     manifest = yaml.safe_load((ROOT / "ci" / "ci.yaml").read_text())
     suite = next(
@@ -227,7 +219,7 @@ def test_edge_i2v_judge_preserves_the_conditioning_flower_identity():
 
 def test_cosmos_resources_use_the_ci_selected_ib_device():
     start = (ROOT / "start.sh").read_text()
-    assert 'COSMOS3_CI_IB_DEVICE:-mlx5_0' in start
+    assert 'export OMNI_FLOW_IB_DEVICE=' not in start
     for name in (
         "resource.yaml",
         "resource_generator.yaml",
@@ -236,12 +228,12 @@ def test_cosmos_resources_use_the_ci_selected_ib_device():
     ):
         resource = yaml.safe_load((ROOT / name).read_text())
         memory = resource["resources"]["resource_groups"][0]["memory_manager"]
-        assert memory["disaggregation_ib_device"] == "${OMNI_FLOW_IB_DEVICE}"
-        assert memory["offload_timeout_s"] == 30
+        assert "disaggregation_ib_device" not in memory
+        assert "offload_timeout_s" not in memory
     manifest = yaml.safe_load((ROOT / "ci" / "ci.yaml").read_text())
     for deployment in manifest["deployments"].values():
         requirements = deployment.get("required_environment", [])
-        assert any(
+        assert not any(
             item.get("name") == "COSMOS3_CI_IB_DEVICE"
             and item.get("kind") == "infiniband_device"
             for item in requirements
@@ -284,7 +276,7 @@ def test_video_graphs_preserve_the_diffusion_decode_context_name():
         source = (ROOT / name).read_text()
         assert "video_decode_context" in source
         assert '"video_decode_context": "decode_metadata_json"' in source
-        assert 'generated_latents.attr(device="accelerator")' in source
+        assert "inputs=[generated_latents, video_decode_context]" in source
 
 
 def test_video_decoder_uses_shared_3d_convolution_layout():

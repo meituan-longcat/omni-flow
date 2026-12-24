@@ -3,6 +3,13 @@
 
 from __future__ import annotations
 
+
+import sys
+from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+
 import argparse
 import base64
 import json
@@ -11,27 +18,23 @@ import mimetypes
 import os
 import shutil
 import subprocess
-import sys
-import time
-import urllib.request
 import uuid
-from pathlib import Path
 from typing import Any
 
 try:
     from omni_flow.compute_flow.entry.stream_protocol import (
         StreamProtocolError,
         parse_frame,
-        validate_frames,
     )
+    from omni_flow.examples.tools.openai_chat_client import graph_envelope_to_chat, iter_native_frames
 except ModuleNotFoundError:
     repository_root = Path(__file__).resolve().parents[3]
     sys.path.insert(0, str(repository_root))
     from omni_flow.compute_flow.entry.stream_protocol import (  # type: ignore[no-redef]
         StreamProtocolError,
         parse_frame,
-        validate_frames,
     )
+    from omni_flow.examples.tools.openai_chat_client import graph_envelope_to_chat, iter_native_frames  # type: ignore[no-redef]
 
 
 TASK_GRAPHS = {
@@ -52,6 +55,9 @@ GENERATION_MEDIA = {
     "image2video": "video",
     "video2video": "video",
 }
+
+
+from omni_flow.utils.client.sync_http import open_response
 
 
 def atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
@@ -308,16 +314,12 @@ def send_request(
     """Send one request, preserve raw NDJSON, and validate generated media."""
 
     output_stream = output_stream or sys.stdout
-    request = urllib.request.Request(
-        server.rstrip("/") + "/request",
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-    )
-    started = time.perf_counter()
+    endpoint = server.rstrip("/") + "/v1/chat/completions"
+    request = (endpoint, graph_envelope_to_chat(payload, endpoint))
     frames: list[dict[str, Any]] = []
     first_wait_ms: float | None = None
-    with urllib.request.urlopen(request) as response:
-        for raw in response:
+    with open_response(*request) as response:
+        for raw in iter_native_frames(response):
             line = raw.decode("utf-8").rstrip("\r\n")
             print(line, file=output_stream, flush=True)
             if not line.strip():
@@ -329,11 +331,10 @@ def send_request(
                 # delegating the actual wire contract to the common parser.
                 raise ValueError(str(error)) from error
             if value["kind"] == "wait" and first_wait_ms is None:
-                first_wait_ms = (time.perf_counter() - started) * 1000
+                first_wait_ms = response.first_output_ms
             frames.append(value)
 
-    elapsed_ms = (time.perf_counter() - started) * 1000
-    validate_frames(frames)
+    elapsed_ms = response.elapsed_ms
     finishes = [frame for frame in frames if frame["kind"] == "finish"]
 
     report: dict[str, Any] = {
@@ -341,7 +342,7 @@ def send_request(
         "passed": True,
         "frame_count": len(frames),
         "e2e_ms": elapsed_ms,
-        "ttft_ms": first_wait_ms if first_wait_ms is not None else elapsed_ms,
+        "ttft_ms": first_wait_ms,
     }
     if expected_media:
         raw_path = _find_media_path(finishes[0].get("data"), expected_media)
@@ -442,7 +443,7 @@ def build_payload(
     }
 
 
-def main() -> int:
+def parse_args(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--server",
@@ -472,8 +473,15 @@ def main() -> int:
         "--result-json", type=Path,
         help="write an atomic structured success/failure report",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
+    expected_media = GENERATION_MEDIA.get(args.task)
+    if args.output_media is not None and expected_media is None:
+        parser.error("--output-media is only valid for Lance generation/edit tasks")
+    return args
+
+
+def build_cli_payload(args):
     payload = build_payload(
         task=args.task,
         prompt=args.prompt,
@@ -490,9 +498,13 @@ def main() -> int:
         cfg_vit_scale=args.cfg_vit_scale,
         timeout=args.timeout,
     )
+    return payload
+
+
+def main() -> int:
+    args = parse_args()
+    payload = build_cli_payload(args)
     expected_media = GENERATION_MEDIA.get(args.task)
-    if args.output_media is not None and expected_media is None:
-        parser.error("--output-media is only valid for Lance generation/edit tasks")
     try:
         report = send_request(
             server=args.server,
@@ -512,9 +524,52 @@ def main() -> int:
         print(report["error"], file=sys.stderr)
         return 1
     report["task"] = args.task
+    if args.output_media is not None:
+        # The shared retained-media manifest reads the request's prompt record
+        # when constructing deferred alignment judgements.
+        args.output_media.with_name("prompt.txt").write_text(args.prompt + "\n", encoding="utf-8")
     if args.result_json:
         atomic_write_json(args.result_json, report)
     return 0
+
+
+def prepare_native(options, requests, warmup, *, directory):
+    from omni_flow.utils.client import batch as native_client
+    from omni_flow.ci.benchmark.native_benchmark import Prepared, rebase_artifact_path, template_row_id
+    from omni_flow.ci.benchmark.native_command import input_cases
+    bound, specs, models = {}, {"requests": [], "warmup": []}, {}
+    for identity, path, argv in input_cases(options, requests, warmup, directory):
+        args = parse_args(argv)
+        endpoint = args.server.rstrip("/") + "/v1/chat/completions"
+        if endpoint not in models:
+            models[endpoint] = native_client.discover_model(endpoint)
+        payload = graph_envelope_to_chat(build_cli_payload(args), endpoint, model=models[endpoint])
+        specs["warmup" if identity.startswith("warmup-") else "requests"].append(native_client.http_spec(endpoint, payload))
+        bound[identity] = args
+    def evaluate(row, path):
+        args = bound[template_row_id(row)]
+        frames = native_client.native_frames(row, path)
+        report = {"schema_version": "1.0", "passed": True, "frame_count": len(frames),
+                  "task": args.task, "e2e_ms": (row["drained_ns"]-row["start_ns"])/1e6}
+        expected_media = GENERATION_MEDIA.get(args.task)
+        if expected_media:
+            raw_path = _find_media_path(frames[-1].get("data"), expected_media)
+            if not raw_path:
+                raise ValueError(f"generation finished without {expected_media}")
+            source = Path(raw_path).expanduser().resolve(strict=True)
+            rebased_media = rebase_artifact_path(args.output_media, directory, row, path) if args.output_media else None
+            destination = rebased_media.expanduser().absolute() if rebased_media else source
+            if destination != source:
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, destination)
+            report.update(validate_media(destination, expected_media))
+            report.update(media_kind=expected_media, source_media=str(source), output_media=str(destination))
+        if not (path / "prompt.txt").exists():
+            (path / "prompt.txt").write_text(args.prompt + "\n")
+        if args.result_json:
+            atomic_write_json(rebase_artifact_path(args.result_json, directory, row, path), report)
+        return dict(report, ok=True, error="")
+    return Prepared(specs["requests"], specs["warmup"], evaluate)
 
 
 if __name__ == "__main__":

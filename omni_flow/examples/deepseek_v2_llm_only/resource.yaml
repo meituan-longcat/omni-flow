@@ -19,17 +19,14 @@ resources:
 
       memory_manager:
         global_params_model_path: ${OMNI_FLOW_MODEL_ROOT}
-        hbm_capacity_gb: []         # 每张卡 HBM 容量（GB），与旧 start_memory_manager.sh 一致
         cpu_capacity_gb: 4            # 与旧 --cpu-capacity-gb 4 一致
         global_params_cpu_radio: 2   # 与旧 --global-params-cpu-radio 2 一致
         global_params_ssd_radio: 0.0
-        disaggregation_ib_device: ${OMNI_FLOW_IB_DEVICE}
         # The mixed release workload can need an L1 -> L2 demotion while
         # several long prompts are active.  DeepSeek's multi-page planning and
         # copy launch can legitimately exceed the global 10 ms fail-fast
         # default; the request-level KV allocation timeout remains the outer
         # bound for this example-local override.
-        offload_timeout_s: 30
         # 可选 Linux CPU-list；空字符串表示不绑核。建议按容器 cpuset/NUMA 调整。
         cpu_affinity: "${OMNI_FLOW_MM_CPU_AFFINITY}"
         omp_num_threads: 1
@@ -37,7 +34,7 @@ resources:
       roles:
         # LLM 角色：对应旧 start_one_role.sh
         - name: llm
-          role_class: omni_flow.compute_flow.llm.sglang_backend.SglangBackend
+          role_class: omni_flow.compute_flow.llm.llm_backend.LlmBackend
           resource:
             replicas: 1
             accelerator: 1

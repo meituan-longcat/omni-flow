@@ -7,9 +7,8 @@
 
 set -e
 
-curl -sN -X POST http://127.0.0.1:8181/request \
-  -H "Content-Type: application/json" \
-  -d "$(cat <<EOF
+python3 omni_flow/examples/tools/openai_chat_client.py \
+  --url "${OMNI_CI_SERVICE_ENDPOINT:-http://127.0.0.1:8181/v1/chat/completions}" <<EOF
 {
   "name": "send_request",
   "meta": { "session_id": "${SESSION_ID:-text-$(date +%s%N)}" },
@@ -32,5 +31,4 @@ curl -sN -X POST http://127.0.0.1:8181/request \
   "timeout": 600
 }
 EOF
-)"
 echo

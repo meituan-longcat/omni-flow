@@ -1,0 +1,19 @@
+[build-system]
+requires = ["maturin>=1.7,<2"]
+build-backend = "maturin"
+
+[project]
+name = "omni-flow-control"
+version = "0.1.0"
+requires-python = ">=3.10"
+description = "Omni Flow runtime assembled with example business implementations"
+
+[tool.maturin]
+compatibility = "linux"
+auditwheel = "skip"
+features = ["python"]
+module-name = "omni_flow.control_flow._native"
+python-source = "../../.."
+# Package paths are relative to python-source; module-name remains dotted.
+python-packages = ["omni_flow/control_flow"]
+exclude = ["**/target/**", "**/tests/**", "**/tools/**", "**/__pycache__/**", "**/*.pyc"]

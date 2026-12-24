@@ -1,4 +1,5 @@
 from typing import List, Optional, Tuple, Union, Any
+from omni_flow.compute_flow.utils.modeling.backend import tensor_parallel_context
 import torch, math
 import torch.distributed
 import torch.utils.checkpoint
@@ -134,9 +135,13 @@ class OmniVisualEncoder(
     transformers.models.qwen2_5_vl.modeling_qwen2_5_vl.Qwen2_5_VisionTransformerPretrainedModel
 ):
     def __init__(self, config, *, context=None, attention_backend="sdpa"):
+        from transformers.models.qwen2_5_vl.configuration_qwen2_5_vl import Qwen2_5_VLVisionConfig
+        # Checkpoints serialized this architecture in a CLIP config wrapper.
+        # Use its actual schema so upstream RoPE defaults are initialized.
+        config = Qwen2_5_VLVisionConfig(**config.to_dict())
         config._attn_implementation = "eager"
         super().__init__(config)
-        self.tp_context = context or TensorParallelContext()
+        self.tp_context = tensor_parallel_context(context)
         self.blocks = nn.ModuleList(
             [
                 LongcatVisionBlock(
@@ -205,13 +210,13 @@ class OmniVisualEncoder(
 
         hidden_states = self.patch_embed(hidden_states)
         rotary_pos_emb = self.rot_pos_emb(grid_thw)
-        window_index, cu_window_seqlens = self.get_window_index(grid_thw)
-        cu_window_seqlens = torch.tensor(
-            cu_window_seqlens,
+        from transformers.vision_utils import get_vision_window_index
+        window_index, cu_window_seqlens = get_vision_window_index(
+            grid_thw, spatial_merge_size=self.spatial_merge_size,
+            window_size=self.window_size, patch_size=self.patch_size)
+        cu_window_seqlens = cu_window_seqlens.to(
             device=hidden_states.device,
-            dtype=grid_thw.dtype if torch.jit.is_tracing() else torch.int32,
-        )
-        cu_window_seqlens = torch.unique_consecutive(cu_window_seqlens)
+            dtype=grid_thw.dtype if torch.jit.is_tracing() else torch.int32)
 
         seq_len, _ = hidden_states.size()
         hidden_states = hidden_states.reshape(

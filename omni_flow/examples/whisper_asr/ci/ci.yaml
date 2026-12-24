@@ -1,0 +1,250 @@
+schema_version: "1.0"
+name: whisper_asr
+profiles:
+  # quick and release run the same suites; quick only reduces workload cost.
+  quick: {concurrency: 4, text_requests: 8, audio_requests: 8, image_requests: 6, video_requests: 4, diffusion_steps: 8, image_height: 1024, image_width: 1024, video_height: 256, video_width: 448, video_frames: 61}
+  release: {concurrency: 8, text_requests: 24, audio_requests: 16, image_requests: 12, video_requests: 4, diffusion_steps: 20, image_height: 1024, image_width: 1024, video_height: 480, video_width: 832, video_frames: 121}
+
+runtime:
+  model_revision: "${WHISPER_ASR_CI_MODEL_REVISION:-unconfigured}"
+  model_ready_checks:
+    - "${OMNI_FLOW_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/openai/whisper-large-v3-turbo}/config.json"
+datasets:
+  librispeech_asr:
+    use_profile: librispeech_asr
+    limit: ${WHISPER_ASR_CI_LIBRISPEECH_LIMIT:-16}
+  fleurs_en_zh:
+    use_profile: fleurs_en_zh
+    split: test-en-zh
+    limit: ${WHISPER_ASR_CI_FLEURS_LIMIT:-16}
+endpoint: {url: "http://127.0.0.1:8181/v1/audio/transcriptions", timeout_s: 900}
+deployments:
+  local:
+    ready_timeout_s: 1200
+    nodes:
+      - id: service
+        role: asr
+        service_ports: [8181]
+        start: >-
+          LOG_FILE="$OMNI_CI_ARTIFACT_DIR/service.log"
+          bash omni_flow/examples/whisper_asr/start.sh --ray-address local
+        stop: "true"
+        # Entry health becomes available before the decoder route is registered.
+        # Gate workloads on one real graph request so concurrent benchmarks do
+        # not race decoder startup and fail with "no route candidate".
+        ready: >-
+          ${OMNI_CI_PYTHON:-python3}
+          omni_flow/examples/tools/asr_request_concurrent.py
+          --audio omni_flow/ci/assets/audio/speech_question.wav
+          --requests 1 --concurrency 1 --language en --timeout 20
+          >/dev/null 2>&1
+        background: true
+        background_shutdown_signal: INT
+        env: {OMNI_FLOW_SKIP_STALE_CLEANUP: "1"}
+        resources:
+          accelerator_type: gpu
+          accelerator_count: 1
+          # 4 GiB MM tmp pool + 2 GiB Ray plasma + 3 GiB transport/runtime
+          # headroom. Optional CPU L2 is disabled in the local resource.
+          shared_memory_gb: 9
+platforms:
+  gpu:
+    status: supported
+    deployments: [local]
+    config: omni_flow/examples/whisper_asr/config.yaml
+    resource: omni_flow/examples/whisper_asr/resource.yaml
+  npu:
+    status: planned
+    reason: Whisper has no checked-in NPU encoder and cross-attention decoder resource profile.
+execution:
+  schedule: mixed
+  max_parallel_runs: 4
+  modality_weights: {image: 4, audio: 2, text: 2, video: 1, action: 1}
+  batch_performance:
+    scope_by_suite_selection: true
+    baseline: "omni_flow/examples/whisper_asr/ci/baselines/promoted/performance/{baseline_key}.json"
+    blocking: true
+    missing_baseline: record
+    max_duration_increase_ratio: 0.20
+    max_throughput_drop_ratio: 0.20
+    absolute_slack_ms: 5000
+coverage:
+  tasks:
+    - id: speech_recognition
+      support_status: supported
+      allow_accuracy_performance_run_reuse: true
+      input_signature:
+        modalities: [audio]
+        cardinality: {audio: {minimum: 1, maximum: 1}}
+      output_modalities: [text]
+      output_cardinality: {text: 1}
+      required_metrics: [request_throughput_rps, request_duration_ms, output_text_characters, audio_rtf, success_rate]
+      tiers:
+        accuracy:
+          status: covered
+          runs: [asr_quality/librispeech_test_clean, asr_quality/fleurs_en_zh]
+          evidence: dataset
+          data_sources: [dataset:librispeech_asr, dataset:fleurs_en_zh]
+        functional:
+          status: planned
+          blocked_by: missing_request_case
+          reason: No separately classified functional ASR request is declared; the external-golden case remains an accuracy candidate and cannot also satisfy this tier.
+        performance:
+          status: covered
+          runs: [asr_quality/librispeech_test_clean, asr_quality/fleurs_en_zh]
+          evidence: dataset
+          data_sources: [dataset:librispeech_asr, dataset:fleurs_en_zh]
+    - id: speech_translation_to_english
+      support_status: supported
+      input_signature:
+        modalities: [audio]
+        cardinality: {audio: {minimum: 1, maximum: 1}}
+      output_modalities: [text]
+      output_cardinality: {text: 1}
+      tiers:
+        accuracy:
+          status: planned
+          reason: No pinned speech-translation dataset and adapter are wired to the Whisper translate task.
+          blocked_by: missing_dataset
+        functional:
+          status: planned
+          reason: The request path supports task=translate, but CI has no translation request case.
+          blocked_by: missing_request_case
+        performance:
+          status: planned
+          reason: No translation workload or task-specific baseline is declared.
+          blocked_by: missing_request_case
+suites:
+  - id: asr_quality
+    trigger: merge
+    level: quality
+    deployment: local
+    runs:
+      - id: librispeech_test_clean
+        dataset: librispeech_asr
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/runner.py
+          --backend openai-audio --dataset librispeech_asr
+          --data-root "${OMNI_FLOW_BENCHMARK_DATA_ROOT}"
+          --url "${WHISPER_ASR_CI_ENDPOINT:-http://127.0.0.1:8181/v1/audio/transcriptions}"
+          --model-profile whisper_asr
+          --limit "${WHISPER_ASR_CI_LIBRISPEECH_LIMIT:-16}"
+          --concurrency 8
+          --prewarmup "${WHISPER_ASR_CI_PERF_WARMUP:-8}"
+          --warmup-concurrency 8
+          --min-duration-s "${WHISPER_ASR_CI_MIN_DURATION_S:-180}"
+          --resume
+          --output "$OMNI_CI_OUTPUT_DIR/librispeech_asr.jsonl"
+          --summary "$OMNI_CI_OUTPUT_DIR/librispeech_asr_summary.json"
+        input_modalities: [audio]
+        input_cardinality: {audio: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        output_evidence_metrics: {text: output_text_characters}
+        case_type: accuracy
+        timeout_s: 3600
+        assertions:
+          text_nonempty: true
+          evaluators:
+            - id: librispeech_wer_score
+              kind: direct_score
+              metric: numeric
+              reference: LibriSpeech test-clean fixed16 normalized corpus WER score at C8
+              result_path: outputs/librispeech_asr_summary.json
+              score_field: wer_score
+              blocking: true
+              missing_baseline: record
+              tolerance:
+                absolute_floor: "${WHISPER_ASR_CI_WER_SCORE_FLOOR:-0.90}"
+                max_absolute_drop_pp: "${WHISPER_ASR_CI_MAX_ACCURACY_DROP_PP:-1.0}"
+                max_relative_regression: "${WHISPER_ASR_CI_MAX_ACCURACY_REGRESSION:-0.03}"
+            - id: librispeech_cer_score
+              kind: direct_score
+              metric: numeric
+              reference: LibriSpeech test-clean fixed16 normalized corpus CER score at C8
+              result_path: outputs/librispeech_asr_summary.json
+              score_field: cer_score
+              blocking: true
+              missing_baseline: record
+              tolerance:
+                absolute_floor: "${WHISPER_ASR_CI_CER_SCORE_FLOOR:-0.95}"
+                max_absolute_drop_pp: "${WHISPER_ASR_CI_MAX_ACCURACY_DROP_PP:-1.0}"
+                max_relative_regression: "${WHISPER_ASR_CI_MAX_ACCURACY_REGRESSION:-0.03}"
+        performance: &whisper_asr_perf
+          baseline: "omni_flow/examples/whisper_asr/ci/baselines/promoted/performance/{baseline_key}.json"
+          timing_identity: rust-client-send-to-drain-v1
+          blocking: true
+          missing_baseline: record
+          result_path: "${OMNI_CI_OUTPUT_DIR}/librispeech_asr_summary.json"
+          warmup: {minimum_successes: 8, expected_successes: 8, expected_concurrency: 8}
+          field_map:
+            request_throughput_rps: request_throughput_rps
+            request_duration_ms: e2e_ms
+          metrics:
+            output_text_characters:
+              path: output_text_characters
+              unit: characters
+              minimum: 1
+            success_rate:
+              path: success_rate
+              minimum: 1.0
+              unit: ratio
+            audio_rtf_coverage:
+              path: audio_rtf_coverage
+              minimum: 1.0
+              unit: ratio
+            audio_rtf:
+              path: audio_rtf
+              direction: lower
+              percentiles: [p50, p95, p99]
+              maximum: "${WHISPER_ASR_CI_MAX_RTF:-2.0}"
+              max_regression_ratio: "${WHISPER_ASR_CI_MAX_RTF_INCREASE:-0.15}"
+              unit: ratio
+          max_regression_ratio: "${WHISPER_ASR_CI_PERF_DEFAULT_REGRESSION:-0.12}"
+          max_throughput_drop_ratio: "${WHISPER_ASR_CI_MAX_THROUGHPUT_DROP:-0.08}"
+          max_p50_increase_ratio: "${WHISPER_ASR_CI_MAX_P50_INCREASE:-0.10}"
+          max_p95_increase_ratio: "${WHISPER_ASR_CI_MAX_P95_INCREASE:-0.15}"
+          max_p99_increase_ratio: "${WHISPER_ASR_CI_MAX_P99_INCREASE:-0.20}"
+          absolute_slack: {request_duration_ms: 100.0, audio_rtf: 0.03}
+      - id: fleurs_en_zh
+        dataset: fleurs_en_zh
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/runner.py
+          --backend openai-audio --dataset fleurs_en_zh
+          --data-root "${OMNI_FLOW_BENCHMARK_DATA_ROOT}"
+          --url "${WHISPER_ASR_CI_ENDPOINT:-http://127.0.0.1:8181/v1/audio/transcriptions}"
+          --model-profile whisper_asr
+          --limit "${WHISPER_ASR_CI_FLEURS_LIMIT:-16}"
+          --concurrency 8
+          --prewarmup "${WHISPER_ASR_CI_PERF_WARMUP:-8}"
+          --warmup-concurrency 8
+          --min-duration-s "${WHISPER_ASR_CI_MIN_DURATION_S:-180}"
+          --resume
+          --output "$OMNI_CI_OUTPUT_DIR/fleurs_en_zh.jsonl"
+          --summary "$OMNI_CI_OUTPUT_DIR/fleurs_en_zh_summary.json"
+        input_modalities: [audio]
+        input_cardinality: {audio: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        output_evidence_metrics: {text: output_text_characters}
+        case_type: accuracy
+        timeout_s: 3600
+        assertions:
+          text_nonempty: true
+          evaluators:
+            - id: fleurs_wer_score
+              kind: direct_score
+              metric: numeric
+              reference: FLEURS English and Mandarin speaker-balanced fixed16 corpus score at C8
+              result_path: outputs/fleurs_en_zh_summary.json
+              blocking: true
+              missing_baseline: record
+              tolerance:
+                absolute_floor: "${WHISPER_ASR_CI_FLEURS_SCORE_FLOOR:-0.70}"
+                max_absolute_drop_pp: "${WHISPER_ASR_CI_MAX_ACCURACY_DROP_PP:-1.0}"
+                max_relative_regression: "${WHISPER_ASR_CI_MAX_ACCURACY_REGRESSION:-0.03}"
+        performance:
+          <<: *whisper_asr_perf
+          result_path: "${OMNI_CI_OUTPUT_DIR}/fleurs_en_zh_summary.json"

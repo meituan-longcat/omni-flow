@@ -1,0 +1,119 @@
+{
+  "baseline_key": "cosmos3--gpu--nano_action--performance--diffusion_v2_nano_action_ab--nano_heterogeneous_action_c4",
+  "dimensions": {
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.9",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "cosmos3",
+    "model_revision": "9eff1178c4e6dcbed1e27c8113109a6cd6d3706e;nano=411f42a8fdfb8c5b2583cb8786e0938f49796eaa",
+    "platform": "gpu",
+    "run_ids": [
+      "nano_heterogeneous_action_c4"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "diffusion_v2_nano_action_ab",
+    "timing_identity": {
+      "nano_heterogeneous_action_c4": "rust-client-send-to-drain-v1"
+    },
+    "topology": "nano_action",
+    "variant": "nano_action",
+    "workload_profile": "release"
+  },
+  "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+  "kind": "performance",
+  "metadata": {
+    "hardware": [
+      {
+        "attributes": {
+          "accelerator_count": "2",
+          "accelerator_model": "NVIDIA H20-3e",
+          "accelerator_type": "gpu",
+          "cuda_version": "12.9",
+          "device_ids": "0,1",
+          "driver_version": "550.127.08",
+          "machine_id": "local-h20",
+          "pd": "supported",
+          "pool": "multimodal"
+        },
+        "host": "127.0.0.1",
+        "node": "service"
+      }
+    ],
+    "run_id": "nano_heterogeneous_action_c4",
+    "run_instance_ids": [
+      "diffusion_v2_nano_action_ab.nano_heterogeneous_action_c4.001"
+    ]
+  },
+  "metric_policies": {
+    "action_values": {
+      "direction": "neutral",
+      "required": true,
+      "statistic": "p50"
+    },
+    "request_duration_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    },
+    "request_throughput_rps": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "p50"
+    }
+  },
+  "metrics": {
+    "action_values": {
+      "count": 36,
+      "max": 224.0,
+      "mean": 224.0,
+      "min": 224.0,
+      "p50": 224.0,
+      "p95": 224.0,
+      "p99": 224.0,
+      "total": 8064.0,
+      "unit": "values"
+    },
+    "request_duration_ms": {
+      "count": 36,
+      "max": 22519.982822,
+      "mean": 22245.661898166665,
+      "min": 21990.125193,
+      "p50": 22261.0604305,
+      "p95": 22519.821099,
+      "p99": 22519.93126,
+      "unit": "ms"
+    },
+    "request_throughput_rps": {
+      "count": 1,
+      "max": 0.17980955948261398,
+      "mean": 0.17980955948261398,
+      "min": 0.17980955948261398,
+      "p50": 0.17980955948261398,
+      "p95": 0.17980955948261398,
+      "p99": 0.17980955948261398,
+      "value": 0.17980955948261398
+    }
+  },
+  "schema_version": "2.0"
+}

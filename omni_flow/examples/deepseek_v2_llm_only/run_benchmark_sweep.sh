@@ -1,22 +1,22 @@
 #!/bin/bash
 # 单机单实例 sweep. 复用根目录 benchmark_client.py（完全一样的采样口径）。
 # 用法:
-#   bash run_benchmark_sweep.sh omniflow      # -> http://127.0.0.1:8181/request
+#   bash run_benchmark_sweep.sh openai        # -> http://127.0.0.1:8181/v1/chat/completions
 #   bash run_benchmark_sweep.sh sglang        # -> http://127.0.0.1:30000/generate
 #   CONCURRENCIES="4 8 16" bash run_benchmark_sweep.sh sglang
-#   NUM_REQUESTS=80 bash run_benchmark_sweep.sh omniflow
-#   bash run_benchmark_sweep.sh omniflow --single     # 只跑 1 条被测请求 (warmup=5)
+#   NUM_REQUESTS=80 bash run_benchmark_sweep.sh openai
+#   bash run_benchmark_sweep.sh openai --single     # 只跑 1 条被测请求 (warmup=5)
 #                                                    # 配合 perf 打点分析单请求 timeline
-#   REQUEST_TRACE=1 TRACE_PREFIX=debug bash run_benchmark_sweep.sh omniflow --single
+#   REQUEST_TRACE=1 TRACE_PREFIX=debug bash run_benchmark_sweep.sh openai --single
 #                                                    # 在 WebUI Request Timeline 查看原始 span
 #   BENCHMARK_ID=rust-ipc-c16 RUNS=3 TRANSPORT_MODE=python \
-#     bash run_benchmark_sweep.sh omniflow           # 严格 Python/Rust A/B 的 Python 组
+#     bash run_benchmark_sweep.sh openai             # 严格 Python/Rust A/B 的 Python 组
 
 set -uo pipefail
 
 BACKEND="${1:-}"
-if [[ "${BACKEND}" != "omniflow" && "${BACKEND}" != "sglang" ]]; then
-  echo "usage: $0 {omniflow|sglang} [--single]" >&2
+if [[ "${BACKEND}" != "openai" && "${BACKEND}" != "sglang" ]]; then
+  echo "usage: $0 {openai|sglang} [--single]" >&2
   exit 2
 fi
 shift
@@ -30,7 +30,7 @@ for arg in "$@"; do
     --single)     SINGLE_MODE=1 ;;
     *)
       echo "unknown option: $arg" >&2
-      echo "usage: $0 {omniflow|sglang} [--single]" >&2
+      echo "usage: $0 {openai|sglang} [--single]" >&2
       exit 2
       ;;
   esac
@@ -50,8 +50,8 @@ else
 fi
 mkdir -p "${RESULT_DIR}"
 
-if [[ "${BACKEND}" == "omniflow" ]]; then
-  URL="${URL:-http://127.0.0.1:8181/request}"
+if [[ "${BACKEND}" == "openai" ]]; then
+  URL="${URL:-http://127.0.0.1:8181/v1/chat/completions}"
 else
   URL="${URL:-http://127.0.0.1:30000/generate}"
 fi
@@ -83,8 +83,8 @@ if [[ "${ROUTER_MODE}" != "unspecified" && "${ROUTER_MODE}" != "python" && "${RO
   echo "OMNI_FLOW_IPC_ROUTER_MODE must be one of unspecified, python, rust" >&2
   exit 2
 fi
-if [[ "${BACKEND}" != "omniflow" && ( "${TRANSPORT_MODE}" != "unspecified" || "${ROUTER_MODE}" != "unspecified" ) ]]; then
-  echo "TRANSPORT_MODE and OMNI_FLOW_IPC_ROUTER_MODE are only valid for omniflow" >&2
+if [[ "${BACKEND}" != "openai" && ( "${TRANSPORT_MODE}" != "unspecified" || "${ROUTER_MODE}" != "unspecified" ) ]]; then
+  echo "TRANSPORT_MODE and OMNI_FLOW_IPC_ROUTER_MODE are only valid for the local OpenAI service" >&2
   exit 2
 fi
 if [[ "${TRANSPORT_MODE}" != "unspecified" ]]; then
@@ -105,8 +105,8 @@ if [[ "${REQUEST_TRACE}" != "0" && "${REQUEST_TRACE}" != "1" ]]; then
   echo "REQUEST_TRACE must be 0 or 1" >&2
   exit 2
 fi
-if [[ "${REQUEST_TRACE}" == "1" && "${BACKEND}" != "omniflow" ]]; then
-  echo "REQUEST_TRACE is only supported for omniflow" >&2
+if [[ "${REQUEST_TRACE}" == "1" && "${BACKEND}" != "openai" ]]; then
+  echo "REQUEST_TRACE is only supported for the local OpenAI service" >&2
   exit 2
 fi
 

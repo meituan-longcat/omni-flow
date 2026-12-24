@@ -1,0 +1,922 @@
+{
+  "baseline_manifest": {
+    "path": "omni_flow/examples/fish_speech_s2_pro/ci/baselines/pairwise/tts_perf/baseline/artifacts.json",
+    "sha256": "b25845c08383c2364cac58c5ee38d7b4b280f3ec00f353c7e4bcdb4ee854cc7e"
+  },
+  "candidate_loss_rate": 0.0,
+  "candidate_manifest": {
+    "path": "omni_flow/examples/fish_speech_s2_pro/ci/baselines/pairwise/tts_perf/baseline/artifacts.json",
+    "sha256": "b25845c08383c2364cac58c5ee38d7b4b280f3ec00f353c7e4bcdb4ee854cc7e"
+  },
+  "checks": {
+    "candidate_loss_rate": true,
+    "complete": true,
+    "order_consistency": true,
+    "position_bias": true
+  },
+  "decision_counts": {
+    "baseline": 0,
+    "candidate": 0,
+    "equal": 16,
+    "inconsistent": 0
+  },
+  "first_position_selection_rate": 0.5,
+  "judge": {
+    "endpoint": "http://127.0.0.1:8191/v1/audio/transcriptions",
+    "model": "Qwen3-ASR",
+    "model_revision": "7278e1e70fe206f11671096ffdd38061171dd6e5",
+    "prompt_contract": {
+      "allowed_decisions": [
+        "A",
+        "B",
+        "A==B"
+      ],
+      "config_path": "omni_flow/ci/comparisons/prompts.yaml",
+      "config_sha256": "8d99a6618eac7c49c195e80e3ec73f3a615f4f4e4b1bf0e35b11c8f71e2d56f3",
+      "decision_policy": "reference_error_rate",
+      "profile": "qwen_asr_pairwise_v1",
+      "template_sha256": "6f6b4a20fcf09a05ccd19ad4a261a212a5dbf0cf21ed138299b30e56b320ea0c"
+    },
+    "protocol": "openai_audio"
+  },
+  "kind": "asr_pairwise_judge",
+  "order_consistency_rate": 1.0,
+  "passed": true,
+  "position_bias": 0.0,
+  "prerequisite_summary": null,
+  "sample_count": 16,
+  "samples": [
+    {
+      "baseline": {
+        "path": "files/000000-request-000000.wav",
+        "sha256": "71728f079f5382a8f6e432d1e81d5a8db155d35c5e8f9db4e474d1a683e415f4"
+      },
+      "candidate": {
+        "path": "files/000000-request-000000.wav",
+        "sha256": "71728f079f5382a8f6e432d1e81d5a8db155d35c5e8f9db4e474d1a683e415f4"
+      },
+      "duration_ms": 0.8193105459213257,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "71728f079f5382a8f6e432d1e81d5a8db155d35c5e8f9db4e474d1a683e415f4",
+          "metric": "cer",
+          "reference": "清晨的第一班公交车已经到站，请乘客排队上车，并提前准备好乘车码。",
+          "second_sha256": "71728f079f5382a8f6e432d1e81d5a8db155d35c5e8f9db4e474d1a683e415f4"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "清晨的第一班公交车已经到站，请乘客排队上车，并提前准备好乘车码。",
+          "second_error_rate": 0.0,
+          "second_transcript": "清晨的第一班公交车已经到站，请乘客排队上车，并提前准备好乘车码。"
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "清晨的第一班公交车已经到站，请乘客排队上车，并提前准备好乘车码。",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "71728f079f5382a8f6e432d1e81d5a8db155d35c5e8f9db4e474d1a683e415f4",
+          "metric": "cer",
+          "reference": "清晨的第一班公交车已经到站，请乘客排队上车，并提前准备好乘车码。",
+          "second_sha256": "71728f079f5382a8f6e432d1e81d5a8db155d35c5e8f9db4e474d1a683e415f4"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "清晨的第一班公交车已经到站，请乘客排队上车，并提前准备好乘车码。",
+          "second_error_rate": 0.0,
+          "second_transcript": "清晨的第一班公交车已经到站，请乘客排队上车，并提前准备好乘车码。"
+        }
+      },
+      "sample_id": "request-000000",
+      "sequence": 0
+    },
+    {
+      "baseline": {
+        "path": "files/000001-request-000001.wav",
+        "sha256": "b79254fce29ae2f4adb1360ce5b328d0d20ebf02d8542f827d83bc7cae6db7f6"
+      },
+      "candidate": {
+        "path": "files/000001-request-000001.wav",
+        "sha256": "b79254fce29ae2f4adb1360ce5b328d0d20ebf02d8542f827d83bc7cae6db7f6"
+      },
+      "duration_ms": 0.8853301405906677,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "b79254fce29ae2f4adb1360ce5b328d0d20ebf02d8542f827d83bc7cae6db7f6",
+          "metric": "cer",
+          "reference": "项目评审调整到下午三点，请参会同学更新文档，并在会前检查麦克风。",
+          "second_sha256": "b79254fce29ae2f4adb1360ce5b328d0d20ebf02d8542f827d83bc7cae6db7f6"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "项目评审调整到下午三点，请参会同学更新文档，并在会前检查麦克风。",
+          "second_error_rate": 0.0,
+          "second_transcript": "项目评审调整到下午三点，请参会同学更新文档，并在会前检查麦克风。"
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "项目评审调整到下午三点，请参会同学更新文档，并在会前检查麦克风。",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "b79254fce29ae2f4adb1360ce5b328d0d20ebf02d8542f827d83bc7cae6db7f6",
+          "metric": "cer",
+          "reference": "项目评审调整到下午三点，请参会同学更新文档，并在会前检查麦克风。",
+          "second_sha256": "b79254fce29ae2f4adb1360ce5b328d0d20ebf02d8542f827d83bc7cae6db7f6"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "项目评审调整到下午三点，请参会同学更新文档，并在会前检查麦克风。",
+          "second_error_rate": 0.0,
+          "second_transcript": "项目评审调整到下午三点，请参会同学更新文档，并在会前检查麦克风。"
+        }
+      },
+      "sample_id": "request-000001",
+      "sequence": 1
+    },
+    {
+      "baseline": {
+        "path": "files/000002-request-000002.wav",
+        "sha256": "1f93ddbea239e8f2fbf31c885c2379b1e5e411803cc803a06c68f9cff1cf41c2"
+      },
+      "candidate": {
+        "path": "files/000002-request-000002.wav",
+        "sha256": "1f93ddbea239e8f2fbf31c885c2379b1e5e411803cc803a06c68f9cff1cf41c2"
+      },
+      "duration_ms": 1.996062695980072,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "1f93ddbea239e8f2fbf31c885c2379b1e5e411803cc803a06c68f9cff1cf41c2",
+          "metric": "cer",
+          "reference": "气象台预计傍晚有大雨和短时大风，外出时请携带雨具并注意道路积水。",
+          "second_sha256": "1f93ddbea239e8f2fbf31c885c2379b1e5e411803cc803a06c68f9cff1cf41c2"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "气象台预计傍晚有大雨和短时大风，外出时请携带雨具并注意道路积水。",
+          "second_error_rate": 0.0,
+          "second_transcript": "气象台预计傍晚有大雨和短时大风，外出时请携带雨具并注意道路积水。"
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "气象台预计傍晚有大雨和短时大风，外出时请携带雨具并注意道路积水。",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "1f93ddbea239e8f2fbf31c885c2379b1e5e411803cc803a06c68f9cff1cf41c2",
+          "metric": "cer",
+          "reference": "气象台预计傍晚有大雨和短时大风，外出时请携带雨具并注意道路积水。",
+          "second_sha256": "1f93ddbea239e8f2fbf31c885c2379b1e5e411803cc803a06c68f9cff1cf41c2"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "气象台预计傍晚有大雨和短时大风，外出时请携带雨具并注意道路积水。",
+          "second_error_rate": 0.0,
+          "second_transcript": "气象台预计傍晚有大雨和短时大风，外出时请携带雨具并注意道路积水。"
+        }
+      },
+      "sample_id": "request-000002",
+      "sequence": 2
+    },
+    {
+      "baseline": {
+        "path": "files/000003-request-000003.wav",
+        "sha256": "72a569a1130ca13ec22a743959e35d15119732fd551e2fe54b6d73b56becc888"
+      },
+      "candidate": {
+        "path": "files/000003-request-000003.wav",
+        "sha256": "72a569a1130ca13ec22a743959e35d15119732fd551e2fe54b6d73b56becc888"
+      },
+      "duration_ms": 1.0802224278450012,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "72a569a1130ca13ec22a743959e35d15119732fd551e2fe54b6d73b56becc888",
+          "metric": "cer",
+          "reference": "市图书馆周末九点开放，参加阅读活动的家庭请从东门签到入场。",
+          "second_sha256": "72a569a1130ca13ec22a743959e35d15119732fd551e2fe54b6d73b56becc888"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "市图书馆周末九点开放，参加阅读活动的家庭请从东门签到入场。",
+          "second_error_rate": 0.0,
+          "second_transcript": "市图书馆周末九点开放，参加阅读活动的家庭请从东门签到入场。"
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "市图书馆周末九点开放，参加阅读活动的家庭请从东门签到入场。",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "72a569a1130ca13ec22a743959e35d15119732fd551e2fe54b6d73b56becc888",
+          "metric": "cer",
+          "reference": "市图书馆周末九点开放，参加阅读活动的家庭请从东门签到入场。",
+          "second_sha256": "72a569a1130ca13ec22a743959e35d15119732fd551e2fe54b6d73b56becc888"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "市图书馆周末九点开放，参加阅读活动的家庭请从东门签到入场。",
+          "second_error_rate": 0.0,
+          "second_transcript": "市图书馆周末九点开放，参加阅读活动的家庭请从东门签到入场。"
+        }
+      },
+      "sample_id": "request-000003",
+      "sequence": 3
+    },
+    {
+      "baseline": {
+        "path": "files/000004-request-000004.wav",
+        "sha256": "3a686350824043ff2a5aff9570d801950c72f9d8d61fa1b31478174ebe09f4e9"
+      },
+      "candidate": {
+        "path": "files/000004-request-000004.wav",
+        "sha256": "3a686350824043ff2a5aff9570d801950c72f9d8d61fa1b31478174ebe09f4e9"
+      },
+      "duration_ms": 0.2670958638191223,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "3a686350824043ff2a5aff9570d801950c72f9d8d61fa1b31478174ebe09f4e9",
+          "metric": "cer",
+          "reference": "今天的咖啡带有坚果和焦糖香气，品鉴后请记录温度变化带来的口感差异。",
+          "second_sha256": "3a686350824043ff2a5aff9570d801950c72f9d8d61fa1b31478174ebe09f4e9"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "今天的咖啡带有坚果和焦糖香气，品鉴后请记录温度变化带来的口感差异。",
+          "second_error_rate": 0.0,
+          "second_transcript": "今天的咖啡带有坚果和焦糖香气，品鉴后请记录温度变化带来的口感差异。"
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "今天的咖啡带有坚果和焦糖香气，品鉴后请记录温度变化带来的口感差异。",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "3a686350824043ff2a5aff9570d801950c72f9d8d61fa1b31478174ebe09f4e9",
+          "metric": "cer",
+          "reference": "今天的咖啡带有坚果和焦糖香气，品鉴后请记录温度变化带来的口感差异。",
+          "second_sha256": "3a686350824043ff2a5aff9570d801950c72f9d8d61fa1b31478174ebe09f4e9"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "今天的咖啡带有坚果和焦糖香气，品鉴后请记录温度变化带来的口感差异。",
+          "second_error_rate": 0.0,
+          "second_transcript": "今天的咖啡带有坚果和焦糖香气，品鉴后请记录温度变化带来的口感差异。"
+        }
+      },
+      "sample_id": "request-000004",
+      "sequence": 4
+    },
+    {
+      "baseline": {
+        "path": "files/000005-request-000005.wav",
+        "sha256": "faf27b40284aa8870838fd6a7c078f05220597a39d76bd4843c2c48283d53c98"
+      },
+      "candidate": {
+        "path": "files/000005-request-000005.wav",
+        "sha256": "faf27b40284aa8870838fd6a7c078f05220597a39d76bd4843c2c48283d53c98"
+      },
+      "duration_ms": 0.2417340874671936,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "faf27b40284aa8870838fd6a7c078f05220597a39d76bd4843c2c48283d53c98",
+          "metric": "cer",
+          "reference": "新版本上线后需要检查日志和监控，发现异常时先保存现场信息再开始定位。",
+          "second_sha256": "faf27b40284aa8870838fd6a7c078f05220597a39d76bd4843c2c48283d53c98"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "新版本上线后需要检查日志和监控，发现异常时先保存现场信息再开始定位。",
+          "second_error_rate": 0.0,
+          "second_transcript": "新版本上线后需要检查日志和监控，发现异常时先保存现场信息再开始定位。"
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "新版本上线后需要检查日志和监控，发现异常时先保存现场信息再开始定位。",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "faf27b40284aa8870838fd6a7c078f05220597a39d76bd4843c2c48283d53c98",
+          "metric": "cer",
+          "reference": "新版本上线后需要检查日志和监控，发现异常时先保存现场信息再开始定位。",
+          "second_sha256": "faf27b40284aa8870838fd6a7c078f05220597a39d76bd4843c2c48283d53c98"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "新版本上线后需要检查日志和监控，发现异常时先保存现场信息再开始定位。",
+          "second_error_rate": 0.0,
+          "second_transcript": "新版本上线后需要检查日志和监控，发现异常时先保存现场信息再开始定位。"
+        }
+      },
+      "sample_id": "request-000005",
+      "sequence": 5
+    },
+    {
+      "baseline": {
+        "path": "files/000006-request-000006.wav",
+        "sha256": "9d883ac4523fb3bf9b22292aec6a6d79d6c8c69b22ec6023b2d6e83b38db463d"
+      },
+      "candidate": {
+        "path": "files/000006-request-000006.wav",
+        "sha256": "9d883ac4523fb3bf9b22292aec6a6d79d6c8c69b22ec6023b2d6e83b38db463d"
+      },
+      "duration_ms": 0.24794787168502808,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "9d883ac4523fb3bf9b22292aec6a6d79d6c8c69b22ec6023b2d6e83b38db463d",
+          "metric": "cer",
+          "reference": "孩子们在公园观察蝴蝶和树叶，活动结束前要用三句话描述自己的发现。",
+          "second_sha256": "9d883ac4523fb3bf9b22292aec6a6d79d6c8c69b22ec6023b2d6e83b38db463d"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "孩子们在公园观察蝴蝶和树叶，活动结束前要用三句话描述自己的发现。",
+          "second_error_rate": 0.0,
+          "second_transcript": "孩子们在公园观察蝴蝶和树叶，活动结束前要用三句话描述自己的发现。"
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "孩子们在公园观察蝴蝶和树叶，活动结束前要用三句话描述自己的发现。",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "9d883ac4523fb3bf9b22292aec6a6d79d6c8c69b22ec6023b2d6e83b38db463d",
+          "metric": "cer",
+          "reference": "孩子们在公园观察蝴蝶和树叶，活动结束前要用三句话描述自己的发现。",
+          "second_sha256": "9d883ac4523fb3bf9b22292aec6a6d79d6c8c69b22ec6023b2d6e83b38db463d"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "孩子们在公园观察蝴蝶和树叶，活动结束前要用三句话描述自己的发现。",
+          "second_error_rate": 0.0,
+          "second_transcript": "孩子们在公园观察蝴蝶和树叶，活动结束前要用三句话描述自己的发现。"
+        }
+      },
+      "sample_id": "request-000006",
+      "sequence": 6
+    },
+    {
+      "baseline": {
+        "path": "files/000007-request-000007.wav",
+        "sha256": "1e8f6144712bab11d7d3735f5496f189f10de16a2cdd9be8a889e87b27488017"
+      },
+      "candidate": {
+        "path": "files/000007-request-000007.wav",
+        "sha256": "1e8f6144712bab11d7d3735f5496f189f10de16a2cdd9be8a889e87b27488017"
+      },
+      "duration_ms": 0.2350732684135437,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "1e8f6144712bab11d7d3735f5496f189f10de16a2cdd9be8a889e87b27488017",
+          "metric": "cer",
+          "reference": "航班预计晚上八点二十分抵达，接机人员可以通过应用查看最新出口信息。",
+          "second_sha256": "1e8f6144712bab11d7d3735f5496f189f10de16a2cdd9be8a889e87b27488017"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "航班预计晚上八点二十分抵达，接机人员可以通过应用查看最新出口信息。",
+          "second_error_rate": 0.0,
+          "second_transcript": "航班预计晚上八点二十分抵达，接机人员可以通过应用查看最新出口信息。"
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "航班预计晚上八点二十分抵达，接机人员可以通过应用查看最新出口信息。",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "1e8f6144712bab11d7d3735f5496f189f10de16a2cdd9be8a889e87b27488017",
+          "metric": "cer",
+          "reference": "航班预计晚上八点二十分抵达，接机人员可以通过应用查看最新出口信息。",
+          "second_sha256": "1e8f6144712bab11d7d3735f5496f189f10de16a2cdd9be8a889e87b27488017"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "航班预计晚上八点二十分抵达，接机人员可以通过应用查看最新出口信息。",
+          "second_error_rate": 0.0,
+          "second_transcript": "航班预计晚上八点二十分抵达，接机人员可以通过应用查看最新出口信息。"
+        }
+      },
+      "sample_id": "request-000007",
+      "sequence": 7
+    },
+    {
+      "baseline": {
+        "path": "files/000008-request-000008.wav",
+        "sha256": "02ca2f8cb118d34d6f357774a3670256e0dd2f8b87317686fd7e0e1f71f49385"
+      },
+      "candidate": {
+        "path": "files/000008-request-000008.wav",
+        "sha256": "02ca2f8cb118d34d6f357774a3670256e0dd2f8b87317686fd7e0e1f71f49385"
+      },
+      "duration_ms": 0.24028122425079346,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "02ca2f8cb118d34d6f357774a3670256e0dd2f8b87317686fd7e0e1f71f49385",
+          "metric": "cer",
+          "reference": "测试报告包含三张表格和两段风险说明，提交前请核对单位与样本数量。",
+          "second_sha256": "02ca2f8cb118d34d6f357774a3670256e0dd2f8b87317686fd7e0e1f71f49385"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "测试报告包含三张表格和两段风险说明，提交前请核对单位与样本数量。",
+          "second_error_rate": 0.0,
+          "second_transcript": "测试报告包含三张表格和两段风险说明，提交前请核对单位与样本数量。"
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "测试报告包含三张表格和两段风险说明，提交前请核对单位与样本数量。",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "02ca2f8cb118d34d6f357774a3670256e0dd2f8b87317686fd7e0e1f71f49385",
+          "metric": "cer",
+          "reference": "测试报告包含三张表格和两段风险说明，提交前请核对单位与样本数量。",
+          "second_sha256": "02ca2f8cb118d34d6f357774a3670256e0dd2f8b87317686fd7e0e1f71f49385"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "测试报告包含三张表格和两段风险说明，提交前请核对单位与样本数量。",
+          "second_error_rate": 0.0,
+          "second_transcript": "测试报告包含三张表格和两段风险说明，提交前请核对单位与样本数量。"
+        }
+      },
+      "sample_id": "request-000008",
+      "sequence": 8
+    },
+    {
+      "baseline": {
+        "path": "files/000009-request-000009.wav",
+        "sha256": "4d22fc7699ea61c4326cde1bd1392e33ddb9d605346eba0e811c5a26ea1d129a"
+      },
+      "candidate": {
+        "path": "files/000009-request-000009.wav",
+        "sha256": "4d22fc7699ea61c4326cde1bd1392e33ddb9d605346eba0e811c5a26ea1d129a"
+      },
+      "duration_ms": 0.23739784955978394,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "4d22fc7699ea61c4326cde1bd1392e33ddb9d605346eba0e811c5a26ea1d129a",
+          "metric": "cer",
+          "reference": "沿河边步道向东走五百米，过灰色石桥后在第二个路口左转即可到达博物馆。",
+          "second_sha256": "4d22fc7699ea61c4326cde1bd1392e33ddb9d605346eba0e811c5a26ea1d129a"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "沿河边步道向东走五百米，过灰色石桥后在第二个路口左转即可到达博物馆。",
+          "second_error_rate": 0.0,
+          "second_transcript": "沿河边步道向东走五百米，过灰色石桥后在第二个路口左转即可到达博物馆。"
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "沿河边步道向东走五百米，过灰色石桥后在第二个路口左转即可到达博物馆。",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "4d22fc7699ea61c4326cde1bd1392e33ddb9d605346eba0e811c5a26ea1d129a",
+          "metric": "cer",
+          "reference": "沿河边步道向东走五百米，过灰色石桥后在第二个路口左转即可到达博物馆。",
+          "second_sha256": "4d22fc7699ea61c4326cde1bd1392e33ddb9d605346eba0e811c5a26ea1d129a"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "沿河边步道向东走五百米，过灰色石桥后在第二个路口左转即可到达博物馆。",
+          "second_error_rate": 0.0,
+          "second_transcript": "沿河边步道向东走五百米，过灰色石桥后在第二个路口左转即可到达博物馆。"
+        }
+      },
+      "sample_id": "request-000009",
+      "sequence": 9
+    },
+    {
+      "baseline": {
+        "path": "files/000010-request-000010.wav",
+        "sha256": "de5d541b3bf0a97cff0ec4d2b1e0d3d0f074995d326854f4d8004a4f1cd2a30d"
+      },
+      "candidate": {
+        "path": "files/000010-request-000010.wav",
+        "sha256": "de5d541b3bf0a97cff0ec4d2b1e0d3d0f074995d326854f4d8004a4f1cd2a30d"
+      },
+      "duration_ms": 1.9202157855033875,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "de5d541b3bf0a97cff0ec4d2b1e0d3d0f074995d326854f4d8004a4f1cd2a30d",
+          "metric": "cer",
+          "reference": "早餐完成后请密封冷藏剩余食材，擦拭操作台并确认燃气阀门已经关闭。",
+          "second_sha256": "de5d541b3bf0a97cff0ec4d2b1e0d3d0f074995d326854f4d8004a4f1cd2a30d"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "早餐完成后请密封冷藏剩余食材，擦拭操作台并确认燃气阀门已经关闭。",
+          "second_error_rate": 0.0,
+          "second_transcript": "早餐完成后请密封冷藏剩余食材，擦拭操作台并确认燃气阀门已经关闭。"
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "早餐完成后请密封冷藏剩余食材，擦拭操作台并确认燃气阀门已经关闭。",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "de5d541b3bf0a97cff0ec4d2b1e0d3d0f074995d326854f4d8004a4f1cd2a30d",
+          "metric": "cer",
+          "reference": "早餐完成后请密封冷藏剩余食材，擦拭操作台并确认燃气阀门已经关闭。",
+          "second_sha256": "de5d541b3bf0a97cff0ec4d2b1e0d3d0f074995d326854f4d8004a4f1cd2a30d"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "早餐完成后请密封冷藏剩余食材，擦拭操作台并确认燃气阀门已经关闭。",
+          "second_error_rate": 0.0,
+          "second_transcript": "早餐完成后请密封冷藏剩余食材，擦拭操作台并确认燃气阀门已经关闭。"
+        }
+      },
+      "sample_id": "request-000010",
+      "sequence": 10
+    },
+    {
+      "baseline": {
+        "path": "files/000011-request-000011.wav",
+        "sha256": "461f0f00b5b2e7ee2497e210441032fd844368ea168f4ba609faa6ebfb674c12"
+      },
+      "candidate": {
+        "path": "files/000011-request-000011.wav",
+        "sha256": "461f0f00b5b2e7ee2497e210441032fd844368ea168f4ba609faa6ebfb674c12"
+      },
+      "duration_ms": 0.2684071660041809,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "461f0f00b5b2e7ee2497e210441032fd844368ea168f4ba609faa6ebfb674c12",
+          "metric": "cer",
+          "reference": "请核对订单编号、收货地址和发票信息，仓库将在下午四点前完成拣货。",
+          "second_sha256": "461f0f00b5b2e7ee2497e210441032fd844368ea168f4ba609faa6ebfb674c12"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "请核对订单编号、收货地址和发票信息，仓库将在下午四点前完成拣货。",
+          "second_error_rate": 0.0,
+          "second_transcript": "请核对订单编号、收货地址和发票信息，仓库将在下午四点前完成拣货。"
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "请核对订单编号、收货地址和发票信息，仓库将在下午四点前完成拣货。",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "461f0f00b5b2e7ee2497e210441032fd844368ea168f4ba609faa6ebfb674c12",
+          "metric": "cer",
+          "reference": "请核对订单编号、收货地址和发票信息，仓库将在下午四点前完成拣货。",
+          "second_sha256": "461f0f00b5b2e7ee2497e210441032fd844368ea168f4ba609faa6ebfb674c12"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "请核对订单编号、收货地址和发票信息，仓库将在下午四点前完成拣货。",
+          "second_error_rate": 0.0,
+          "second_transcript": "请核对订单编号、收货地址和发票信息，仓库将在下午四点前完成拣货。"
+        }
+      },
+      "sample_id": "request-000011",
+      "sequence": 11
+    },
+    {
+      "baseline": {
+        "path": "files/000012-request-000012.wav",
+        "sha256": "211d970fb22df07069dfb01cbd79f5b7dd9410abac105abe9c9eba9477fac762"
+      },
+      "candidate": {
+        "path": "files/000012-request-000012.wav",
+        "sha256": "211d970fb22df07069dfb01cbd79f5b7dd9410abac105abe9c9eba9477fac762"
+      },
+      "duration_ms": 0.23574382066726685,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "211d970fb22df07069dfb01cbd79f5b7dd9410abac105abe9c9eba9477fac762",
+          "metric": "cer",
+          "reference": "秋天的山谷铺满金黄色树叶，登山时请沿标记清晰的步道前进并带走垃圾。",
+          "second_sha256": "211d970fb22df07069dfb01cbd79f5b7dd9410abac105abe9c9eba9477fac762"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "秋天的山谷铺满金黄色树叶，登山时请沿标记清晰的步道前进并带走垃圾。",
+          "second_error_rate": 0.0,
+          "second_transcript": "秋天的山谷铺满金黄色树叶，登山时请沿标记清晰的步道前进并带走垃圾。"
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "秋天的山谷铺满金黄色树叶，登山时请沿标记清晰的步道前进并带走垃圾。",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "211d970fb22df07069dfb01cbd79f5b7dd9410abac105abe9c9eba9477fac762",
+          "metric": "cer",
+          "reference": "秋天的山谷铺满金黄色树叶，登山时请沿标记清晰的步道前进并带走垃圾。",
+          "second_sha256": "211d970fb22df07069dfb01cbd79f5b7dd9410abac105abe9c9eba9477fac762"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "秋天的山谷铺满金黄色树叶，登山时请沿标记清晰的步道前进并带走垃圾。",
+          "second_error_rate": 0.0,
+          "second_transcript": "秋天的山谷铺满金黄色树叶，登山时请沿标记清晰的步道前进并带走垃圾。"
+        }
+      },
+      "sample_id": "request-000012",
+      "sequence": 12
+    },
+    {
+      "baseline": {
+        "path": "files/000013-request-000013.wav",
+        "sha256": "737655b8ef9f67b65be46d9abc267a566f2db17375c89d9bd3c7f3dd3e53a678"
+      },
+      "candidate": {
+        "path": "files/000013-request-000013.wav",
+        "sha256": "737655b8ef9f67b65be46d9abc267a566f2db17375c89d9bd3c7f3dd3e53a678"
+      },
+      "duration_ms": 0.3538355231285095,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "737655b8ef9f67b65be46d9abc267a566f2db17375c89d9bd3c7f3dd3e53a678",
+          "metric": "cer",
+          "reference": "机器人识别玻璃杯的位置后会调整夹爪力度，再将杯子平稳放到托盘中央。",
+          "second_sha256": "737655b8ef9f67b65be46d9abc267a566f2db17375c89d9bd3c7f3dd3e53a678"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "机器人识别玻璃杯的位置后会调整夹爪力度，再将杯子平稳放到托盘中央。",
+          "second_error_rate": 0.0,
+          "second_transcript": "机器人识别玻璃杯的位置后会调整夹爪力度，再将杯子平稳放到托盘中央。"
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "机器人识别玻璃杯的位置后会调整夹爪力度，再将杯子平稳放到托盘中央。",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "737655b8ef9f67b65be46d9abc267a566f2db17375c89d9bd3c7f3dd3e53a678",
+          "metric": "cer",
+          "reference": "机器人识别玻璃杯的位置后会调整夹爪力度，再将杯子平稳放到托盘中央。",
+          "second_sha256": "737655b8ef9f67b65be46d9abc267a566f2db17375c89d9bd3c7f3dd3e53a678"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "机器人识别玻璃杯的位置后会调整夹爪力度，再将杯子平稳放到托盘中央。",
+          "second_error_rate": 0.0,
+          "second_transcript": "机器人识别玻璃杯的位置后会调整夹爪力度，再将杯子平稳放到托盘中央。"
+        }
+      },
+      "sample_id": "request-000013",
+      "sequence": 13
+    },
+    {
+      "baseline": {
+        "path": "files/000014-request-000014.wav",
+        "sha256": "eddbedcbb6e0f65ed61cb0774737fc1b5d306ea2434aefecccfcbdbdec7ad9e0"
+      },
+      "candidate": {
+        "path": "files/000014-request-000014.wav",
+        "sha256": "eddbedcbb6e0f65ed61cb0774737fc1b5d306ea2434aefecccfcbdbdec7ad9e0"
+      },
+      "duration_ms": 0.24987012147903442,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "eddbedcbb6e0f65ed61cb0774737fc1b5d306ea2434aefecccfcbdbdec7ad9e0",
+          "metric": "cer",
+          "reference": "环境传感器每秒采集温度和湿度数据，网络恢复后缓存会按时间顺序上传。",
+          "second_sha256": "eddbedcbb6e0f65ed61cb0774737fc1b5d306ea2434aefecccfcbdbdec7ad9e0"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "环境传感器每秒采集温度和湿度数据，网络恢复后缓存会按时间顺序上传。",
+          "second_error_rate": 0.0,
+          "second_transcript": "环境传感器每秒采集温度和湿度数据，网络恢复后缓存会按时间顺序上传。"
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "环境传感器每秒采集温度和湿度数据，网络恢复后缓存会按时间顺序上传。",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "eddbedcbb6e0f65ed61cb0774737fc1b5d306ea2434aefecccfcbdbdec7ad9e0",
+          "metric": "cer",
+          "reference": "环境传感器每秒采集温度和湿度数据，网络恢复后缓存会按时间顺序上传。",
+          "second_sha256": "eddbedcbb6e0f65ed61cb0774737fc1b5d306ea2434aefecccfcbdbdec7ad9e0"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "环境传感器每秒采集温度和湿度数据，网络恢复后缓存会按时间顺序上传。",
+          "second_error_rate": 0.0,
+          "second_transcript": "环境传感器每秒采集温度和湿度数据，网络恢复后缓存会按时间顺序上传。"
+        }
+      },
+      "sample_id": "request-000014",
+      "sequence": 14
+    },
+    {
+      "baseline": {
+        "path": "files/000015-request-000015.wav",
+        "sha256": "6a20f0ddc356fe9dd55ad9e7efa0174f9e9f72c4f23e5aa46c7b546aef48f06d"
+      },
+      "candidate": {
+        "path": "files/000015-request-000015.wav",
+        "sha256": "6a20f0ddc356fe9dd55ad9e7efa0174f9e9f72c4f23e5aa46c7b546aef48f06d"
+      },
+      "duration_ms": 0.23099035024642944,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "6a20f0ddc356fe9dd55ad9e7efa0174f9e9f72c4f23e5aa46c7b546aef48f06d",
+          "metric": "cer",
+          "reference": "她先用英语说了一句早上好，随后用中文介绍今天的培训安排和分组任务。",
+          "second_sha256": "6a20f0ddc356fe9dd55ad9e7efa0174f9e9f72c4f23e5aa46c7b546aef48f06d"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "她先用英语说了一句早上好，随后用中文介绍今天的培训安排和分组任务。",
+          "second_error_rate": 0.0,
+          "second_transcript": "她先用英语说了一句早上好，随后用中文介绍今天的培训安排和分组任务。"
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "她先用英语说了一句早上好，随后用中文介绍今天的培训安排和分组任务。",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "6a20f0ddc356fe9dd55ad9e7efa0174f9e9f72c4f23e5aa46c7b546aef48f06d",
+          "metric": "cer",
+          "reference": "她先用英语说了一句早上好，随后用中文介绍今天的培训安排和分组任务。",
+          "second_sha256": "6a20f0ddc356fe9dd55ad9e7efa0174f9e9f72c4f23e5aa46c7b546aef48f06d"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "她先用英语说了一句早上好，随后用中文介绍今天的培训安排和分组任务。",
+          "second_error_rate": 0.0,
+          "second_transcript": "她先用英语说了一句早上好，随后用中文介绍今天的培训安排和分组任务。"
+        }
+      },
+      "sample_id": "request-000015",
+      "sequence": 15
+    }
+  ],
+  "schema_version": "1.0",
+  "successful_sample_count": 16,
+  "thresholds": {
+    "max_candidate_loss_rate": 0.05,
+    "max_position_bias": 0.05,
+    "min_order_consistency": 0.95,
+    "sample_count": 16
+  }
+}

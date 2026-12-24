@@ -6,7 +6,7 @@ Pure t2i / ti2i 直发路径——不进 LLM AR、不写 history。Entry 转发�
 → vae.decode 返回图。
 
 整图：
-    entry → llm.parse_request ──┬── (text 帧) ──────────────────┐
+    entry → entry.parse_request ──┬── (text 帧) ──────────────────┐
                                 │                                │
                                 ├── (image 帧 i) ─┬─ vision.encode ─┐
                                 │                 └─ vae_encoder.encode ─┐
@@ -35,13 +35,7 @@ launch_order
 - vae=0 / vision=0 / llm=1 / diffusion=1
 - entry=2
 """
-from omni_flow.control_flow.graph.graph_define import (
-    BatchingStrategy,
-    GlobalParametersRef,
-    SessionLoadBalance,
-    Placeholder,
-    RoleRef,
-)
+from omni_flow.control_flow.sdk.graph import KeyedLoadBalance, BatchingStrategy, GlobalParametersRef, SessionLoadBalance, Placeholder, RoleRef
 
 
 # ── Roles ────────────────────────────────────────────────────────────
@@ -55,9 +49,8 @@ diffusion = RoleRef()
 entry = RoleRef()
 
 
-# 与 graph_auto.py 共享同一份 GlobalParameters。本图不读写 history_info /
+# 与 graph_auto.py 共享同一份 GlobalParameters。本图不读写
 # kv_cache，按需 Ref 即可。
-history_info = GlobalParametersRef()
 kv_cache = GlobalParametersRef()
 
 
@@ -71,7 +64,20 @@ input_request = Placeholder()
     request_step, text_ids, hash_id, pad_token_id, vit_image, vae_image,
     sampling_params, diffusion_params, full_text_ids, prompt_uncond_input_ids,
 ) = ( #max_new_tokens,  vit_count, vae_count
-    llm.parse_request(inputs_or=[[input_request]])
+    entry.parse_request(
+        inputs_or=[[input_request]],
+        config={
+            "join_mode": True,
+            "request_parser": {
+                "class": (
+                    "omni_flow.examples.hunyuan_image3_pipeline.role_impl."
+                    "hunyuan_image3_llm_request.HunyuanImage3RequestParser"
+                ),
+                "source_role": "llm",
+                "implementation": "hunyuan.parse_request",
+            },
+        },
+    )
 )
 # ``prompt_uncond_input_ids``：CFG=2 时 SglangBackend gen_image tokenize
 # 同时产出 cond + uncond 两 row，preprocess 在第 0 帧把 uncond row 作为
@@ -100,14 +106,16 @@ input_request = Placeholder()
 # token 铺 2-D mRoPE（否则退化成 1-D 文本位置 → 细节马赛克）。
 # ─────────────────────────────────────────────────────────────────────
 image_embeds, vit_spatial_shapes = vision.encode(
-    inputs_or=[[vit_image]],
+    load_balance=KeyedLoadBalance(input_key_name="hash_id"),
+    inputs_or=[[vit_image, hash_id]],
     input_name_map={"vit_image": "image"},
     batching_strategy=BatchingStrategy.DynamicBatching,
 )
 
 
 vae_latents, vae_spatial_shapes = vae_encoder.encode(
-    inputs_or=[[vae_image]],
+    load_balance=KeyedLoadBalance(input_key_name="hash_id"),
+    inputs_or=[[vae_image, hash_id]],
     input_name_map={"vae_image": "image"},
     batching_strategy=BatchingStrategy.DynamicBatching,
 )
@@ -121,8 +129,8 @@ latent_handle, latents_summary, latents = diffusion.generate_image(
     inputs_or=[
         [full_text_ids],
         [prompt_uncond_input_ids],
-        [image_embeds.attr(device="accelerator"), vit_spatial_shapes],
-        [vae_latents.attr(device="accelerator"), vae_spatial_shapes],
+        [image_embeds, vit_spatial_shapes],
+        [vae_latents, vae_spatial_shapes],
         [diffusion_params],
     ],
     activate_by_count={
@@ -136,12 +144,12 @@ latent_handle, latents_summary, latents = diffusion.generate_image(
         "full_text_ids": "cond_input_ids",
     },
     load_balance=SessionLoadBalance(),
-    global_parameters=[history_info, kv_cache],
+    global_parameters=[kv_cache],
 )
 
 
 image_b64 = vae.decode(
-    inputs=[latent_handle, latents.attr(device="accelerator")],
+    inputs=[latent_handle, latents],
     batching_strategy=BatchingStrategy.DynamicBatching,
 )
 

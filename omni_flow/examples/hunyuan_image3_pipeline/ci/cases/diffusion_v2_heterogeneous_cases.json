@@ -1,0 +1,33 @@
+{
+  "schema_version": "1.0",
+  "cases": [
+    {
+      "id": "text-to-image",
+      "request_case": "t2i",
+      "prompt": "A photorealistic portrait of a young woman",
+      "images": [],
+      "seed": 42
+    },
+    {
+      "id": "single-image-edit",
+      "request_case": "ti2i",
+      "prompt": "新年宠物海报，Q版圆润的可爱标题\"新年快乐汪\"，副标题\"HAPPY NEW YEAR\"。 鱼眼镜头，背景是房间门口，近景，上传的主体歪头笑，围着红色围巾，戴着红色毛线帽，高清，绒毛细节，面部特写。 宝丽莱相纸，超现实主义，写实主义，胶片摄影，打印颗粒感肌理。肌理，超写实，复古感。",
+      "images": ["e2e/assets/input_0_0.png"],
+      "seed": 42
+    },
+    {
+      "id": "two-image-fusion",
+      "request_case": "ti2i_fridge",
+      "prompt": "基于图一的logo，参考图二中冰箱贴的材质，制作一个新的冰箱贴",
+      "images": ["e2e/assets/input_1_0.png", "e2e/assets/input_1_1.png"],
+      "seed": 43
+    },
+    {
+      "id": "three-image-composition",
+      "request_case": "ti2i_pets",
+      "prompt": "让图1的猫咪与图2的猫咪自拍，图1的猫咪说:\"妈妈，我在乡下遇到了好朋喵\"，背景为图3。",
+      "images": ["e2e/assets/input_2_0.png", "e2e/assets/input_2_1.png", "e2e/assets/input_2_2.png"],
+      "seed": 44
+    }
+  ]
+}

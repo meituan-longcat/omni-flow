@@ -13,6 +13,7 @@ import pytest
 from omni_flow.ci.artifacts import ArtifactStore
 from omni_flow.ci.context import RunContext
 from omni_flow.ci.executor import (
+    CommandExecutionError,
     CommandResult,
     Executor,
     NodeBinding,
@@ -32,6 +33,31 @@ from omni_flow.ci.protocol import (
     write_response_artifacts,
 )
 from omni_flow.ci.runner import SuiteRunner
+from omni_flow.ci.owned_shm import OwnedSharedMemory
+
+
+@pytest.mark.parametrize('returncode,timed_out', [(2, False), (0, True)])
+def test_failed_command_retains_process_error_before_missing_performance_report(tmp_path, returncode, timed_out):
+    from types import SimpleNamespace
+    context = RunContext('failure-order', tmp_path, 'model', 'default', 'perf')
+    runner = object.__new__(SuiteRunner)
+    runner.store = ArtifactStore(context)
+    case_dir = runner.store.case_dir('suite', 'request', 1)
+    # Any artifact/protocol validation here would mask the command's real
+    # error; the failed process cannot certify either contract.
+    class UnproducedArtifacts:
+        def __getattr__(self, name):
+            raise AssertionError('failed command reached artifact validation')
+    instance = SimpleNamespace(assertions=UnproducedArtifacts(), performance=UnproducedArtifacts())
+    result = CommandResult('benchmark', 'service', returncode, 0, 20,
+                           'strict configuration gate failed', '', timed_out=timed_out)
+    with pytest.raises(CommandExecutionError) as caught:
+        runner._write_command_artifacts(instance, case_dir, result)
+    assert caught.value.result is result
+    assert 'strict configuration gate failed' in str(caught.value)
+    assert (case_dir/'logs/stdout.txt').read_text() == result.stdout
+    assert (case_dir/'logs/stderr.txt').read_text() == result.stderr
+    assert not (case_dir/'metrics/performance.json').exists()
 
 
 class RecordingExecutor(Executor):
@@ -87,6 +113,18 @@ def _manifest() -> Manifest:
 
 def _context(tmp_path):
     return RunContext("run-1", tmp_path, "model", "default", "smoke")
+
+
+def test_owned_shm_scopes_media_store_to_the_same_run(tmp_path):
+    owned = OwnedSharedMemory(ArtifactStore(_context(tmp_path)), parent=tmp_path)
+    owned.start()
+    try:
+        assert owned.environment == {
+            "OMNI_FLOW_SHM_PREFIX": str(owned.path),
+            "OMNI_FLOW_MEDIA_ROOT": str(owned.path / "media"),
+        }
+    finally:
+        owned.stop()
 
 
 def test_render_node_variables():
@@ -203,7 +241,7 @@ def test_lifecycle_records_and_terminates_same_wave_success_when_sibling_raises(
                 )
             return CommandResult(command, node.id, 0, 0, 1, stdout, "")
 
-        def terminate_background(self, *, node, ownership):
+        def terminate_background(self, *, node, ownership, grace_s=5.0, signal_name="TERM"):
             self.terminated.append(node.id)
             return CommandResult("terminate", node.id, 0, 0, 1, "", "")
 
@@ -269,7 +307,7 @@ with socket.socket() as listener:
                         {
                             "id": "service",
                             "service_ports": [port],
-                            "start": f"setsid {python} {script} {port} $$ & wait",
+                            "start": f"env -u OMNI_CI_BACKGROUND_OWNER setsid {python} {script} {port} $$ & wait",
                             "stop": "true",
                             "ready": (
                                 f"{python} -c "
@@ -382,7 +420,7 @@ class _Handler(BaseHTTPRequestHandler):
         if self.valid:
             self.wfile.write(b'{"kind":"wait","data":{"output_text":"hello "}}\n')
             self.wfile.write(
-                b'{"kind":"finish","data":{"full_output_text":"hello world","output_tokens":[1,2]}}\n'
+                b'{"kind":"finish","data":{"__system_finish__":[],"full_output_text":"hello world","output_tokens":[1,2]}}\n'
             )
         else:
             self.wfile.write(b'{"kind":"wait","data":{}}\n')
@@ -626,3 +664,26 @@ def test_real_deepseek_manifest_plans_without_starting_model(tmp_path):
         "deterministic_accuracy.gsm8k_rule_accuracy.001"
     )
     assert "benchmark/runner.py" in plan["suites"][0]["runs"][0]["command"]
+
+
+def test_command_summary_is_not_a_physical_http_finish_receipt():
+    summary = '{"kind":"finish","data":{"full_output_text":"ok","benchmark":{"success_count":128}}}\n'
+    response = validate_command_stdout(summary, required=True)
+    assert response is not None
+    assert "__system_finish__" not in response.finish_frame.data
+    # The same payload cannot pass the actual HTTP drain contract.
+    from omni_flow.ci.protocol import validate_response
+    with pytest.raises(ProtocolError, match="physical SYSTEM_FINISH"):
+        validate_response(response)
+    with pytest.raises(ProtocolError, match="exactly one finish"):
+        validate_command_stdout(summary + summary, required=True)
+
+
+def test_command_openai_sse_requires_done_without_fabricating_physical_marker():
+    chunk = 'data: {"choices":[{"index":0,"delta":{"content":"ok"},"finish_reason":null}]}\n\n'
+    terminal = 'data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\n'
+    response = validate_command_stdout(chunk + terminal + 'data: [DONE]\n\n', required=True)
+    assert response is not None and response.finish_frame.data["full_output_text"] == "ok"
+    assert "__system_finish__" not in response.finish_frame.data
+    with pytest.raises(ProtocolError, match=r"without \[DONE\]"):
+        validate_command_stdout(chunk + terminal, required=True)

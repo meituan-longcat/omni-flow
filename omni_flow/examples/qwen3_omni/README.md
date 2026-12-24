@@ -31,27 +31,18 @@ deepstack inputs without embedding multimodal towers inside the LLM role.
 OpenAI request
   -> Thinker.parse_request
        -> VisionEncoder(image/video, dynamic batch) --+
-       -> AudioEncoder(audio, dynamic batch) ---------+-> Thinker.join_input
-       -> final text facet ---------------------------+      |
-                                                             | thinker_history_info
-                                                             | thinker_kv_cache
-                                                             v
-                                                        Thinker.generate
+       -> AudioEncoder(audio, dynamic batch) ---------+-> Thinker.generate
+       -> final text facet ---------------------------+   assemble + decode
+                                                        thinker_history_info
+                                                        thinker_kv_cache
                                                         /             \
                                                text deltas       explicit bridge
                                                                        |
                                                                        v
-                                                     Talker.generate
-                                                     +-----------------------+
-                                                     | first bridge chunk:   |
-                                                     | process.join_input    |
-                                                     | -> typed history_info |
-                                                     |                       |
-                                                     | every ready chunk:    |
-                                                     | SGLang generate       |
-                                                     | -> model.forward      |
-                                                     | -> hidden projection  |
-                                                     +-----------------------+
+                                                        Talker.generate
+                                                        -> assemble bridge frame
+                                                        -> model.forward
+                                                        -> hidden projection
                                                                        |
                                                    talker_history_info / talker_kv_cache
                                                                        |
@@ -86,20 +77,23 @@ compute-flow capabilities expected by each backend:
 ```python
 thinker_history_info = GlobalParameters(equivalent="history_info")
 thinker_kv_cache = GlobalParameters(equivalent="kv_cache")
-talker_history_info = GlobalParameters(equivalent="history_info")
+talker_history_info = GlobalParameters(name=TALKER_HISTORY_INFO, equivalent="history_info")
 talker_kv_cache = GlobalParameters(equivalent="kv_cache")
 
-thinker.join_input(..., global_parameters=[thinker_history_info])
 thinker.generate(
-    ..., global_parameters=[thinker_history_info, thinker_kv_cache]
+    ..., global_parameters=[thinker_history_info, thinker_kv_cache],
+    config={"assemble_input": True},
 )
 talker.generate(
-    ..., global_parameters=[talker_history_info, talker_kv_cache]
+    ..., global_parameters=[talker_history_info, talker_kv_cache],
+    config={"assemble_input": True},
 )
 ```
 
-Thinker `join_input` appends logical history to `history_info`; Thinker
-`generate` content-matches `kv_cache`. RequestCache additionally preserves
+Both roles use the common public `generate` interface. Session admission covers
+input assembly, history/KV preparation, model execution and finalization.
+Thinker stages logical history and content-matches `kv_cache` inside that call.
+RequestCache additionally preserves
 dense multimodal embeddings, packed three-axis mRoPE and deepstack rows, so a
 warm prefix is numerically equivalent to a cold prefill. HTTP callers reuse a
 prefix by sending the same `session_id`.
@@ -113,12 +107,13 @@ cannot alias. Subscriber discovery groups parameters by their actual consumer
 role set; Thinker pages are therefore preloaded only to Thinker and Talker pages
 only to Talker without manufacturing derived session IDs.
 
-Talker `generate` is the model-local adapter for the expanded graph edge. On
-the first ready bridge chunk it invokes the shared `process.join_input`; that
-common implementation performs rollback/content matching and atomically
-persists typed Thinker token IDs, raw Thinker hidden states, codec conditions,
-input modes and mRoPE rows in `talker_history_info`. Every ready chunk then
-invokes the common SGLang generation path. The Talker model's `forward`
+Talker `generate` validates and accumulates bridge frames, then assembles the
+first ready chunk with the common input assembler. Typed Thinker token IDs,
+raw Thinker hidden states, codec conditions, input modes and mRoPE rows remain
+available to history/KV preparation and recomputation. The same activation
+invokes SGLang through the common generation lifecycle. Later activations
+resolve their actual history boundary after the preceding segment completes.
+The Talker model's `forward`
 projects raw Thinker hidden states and combines text/codec embeddings according
 to those input modes. A later chunk or turn resumes from the same paged history
 and `talker_kv_cache`; no separate merge node, live-input RPC, or graph-wide
@@ -132,10 +127,10 @@ activation mode is required.
    metadata for Qwen3-Omni mRoPE.
 3. The Thinker uses external tower embeddings, deepstack rows and
    content-addressed history/KV, then emits generated token IDs for Talker.
-4. Talker `generate` validates and aggregates bridge frames. Its first ready
-   chunk delegates history assembly to the common `process.join_input`; model
-   `forward` performs the HF-parity Thinker-hidden projection. Each ready chunk
-   delegates its semantic autoregressive loop to the common SGLang backend. The main Talker KV is
+4. Talker `generate` accepts incremental bridge frames and assembles the first
+   ready chunk with the common input assembler inside its session lease.
+   That same activation runs the semantic autoregressive loop; model `forward`
+   performs the HF-parity Thinker-hidden projection. The main Talker KV is
    paged and published through `talker_kv_cache`; the short residual-code
    predictor remains request-local. Generation starts after the configurable
    initial token threshold. Each later Thinker chunk activates one bounded
@@ -148,6 +143,54 @@ activation mode is required.
    non-stream request. Streaming uses SSE; text is in `delta.content`, audio is
    incremental PCM16 in `delta.audio`.
 
+Audio latency is measured from HTTP dispatch to the first nonempty PCM event;
+audio TPOT is the interval between subsequent nonempty PCM events. The benchmark
+client supports `--stream` and writes `reply.timing.json` beside `reply.wav`,
+including individual chunk sizes, arrival times and simulated playback stalls
+with no extra prebuffer. Text arrival is recorded separately.
+
+Per-request `input_extra_infos` can set `codec_chunk_frames`,
+`talker_bridge_chunk_tokens`, `talker_bridge_initial_chunk_tokens`, and
+`talker_sampling_params.stream_interval`. The initial bridge defaults to the
+ordinary bridge size and applies only once. The existing
+`tts_request.initial_codec_chunk_frames` override likewise applies once across
+all bounded Talker activations. Preserve enough startup audio to cover the next
+activation: smaller first chunks can improve TTFT while causing playback stalls.
+Decoder CUDA Graph windows must include the startup windows as retained codec
+context grows, as well as the steady `25 + codec_chunk_frames` window.
+
+The measured C1 streaming candidate uses these request overrides:
+
+```json
+{
+  "talker_bridge_initial_chunk_tokens": 8,
+  "talker_bridge_chunk_tokens": 32,
+  "codec_chunk_frames": 2,
+  "talker_sampling_params": {
+    "temperature": 0.9,
+    "top_p": 1.0,
+    "top_k": 50,
+    "repetition_penalty": 1.05,
+    "stream_interval": 1
+  }
+}
+```
+
+Pass this object as `input_extra_infos` with `stream: true`. Two codec frames
+contain about 160 ms of PCM (the first chunk is 136.875 ms). The H20-3e
+measurements also used native FA3 for Thinker/Talker, OMP/MKL threads set to 1,
+and decoder graph coverage for the growing two-frame windows through 26 plus
+the steady 27-frame window. Request overrides alone do not reproduce those
+deployment settings. The default config now includes FA3 and the verified decoder
+windows. The `streaming_audio` CI suite owns the C1 overrides and OMP/MKL1;
+ordinary requests retain their existing chunk defaults. See the C1 evidence in
+[`INCREMENTAL_INPUTS_CI_PART_A.md`](../../ci/INCREMENTAL_INPUTS_CI_PART_A.md).
+
+Talker captures LAST hidden states locally for its residual-code predictor.
+It does not request those states in the SGLang response, which would copy and
+repeatedly transmit an unused cumulative CPU list. The server's hidden-state
+graph capability remains enabled. CPU ID/hash sequence processing is unchanged.
+
 ## Realtime modes
 
 Realtime transport capabilities are advertised by `webui/model.yaml`; model
@@ -155,28 +198,30 @@ behavior and backend policy are owned by `entry.realtime` in `config.yaml`:
 
 - `segmented_http`: a browser VAD provider records an utterance and submits a
   normal chat turn. `browser_rms_vad` remains available for existing models.
-- `websocket_turns`: the browser continuously sends PCM16. The Entry selects a
-  registered server VAD provider from `config.yaml`; Qwen3-Omni defaults to
-  `auto` (TEN VAD when
-  its native runtime can load, otherwise Silero v6) and preserves
-  one graph `session_id` across all detected turns. Thinker and Talker retain
-  separate history/KV namespaces and reuse every complete matching cache page.
+- `websocket_turns`: the browser continuously sends PCM16 to the deployment
+  media preprocessor. It selects the registered native VAD from `config.yaml`;
+  Qwen3-Omni defaults to `auto` (TEN when available, otherwise Silero). The
+  preprocessor submits complete segments and selected frames to Entry. Entry
+  owns turn/graph/playback policy and preserves one graph `session_id` across
+  turns. Thinker and Talker retain separate history/KV namespaces.
 - `full_duplex`: continuous frames bypass turn segmentation and go directly to
   a frame-clocked graph such as PersonaPlex. This is a transport capability,
   not a special VAD value.
 
-The selected server VAD is the first realtime layer (speech start/stop,
-pre-roll, silence and duration bounds). `VideoFrameSampler` is an independent second layer: it
-rate-limits JPEG frames, removes near-duplicates and uniformly caps the frames
-attached to each detected utterance. Both layers are configured separately,
-so another VAD or sampling provider can be registered through
-`register_vad_provider` / `register_video_sampler_provider` without changing
-the WebSocket protocol or graph.
+The deployment media preprocessor applies VAD segmentation and the shared Rust
+Sampler before Entry. WebUI optionally supplies versioned canvas luma features
+for near-duplicate detection; raw clients without features retain the original
+optional-signature path with fps, capacity and per-turn frame limits. Canvas
+features differ numerically from the former OpenCV JPEG/AREA features; no equality
+is claimed. See [media deployment and validation](../../deploy/realtime_media/README.md).
 
-Both Python packages are declared in the project's `setup.py`. On Linux x64,
-TEN VAD's prebuilt library additionally requires the OS package that provides
-`libc++.so.1` (for example `libc++1` on Debian/Ubuntu). If that native runtime
-is absent, `auto` falls back to Silero without changing the session protocol.
+The native VAD-only component requires an explicit hashed deployment manifest
+(`OMNI_FLOW_REALTIME_MEDIA_MANIFEST` or `vad.native_assets`). It uses the original
+Silero/TEN numerical assets and shared native executor, with no OpenCV build or
+Python request callback. Custom runtime providers require verified native
+bindings. The new composition is a static candidate pending native inference,
+video-selection comparison and integration CI; previous provider evidence does
+not validate it.
 
 The realtime WebSocket emits `session.created`,
 `input_audio_buffer.speech_started/stopped`, `response.text.delta`,
@@ -206,7 +251,7 @@ trade-off for realtime only; ordinary TTS retains its normal chunk size.
 
 For responsive barge-in, `realtime.vad.client_barge_in` in `webui/model.yaml`
 controls the browser-side fast stop gate. The default `client_energy` policy
-requires playback-reference-aware browser RMS confirmation after Entry VAD
+requires playback-reference-aware browser RMS confirmation after the media preprocessor VAD
 nominates speech, preventing speaker echo and phone noise from cancelling a
 response. The gate is active only while PCM is
 queued, immediately stops Web Audio and sends a generation-scoped
@@ -270,3 +315,100 @@ pytest -q omni_flow/examples/qwen3_omni/tests
 
 GPU end-to-end validation requires the Omni Flow environment, its base SGLang
 dependency, a compatible Transformers build and the Qwen3-Omni checkpoint.
+
+
+The standard streaming flow runs real image and audio together, excludes a warmup,
+retains every WAV and its generated text for ASR alignment, and measures audio
+TTFT, mean chunk interval, per-request tail intervals and simulated playback
+stalls. It uses a separate deployment group so other suites cannot change its
+single-request workload:
+
+```bash
+bash omni_flow/ci/run_ci.sh release --model qwen3_omni --suite streaming_audio
+```
+
+`quick` runs the same flow with four measured requests; `release` uses sixteen.
+Labeled multimedia accuracy and multi-turn checks remain in `combined_quality`.
+Baseline updates use the shared `--update-baselines` transaction after all
+selected checks and deferred judges pass. Audio alignment alone does not replace
+semantic accuracy or naturalness evaluation.
+
+## History capacity for retained sessions
+
+History remains available across requests; request completion does not expire it.
+`recomputable=false` means a required missing page is an error, not that the
+allocator forbids eviction. Active readers and session references still protect
+pages. Retention must fit the configured physical capacity.
+
+Use `QWEN3_OMNI_CONFIG_PATH=/absolute/path/config.yaml` to run a copy of the
+example configuration with `thinker.backend_params.history_info_page_count`
+set explicitly. This example sets Thinker to 8,192 pages (524,288 tokens)
+and Talker to 16,384 pages (1,048,576 tokens), matching the master history
+capacities. These Host retention budgets do not cap the automatically sized
+GPU KV pools. Size them for retained sessions and schema bytes; increasing
+GPU memory must not implicitly multiply the Host allocation. Other callers
+that omit this option still use the backend default of 16 times KV pages.
+Count each independent retained session, warmup, and active-request headroom.
+For the measured image/audio/video fixture, Thinker used about 52 history pages
+per request; 1,000 retained requests therefore need more than 52,000 pages.
+The 1K validation configuration uses 57,344 Thinker pages with unchanged model,
+input, output and concurrency settings. This is a workload capacity budget,
+not a promise of unbounded retention or restart recovery.
+
+With page size 64, hidden size 2,048 and three deepstack outputs, the declared
+Thinker fields consume about 1 MiB per history page across all field pools
+(roughly 56 GiB at 57,344 pages). Model weights, Talker history, temporary
+buffers and metadata require additional host memory. The validation report
+records actual peaks and results; capacity configuration alone is not a pass.
+
+## OmniBench
+
+The shared OmniBench plugin evaluates raw images and complete audio with text
+questions and four choices. It never supplies the annotated transcripts or
+captions. The default `speech` subset selects human speech (771 local samples).
+`speech-image` and `speech-audio` run those same questions with one modality omitted.
+The upstream Parquet split is named train; this is a source filename, not the
+evaluation selection. Full-dataset `train` modes remain available explicitly.
+Each question uses an independent request/session, not cumulative conversation.
+
+Start this example with `bash omni_flow/examples/qwen3_omni/start.sh`, then run:
+
+```bash
+bash omni_flow/ci/benchmark/omnibench/run.sh \
+  --backend openai --split speech \
+  --url http://127.0.0.1:8181/v1/chat/completions \
+  --served-model Qwen/Qwen3-Omni-30B-A3B-Instruct \
+  --graph-name chat --output-modality text \
+  --concurrency 8 --prewarmup 8 --warmup-concurrency 8 \
+  --result-dir /tmp/qwen3-omni-omnibench
+```
+
+Use `--limit 8` for a smoke run; omit it for the full speech subset. Set
+`--data-root` or `OMNI_FLOW_BENCHMARK_DATA_ROOT` to the parent of `OmniBench/`.
+Repeat with `--split speech-image` and `--split speech-audio`, using separate result
+directories. JSONL records retain predictions and correctness; summary JSON
+reports rule accuracy and latency. This is a local deterministic scoring
+protocol, not a claim of an official leaderboard result.
+
+The `omnibench` CI suite runs all three settings sequentially, each at concurrency
+8 with eight warmup requests excluded from measurement. Release runs all speech
+samples. This suite tests performance, with no accuracy evaluator:
+
+```bash
+bash omni_flow/ci/run_ci.sh release --model qwen3_omni --suite omnibench
+```
+
+CI gates request throughput, E2E latency (p50/p95/p99), TTFT, request success and
+completion rates. Choice-answer scores in the runner artifacts are diagnostic
+only and do not affect CI. TPOT remains diagnostic because single-letter answers
+may have fewer than two generated tokens. Missing performance baselines are
+recorded on the first run; regression comparison starts after a baseline is
+reviewed and promoted through the existing CI baseline workflow. No baseline
+was created or changed by this integration. The source registry retains its
+pending license review status.
+
+The adapter is adapted from reference branch
+`develop/improve_Qwen3_omni_demo_develop` at `24e851bc`; its speech-only default is preserved.
+Legacy audio-output overrides and audio-truncating multiturn harness are not used.
+
+DeepSeek and Qwen3-VL; Qwen3-Omni is outside that delivery scope.

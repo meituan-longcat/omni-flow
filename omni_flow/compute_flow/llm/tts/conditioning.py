@@ -8,10 +8,7 @@ from typing import Iterable
 import torch
 
 
-# Deliberately outside the vocabularies used by Qwen3-TTS and Fish Speech,
-# while remaining a positive signed int32 value accepted by SGLang's radix
-# cache.  Model forward replaces this row before any vocabulary lookup.
-TTS_CONDITION_TOKEN_ID = 2_000_000_001
+from omni_flow.compute_flow.defaults import TTS_CONDITION_TOKEN_ID
 
 
 @dataclass(frozen=True)

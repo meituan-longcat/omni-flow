@@ -24,9 +24,11 @@ class Qwen3TTS12HzSpeechDecoder(nn.Module):
 
     def __init__(self, config: Any, *, attention_implementation: str | None = None):
         super().__init__()
-        from qwen_tts.core.tokenizer_12hz.modeling_qwen3_tts_tokenizer_v2 import (
-            Qwen3TTSTokenizerV2Decoder,
-        )
+        from qwen_tts.core.tokenizer_12hz import modeling_qwen3_tts_tokenizer_v2
+        from omni_flow.examples.qwen3_tts.compat import patch_tokenizer_decoder_mask_api
+
+        patch_tokenizer_decoder_mask_api(modeling_qwen3_tts_tokenizer_v2)
+        Qwen3TTSTokenizerV2Decoder = modeling_qwen3_tts_tokenizer_v2.Qwen3TTSTokenizerV2Decoder
 
         self.config = config
         decoder_kwargs = {}

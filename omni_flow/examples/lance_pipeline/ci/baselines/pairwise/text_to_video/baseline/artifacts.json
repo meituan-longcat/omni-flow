@@ -1,0 +1,44 @@
+{
+  "modality": "video",
+  "sample_count": 4,
+  "samples": [
+    {
+      "path": "files/000000-request-000000.mp4",
+      "prompt": "A white sailboat moves across a turquoise bay with steep green mountains, realistic daylight photography.",
+      "reference": "A white sailboat moves across a turquoise bay with steep green mountains, realistic daylight photography.",
+      "sample_id": "request-000000",
+      "sha256": "972b05423943fcc646ceb9e553c01c43bd662f2c54db6aa6ef791ca7fc4b6d54",
+      "size_bytes": 659489,
+      "source_sha256": "972b05423943fcc646ceb9e553c01c43bd662f2c54db6aa6ef791ca7fc4b6d54"
+    },
+    {
+      "path": "files/000001-request-000001.mp4",
+      "prompt": "A yellow tram passes a red brick station in gentle rain, wet pavement reflections, documentary style.",
+      "reference": "A yellow tram passes a red brick station in gentle rain, wet pavement reflections, documentary style.",
+      "sample_id": "request-000001",
+      "sha256": "3d536b4a3df93f3f9ef76da7457028831f89beee015b5c91d233a75912481d65",
+      "size_bytes": 1077919,
+      "source_sha256": "3d536b4a3df93f3f9ef76da7457028831f89beee015b5c91d233a75912481d65"
+    },
+    {
+      "path": "files/000002-request-000002.mp4",
+      "prompt": "A ceramic teapot and two blue cups sit on a wooden table beside a sunny window, detailed still life.",
+      "reference": "A ceramic teapot and two blue cups sit on a wooden table beside a sunny window, detailed still life.",
+      "sample_id": "request-000002",
+      "sha256": "4fcbdfcfce499e04192b20d23c5ec91f60bab05d65f69d5217990284d04f280c",
+      "size_bytes": 111072,
+      "source_sha256": "4fcbdfcfce499e04192b20d23c5ec91f60bab05d65f69d5217990284d04f280c"
+    },
+    {
+      "path": "files/000003-request-000003.mp4",
+      "prompt": "A red fox walks through a snowy pine forest at dawn, natural motion, shallow depth of field.",
+      "reference": "A red fox walks through a snowy pine forest at dawn, natural motion, shallow depth of field.",
+      "sample_id": "request-000003",
+      "sha256": "e6fb1bd087cd5de4b2d6aab8cc18872d2460b8296d9114aec8df37ccac1a4cd0",
+      "size_bytes": 476738,
+      "source_sha256": "e6fb1bd087cd5de4b2d6aab8cc18872d2460b8296d9114aec8df37ccac1a4cd0"
+    }
+  ],
+  "schema_version": "1.0",
+  "source_run_id": "release-lance-video-queuefix-20260902-r8.lance_pipeline-video_local-f1c9710156:diffusion_v2_video_generation_ab.text_to_video_c4_distinct.001"
+}

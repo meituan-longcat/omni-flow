@@ -1,0 +1,46 @@
+{
+  "schema_version": "1.0",
+  "machines": [
+    {
+      "id": "pd-local-prefill",
+      "host": "127.0.0.1",
+      "workdir": "${OMNI_CI_REPO_ROOT}",
+      "cpu_count": 64,
+      "transport": "local",
+      "labels": {
+        "pd": "supported",
+        "pd_role": "prefill",
+        "data_ip": "${OMNI_CI_PD_LOCAL_DATA_IP}",
+        "pool": "remote-pd-exclusive"
+      },
+      "accelerator": {
+        "type": "gpu",
+        "model": "NVIDIA H20-3e",
+        "count": 2,
+        "memory_gb": 140,
+        "device_ids": ["0", "1"]
+      }
+    },
+    {
+      "id": "pd-remote-decode",
+      "host": "${OMNI_CI_PD_REMOTE_MGMT_HOST}",
+      "workdir": "${OMNI_CI_REPO_ROOT}",
+      "cpu_count": 64,
+      "transport": "ssh",
+      "ssh_user": "${OMNI_CI_PD_REMOTE_USER}",
+      "ssh_options": "-o StrictHostKeyChecking=yes -o UserKnownHostsFile=${OMNI_CI_PD_KNOWN_HOSTS} -o IdentityFile=${OMNI_CI_PD_SSH_IDENTITY} -o IdentitiesOnly=yes",
+      "labels": {
+        "pd_role": "decode",
+        "data_ip": "${OMNI_CI_PD_REMOTE_DATA_IP}",
+        "pool": "remote-pd-exclusive"
+      },
+      "accelerator": {
+        "type": "gpu",
+        "model": "NVIDIA H20-3e",
+        "count": 2,
+        "memory_gb": 140,
+        "device_ids": ["0", "1"]
+      }
+    }
+  ]
+}

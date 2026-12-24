@@ -1,0 +1,2392 @@
+{
+  "accuracy": {
+    "complete": true,
+    "kind": "absolute_and_judge_scores",
+    "scores": [
+      {
+        "artifact": "models/cosmos3/cosmos3-edge_action-15f83aa314/cosmos3-quick-20260902-r5-merged.cosmos3-edge_action-15f83aa314/cases/cosmos3/edge_action/quality/diffusion_v2_edge_action_ab/edge_heterogeneous_action_c4/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 1,
+        "blocking": true,
+        "error": null,
+        "kind": "direct_score",
+        "metric": "cosmos3_edge_action_tensor_ab",
+        "model": "cosmos3",
+        "passed": true,
+        "run_id": "edge_heterogeneous_action_c4",
+        "run_instance_id": "diffusion_v2_edge_action_ab.edge_heterogeneous_action_c4.001",
+        "score": 1.0,
+        "source": "evaluator",
+        "stage_id": "model.cosmos3.diffusion_v2_edge_action_ab.e42062e6a5",
+        "suite": "diffusion_v2_edge_action_ab",
+        "threshold": null
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-2d2a7807a2/cosmos3-quick-20260902-r5-merged.cosmos3-2d2a7807a2/cases/cosmos3/edge_generator/perf/diffusion_v2_edge_multitask_perf/edge_heterogeneous_forward_c4/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 3,
+        "blocking": true,
+        "error": null,
+        "kind": "vision_judge",
+        "metric": "cosmos3_mixed_forward_vision",
+        "model": "cosmos3",
+        "passed": true,
+        "run_id": "edge_heterogeneous_forward_c4",
+        "run_instance_id": "diffusion_v2_edge_multitask_perf.edge_heterogeneous_forward_c4.001",
+        "score": 0.0,
+        "source": "evaluator",
+        "stage_id": "model.cosmos3.diffusion_v2_edge_multitask_perf.2d2a7807a2",
+        "suite": "diffusion_v2_edge_multitask_perf",
+        "threshold": null
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-2d2a7807a2/cosmos3-quick-20260902-r5-merged.cosmos3-2d2a7807a2/cases/cosmos3/edge_generator/perf/diffusion_v2_edge_multitask_perf/edge_heterogeneous_generation_c4/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 4,
+        "blocking": true,
+        "error": null,
+        "kind": "vision_judge",
+        "metric": "cosmos3_mixed_generation_vision",
+        "model": "cosmos3",
+        "passed": true,
+        "run_id": "edge_heterogeneous_generation_c4",
+        "run_instance_id": "diffusion_v2_edge_multitask_perf.edge_heterogeneous_generation_c4.001",
+        "score": 0.0,
+        "source": "evaluator",
+        "stage_id": "model.cosmos3.diffusion_v2_edge_multitask_perf.2d2a7807a2",
+        "suite": "diffusion_v2_edge_multitask_perf",
+        "threshold": null
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-nano_action-a69d7316af/cosmos3-quick-20260902-r5-merged.cosmos3-nano_action-a69d7316af/cases/cosmos3/nano_action/quality/diffusion_v2_nano_action_ab/nano_heterogeneous_action_c4/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 6,
+        "blocking": true,
+        "error": null,
+        "kind": "direct_score",
+        "metric": "cosmos3_nano_action_tensor_ab",
+        "model": "cosmos3",
+        "passed": true,
+        "run_id": "nano_heterogeneous_action_c4",
+        "run_instance_id": "diffusion_v2_nano_action_ab.nano_heterogeneous_action_c4.001",
+        "score": 1.0,
+        "source": "evaluator",
+        "stage_id": "model.cosmos3.diffusion_v2_nano_action_ab.f857bd42de",
+        "suite": "diffusion_v2_nano_action_ab",
+        "threshold": null
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-quick-20260902-r5-merged.cosmos3-nano_generator-916dc9aeee/cases/cosmos3/nano_generator/perf/diffusion_v2_nano_multitask_perf/nano_heterogeneous_forward_c4/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 8,
+        "blocking": true,
+        "error": null,
+        "kind": "vision_judge",
+        "metric": "cosmos3_mixed_forward_vision",
+        "model": "cosmos3",
+        "passed": true,
+        "run_id": "nano_heterogeneous_forward_c4",
+        "run_instance_id": "diffusion_v2_nano_multitask_perf.nano_heterogeneous_forward_c4.001",
+        "score": 0.0,
+        "source": "evaluator",
+        "stage_id": "model.cosmos3.diffusion_v2_nano_multitask_perf.eb25fab8ab",
+        "suite": "diffusion_v2_nano_multitask_perf",
+        "threshold": null
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-quick-20260902-r5-merged.cosmos3-nano_generator-916dc9aeee/cases/cosmos3/nano_generator/perf/diffusion_v2_nano_multitask_perf/nano_heterogeneous_generation_c4/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 9,
+        "blocking": true,
+        "error": null,
+        "kind": "vision_judge",
+        "metric": "cosmos3_mixed_generation_vision",
+        "model": "cosmos3",
+        "passed": true,
+        "run_id": "nano_heterogeneous_generation_c4",
+        "run_instance_id": "diffusion_v2_nano_multitask_perf.nano_heterogeneous_generation_c4.001",
+        "score": 0.0,
+        "source": "evaluator",
+        "stage_id": "model.cosmos3.diffusion_v2_nano_multitask_perf.eb25fab8ab",
+        "suite": "diffusion_v2_nano_multitask_perf",
+        "threshold": null
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-edge_local-7f93d48ac3/cosmos3-quick-20260902-r5-merged.cosmos3-edge_local-7f93d48ac3/cases/cosmos3/edge_local/quality/diffusion_v2_official_i2v_ab/official_i2v_c4_distinct/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 11,
+        "blocking": true,
+        "error": null,
+        "kind": "vision_pairwise_judge",
+        "metric": "cosmos3_official_i2v_ab",
+        "model": "cosmos3",
+        "passed": true,
+        "run_id": "official_i2v_c4_distinct",
+        "run_instance_id": "diffusion_v2_official_i2v_ab.official_i2v_c4_distinct.001",
+        "score": 0.5,
+        "source": "evaluator",
+        "stage_id": "model.cosmos3.diffusion_v2_official_i2v_ab.3e4a7e1aaa",
+        "suite": "diffusion_v2_official_i2v_ab",
+        "threshold": null
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-edge_local-7f93d48ac3/cosmos3-quick-20260902-r5-merged.cosmos3-edge_local-7f93d48ac3/cases/cosmos3/edge_local/quality/diffusion_v2_official_i2v_functional/official_i2v_c4_distinct/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 12,
+        "blocking": true,
+        "error": null,
+        "kind": "vision_judge",
+        "metric": "cosmos3_functional_vision",
+        "model": "cosmos3",
+        "passed": true,
+        "run_id": "official_i2v_c4_distinct",
+        "run_instance_id": "diffusion_v2_official_i2v_functional.official_i2v_c4_distinct.001",
+        "score": 0.0,
+        "source": "evaluator",
+        "stage_id": "model.cosmos3.diffusion_v2_official_i2v_functional.0116c784e1",
+        "suite": "diffusion_v2_official_i2v_functional",
+        "threshold": null
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-edge_local-7f93d48ac3/cosmos3-quick-20260902-r5-merged.cosmos3-edge_local-7f93d48ac3/cases/cosmos3/edge_local/quality/diffusion_v2_official_i2v_perf/official_i2v_c4_distinct/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 13,
+        "blocking": true,
+        "error": null,
+        "kind": "vision_judge",
+        "metric": "cosmos3_perf_vision",
+        "model": "cosmos3",
+        "passed": true,
+        "run_id": "official_i2v_c4_distinct",
+        "run_instance_id": "diffusion_v2_official_i2v_perf.official_i2v_c4_distinct.001",
+        "score": 0.0,
+        "source": "evaluator",
+        "stage_id": "model.cosmos3.diffusion_v2_official_i2v_perf.795049becc",
+        "suite": "diffusion_v2_official_i2v_perf",
+        "threshold": null
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-edge_local-7f93d48ac3/cosmos3-quick-20260902-r5-merged.cosmos3-edge_local-7f93d48ac3/cases/cosmos3/edge_local/quality/edge_contract/text_to_video/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 17,
+        "blocking": true,
+        "error": null,
+        "kind": "vision_judge",
+        "metric": "temporal_video_vision_judge",
+        "model": "cosmos3",
+        "passed": true,
+        "run_id": "text_to_video",
+        "run_instance_id": "edge_contract.text_to_video.001",
+        "score": 0.5,
+        "source": "evaluator",
+        "stage_id": "model.cosmos3.edge_contract.33313f4987",
+        "suite": "edge_contract",
+        "threshold": null
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-edge_local-7f93d48ac3/cosmos3-quick-20260902-r5-merged.cosmos3-edge_local-7f93d48ac3/cases/cosmos3/edge_local/quality/edge_contract/video_forward/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 18,
+        "blocking": true,
+        "error": null,
+        "kind": "vision_judge",
+        "metric": "video_forward_vision_judge",
+        "model": "cosmos3",
+        "passed": true,
+        "run_id": "video_forward",
+        "run_instance_id": "edge_contract.video_forward.001",
+        "score": 1.0,
+        "source": "evaluator",
+        "stage_id": "model.cosmos3.edge_contract.33313f4987",
+        "suite": "edge_contract",
+        "threshold": null
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-edge_local-7f93d48ac3/cosmos3-quick-20260902-r5-merged.cosmos3-edge_local-7f93d48ac3/cases/cosmos3/edge_local/quality/edge_contract/image_forward/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 19,
+        "blocking": true,
+        "error": null,
+        "kind": "vision_judge",
+        "metric": "image_forward_vision_judge",
+        "model": "cosmos3",
+        "passed": true,
+        "run_id": "image_forward",
+        "run_instance_id": "edge_contract.image_forward.001",
+        "score": 1.0,
+        "source": "evaluator",
+        "stage_id": "model.cosmos3.edge_contract.33313f4987",
+        "suite": "edge_contract",
+        "threshold": null
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-edge_local-7f93d48ac3/cosmos3-quick-20260902-r5-merged.cosmos3-edge_local-7f93d48ac3/cases/cosmos3/edge_local/quality/edge_contract/image_to_video/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 20,
+        "blocking": true,
+        "error": null,
+        "kind": "vision_judge",
+        "metric": "image_to_video_vision_judge",
+        "model": "cosmos3",
+        "passed": true,
+        "run_id": "image_to_video",
+        "run_instance_id": "edge_contract.image_to_video.001",
+        "score": 1.0,
+        "source": "evaluator",
+        "stage_id": "model.cosmos3.edge_contract.33313f4987",
+        "suite": "edge_contract",
+        "threshold": null
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-edge_reasoner-cd94ca4c19/cosmos3-quick-20260902-r5-merged.cosmos3-edge_reasoner-cd94ca4c19/cases/cosmos3/edge_reasoner/perf/edge_reasoner_quality/realworldqa/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 25,
+        "blocking": true,
+        "error": null,
+        "kind": "direct_score",
+        "metric": "realworldqa_score",
+        "model": "cosmos3",
+        "passed": true,
+        "run_id": "realworldqa",
+        "run_instance_id": "edge_reasoner_quality.realworldqa.001",
+        "score": 0.5,
+        "source": "evaluator",
+        "stage_id": "model.cosmos3.edge_reasoner_quality.7a854a5c20",
+        "suite": "edge_reasoner_quality",
+        "threshold": null
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-edge_reasoner-cd94ca4c19/cosmos3-quick-20260902-r5-merged.cosmos3-edge_reasoner-cd94ca4c19/cases/cosmos3/edge_reasoner/perf/edge_reasoner_quality/mmmu/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 26,
+        "blocking": true,
+        "error": null,
+        "kind": "direct_score",
+        "metric": "mmmu_score",
+        "model": "cosmos3",
+        "passed": true,
+        "run_id": "mmmu",
+        "run_instance_id": "edge_reasoner_quality.mmmu.001",
+        "score": 0.0,
+        "source": "evaluator",
+        "stage_id": "model.cosmos3.edge_reasoner_quality.7a854a5c20",
+        "suite": "edge_reasoner_quality",
+        "threshold": null
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-quick-20260902-r5-merged.cosmos3-nano_generator-916dc9aeee/cases/cosmos3/nano_generator/perf/nano_generator_perf/text_to_video_720p/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 27,
+        "blocking": true,
+        "error": null,
+        "kind": "vision_judge",
+        "metric": "nano_t2v_perf_vision_judge",
+        "model": "cosmos3",
+        "passed": true,
+        "run_id": "text_to_video_720p",
+        "run_instance_id": "nano_generator_perf.text_to_video_720p.001",
+        "score": 0.8,
+        "source": "evaluator",
+        "stage_id": "model.cosmos3.nano_generator_perf.a57734abaa",
+        "suite": "nano_generator_perf",
+        "threshold": null
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-quick-20260902-r5-merged.cosmos3-nano_generator-916dc9aeee/cases/cosmos3/nano_generator/perf/nano_generator_perf/image_to_video_720p/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 28,
+        "blocking": true,
+        "error": null,
+        "kind": "vision_judge",
+        "metric": "nano_i2v_perf_vision_judge",
+        "model": "cosmos3",
+        "passed": true,
+        "run_id": "image_to_video_720p",
+        "run_instance_id": "nano_generator_perf.image_to_video_720p.001",
+        "score": 1.0,
+        "source": "evaluator",
+        "stage_id": "model.cosmos3.nano_generator_perf.a57734abaa",
+        "suite": "nano_generator_perf",
+        "threshold": null
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-nano_reasoner-4deab21e3c/cosmos3-quick-20260902-r5-merged.cosmos3-nano_reasoner-4deab21e3c/cases/cosmos3/nano_reasoner/perf/nano_reasoner_quality/mmmu/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 29,
+        "blocking": true,
+        "error": null,
+        "kind": "direct_score",
+        "metric": "mmmu_score",
+        "model": "cosmos3",
+        "passed": true,
+        "run_id": "mmmu",
+        "run_instance_id": "nano_reasoner_quality.mmmu.001",
+        "score": 0.375,
+        "source": "evaluator",
+        "stage_id": "model.cosmos3.nano_reasoner_quality.a9ef3dc805",
+        "suite": "nano_reasoner_quality",
+        "threshold": null
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-nano_reasoner-4deab21e3c/cosmos3-quick-20260902-r5-merged.cosmos3-nano_reasoner-4deab21e3c/cases/cosmos3/nano_reasoner/perf/nano_reasoner_quality/realworldqa/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 30,
+        "blocking": true,
+        "error": null,
+        "kind": "direct_score",
+        "metric": "realworldqa_score",
+        "model": "cosmos3",
+        "passed": true,
+        "run_id": "realworldqa",
+        "run_instance_id": "nano_reasoner_quality.realworldqa.001",
+        "score": 0.5,
+        "source": "evaluator",
+        "stage_id": "model.cosmos3.nano_reasoner_quality.a9ef3dc805",
+        "suite": "nano_reasoner_quality",
+        "threshold": null
+      }
+    ]
+  },
+  "audio_ab_accuracy": {
+    "applicable": false,
+    "complete": true,
+    "reason": "model does not generate audio"
+  },
+  "completeness": {
+    "benchmark_count": 34,
+    "performance_metric_count": 57,
+    "quality_score_count": 19,
+    "unexecuted_benchmark_count": 0
+  },
+  "hardware": {
+    "accelerator_count": 2,
+    "accelerator_model": "NVIDIA H20-3e",
+    "platform": "gpu",
+    "topology": "local"
+  },
+  "kind": "complete_current_model_baseline",
+  "model": "cosmos3",
+  "model_revision": "9eff1178c4e6dcbed1e27c8113109a6cd6d3706e",
+  "performance": {
+    "complete": true,
+    "kind": "all_aggregate_metrics",
+    "metrics": [
+      {
+        "artifact": "models/cosmos3/cosmos3-edge_action-15f83aa314/cosmos3-quick-20260902-r5-merged.cosmos3-edge_action-15f83aa314/aggregate/diffusion_v2_edge_action_perf/performance.json",
+        "baseline_key": "cosmos3--gpu--edge_action--quick--performance--diffusion_v2_edge_action_perf--edge_heterogeneous_action_perf_c4",
+        "benchmark_orders": [
+          2
+        ],
+        "blocking_regressed": false,
+        "metric": "action_values",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "edge_heterogeneous_action_perf_c4",
+        "stage_id": "model.cosmos3.diffusion_v2_edge_action_perf.2bb3c9955f",
+        "statistics": {
+          "count": 4,
+          "max": 224.0,
+          "mean": 224.0,
+          "min": 224.0,
+          "p50": 224.0,
+          "p95": 224.0,
+          "p99": 224.0,
+          "total": 896.0,
+          "unit": "values"
+        },
+        "suite": "diffusion_v2_edge_action_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-edge_action-15f83aa314/cosmos3-quick-20260902-r5-merged.cosmos3-edge_action-15f83aa314/aggregate/diffusion_v2_edge_action_perf/performance.json",
+        "baseline_key": "cosmos3--gpu--edge_action--quick--performance--diffusion_v2_edge_action_perf--edge_heterogeneous_action_perf_c4",
+        "benchmark_orders": [
+          2
+        ],
+        "blocking_regressed": false,
+        "metric": "request_duration_ms",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "edge_heterogeneous_action_perf_c4",
+        "stage_id": "model.cosmos3.diffusion_v2_edge_action_perf.2bb3c9955f",
+        "statistics": {
+          "count": 4,
+          "max": 9028.168883174658,
+          "mean": 8364.311757031828,
+          "min": 7025.028802454472,
+          "p50": 8702.024671249092,
+          "p95": 9020.554364472628,
+          "p99": 9026.645979434252
+        },
+        "suite": "diffusion_v2_edge_action_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-edge_action-15f83aa314/cosmos3-quick-20260902-r5-merged.cosmos3-edge_action-15f83aa314/aggregate/diffusion_v2_edge_action_perf/performance.json",
+        "baseline_key": "cosmos3--gpu--edge_action--quick--performance--diffusion_v2_edge_action_perf--edge_heterogeneous_action_perf_c4",
+        "benchmark_orders": [
+          2
+        ],
+        "blocking_regressed": false,
+        "metric": "request_throughput_rps",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "edge_heterogeneous_action_perf_c4",
+        "stage_id": "model.cosmos3.diffusion_v2_edge_action_perf.2bb3c9955f",
+        "statistics": {
+          "count": 1,
+          "max": 0.44233223692298645,
+          "mean": 0.44233223692298645,
+          "min": 0.44233223692298645,
+          "p50": 0.44233223692298645,
+          "p95": 0.44233223692298645,
+          "p99": 0.44233223692298645,
+          "value": 0.44233223692298645
+        },
+        "suite": "diffusion_v2_edge_action_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-2d2a7807a2/cosmos3-quick-20260902-r5-merged.cosmos3-2d2a7807a2/aggregate/diffusion_v2_edge_multitask_perf/performance/edge_heterogeneous_generation_c4.json",
+        "baseline_key": "cosmos3--gpu--edge_generator--quick--performance--diffusion_v2_edge_multitask_perf--edge_heterogeneous_generation_c4",
+        "benchmark_orders": [
+          4
+        ],
+        "blocking_regressed": false,
+        "metric": "generated_media_bytes",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "edge_heterogeneous_generation_c4",
+        "stage_id": "model.cosmos3.diffusion_v2_edge_multitask_perf.2d2a7807a2",
+        "statistics": {
+          "count": 4,
+          "max": 590935.0,
+          "mean": 449169.5,
+          "min": 322992.0,
+          "p50": 441375.5,
+          "p95": 573185.95,
+          "p99": 587385.19,
+          "total": 1796678.0,
+          "unit": "bytes"
+        },
+        "suite": "diffusion_v2_edge_multitask_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-2d2a7807a2/cosmos3-quick-20260902-r5-merged.cosmos3-2d2a7807a2/aggregate/diffusion_v2_edge_multitask_perf/performance/edge_heterogeneous_generation_c4.json",
+        "baseline_key": "cosmos3--gpu--edge_generator--quick--performance--diffusion_v2_edge_multitask_perf--edge_heterogeneous_generation_c4",
+        "benchmark_orders": [
+          4
+        ],
+        "blocking_regressed": false,
+        "metric": "request_duration_ms",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "edge_heterogeneous_generation_c4",
+        "stage_id": "model.cosmos3.diffusion_v2_edge_multitask_perf.2d2a7807a2",
+        "statistics": {
+          "count": 4,
+          "max": 42524.90344084799,
+          "mean": 36854.900274425745,
+          "min": 26953.371787443757,
+          "p50": 38970.662934705615,
+          "p95": 42059.43171186373,
+          "p99": 42431.80909505114
+        },
+        "suite": "diffusion_v2_edge_multitask_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-2d2a7807a2/cosmos3-quick-20260902-r5-merged.cosmos3-2d2a7807a2/aggregate/diffusion_v2_edge_multitask_perf/performance/edge_heterogeneous_generation_c4.json",
+        "baseline_key": "cosmos3--gpu--edge_generator--quick--performance--diffusion_v2_edge_multitask_perf--edge_heterogeneous_generation_c4",
+        "benchmark_orders": [
+          4
+        ],
+        "blocking_regressed": false,
+        "metric": "request_throughput_rps",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "edge_heterogeneous_generation_c4",
+        "stage_id": "model.cosmos3.diffusion_v2_edge_multitask_perf.2d2a7807a2",
+        "statistics": {
+          "count": 1,
+          "max": 0.094027971560443,
+          "mean": 0.094027971560443,
+          "min": 0.094027971560443,
+          "p50": 0.094027971560443,
+          "p95": 0.094027971560443,
+          "p99": 0.094027971560443,
+          "value": 0.094027971560443
+        },
+        "suite": "diffusion_v2_edge_multitask_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-2d2a7807a2/cosmos3-quick-20260902-r5-merged.cosmos3-2d2a7807a2/aggregate/diffusion_v2_edge_multitask_perf/performance/edge_heterogeneous_forward_c4.json",
+        "baseline_key": "cosmos3--gpu--edge_generator--quick--performance--diffusion_v2_edge_multitask_perf--edge_heterogeneous_forward_c4",
+        "benchmark_orders": [
+          3
+        ],
+        "blocking_regressed": false,
+        "metric": "generated_media_bytes",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "edge_heterogeneous_forward_c4",
+        "stage_id": "model.cosmos3.diffusion_v2_edge_multitask_perf.2d2a7807a2",
+        "statistics": {
+          "count": 4,
+          "max": 21797.0,
+          "mean": 21101.75,
+          "min": 20484.0,
+          "p50": 21063.0,
+          "p95": 21696.8,
+          "p99": 21776.96,
+          "total": 84407.0,
+          "unit": "bytes"
+        },
+        "suite": "diffusion_v2_edge_multitask_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-2d2a7807a2/cosmos3-quick-20260902-r5-merged.cosmos3-2d2a7807a2/aggregate/diffusion_v2_edge_multitask_perf/performance/edge_heterogeneous_forward_c4.json",
+        "baseline_key": "cosmos3--gpu--edge_generator--quick--performance--diffusion_v2_edge_multitask_perf--edge_heterogeneous_forward_c4",
+        "benchmark_orders": [
+          3
+        ],
+        "blocking_regressed": false,
+        "metric": "request_duration_ms",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "edge_heterogeneous_forward_c4",
+        "stage_id": "model.cosmos3.diffusion_v2_edge_multitask_perf.2d2a7807a2",
+        "statistics": {
+          "count": 4,
+          "max": 29056.474095210433,
+          "mean": 19768.17120425403,
+          "min": 15236.278722062707,
+          "p50": 17389.965999871492,
+          "p95": 27344.021188467737,
+          "p99": 28713.98351386189
+        },
+        "suite": "diffusion_v2_edge_multitask_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-2d2a7807a2/cosmos3-quick-20260902-r5-merged.cosmos3-2d2a7807a2/aggregate/diffusion_v2_edge_multitask_perf/performance/edge_heterogeneous_forward_c4.json",
+        "baseline_key": "cosmos3--gpu--edge_generator--quick--performance--diffusion_v2_edge_multitask_perf--edge_heterogeneous_forward_c4",
+        "benchmark_orders": [
+          3
+        ],
+        "blocking_regressed": false,
+        "metric": "request_throughput_rps",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "edge_heterogeneous_forward_c4",
+        "stage_id": "model.cosmos3.diffusion_v2_edge_multitask_perf.2d2a7807a2",
+        "statistics": {
+          "count": 1,
+          "max": 0.13759390779467184,
+          "mean": 0.13759390779467184,
+          "min": 0.13759390779467184,
+          "p50": 0.13759390779467184,
+          "p95": 0.13759390779467184,
+          "p99": 0.13759390779467184,
+          "value": 0.13759390779467184
+        },
+        "suite": "diffusion_v2_edge_multitask_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-edge_reasoner-cd94ca4c19/cosmos3-quick-20260902-r5-merged.cosmos3-edge_reasoner-cd94ca4c19/aggregate/diffusion_v2_edge_reasoner_perf/performance.json",
+        "baseline_key": "cosmos3--gpu--edge_reasoner--quick--performance--diffusion_v2_edge_reasoner_perf--edge_heterogeneous_reasoner_c4",
+        "benchmark_orders": [
+          5
+        ],
+        "blocking_regressed": false,
+        "metric": "output_characters",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "edge_heterogeneous_reasoner_c4",
+        "stage_id": "model.cosmos3.diffusion_v2_edge_reasoner_perf.0fd9342fec",
+        "statistics": {
+          "count": 4,
+          "max": 303.0,
+          "mean": 294.0,
+          "min": 289.0,
+          "p50": 292.0,
+          "p95": 301.5,
+          "p99": 302.7,
+          "total": 1176.0,
+          "unit": "characters"
+        },
+        "suite": "diffusion_v2_edge_reasoner_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-edge_reasoner-cd94ca4c19/cosmos3-quick-20260902-r5-merged.cosmos3-edge_reasoner-cd94ca4c19/aggregate/diffusion_v2_edge_reasoner_perf/performance.json",
+        "baseline_key": "cosmos3--gpu--edge_reasoner--quick--performance--diffusion_v2_edge_reasoner_perf--edge_heterogeneous_reasoner_c4",
+        "benchmark_orders": [
+          5
+        ],
+        "blocking_regressed": false,
+        "metric": "request_duration_ms",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "edge_heterogeneous_reasoner_c4",
+        "stage_id": "model.cosmos3.diffusion_v2_edge_reasoner_perf.0fd9342fec",
+        "statistics": {
+          "count": 4,
+          "max": 7725.852258503437,
+          "mean": 5447.643750812858,
+          "min": 2067.841935902834,
+          "p50": 5998.440404422581,
+          "p95": 7725.841723848134,
+          "p99": 7725.8501515723765
+        },
+        "suite": "diffusion_v2_edge_reasoner_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-edge_reasoner-cd94ca4c19/cosmos3-quick-20260902-r5-merged.cosmos3-edge_reasoner-cd94ca4c19/aggregate/diffusion_v2_edge_reasoner_perf/performance.json",
+        "baseline_key": "cosmos3--gpu--edge_reasoner--quick--performance--diffusion_v2_edge_reasoner_perf--edge_heterogeneous_reasoner_c4",
+        "benchmark_orders": [
+          5
+        ],
+        "blocking_regressed": false,
+        "metric": "request_throughput_rps",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "edge_heterogeneous_reasoner_c4",
+        "stage_id": "model.cosmos3.diffusion_v2_edge_reasoner_perf.0fd9342fec",
+        "statistics": {
+          "count": 1,
+          "max": 0.5166080252593653,
+          "mean": 0.5166080252593653,
+          "min": 0.5166080252593653,
+          "p50": 0.5166080252593653,
+          "p95": 0.5166080252593653,
+          "p99": 0.5166080252593653,
+          "value": 0.5166080252593653
+        },
+        "suite": "diffusion_v2_edge_reasoner_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-nano_action-a69d7316af/cosmos3-quick-20260902-r5-merged.cosmos3-nano_action-a69d7316af/aggregate/diffusion_v2_nano_action_perf/performance.json",
+        "baseline_key": "cosmos3--gpu--nano_action--quick--performance--diffusion_v2_nano_action_perf--nano_heterogeneous_action_perf_c4",
+        "benchmark_orders": [
+          7
+        ],
+        "blocking_regressed": false,
+        "metric": "action_values",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "nano_heterogeneous_action_perf_c4",
+        "stage_id": "model.cosmos3.diffusion_v2_nano_action_perf.d518298227",
+        "statistics": {
+          "count": 4,
+          "max": 224.0,
+          "mean": 224.0,
+          "min": 224.0,
+          "p50": 224.0,
+          "p95": 224.0,
+          "p99": 224.0,
+          "total": 896.0,
+          "unit": "values"
+        },
+        "suite": "diffusion_v2_nano_action_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-nano_action-a69d7316af/cosmos3-quick-20260902-r5-merged.cosmos3-nano_action-a69d7316af/aggregate/diffusion_v2_nano_action_perf/performance.json",
+        "baseline_key": "cosmos3--gpu--nano_action--quick--performance--diffusion_v2_nano_action_perf--nano_heterogeneous_action_perf_c4",
+        "benchmark_orders": [
+          7
+        ],
+        "blocking_regressed": false,
+        "metric": "request_duration_ms",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "nano_heterogeneous_action_perf_c4",
+        "stage_id": "model.cosmos3.diffusion_v2_nano_action_perf.d518298227",
+        "statistics": {
+          "count": 4,
+          "max": 9429.550556465983,
+          "mean": 8614.771541208029,
+          "min": 6173.729851841927,
+          "p50": 9427.902878262103,
+          "p95": 9429.346718639135,
+          "p99": 9429.509788900614
+        },
+        "suite": "diffusion_v2_nano_action_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-nano_action-a69d7316af/cosmos3-quick-20260902-r5-merged.cosmos3-nano_action-a69d7316af/aggregate/diffusion_v2_nano_action_perf/performance.json",
+        "baseline_key": "cosmos3--gpu--nano_action--quick--performance--diffusion_v2_nano_action_perf--nano_heterogeneous_action_perf_c4",
+        "benchmark_orders": [
+          7
+        ],
+        "blocking_regressed": false,
+        "metric": "request_throughput_rps",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "nano_heterogeneous_action_perf_c4",
+        "stage_id": "model.cosmos3.diffusion_v2_nano_action_perf.d518298227",
+        "statistics": {
+          "count": 1,
+          "max": 0.4236392626106583,
+          "mean": 0.4236392626106583,
+          "min": 0.4236392626106583,
+          "p50": 0.4236392626106583,
+          "p95": 0.4236392626106583,
+          "p99": 0.4236392626106583,
+          "value": 0.4236392626106583
+        },
+        "suite": "diffusion_v2_nano_action_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-quick-20260902-r5-merged.cosmos3-nano_generator-916dc9aeee/aggregate/diffusion_v2_nano_multitask_perf/performance/nano_heterogeneous_generation_c4.json",
+        "baseline_key": "cosmos3--gpu--nano_generator--quick--performance--diffusion_v2_nano_multitask_perf--nano_heterogeneous_generation_c4",
+        "benchmark_orders": [
+          9
+        ],
+        "blocking_regressed": false,
+        "metric": "generated_media_bytes",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "nano_heterogeneous_generation_c4",
+        "stage_id": "model.cosmos3.diffusion_v2_nano_multitask_perf.eb25fab8ab",
+        "statistics": {
+          "count": 4,
+          "max": 161958.0,
+          "mean": 118654.0,
+          "min": 82004.0,
+          "p50": 115327.0,
+          "p95": 156319.94999999998,
+          "p99": 160830.38999999998,
+          "total": 474616.0,
+          "unit": "bytes"
+        },
+        "suite": "diffusion_v2_nano_multitask_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-quick-20260902-r5-merged.cosmos3-nano_generator-916dc9aeee/aggregate/diffusion_v2_nano_multitask_perf/performance/nano_heterogeneous_generation_c4.json",
+        "baseline_key": "cosmos3--gpu--nano_generator--quick--performance--diffusion_v2_nano_multitask_perf--nano_heterogeneous_generation_c4",
+        "benchmark_orders": [
+          9
+        ],
+        "blocking_regressed": false,
+        "metric": "request_duration_ms",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "nano_heterogeneous_generation_c4",
+        "stage_id": "model.cosmos3.diffusion_v2_nano_multitask_perf.eb25fab8ab",
+        "statistics": {
+          "count": 4,
+          "max": 22148.477664217353,
+          "mean": 17403.448179829866,
+          "min": 12383.533008396626,
+          "p50": 17540.891023352742,
+          "p95": 22013.097980991006,
+          "p99": 22121.401727572083
+        },
+        "suite": "diffusion_v2_nano_multitask_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-quick-20260902-r5-merged.cosmos3-nano_generator-916dc9aeee/aggregate/diffusion_v2_nano_multitask_perf/performance/nano_heterogeneous_generation_c4.json",
+        "baseline_key": "cosmos3--gpu--nano_generator--quick--performance--diffusion_v2_nano_multitask_perf--nano_heterogeneous_generation_c4",
+        "benchmark_orders": [
+          9
+        ],
+        "blocking_regressed": false,
+        "metric": "request_throughput_rps",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "nano_heterogeneous_generation_c4",
+        "stage_id": "model.cosmos3.diffusion_v2_nano_multitask_perf.eb25fab8ab",
+        "statistics": {
+          "count": 1,
+          "max": 0.180488837730379,
+          "mean": 0.180488837730379,
+          "min": 0.180488837730379,
+          "p50": 0.180488837730379,
+          "p95": 0.180488837730379,
+          "p99": 0.180488837730379,
+          "value": 0.180488837730379
+        },
+        "suite": "diffusion_v2_nano_multitask_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-quick-20260902-r5-merged.cosmos3-nano_generator-916dc9aeee/aggregate/diffusion_v2_nano_multitask_perf/performance/nano_heterogeneous_forward_c4.json",
+        "baseline_key": "cosmos3--gpu--nano_generator--quick--performance--diffusion_v2_nano_multitask_perf--nano_heterogeneous_forward_c4",
+        "benchmark_orders": [
+          8
+        ],
+        "blocking_regressed": false,
+        "metric": "generated_media_bytes",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "nano_heterogeneous_forward_c4",
+        "stage_id": "model.cosmos3.diffusion_v2_nano_multitask_perf.eb25fab8ab",
+        "statistics": {
+          "count": 4,
+          "max": 103074.0,
+          "mean": 100446.0,
+          "min": 99114.0,
+          "p50": 99798.0,
+          "p95": 102620.7,
+          "p99": 102983.34,
+          "total": 401784.0,
+          "unit": "bytes"
+        },
+        "suite": "diffusion_v2_nano_multitask_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-quick-20260902-r5-merged.cosmos3-nano_generator-916dc9aeee/aggregate/diffusion_v2_nano_multitask_perf/performance/nano_heterogeneous_forward_c4.json",
+        "baseline_key": "cosmos3--gpu--nano_generator--quick--performance--diffusion_v2_nano_multitask_perf--nano_heterogeneous_forward_c4",
+        "benchmark_orders": [
+          8
+        ],
+        "blocking_regressed": false,
+        "metric": "request_duration_ms",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "nano_heterogeneous_forward_c4",
+        "stage_id": "model.cosmos3.diffusion_v2_nano_multitask_perf.eb25fab8ab",
+        "statistics": {
+          "count": 4,
+          "max": 26002.451384440064,
+          "mean": 21896.337278187275,
+          "min": 17790.336217731237,
+          "p50": 21896.2807552889,
+          "p95": 26002.31853183359,
+          "p99": 26002.42481391877
+        },
+        "suite": "diffusion_v2_nano_multitask_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-quick-20260902-r5-merged.cosmos3-nano_generator-916dc9aeee/aggregate/diffusion_v2_nano_multitask_perf/performance/nano_heterogeneous_forward_c4.json",
+        "baseline_key": "cosmos3--gpu--nano_generator--quick--performance--diffusion_v2_nano_multitask_perf--nano_heterogeneous_forward_c4",
+        "benchmark_orders": [
+          8
+        ],
+        "blocking_regressed": false,
+        "metric": "request_throughput_rps",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "nano_heterogeneous_forward_c4",
+        "stage_id": "model.cosmos3.diffusion_v2_nano_multitask_perf.eb25fab8ab",
+        "statistics": {
+          "count": 1,
+          "max": 0.15374044009580662,
+          "mean": 0.15374044009580662,
+          "min": 0.15374044009580662,
+          "p50": 0.15374044009580662,
+          "p95": 0.15374044009580662,
+          "p99": 0.15374044009580662,
+          "value": 0.15374044009580662
+        },
+        "suite": "diffusion_v2_nano_multitask_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-nano_reasoner-4deab21e3c/cosmos3-quick-20260902-r5-merged.cosmos3-nano_reasoner-4deab21e3c/aggregate/diffusion_v2_nano_reasoner_perf/performance.json",
+        "baseline_key": "cosmos3--gpu--nano_reasoner--quick--performance--diffusion_v2_nano_reasoner_perf--nano_heterogeneous_reasoner_c4",
+        "benchmark_orders": [
+          10
+        ],
+        "blocking_regressed": false,
+        "metric": "output_characters",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "nano_heterogeneous_reasoner_c4",
+        "stage_id": "model.cosmos3.diffusion_v2_nano_reasoner_perf.d04f4c4976",
+        "statistics": {
+          "count": 4,
+          "max": 342.0,
+          "mean": 210.5,
+          "min": 29.0,
+          "p50": 235.5,
+          "p95": 340.05,
+          "p99": 341.61,
+          "total": 842.0,
+          "unit": "characters"
+        },
+        "suite": "diffusion_v2_nano_reasoner_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-nano_reasoner-4deab21e3c/cosmos3-quick-20260902-r5-merged.cosmos3-nano_reasoner-4deab21e3c/aggregate/diffusion_v2_nano_reasoner_perf/performance.json",
+        "baseline_key": "cosmos3--gpu--nano_reasoner--quick--performance--diffusion_v2_nano_reasoner_perf--nano_heterogeneous_reasoner_c4",
+        "benchmark_orders": [
+          10
+        ],
+        "blocking_regressed": false,
+        "metric": "request_duration_ms",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "nano_heterogeneous_reasoner_c4",
+        "stage_id": "model.cosmos3.diffusion_v2_nano_reasoner_perf.d04f4c4976",
+        "statistics": {
+          "count": 4,
+          "max": 5072.1734166145325,
+          "mean": 4108.849047217518,
+          "min": 3120.7849122583866,
+          "p50": 4121.218929998577,
+          "p95": 5012.149062938988,
+          "p99": 5060.168545879424
+        },
+        "suite": "diffusion_v2_nano_reasoner_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-nano_reasoner-4deab21e3c/cosmos3-quick-20260902-r5-merged.cosmos3-nano_reasoner-4deab21e3c/aggregate/diffusion_v2_nano_reasoner_perf/performance.json",
+        "baseline_key": "cosmos3--gpu--nano_reasoner--quick--performance--diffusion_v2_nano_reasoner_perf--nano_heterogeneous_reasoner_c4",
+        "benchmark_orders": [
+          10
+        ],
+        "blocking_regressed": false,
+        "metric": "request_throughput_rps",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "nano_heterogeneous_reasoner_c4",
+        "stage_id": "model.cosmos3.diffusion_v2_nano_reasoner_perf.d04f4c4976",
+        "statistics": {
+          "count": 1,
+          "max": 0.7864194044257352,
+          "mean": 0.7864194044257352,
+          "min": 0.7864194044257352,
+          "p50": 0.7864194044257352,
+          "p95": 0.7864194044257352,
+          "p99": 0.7864194044257352,
+          "value": 0.7864194044257352
+        },
+        "suite": "diffusion_v2_nano_reasoner_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-edge_local-7f93d48ac3/cosmos3-quick-20260902-r5-merged.cosmos3-edge_local-7f93d48ac3/aggregate/diffusion_v2_official_i2v_perf/performance.json",
+        "baseline_key": "cosmos3--gpu--edge_local--quick--performance--diffusion_v2_official_i2v_perf--official_i2v_c4_distinct",
+        "benchmark_orders": [
+          13
+        ],
+        "blocking_regressed": false,
+        "metric": "generated_media_bytes",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "official_i2v_c4_distinct",
+        "stage_id": "model.cosmos3.diffusion_v2_official_i2v_perf.795049becc",
+        "statistics": {
+          "count": 4,
+          "max": 388984.0,
+          "mean": 234273.5,
+          "min": 116524.0,
+          "p50": 215793.0,
+          "p95": 374883.1,
+          "p99": 386163.81999999995,
+          "total": 937094.0,
+          "unit": "bytes"
+        },
+        "suite": "diffusion_v2_official_i2v_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-edge_local-7f93d48ac3/cosmos3-quick-20260902-r5-merged.cosmos3-edge_local-7f93d48ac3/aggregate/diffusion_v2_official_i2v_perf/performance.json",
+        "baseline_key": "cosmos3--gpu--edge_local--quick--performance--diffusion_v2_official_i2v_perf--official_i2v_c4_distinct",
+        "benchmark_orders": [
+          13
+        ],
+        "blocking_regressed": false,
+        "metric": "request_duration_ms",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "official_i2v_c4_distinct",
+        "stage_id": "model.cosmos3.diffusion_v2_official_i2v_perf.795049becc",
+        "statistics": {
+          "count": 4,
+          "max": 148329.95589450002,
+          "mean": 76438.35965916514,
+          "min": 7326.495327055454,
+          "p50": 75048.49370755255,
+          "p95": 144611.9026903063,
+          "p99": 147586.34525366127
+        },
+        "suite": "diffusion_v2_official_i2v_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-edge_local-7f93d48ac3/cosmos3-quick-20260902-r5-merged.cosmos3-edge_local-7f93d48ac3/aggregate/diffusion_v2_official_i2v_perf/performance.json",
+        "baseline_key": "cosmos3--gpu--edge_local--quick--performance--diffusion_v2_official_i2v_perf--official_i2v_c4_distinct",
+        "benchmark_orders": [
+          13
+        ],
+        "blocking_regressed": false,
+        "metric": "request_throughput_rps",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "official_i2v_c4_distinct",
+        "stage_id": "model.cosmos3.diffusion_v2_official_i2v_perf.795049becc",
+        "statistics": {
+          "count": 1,
+          "max": 0.025693900782788902,
+          "mean": 0.025693900782788902,
+          "min": 0.025693900782788902,
+          "p50": 0.025693900782788902,
+          "p95": 0.025693900782788902,
+          "p99": 0.025693900782788902,
+          "value": 0.025693900782788902
+        },
+        "suite": "diffusion_v2_official_i2v_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-edge_local-7f93d48ac3/cosmos3-quick-20260902-r5-merged.cosmos3-edge_local-7f93d48ac3/aggregate/edge_reasoner_perf/performance/image_prompt_c4.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          23
+        ],
+        "blocking_regressed": false,
+        "metric": "output_throughput_tokens_s",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "image_prompt_c4",
+        "stage_id": "model.cosmos3.edge_reasoner_perf.a5709c4b2f",
+        "statistics": {
+          "count": 8,
+          "max": 9308269.752714535,
+          "mean": 8320981.665431091,
+          "min": 7077259.692143808,
+          "p50": 8536820.145599652,
+          "p95": 9240664.672277654,
+          "p99": 9294748.736627158,
+          "total": 66567853.323448725,
+          "unit": "tokens/s"
+        },
+        "suite": "edge_reasoner_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-edge_local-7f93d48ac3/cosmos3-quick-20260902-r5-merged.cosmos3-edge_local-7f93d48ac3/aggregate/edge_reasoner_perf/performance/image_prompt_c4.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          23
+        ],
+        "blocking_regressed": false,
+        "metric": "output_tokens",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "image_prompt_c4",
+        "stage_id": "model.cosmos3.edge_reasoner_perf.a5709c4b2f",
+        "statistics": {
+          "count": 8,
+          "max": 100.0,
+          "mean": 100.0,
+          "min": 100.0,
+          "p50": 100.0,
+          "p95": 100.0,
+          "p99": 100.0,
+          "total": 800.0,
+          "unit": "tokens"
+        },
+        "suite": "edge_reasoner_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-edge_local-7f93d48ac3/cosmos3-quick-20260902-r5-merged.cosmos3-edge_local-7f93d48ac3/aggregate/edge_reasoner_perf/performance/image_prompt_c4.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          23
+        ],
+        "blocking_regressed": false,
+        "metric": "request_duration_ms",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "image_prompt_c4",
+        "stage_id": "model.cosmos3.edge_reasoner_perf.a5709c4b2f",
+        "statistics": {
+          "count": 8,
+          "max": 51738.76962810755,
+          "mean": 35767.05922954716,
+          "min": 20094.400310888886,
+          "p50": 35617.59648285806,
+          "p95": 51318.46029153094,
+          "p99": 51654.707760792226
+        },
+        "suite": "edge_reasoner_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-edge_local-7f93d48ac3/cosmos3-quick-20260902-r5-merged.cosmos3-edge_local-7f93d48ac3/aggregate/edge_reasoner_perf/performance/image_prompt_c4.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          23
+        ],
+        "blocking_regressed": false,
+        "metric": "request_throughput_rps",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "image_prompt_c4",
+        "stage_id": "model.cosmos3.edge_reasoner_perf.a5709c4b2f",
+        "statistics": {
+          "count": 1,
+          "max": 0.11132356676787532,
+          "mean": 0.11132356676787532,
+          "min": 0.11132356676787532,
+          "p50": 0.11132356676787532,
+          "p95": 0.11132356676787532,
+          "p99": 0.11132356676787532,
+          "value": 0.11132356676787532
+        },
+        "suite": "edge_reasoner_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-edge_local-7f93d48ac3/cosmos3-quick-20260902-r5-merged.cosmos3-edge_local-7f93d48ac3/aggregate/edge_reasoner_perf/performance/image_prompt_c4.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          23
+        ],
+        "blocking_regressed": false,
+        "metric": "tpot_ms",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "image_prompt_c4",
+        "stage_id": "model.cosmos3.edge_reasoner_perf.a5709c4b2f",
+        "statistics": {
+          "count": 8,
+          "max": 0.000141297626977015,
+          "mean": 0.00012119893323291431,
+          "min": 0.00010743135153645216,
+          "p50": 0.00011713968382941352,
+          "p95": 0.00013990158384496513,
+          "p99": 0.00014101841835060502,
+          "total": 0.0009695914658633145,
+          "unit": "ms/token"
+        },
+        "suite": "edge_reasoner_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-edge_local-7f93d48ac3/cosmos3-quick-20260902-r5-merged.cosmos3-edge_local-7f93d48ac3/aggregate/edge_reasoner_perf/performance/image_prompt_c4.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          23
+        ],
+        "blocking_regressed": false,
+        "metric": "ttft_ms",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "image_prompt_c4",
+        "stage_id": "model.cosmos3.edge_reasoner_perf.a5709c4b2f",
+        "statistics": {
+          "count": 8,
+          "max": 51694.31417249143,
+          "mean": 35729.04173913412,
+          "min": 20044.490655884147,
+          "p50": 35582.72231370211,
+          "p95": 51273.3319546096,
+          "p99": 51610.117728915066,
+          "total": 285832.33391307294,
+          "unit": "ms"
+        },
+        "suite": "edge_reasoner_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-edge_local-7f93d48ac3/cosmos3-quick-20260902-r5-merged.cosmos3-edge_local-7f93d48ac3/aggregate/edge_reasoner_perf/performance/video_prompt_c4.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          24
+        ],
+        "blocking_regressed": false,
+        "metric": "output_throughput_tokens_s",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "video_prompt_c4",
+        "stage_id": "model.cosmos3.edge_reasoner_perf.a5709c4b2f",
+        "statistics": {
+          "count": 4,
+          "max": 9838989.316549426,
+          "mean": 9109813.614996431,
+          "min": 8284011.890274314,
+          "p50": 9158126.62658099,
+          "p95": 9825722.655115444,
+          "p99": 9836335.98426263,
+          "total": 36439254.459985726,
+          "unit": "tokens/s"
+        },
+        "suite": "edge_reasoner_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-edge_local-7f93d48ac3/cosmos3-quick-20260902-r5-merged.cosmos3-edge_local-7f93d48ac3/aggregate/edge_reasoner_perf/performance/video_prompt_c4.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          24
+        ],
+        "blocking_regressed": false,
+        "metric": "output_tokens",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "video_prompt_c4",
+        "stage_id": "model.cosmos3.edge_reasoner_perf.a5709c4b2f",
+        "statistics": {
+          "count": 4,
+          "max": 100.0,
+          "mean": 100.0,
+          "min": 100.0,
+          "p50": 100.0,
+          "p95": 100.0,
+          "p99": 100.0,
+          "total": 400.0,
+          "unit": "tokens"
+        },
+        "suite": "edge_reasoner_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-edge_local-7f93d48ac3/cosmos3-quick-20260902-r5-merged.cosmos3-edge_local-7f93d48ac3/aggregate/edge_reasoner_perf/performance/video_prompt_c4.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          24
+        ],
+        "blocking_regressed": false,
+        "metric": "request_duration_ms",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "video_prompt_c4",
+        "stage_id": "model.cosmos3.edge_reasoner_perf.a5709c4b2f",
+        "statistics": {
+          "count": 4,
+          "max": 52190.937269479036,
+          "mean": 35742.566539440304,
+          "min": 19293.812066316605,
+          "p50": 35742.75841098279,
+          "p95": 51950.749095808715,
+          "p99": 52142.89963474497
+        },
+        "suite": "edge_reasoner_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-edge_local-7f93d48ac3/cosmos3-quick-20260902-r5-merged.cosmos3-edge_local-7f93d48ac3/aggregate/edge_reasoner_perf/performance/video_prompt_c4.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          24
+        ],
+        "blocking_regressed": false,
+        "metric": "request_throughput_rps",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "video_prompt_c4",
+        "stage_id": "model.cosmos3.edge_reasoner_perf.a5709c4b2f",
+        "statistics": {
+          "count": 1,
+          "max": 0.05593386544428223,
+          "mean": 0.05593386544428223,
+          "min": 0.05593386544428223,
+          "p50": 0.05593386544428223,
+          "p95": 0.05593386544428223,
+          "p99": 0.05593386544428223,
+          "value": 0.05593386544428223
+        },
+        "suite": "edge_reasoner_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-edge_local-7f93d48ac3/cosmos3-quick-20260902-r5-merged.cosmos3-edge_local-7f93d48ac3/aggregate/edge_reasoner_perf/performance/video_prompt_c4.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          24
+        ],
+        "blocking_regressed": false,
+        "metric": "tpot_ms",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "video_prompt_c4",
+        "stage_id": "model.cosmos3.edge_reasoner_perf.a5709c4b2f",
+        "statistics": {
+          "count": 4,
+          "max": 0.0001207144573481396,
+          "mean": 0.0001104134652349684,
+          "min": 0.00010163645551662252,
+          "p50": 0.00010965147403755573,
+          "p95": 0.0001201189753383097,
+          "p99": 0.00012059536094617362,
+          "total": 0.0004416538609398736,
+          "unit": "ms/token"
+        },
+        "suite": "edge_reasoner_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-edge_local-7f93d48ac3/cosmos3-quick-20260902-r5-merged.cosmos3-edge_local-7f93d48ac3/aggregate/edge_reasoner_perf/performance/video_prompt_c4.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          24
+        ],
+        "blocking_regressed": false,
+        "metric": "ttft_ms",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "video_prompt_c4",
+        "stage_id": "model.cosmos3.edge_reasoner_perf.a5709c4b2f",
+        "statistics": {
+          "count": 4,
+          "max": 52142.5953283906,
+          "mean": 35701.15506649017,
+          "min": 19259.319808334112,
+          "p50": 35701.35256461799,
+          "p95": 51902.71922554821,
+          "p99": 52094.62010782212,
+          "total": 142804.6202659607,
+          "unit": "ms"
+        },
+        "suite": "edge_reasoner_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-quick-20260902-r5-merged.cosmos3-nano_generator-916dc9aeee/aggregate/nano_generator_perf/performance/text_to_video_720p.json",
+        "baseline_key": "cosmos3--gpu--nano_generator--quick--performance--nano_generator_perf--text_to_video_720p",
+        "benchmark_orders": [
+          27
+        ],
+        "blocking_regressed": false,
+        "metric": "generated_media_bytes",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "text_to_video_720p",
+        "stage_id": "model.cosmos3.nano_generator_perf.a57734abaa",
+        "statistics": {
+          "count": 4,
+          "max": 200729.0,
+          "mean": 200382.25,
+          "min": 200085.0,
+          "p50": 200357.5,
+          "p95": 200705.9,
+          "p99": 200724.38,
+          "total": 801529.0,
+          "unit": "bytes"
+        },
+        "suite": "nano_generator_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-quick-20260902-r5-merged.cosmos3-nano_generator-916dc9aeee/aggregate/nano_generator_perf/performance/text_to_video_720p.json",
+        "baseline_key": "cosmos3--gpu--nano_generator--quick--performance--nano_generator_perf--text_to_video_720p",
+        "benchmark_orders": [
+          27
+        ],
+        "blocking_regressed": false,
+        "metric": "request_duration_ms",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "text_to_video_720p",
+        "stage_id": "model.cosmos3.nano_generator_perf.a57734abaa",
+        "statistics": {
+          "count": 4,
+          "max": 18691.882342100143,
+          "mean": 13008.830624166876,
+          "min": 8076.490219682455,
+          "p50": 12633.474967442453,
+          "p95": 17865.63817486167,
+          "p99": 18526.63350865245
+        },
+        "suite": "nano_generator_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-quick-20260902-r5-merged.cosmos3-nano_generator-916dc9aeee/aggregate/nano_generator_perf/performance/text_to_video_720p.json",
+        "baseline_key": "cosmos3--gpu--nano_generator--quick--performance--nano_generator_perf--text_to_video_720p",
+        "benchmark_orders": [
+          27
+        ],
+        "blocking_regressed": false,
+        "metric": "request_throughput_rps",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "text_to_video_720p",
+        "stage_id": "model.cosmos3.nano_generator_perf.a57734abaa",
+        "statistics": {
+          "count": 1,
+          "max": 0.14930114597534846,
+          "mean": 0.14930114597534846,
+          "min": 0.14930114597534846,
+          "p50": 0.14930114597534846,
+          "p95": 0.14930114597534846,
+          "p99": 0.14930114597534846,
+          "value": 0.14930114597534846
+        },
+        "suite": "nano_generator_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-quick-20260902-r5-merged.cosmos3-nano_generator-916dc9aeee/aggregate/nano_generator_perf/performance/image_to_video_720p.json",
+        "baseline_key": "cosmos3--gpu--nano_generator--quick--performance--nano_generator_perf--image_to_video_720p",
+        "benchmark_orders": [
+          28
+        ],
+        "blocking_regressed": false,
+        "metric": "generated_media_bytes",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "image_to_video_720p",
+        "stage_id": "model.cosmos3.nano_generator_perf.a57734abaa",
+        "statistics": {
+          "count": 4,
+          "max": 233645.0,
+          "mean": 233277.5,
+          "min": 232749.0,
+          "p50": 233358.0,
+          "p95": 233624.75,
+          "p99": 233640.95,
+          "total": 933110.0,
+          "unit": "bytes"
+        },
+        "suite": "nano_generator_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-quick-20260902-r5-merged.cosmos3-nano_generator-916dc9aeee/aggregate/nano_generator_perf/performance/image_to_video_720p.json",
+        "baseline_key": "cosmos3--gpu--nano_generator--quick--performance--nano_generator_perf--image_to_video_720p",
+        "benchmark_orders": [
+          28
+        ],
+        "blocking_regressed": false,
+        "metric": "request_duration_ms",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "image_to_video_720p",
+        "stage_id": "model.cosmos3.nano_generator_perf.a57734abaa",
+        "statistics": {
+          "count": 4,
+          "max": 18841.758776456118,
+          "mean": 13133.834606502205,
+          "min": 8176.8479924649,
+          "p50": 12758.365828543901,
+          "p95": 18015.58775808662,
+          "p99": 18676.52457278222
+        },
+        "suite": "nano_generator_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-quick-20260902-r5-merged.cosmos3-nano_generator-916dc9aeee/aggregate/nano_generator_perf/performance/image_to_video_720p.json",
+        "baseline_key": "cosmos3--gpu--nano_generator--quick--performance--nano_generator_perf--image_to_video_720p",
+        "benchmark_orders": [
+          28
+        ],
+        "blocking_regressed": false,
+        "metric": "request_throughput_rps",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "image_to_video_720p",
+        "stage_id": "model.cosmos3.nano_generator_perf.a57734abaa",
+        "statistics": {
+          "count": 1,
+          "max": 0.14791871860492944,
+          "mean": 0.14791871860492944,
+          "min": 0.14791871860492944,
+          "p50": 0.14791871860492944,
+          "p95": 0.14791871860492944,
+          "p99": 0.14791871860492944,
+          "value": 0.14791871860492944
+        },
+        "suite": "nano_generator_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-nano_local-b54d1892b5/cosmos3-quick-20260902-r5-nano-tail-r2.cosmos3-nano_local-b54d1892b5/aggregate/nano_reasoner_perf/performance/image_prompt_c4.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          34
+        ],
+        "blocking_regressed": false,
+        "metric": "output_throughput_tokens_s",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "image_prompt_c4",
+        "stage_id": "model.cosmos3.nano_reasoner_perf.3a2af62efb",
+        "statistics": {
+          "count": 8,
+          "max": 11941186.314985396,
+          "mean": 9057841.855452802,
+          "min": 7055651.173237754,
+          "p50": 8691594.744622339,
+          "p95": 11898434.903006017,
+          "p99": 11932636.032589521,
+          "total": 72462734.84362242,
+          "unit": "tokens/s"
+        },
+        "suite": "nano_reasoner_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-nano_local-b54d1892b5/cosmos3-quick-20260902-r5-nano-tail-r2.cosmos3-nano_local-b54d1892b5/aggregate/nano_reasoner_perf/performance/image_prompt_c4.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          34
+        ],
+        "blocking_regressed": false,
+        "metric": "output_tokens",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "image_prompt_c4",
+        "stage_id": "model.cosmos3.nano_reasoner_perf.3a2af62efb",
+        "statistics": {
+          "count": 8,
+          "max": 100.0,
+          "mean": 100.0,
+          "min": 100.0,
+          "p50": 100.0,
+          "p95": 100.0,
+          "p99": 100.0,
+          "total": 800.0,
+          "unit": "tokens"
+        },
+        "suite": "nano_reasoner_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-nano_local-b54d1892b5/cosmos3-quick-20260902-r5-nano-tail-r2.cosmos3-nano_local-b54d1892b5/aggregate/nano_reasoner_perf/performance/image_prompt_c4.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          34
+        ],
+        "blocking_regressed": false,
+        "metric": "request_duration_ms",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "image_prompt_c4",
+        "stage_id": "model.cosmos3.nano_reasoner_perf.3a2af62efb",
+        "statistics": {
+          "count": 8,
+          "max": 3971.762254834175,
+          "mean": 2882.605890976265,
+          "min": 1719.1502414643764,
+          "p50": 2870.4639421775937,
+          "p95": 3831.5997511148453,
+          "p99": 3943.729754090309
+        },
+        "suite": "nano_reasoner_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-nano_local-b54d1892b5/cosmos3-quick-20260902-r5-nano-tail-r2.cosmos3-nano_local-b54d1892b5/aggregate/nano_reasoner_perf/performance/image_prompt_c4.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          34
+        ],
+        "blocking_regressed": false,
+        "metric": "request_throughput_rps",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "image_prompt_c4",
+        "stage_id": "model.cosmos3.nano_reasoner_perf.3a2af62efb",
+        "statistics": {
+          "count": 1,
+          "max": 1.2661776060138814,
+          "mean": 1.2661776060138814,
+          "min": 1.2661776060138814,
+          "p50": 1.2661776060138814,
+          "p95": 1.2661776060138814,
+          "p99": 1.2661776060138814,
+          "value": 1.2661776060138814
+        },
+        "suite": "nano_reasoner_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-nano_local-b54d1892b5/cosmos3-quick-20260902-r5-nano-tail-r2.cosmos3-nano_local-b54d1892b5/aggregate/nano_reasoner_perf/performance/image_prompt_c4.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          34
+        ],
+        "blocking_regressed": false,
+        "metric": "tpot_ms",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "image_prompt_c4",
+        "stage_id": "model.cosmos3.nano_reasoner_perf.3a2af62efb",
+        "statistics": {
+          "count": 8,
+          "max": 0.00014173036271875554,
+          "mean": 0.00011415051465684718,
+          "min": 8.374377332552515e-05,
+          "p50": 0.0001150700781080458,
+          "p95": 0.00013923460636476072,
+          "p99": 0.00014123121144795657,
+          "total": 0.0009132041172547774,
+          "unit": "ms/token"
+        },
+        "suite": "nano_reasoner_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-nano_local-b54d1892b5/cosmos3-quick-20260902-r5-nano-tail-r2.cosmos3-nano_local-b54d1892b5/aggregate/nano_reasoner_perf/performance/image_prompt_c4.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          34
+        ],
+        "blocking_regressed": false,
+        "metric": "ttft_ms",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "image_prompt_c4",
+        "stage_id": "model.cosmos3.nano_reasoner_perf.3a2af62efb",
+        "statistics": {
+          "count": 8,
+          "max": 3955.2030842751265,
+          "mean": 2853.7504670675844,
+          "min": 1699.4971465319395,
+          "p50": 2845.806729979813,
+          "p95": 3816.252793557942,
+          "p99": 3927.4130261316895,
+          "total": 22830.003736540675,
+          "unit": "ms"
+        },
+        "suite": "nano_reasoner_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-nano_local-b54d1892b5/cosmos3-quick-20260902-r5-nano-tail-r2.cosmos3-nano_local-b54d1892b5/aggregate/nano_reasoner_perf/performance/video_prompt_c4.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          33
+        ],
+        "blocking_regressed": false,
+        "metric": "output_throughput_tokens_s",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "video_prompt_c4",
+        "stage_id": "model.cosmos3.nano_reasoner_perf.3a2af62efb",
+        "statistics": {
+          "count": 4,
+          "max": 5806334.718205487,
+          "mean": 5517417.839624438,
+          "min": 5104054.445070422,
+          "p50": 5579641.097610922,
+          "p95": 5784731.070474665,
+          "p99": 5802013.988659322,
+          "total": 22069671.358497754,
+          "unit": "tokens/s"
+        },
+        "suite": "nano_reasoner_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-nano_local-b54d1892b5/cosmos3-quick-20260902-r5-nano-tail-r2.cosmos3-nano_local-b54d1892b5/aggregate/nano_reasoner_perf/performance/video_prompt_c4.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          33
+        ],
+        "blocking_regressed": false,
+        "metric": "output_tokens",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "video_prompt_c4",
+        "stage_id": "model.cosmos3.nano_reasoner_perf.3a2af62efb",
+        "statistics": {
+          "count": 4,
+          "max": 55.0,
+          "mean": 55.0,
+          "min": 55.0,
+          "p50": 55.0,
+          "p95": 55.0,
+          "p99": 55.0,
+          "total": 220.0,
+          "unit": "tokens"
+        },
+        "suite": "nano_reasoner_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-nano_local-b54d1892b5/cosmos3-quick-20260902-r5-nano-tail-r2.cosmos3-nano_local-b54d1892b5/aggregate/nano_reasoner_perf/performance/video_prompt_c4.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          33
+        ],
+        "blocking_regressed": false,
+        "metric": "request_duration_ms",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "video_prompt_c4",
+        "stage_id": "model.cosmos3.nano_reasoner_perf.3a2af62efb",
+        "statistics": {
+          "count": 4,
+          "max": 4071.8785263597965,
+          "mean": 2732.1529649198055,
+          "min": 1267.7437998354435,
+          "p50": 2794.494766741991,
+          "p95": 4034.2515164986253,
+          "p99": 4064.3531243875623
+        },
+        "suite": "nano_reasoner_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-nano_local-b54d1892b5/cosmos3-quick-20260902-r5-nano-tail-r2.cosmos3-nano_local-b54d1892b5/aggregate/nano_reasoner_perf/performance/video_prompt_c4.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          33
+        ],
+        "blocking_regressed": false,
+        "metric": "request_throughput_rps",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "video_prompt_c4",
+        "stage_id": "model.cosmos3.nano_reasoner_perf.3a2af62efb",
+        "statistics": {
+          "count": 1,
+          "max": 0.7126773747398623,
+          "mean": 0.7126773747398623,
+          "min": 0.7126773747398623,
+          "p50": 0.7126773747398623,
+          "p95": 0.7126773747398623,
+          "p99": 0.7126773747398623,
+          "value": 0.7126773747398623
+        },
+        "suite": "nano_reasoner_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-nano_local-b54d1892b5/cosmos3-quick-20260902-r5-nano-tail-r2.cosmos3-nano_local-b54d1892b5/aggregate/nano_reasoner_perf/performance/video_prompt_c4.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          33
+        ],
+        "blocking_regressed": false,
+        "metric": "tpot_ms",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "video_prompt_c4",
+        "stage_id": "model.cosmos3.nano_reasoner_perf.3a2af62efb",
+        "statistics": {
+          "count": 4,
+          "max": 0.0001959226749561451,
+          "mean": 0.00018166826555022489,
+          "min": 0.0001722256894464846,
+          "p50": 0.0001792623488991349,
+          "p95": 0.00019382202514895685,
+          "p99": 0.00019550254499470744,
+          "total": 0.0007266730622008995,
+          "unit": "ms/token"
+        },
+        "suite": "nano_reasoner_perf"
+      },
+      {
+        "artifact": "models/cosmos3/cosmos3-nano_local-b54d1892b5/cosmos3-quick-20260902-r5-nano-tail-r2.cosmos3-nano_local-b54d1892b5/aggregate/nano_reasoner_perf/performance/video_prompt_c4.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          33
+        ],
+        "blocking_regressed": false,
+        "metric": "ttft_ms",
+        "model": "cosmos3",
+        "regressed": false,
+        "run_id": "video_prompt_c4",
+        "stage_id": "model.cosmos3.nano_reasoner_perf.3a2af62efb",
+        "statistics": {
+          "count": 4,
+          "max": 4040.4054261744022,
+          "mean": 2695.755308959633,
+          "min": 1248.921835795045,
+          "p50": 2746.8469869345427,
+          "p95": 3999.7854166664183,
+          "p99": 4032.2814242728055,
+          "total": 10783.021235838532,
+          "unit": "ms"
+        },
+        "suite": "nano_reasoner_perf"
+      }
+    ],
+    "source": "examples_summary"
+  },
+  "promotion_eligible": false,
+  "promotion_note": "Complete current reference captured from a dirty reviewed worktree; a clean protected run must promote it before blocking master CI.",
+  "schema_version": "1.0",
+  "source": {
+    "accuracy": {
+      "examples_summary": {
+        "path": "artifacts/ci/cosmos3-quick-20260902-r5-merged/examples-summary.json",
+        "sha256": "33135649b99b88b05336ff620fe98db9a2af5f9004608e4929707abca50ed2c1",
+        "size_bytes": 104604
+      },
+      "git_sha": "3d75a18a0bde1281ee055c1edab22900309be9c5",
+      "pipeline_verdict": "passed",
+      "run_id": "cosmos3-quick-20260902-r5-merged",
+      "summary": {
+        "path": "artifacts/ci/cosmos3-quick-20260902-r5-merged/summary.json",
+        "sha256": "d52c472237e2d8c216bda1c4e9be8033728106fe4e62c95f304b3bd0d6bbada8",
+        "size_bytes": 1550186
+      },
+      "workload_profile": "quick"
+    },
+    "performance": {
+      "examples_summary": {
+        "path": "artifacts/ci/cosmos3-quick-20260902-r5-merged/examples-summary.json",
+        "sha256": "33135649b99b88b05336ff620fe98db9a2af5f9004608e4929707abca50ed2c1",
+        "size_bytes": 104604
+      },
+      "git_sha": "3d75a18a0bde1281ee055c1edab22900309be9c5",
+      "pipeline_verdict": "passed",
+      "run_id": "cosmos3-quick-20260902-r5-merged",
+      "summary": {
+        "path": "artifacts/ci/cosmos3-quick-20260902-r5-merged/summary.json",
+        "sha256": "d52c472237e2d8c216bda1c4e9be8033728106fe4e62c95f304b3bd0d6bbada8",
+        "size_bytes": 1550186
+      },
+      "workload_profile": "quick"
+    },
+    "phased": true
+  },
+  "status": "provisional_dirty_reference",
+  "workload_profile": "quick",
+  "workloads": [
+    {
+      "artifact": "models/cosmos3/cosmos3-edge_action-15f83aa314/cosmos3-quick-20260902-r5-merged.cosmos3-edge_action-15f83aa314/cases/cosmos3/edge_action/quality/diffusion_v2_edge_action_ab/edge_heterogeneous_action_c4/iteration-001/case/case.json",
+      "case_type": "accuracy",
+      "dataset": null,
+      "duration_ms": 21874.54056739807,
+      "execution_order": 1,
+      "iteration": 1,
+      "level": "quality",
+      "model": "cosmos3",
+      "run_id": "edge_heterogeneous_action_c4",
+      "run_instance_id": "diffusion_v2_edge_action_ab.edge_heterogeneous_action_c4.001",
+      "stage_attempt_order": 1,
+      "stage_id": "model.cosmos3.diffusion_v2_edge_action_ab.e42062e6a5",
+      "suite": "diffusion_v2_edge_action_ab",
+      "synthetic": false,
+      "variant": "edge_action",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/cosmos3/cosmos3-edge_action-15f83aa314/cosmos3-quick-20260902-r5-merged.cosmos3-edge_action-15f83aa314/cases/cosmos3/edge_action/quality/diffusion_v2_edge_action_perf/edge_heterogeneous_action_perf_c4/iteration-001/case/case.json",
+      "case_type": "performance",
+      "dataset": null,
+      "duration_ms": 23868.60203742981,
+      "execution_order": 2,
+      "iteration": 1,
+      "level": "quality",
+      "model": "cosmos3",
+      "run_id": "edge_heterogeneous_action_perf_c4",
+      "run_instance_id": "diffusion_v2_edge_action_perf.edge_heterogeneous_action_perf_c4.001",
+      "stage_attempt_order": 2,
+      "stage_id": "model.cosmos3.diffusion_v2_edge_action_perf.2bb3c9955f",
+      "suite": "diffusion_v2_edge_action_perf",
+      "synthetic": false,
+      "variant": "edge_action",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/cosmos3/cosmos3-2d2a7807a2/cosmos3-quick-20260902-r5-merged.cosmos3-2d2a7807a2/cases/cosmos3/edge_generator/perf/diffusion_v2_edge_multitask_perf/edge_heterogeneous_forward_c4/iteration-001/case/case.json",
+      "case_type": "performance",
+      "dataset": null,
+      "duration_ms": 54421.92459106445,
+      "execution_order": 3,
+      "iteration": 1,
+      "level": "perf",
+      "model": "cosmos3",
+      "run_id": "edge_heterogeneous_forward_c4",
+      "run_instance_id": "diffusion_v2_edge_multitask_perf.edge_heterogeneous_forward_c4.001",
+      "stage_attempt_order": 3,
+      "stage_id": "model.cosmos3.diffusion_v2_edge_multitask_perf.2d2a7807a2",
+      "suite": "diffusion_v2_edge_multitask_perf",
+      "synthetic": false,
+      "variant": "edge_generator",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/cosmos3/cosmos3-2d2a7807a2/cosmos3-quick-20260902-r5-merged.cosmos3-2d2a7807a2/cases/cosmos3/edge_generator/perf/diffusion_v2_edge_multitask_perf/edge_heterogeneous_generation_c4/iteration-001/case/case.json",
+      "case_type": "performance",
+      "dataset": null,
+      "duration_ms": 85443.45545768738,
+      "execution_order": 4,
+      "iteration": 1,
+      "level": "perf",
+      "model": "cosmos3",
+      "run_id": "edge_heterogeneous_generation_c4",
+      "run_instance_id": "diffusion_v2_edge_multitask_perf.edge_heterogeneous_generation_c4.001",
+      "stage_attempt_order": 3,
+      "stage_id": "model.cosmos3.diffusion_v2_edge_multitask_perf.2d2a7807a2",
+      "suite": "diffusion_v2_edge_multitask_perf",
+      "synthetic": false,
+      "variant": "edge_generator",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/cosmos3/cosmos3-edge_reasoner-cd94ca4c19/cosmos3-quick-20260902-r5-merged.cosmos3-edge_reasoner-cd94ca4c19/cases/cosmos3/edge_reasoner/perf/diffusion_v2_edge_reasoner_perf/edge_heterogeneous_reasoner_c4/iteration-001/case/case.json",
+      "case_type": "performance",
+      "dataset": null,
+      "duration_ms": 28733.043909072876,
+      "execution_order": 5,
+      "iteration": 1,
+      "level": "perf",
+      "model": "cosmos3",
+      "run_id": "edge_heterogeneous_reasoner_c4",
+      "run_instance_id": "diffusion_v2_edge_reasoner_perf.edge_heterogeneous_reasoner_c4.001",
+      "stage_attempt_order": 4,
+      "stage_id": "model.cosmos3.diffusion_v2_edge_reasoner_perf.0fd9342fec",
+      "suite": "diffusion_v2_edge_reasoner_perf",
+      "synthetic": false,
+      "variant": "edge_reasoner",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/cosmos3/cosmos3-nano_action-a69d7316af/cosmos3-quick-20260902-r5-merged.cosmos3-nano_action-a69d7316af/cases/cosmos3/nano_action/quality/diffusion_v2_nano_action_ab/nano_heterogeneous_action_c4/iteration-001/case/case.json",
+      "case_type": "accuracy",
+      "dataset": null,
+      "duration_ms": 31534.19780731201,
+      "execution_order": 6,
+      "iteration": 1,
+      "level": "quality",
+      "model": "cosmos3",
+      "run_id": "nano_heterogeneous_action_c4",
+      "run_instance_id": "diffusion_v2_nano_action_ab.nano_heterogeneous_action_c4.001",
+      "stage_attempt_order": 5,
+      "stage_id": "model.cosmos3.diffusion_v2_nano_action_ab.f857bd42de",
+      "suite": "diffusion_v2_nano_action_ab",
+      "synthetic": false,
+      "variant": "nano_action",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/cosmos3/cosmos3-nano_action-a69d7316af/cosmos3-quick-20260902-r5-merged.cosmos3-nano_action-a69d7316af/cases/cosmos3/nano_action/quality/diffusion_v2_nano_action_perf/nano_heterogeneous_action_perf_c4/iteration-001/case/case.json",
+      "case_type": "performance",
+      "dataset": null,
+      "duration_ms": 43806.307315826416,
+      "execution_order": 7,
+      "iteration": 1,
+      "level": "quality",
+      "model": "cosmos3",
+      "run_id": "nano_heterogeneous_action_perf_c4",
+      "run_instance_id": "diffusion_v2_nano_action_perf.nano_heterogeneous_action_perf_c4.001",
+      "stage_attempt_order": 6,
+      "stage_id": "model.cosmos3.diffusion_v2_nano_action_perf.d518298227",
+      "suite": "diffusion_v2_nano_action_perf",
+      "synthetic": false,
+      "variant": "nano_action",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-quick-20260902-r5-merged.cosmos3-nano_generator-916dc9aeee/cases/cosmos3/nano_generator/perf/diffusion_v2_nano_multitask_perf/nano_heterogeneous_forward_c4/iteration-001/case/case.json",
+      "case_type": "performance",
+      "dataset": null,
+      "duration_ms": 55489.36986923218,
+      "execution_order": 8,
+      "iteration": 1,
+      "level": "perf",
+      "model": "cosmos3",
+      "run_id": "nano_heterogeneous_forward_c4",
+      "run_instance_id": "diffusion_v2_nano_multitask_perf.nano_heterogeneous_forward_c4.001",
+      "stage_attempt_order": 7,
+      "stage_id": "model.cosmos3.diffusion_v2_nano_multitask_perf.eb25fab8ab",
+      "suite": "diffusion_v2_nano_multitask_perf",
+      "synthetic": false,
+      "variant": "nano_generator",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-quick-20260902-r5-merged.cosmos3-nano_generator-916dc9aeee/cases/cosmos3/nano_generator/perf/diffusion_v2_nano_multitask_perf/nano_heterogeneous_generation_c4/iteration-001/case/case.json",
+      "case_type": "performance",
+      "dataset": null,
+      "duration_ms": 65191.41125679016,
+      "execution_order": 9,
+      "iteration": 1,
+      "level": "perf",
+      "model": "cosmos3",
+      "run_id": "nano_heterogeneous_generation_c4",
+      "run_instance_id": "diffusion_v2_nano_multitask_perf.nano_heterogeneous_generation_c4.001",
+      "stage_attempt_order": 7,
+      "stage_id": "model.cosmos3.diffusion_v2_nano_multitask_perf.eb25fab8ab",
+      "suite": "diffusion_v2_nano_multitask_perf",
+      "synthetic": false,
+      "variant": "nano_generator",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/cosmos3/cosmos3-nano_reasoner-4deab21e3c/cosmos3-quick-20260902-r5-merged.cosmos3-nano_reasoner-4deab21e3c/cases/cosmos3/nano_reasoner/perf/diffusion_v2_nano_reasoner_perf/nano_heterogeneous_reasoner_c4/iteration-001/case/case.json",
+      "case_type": "performance",
+      "dataset": null,
+      "duration_ms": 16287.583589553833,
+      "execution_order": 10,
+      "iteration": 1,
+      "level": "perf",
+      "model": "cosmos3",
+      "run_id": "nano_heterogeneous_reasoner_c4",
+      "run_instance_id": "diffusion_v2_nano_reasoner_perf.nano_heterogeneous_reasoner_c4.001",
+      "stage_attempt_order": 8,
+      "stage_id": "model.cosmos3.diffusion_v2_nano_reasoner_perf.d04f4c4976",
+      "suite": "diffusion_v2_nano_reasoner_perf",
+      "synthetic": false,
+      "variant": "nano_reasoner",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/cosmos3/cosmos3-edge_local-7f93d48ac3/cosmos3-quick-20260902-r5-merged.cosmos3-edge_local-7f93d48ac3/cases/cosmos3/edge_local/quality/diffusion_v2_official_i2v_ab/official_i2v_c4_distinct/iteration-001/case/case.json",
+      "case_type": "accuracy",
+      "dataset": null,
+      "duration_ms": 246815.13905525208,
+      "execution_order": 11,
+      "iteration": 1,
+      "level": "quality",
+      "model": "cosmos3",
+      "run_id": "official_i2v_c4_distinct",
+      "run_instance_id": "diffusion_v2_official_i2v_ab.official_i2v_c4_distinct.001",
+      "stage_attempt_order": 9,
+      "stage_id": "model.cosmos3.diffusion_v2_official_i2v_ab.3e4a7e1aaa",
+      "suite": "diffusion_v2_official_i2v_ab",
+      "synthetic": false,
+      "variant": "edge_local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/cosmos3/cosmos3-edge_local-7f93d48ac3/cosmos3-quick-20260902-r5-merged.cosmos3-edge_local-7f93d48ac3/cases/cosmos3/edge_local/quality/diffusion_v2_official_i2v_functional/official_i2v_c4_distinct/iteration-001/case/case.json",
+      "case_type": "functional",
+      "dataset": null,
+      "duration_ms": 254443.92895698547,
+      "execution_order": 12,
+      "iteration": 1,
+      "level": "quality",
+      "model": "cosmos3",
+      "run_id": "official_i2v_c4_distinct",
+      "run_instance_id": "diffusion_v2_official_i2v_functional.official_i2v_c4_distinct.001",
+      "stage_attempt_order": 10,
+      "stage_id": "model.cosmos3.diffusion_v2_official_i2v_functional.0116c784e1",
+      "suite": "diffusion_v2_official_i2v_functional",
+      "synthetic": false,
+      "variant": "edge_local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/cosmos3/cosmos3-edge_local-7f93d48ac3/cosmos3-quick-20260902-r5-merged.cosmos3-edge_local-7f93d48ac3/cases/cosmos3/edge_local/quality/diffusion_v2_official_i2v_perf/official_i2v_c4_distinct/iteration-001/case/case.json",
+      "case_type": "performance",
+      "dataset": null,
+      "duration_ms": 255909.66725349426,
+      "execution_order": 13,
+      "iteration": 1,
+      "level": "quality",
+      "model": "cosmos3",
+      "run_id": "official_i2v_c4_distinct",
+      "run_instance_id": "diffusion_v2_official_i2v_perf.official_i2v_c4_distinct.001",
+      "stage_attempt_order": 11,
+      "stage_id": "model.cosmos3.diffusion_v2_official_i2v_perf.795049becc",
+      "suite": "diffusion_v2_official_i2v_perf",
+      "synthetic": false,
+      "variant": "edge_local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/cosmos3/cosmos3-edge_local-7f93d48ac3/cosmos3-quick-20260902-r5-merged.cosmos3-edge_local-7f93d48ac3/cases/cosmos3/edge_local/quality/edge_contract/inverse_dynamics/iteration-001/case/case.json",
+      "case_type": "functional",
+      "dataset": null,
+      "duration_ms": 31547.203063964844,
+      "execution_order": 14,
+      "iteration": 1,
+      "level": "quality",
+      "model": "cosmos3",
+      "run_id": "inverse_dynamics",
+      "run_instance_id": "edge_contract.inverse_dynamics.001",
+      "stage_attempt_order": 12,
+      "stage_id": "model.cosmos3.edge_contract.33313f4987",
+      "suite": "edge_contract",
+      "synthetic": false,
+      "variant": "edge_local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/cosmos3/cosmos3-edge_local-7f93d48ac3/cosmos3-quick-20260902-r5-merged.cosmos3-edge_local-7f93d48ac3/cases/cosmos3/edge_local/quality/edge_contract/video_policy/iteration-001/case/case.json",
+      "case_type": "functional",
+      "dataset": null,
+      "duration_ms": 31537.90855407715,
+      "execution_order": 15,
+      "iteration": 1,
+      "level": "quality",
+      "model": "cosmos3",
+      "run_id": "video_policy",
+      "run_instance_id": "edge_contract.video_policy.001",
+      "stage_attempt_order": 12,
+      "stage_id": "model.cosmos3.edge_contract.33313f4987",
+      "suite": "edge_contract",
+      "synthetic": false,
+      "variant": "edge_local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/cosmos3/cosmos3-edge_local-7f93d48ac3/cosmos3-quick-20260902-r5-merged.cosmos3-edge_local-7f93d48ac3/cases/cosmos3/edge_local/quality/edge_contract/image_policy/iteration-001/case/case.json",
+      "case_type": "functional",
+      "dataset": null,
+      "duration_ms": 32995.03803253174,
+      "execution_order": 16,
+      "iteration": 1,
+      "level": "quality",
+      "model": "cosmos3",
+      "run_id": "image_policy",
+      "run_instance_id": "edge_contract.image_policy.001",
+      "stage_attempt_order": 12,
+      "stage_id": "model.cosmos3.edge_contract.33313f4987",
+      "suite": "edge_contract",
+      "synthetic": false,
+      "variant": "edge_local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/cosmos3/cosmos3-edge_local-7f93d48ac3/cosmos3-quick-20260902-r5-merged.cosmos3-edge_local-7f93d48ac3/cases/cosmos3/edge_local/quality/edge_contract/text_to_video/iteration-001/case/case.json",
+      "case_type": "functional",
+      "dataset": null,
+      "duration_ms": 43779.922008514404,
+      "execution_order": 17,
+      "iteration": 1,
+      "level": "quality",
+      "model": "cosmos3",
+      "run_id": "text_to_video",
+      "run_instance_id": "edge_contract.text_to_video.001",
+      "stage_attempt_order": 12,
+      "stage_id": "model.cosmos3.edge_contract.33313f4987",
+      "suite": "edge_contract",
+      "synthetic": false,
+      "variant": "edge_local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/cosmos3/cosmos3-edge_local-7f93d48ac3/cosmos3-quick-20260902-r5-merged.cosmos3-edge_local-7f93d48ac3/cases/cosmos3/edge_local/quality/edge_contract/video_forward/iteration-001/case/case.json",
+      "case_type": "functional",
+      "dataset": null,
+      "duration_ms": 48741.46914482117,
+      "execution_order": 18,
+      "iteration": 1,
+      "level": "quality",
+      "model": "cosmos3",
+      "run_id": "video_forward",
+      "run_instance_id": "edge_contract.video_forward.001",
+      "stage_attempt_order": 12,
+      "stage_id": "model.cosmos3.edge_contract.33313f4987",
+      "suite": "edge_contract",
+      "synthetic": false,
+      "variant": "edge_local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/cosmos3/cosmos3-edge_local-7f93d48ac3/cosmos3-quick-20260902-r5-merged.cosmos3-edge_local-7f93d48ac3/cases/cosmos3/edge_local/quality/edge_contract/image_forward/iteration-001/case/case.json",
+      "case_type": "functional",
+      "dataset": null,
+      "duration_ms": 48761.82055473328,
+      "execution_order": 19,
+      "iteration": 1,
+      "level": "quality",
+      "model": "cosmos3",
+      "run_id": "image_forward",
+      "run_instance_id": "edge_contract.image_forward.001",
+      "stage_attempt_order": 12,
+      "stage_id": "model.cosmos3.edge_contract.33313f4987",
+      "suite": "edge_contract",
+      "synthetic": false,
+      "variant": "edge_local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/cosmos3/cosmos3-edge_local-7f93d48ac3/cosmos3-quick-20260902-r5-merged.cosmos3-edge_local-7f93d48ac3/cases/cosmos3/edge_local/quality/edge_contract/image_to_video/iteration-001/case/case.json",
+      "case_type": "functional",
+      "dataset": null,
+      "duration_ms": 97964.52045440674,
+      "execution_order": 20,
+      "iteration": 1,
+      "level": "quality",
+      "model": "cosmos3",
+      "run_id": "image_to_video",
+      "run_instance_id": "edge_contract.image_to_video.001",
+      "stage_attempt_order": 12,
+      "stage_id": "model.cosmos3.edge_contract.33313f4987",
+      "suite": "edge_contract",
+      "synthetic": false,
+      "variant": "edge_local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/cosmos3/cosmos3-edge_local-7f93d48ac3/cosmos3-quick-20260902-r5-merged.cosmos3-edge_local-7f93d48ac3/cases/cosmos3/edge_local/quality/edge_reasoner_contract/video_prompt/iteration-001/case/case.json",
+      "case_type": "functional",
+      "dataset": null,
+      "duration_ms": 28474.557161331177,
+      "execution_order": 21,
+      "iteration": 1,
+      "level": "quality",
+      "model": "cosmos3",
+      "run_id": "video_prompt",
+      "run_instance_id": "edge_reasoner_contract.video_prompt.001",
+      "stage_attempt_order": 13,
+      "stage_id": "model.cosmos3.edge_reasoner_contract.192693055a",
+      "suite": "edge_reasoner_contract",
+      "synthetic": true,
+      "variant": "edge_local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/cosmos3/cosmos3-edge_local-7f93d48ac3/cosmos3-quick-20260902-r5-merged.cosmos3-edge_local-7f93d48ac3/cases/cosmos3/edge_local/quality/edge_reasoner_contract/image_prompt/iteration-001/case/case.json",
+      "case_type": "functional",
+      "dataset": null,
+      "duration_ms": 33376.957416534424,
+      "execution_order": 22,
+      "iteration": 1,
+      "level": "quality",
+      "model": "cosmos3",
+      "run_id": "image_prompt",
+      "run_instance_id": "edge_reasoner_contract.image_prompt.001",
+      "stage_attempt_order": 13,
+      "stage_id": "model.cosmos3.edge_reasoner_contract.192693055a",
+      "suite": "edge_reasoner_contract",
+      "synthetic": true,
+      "variant": "edge_local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/cosmos3/cosmos3-edge_local-7f93d48ac3/cosmos3-quick-20260902-r5-merged.cosmos3-edge_local-7f93d48ac3/cases/cosmos3/edge_local/quality/edge_reasoner_perf/image_prompt_c4/iteration-001/case/case.json",
+      "case_type": "performance",
+      "dataset": null,
+      "duration_ms": 247755.6917667389,
+      "execution_order": 23,
+      "iteration": 1,
+      "level": "quality",
+      "model": "cosmos3",
+      "run_id": "image_prompt_c4",
+      "run_instance_id": "edge_reasoner_perf.image_prompt_c4.001",
+      "stage_attempt_order": 14,
+      "stage_id": "model.cosmos3.edge_reasoner_perf.a5709c4b2f",
+      "suite": "edge_reasoner_perf",
+      "synthetic": true,
+      "variant": "edge_local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/cosmos3/cosmos3-edge_local-7f93d48ac3/cosmos3-quick-20260902-r5-merged.cosmos3-edge_local-7f93d48ac3/cases/cosmos3/edge_local/quality/edge_reasoner_perf/video_prompt_c4/iteration-001/case/case.json",
+      "case_type": "performance",
+      "dataset": null,
+      "duration_ms": 250034.2755317688,
+      "execution_order": 24,
+      "iteration": 1,
+      "level": "quality",
+      "model": "cosmos3",
+      "run_id": "video_prompt_c4",
+      "run_instance_id": "edge_reasoner_perf.video_prompt_c4.001",
+      "stage_attempt_order": 14,
+      "stage_id": "model.cosmos3.edge_reasoner_perf.a5709c4b2f",
+      "suite": "edge_reasoner_perf",
+      "synthetic": true,
+      "variant": "edge_local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/cosmos3/cosmos3-edge_reasoner-cd94ca4c19/cosmos3-quick-20260902-r5-merged.cosmos3-edge_reasoner-cd94ca4c19/cases/cosmos3/edge_reasoner/perf/edge_reasoner_quality/realworldqa/iteration-001/case/case.json",
+      "case_type": "accuracy",
+      "dataset": "realworldqa",
+      "duration_ms": 29353.166103363037,
+      "execution_order": 25,
+      "iteration": 1,
+      "level": "perf",
+      "model": "cosmos3",
+      "run_id": "realworldqa",
+      "run_instance_id": "edge_reasoner_quality.realworldqa.001",
+      "stage_attempt_order": 15,
+      "stage_id": "model.cosmos3.edge_reasoner_quality.7a854a5c20",
+      "suite": "edge_reasoner_quality",
+      "synthetic": false,
+      "variant": "edge_reasoner",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/cosmos3/cosmos3-edge_reasoner-cd94ca4c19/cosmos3-quick-20260902-r5-merged.cosmos3-edge_reasoner-cd94ca4c19/cases/cosmos3/edge_reasoner/perf/edge_reasoner_quality/mmmu/iteration-001/case/case.json",
+      "case_type": "accuracy",
+      "dataset": "mmmu",
+      "duration_ms": 30325.12617111206,
+      "execution_order": 26,
+      "iteration": 1,
+      "level": "perf",
+      "model": "cosmos3",
+      "run_id": "mmmu",
+      "run_instance_id": "edge_reasoner_quality.mmmu.001",
+      "stage_attempt_order": 15,
+      "stage_id": "model.cosmos3.edge_reasoner_quality.7a854a5c20",
+      "suite": "edge_reasoner_quality",
+      "synthetic": false,
+      "variant": "edge_reasoner",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-quick-20260902-r5-merged.cosmos3-nano_generator-916dc9aeee/cases/cosmos3/nano_generator/perf/nano_generator_perf/text_to_video_720p/iteration-001/case/case.json",
+      "case_type": "performance",
+      "dataset": null,
+      "duration_ms": 55156.06451034546,
+      "execution_order": 27,
+      "iteration": 1,
+      "level": "perf",
+      "model": "cosmos3",
+      "run_id": "text_to_video_720p",
+      "run_instance_id": "nano_generator_perf.text_to_video_720p.001",
+      "stage_attempt_order": 16,
+      "stage_id": "model.cosmos3.nano_generator_perf.a57734abaa",
+      "suite": "nano_generator_perf",
+      "synthetic": true,
+      "variant": "nano_generator",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-quick-20260902-r5-merged.cosmos3-nano_generator-916dc9aeee/cases/cosmos3/nano_generator/perf/nano_generator_perf/image_to_video_720p/iteration-001/case/case.json",
+      "case_type": "performance",
+      "dataset": null,
+      "duration_ms": 54380.24568557739,
+      "execution_order": 28,
+      "iteration": 1,
+      "level": "perf",
+      "model": "cosmos3",
+      "run_id": "image_to_video_720p",
+      "run_instance_id": "nano_generator_perf.image_to_video_720p.001",
+      "stage_attempt_order": 16,
+      "stage_id": "model.cosmos3.nano_generator_perf.a57734abaa",
+      "suite": "nano_generator_perf",
+      "synthetic": true,
+      "variant": "nano_generator",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/cosmos3/cosmos3-nano_reasoner-4deab21e3c/cosmos3-quick-20260902-r5-merged.cosmos3-nano_reasoner-4deab21e3c/cases/cosmos3/nano_reasoner/perf/nano_reasoner_quality/mmmu/iteration-001/case/case.json",
+      "case_type": "accuracy",
+      "dataset": "mmmu",
+      "duration_ms": 13771.720886230469,
+      "execution_order": 29,
+      "iteration": 1,
+      "level": "perf",
+      "model": "cosmos3",
+      "run_id": "mmmu",
+      "run_instance_id": "nano_reasoner_quality.mmmu.001",
+      "stage_attempt_order": 17,
+      "stage_id": "model.cosmos3.nano_reasoner_quality.a9ef3dc805",
+      "suite": "nano_reasoner_quality",
+      "synthetic": false,
+      "variant": "nano_reasoner",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/cosmos3/cosmos3-nano_reasoner-4deab21e3c/cosmos3-quick-20260902-r5-merged.cosmos3-nano_reasoner-4deab21e3c/cases/cosmos3/nano_reasoner/perf/nano_reasoner_quality/realworldqa/iteration-001/case/case.json",
+      "case_type": "accuracy",
+      "dataset": "realworldqa",
+      "duration_ms": 15763.08012008667,
+      "execution_order": 30,
+      "iteration": 1,
+      "level": "perf",
+      "model": "cosmos3",
+      "run_id": "realworldqa",
+      "run_instance_id": "nano_reasoner_quality.realworldqa.001",
+      "stage_attempt_order": 17,
+      "stage_id": "model.cosmos3.nano_reasoner_quality.a9ef3dc805",
+      "suite": "nano_reasoner_quality",
+      "synthetic": false,
+      "variant": "nano_reasoner",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/cosmos3/cosmos3-nano_local-b54d1892b5/cosmos3-quick-20260902-r5-nano-tail-r2.cosmos3-nano_local-b54d1892b5/cases/cosmos3/nano_local/smoke/nano_reasoner_contract/image_prompt/iteration-001/case/case.json",
+      "case_type": "functional",
+      "dataset": null,
+      "duration_ms": 21725.766897201538,
+      "execution_order": 31,
+      "iteration": 1,
+      "level": "smoke",
+      "model": "cosmos3",
+      "run_id": "image_prompt",
+      "run_instance_id": "nano_reasoner_contract.image_prompt.001",
+      "stage_attempt_order": 18,
+      "stage_id": "model.cosmos3.nano_reasoner_contract.345c13cfee",
+      "suite": "nano_reasoner_contract",
+      "synthetic": true,
+      "variant": "nano_local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/cosmos3/cosmos3-nano_local-b54d1892b5/cosmos3-quick-20260902-r5-nano-tail-r2.cosmos3-nano_local-b54d1892b5/cases/cosmos3/nano_local/smoke/nano_reasoner_contract/video_prompt/iteration-001/case/case.json",
+      "case_type": "functional",
+      "dataset": null,
+      "duration_ms": 22515.761852264404,
+      "execution_order": 32,
+      "iteration": 1,
+      "level": "smoke",
+      "model": "cosmos3",
+      "run_id": "video_prompt",
+      "run_instance_id": "nano_reasoner_contract.video_prompt.001",
+      "stage_attempt_order": 18,
+      "stage_id": "model.cosmos3.nano_reasoner_contract.345c13cfee",
+      "suite": "nano_reasoner_contract",
+      "synthetic": true,
+      "variant": "nano_local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/cosmos3/cosmos3-nano_local-b54d1892b5/cosmos3-quick-20260902-r5-nano-tail-r2.cosmos3-nano_local-b54d1892b5/cases/cosmos3/nano_local/smoke/nano_reasoner_perf/video_prompt_c4/iteration-001/case/case.json",
+      "case_type": "performance",
+      "dataset": null,
+      "duration_ms": 44730.98969459534,
+      "execution_order": 33,
+      "iteration": 1,
+      "level": "smoke",
+      "model": "cosmos3",
+      "run_id": "video_prompt_c4",
+      "run_instance_id": "nano_reasoner_perf.video_prompt_c4.001",
+      "stage_attempt_order": 19,
+      "stage_id": "model.cosmos3.nano_reasoner_perf.3a2af62efb",
+      "suite": "nano_reasoner_perf",
+      "synthetic": true,
+      "variant": "nano_local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/cosmos3/cosmos3-nano_local-b54d1892b5/cosmos3-quick-20260902-r5-nano-tail-r2.cosmos3-nano_local-b54d1892b5/cases/cosmos3/nano_local/smoke/nano_reasoner_perf/image_prompt_c4/iteration-001/case/case.json",
+      "case_type": "performance",
+      "dataset": null,
+      "duration_ms": 46268.31245422363,
+      "execution_order": 34,
+      "iteration": 1,
+      "level": "smoke",
+      "model": "cosmos3",
+      "run_id": "image_prompt_c4",
+      "run_instance_id": "nano_reasoner_perf.image_prompt_c4.001",
+      "stage_attempt_order": 19,
+      "stage_id": "model.cosmos3.nano_reasoner_perf.3a2af62efb",
+      "suite": "nano_reasoner_perf",
+      "synthetic": true,
+      "variant": "nano_local",
+      "verdict": "passed"
+    }
+  ]
+}

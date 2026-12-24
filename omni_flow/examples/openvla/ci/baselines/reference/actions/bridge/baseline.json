@@ -1,0 +1,88 @@
+{
+  "concurrency": 4,
+  "kind": "action_tensor_ab_baseline",
+  "sample_count": 4,
+  "samples": [
+    {
+      "action_sha256": "1ece5d8011407e672724f3264d910a820645b18c2319b6419a0ee709326d9a1b",
+      "actions": [
+        [
+          -0.0028928782168556808,
+          0.018353947078480377,
+          0.007033863924443714,
+          0.001138307649715134,
+          -0.012168297867564626,
+          -0.0016785094141960888,
+          0.996078431372549
+        ]
+      ],
+      "prompt": "Move the blue object to the left side of the table.",
+      "sample_id": "0",
+      "shape": [
+        1,
+        7
+      ]
+    },
+    {
+      "action_sha256": "85e6928a03a6208426baf3f2a5a658aaaf0748eeecd2d5f7a885002ab1e5db05",
+      "actions": [
+        [
+          -0.0028928782168556808,
+          0.01803018725794897,
+          0.007033863924443714,
+          0.004969873022799262,
+          -0.012168297867564626,
+          -0.0016785094141960888,
+          0.996078431372549
+        ]
+      ],
+      "prompt": "Push the green object toward the upper right corner.",
+      "sample_id": "1",
+      "shape": [
+        1,
+        7
+      ]
+    },
+    {
+      "action_sha256": "7aff58bdba86325bea1a2df8756fc64f2e44a6f3696250feaa7e92089fba0eee",
+      "actions": [
+        [
+          0.006725114156218116,
+          0.013497549770509439,
+          -0.0020600207391030696,
+          0.030513642176693376,
+          -0.024895727303098247,
+          -0.16124651871358647,
+          0.0
+        ]
+      ],
+      "prompt": "Pick up the orange object and place it in the center tray.",
+      "sample_id": "2",
+      "shape": [
+        1,
+        7
+      ]
+    },
+    {
+      "action_sha256": "12d6474ad6d19dbe78f2ab9daa72aa0f284edf2b057e96dbd0b1cf19caa0e136",
+      "actions": [
+        [
+          -0.0028928782168556808,
+          0.018353947078480377,
+          0.005994562820038369,
+          0.0004997134208677839,
+          -0.012168297867564626,
+          -0.0016785094141960888,
+          0.996078431372549
+        ]
+      ],
+      "prompt": "Slide the purple object toward the near edge of the workspace.",
+      "sample_id": "3",
+      "shape": [
+        1,
+        7
+      ]
+    }
+  ],
+  "schema_version": "1.0"
+}

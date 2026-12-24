@@ -5,10 +5,14 @@
 #   OMNI_BACKEND_URL   default http://127.0.0.1:8181
 #   OMNI_WEBUI_HOST    default 0.0.0.0
 #   OMNI_WEBUI_PORT    default 7860
+#   OMNI_WEBUI_PROXY_ALLOWED_HOSTS  comma-separated allowed hosts/host:port/CIDR/*.suffix
+#                                   (default: 127.0.0.1,localhost,::1 + OMNI_BACKEND_URL host)
+#   OMNI_WEBUI_ENTRY_ALLOWED_HOSTS  optional narrower allowlist for POST/PUT /api/entry
+#   OMNI_WEBUI_ALLOW_ENTRY_SWITCH   default 1; set to 0 to pin Entry URL at runtime
+#   OMNI_WEBUI_AUTH_TOKEN           optional bearer/header token for shared deployments
 #   OMNI_WEBUI_ENABLE_GRADIO  set to 1 for the optional /gradio fallback
 #   LOG_FILE           default omni_flow/deploy/webui/omni_flow_webui.log
 #   PID_FILE           default omni_flow/deploy/webui/omni_flow_webui.pid
-#   OMNI_WEBUI_FUNCTION_TRACE_DIR  default <repo>/function_traces
 #   OMNI_WEBUI_ARTIFACT_ROOTS      path-separated decoder output roots;
 #                                  example */output directories are automatic
 
@@ -20,9 +24,6 @@ PORT="${OMNI_WEBUI_PORT:-7860}"
 PY="${PYTHON:-python3}"
 LOG_FILE="${LOG_FILE:-${HERE}/omni_flow_webui.log}"
 PID_FILE="${PID_FILE:-${HERE}/omni_flow_webui.pid}"
-SHARED_FUNCTION_TRACE_DIR="${OMNI_FLOW_FUNCTION_TRACE_DIR:-${OMNI_WEBUI_FUNCTION_TRACE_DIR:-${HERE}/../../../function_traces}}"
-export OMNI_FLOW_FUNCTION_TRACE_DIR="${SHARED_FUNCTION_TRACE_DIR}"
-export OMNI_WEBUI_FUNCTION_TRACE_DIR="${SHARED_FUNCTION_TRACE_DIR}"
 
 cd "$HERE/../../.."  # repo root, so `omni_flow.deploy.webui.server` is importable
 

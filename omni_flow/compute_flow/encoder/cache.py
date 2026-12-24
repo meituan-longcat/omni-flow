@@ -8,13 +8,20 @@ common encoder role so modality packages only own their transport contracts.
 
 from __future__ import annotations
 
+from omni_flow.utils.native_runtime.calls import adapter_call, paired_adapter_call
+from omni_flow.compute_flow.utils.resource_program import resource_program
+
 import hashlib
 import json
 import logging
 import os
+import threading
+from time import perf_counter
 from typing import Any, Dict, Iterable, Mapping, Optional, Tuple
 
 import torch
+
+from omni_flow.data_flow.client.media import MediaBlobRef, is_media_uri
 
 logger = logging.getLogger(__name__)
 
@@ -33,8 +40,6 @@ def normalize_cache_json_value(value: Any) -> Any:
         # Request-scoped media URIs contain random object identities. Encoder
         # caches must key on their immutable content identity so the same
         # image/audio/video still hits across separate graph calls.
-        from omni_flow.data_flow.media_blob import MediaBlobRef, is_media_uri
-
         if is_media_uri(value):
             return {"__omni_media__": MediaBlobRef.from_uri(value).content_identity}
         return value
@@ -55,6 +60,8 @@ def normalize_cache_json_value(value: Any) -> Any:
             normalized.append(item)
         return normalized
     if isinstance(value, Mapping):
+        if isinstance(value.get("id"), str) and value["id"] and "url" in value:
+            value = {key: item for key, item in value.items() if key != "url"}
         normalized_dict: Dict[str, Any] = {}
         for key in sorted(value, key=lambda item: str(item)):
             if not isinstance(key, str):
@@ -83,7 +90,18 @@ def payload_cache_key(payload, salt: str) -> Optional[str]:
     Returns ``None`` when ``payload`` is not a non-empty string, signalling the
     caller to bypass caching (e.g. PIL/bytes inputs, or absent payloads).
     """
-    if not isinstance(payload, str) or not payload:
+    if isinstance(payload, Mapping):
+        if not isinstance(payload.get("id"), str) or not payload["id"] or "url" not in payload:
+            return None
+        identity = normalize_cache_json_value(payload)
+        if identity is UNSUPPORTED_CACHE_VALUE:
+            return None
+        payload = json.dumps(identity, sort_keys=True, separators=(",", ":"))
+    elif isinstance(payload, str) and payload:
+        identity = normalize_cache_json_value(payload)
+        if not isinstance(identity, str):
+            payload = json.dumps(identity, sort_keys=True, separators=(",", ":"))
+    else:
         return None
     digest = hashlib.sha1(f"{salt}{payload}".encode("utf-8")).hexdigest()
     return f"{salt}{digest}"
@@ -103,7 +121,7 @@ def encode_cache_enabled(env_name: str, default: bool = True) -> bool:
 def tensor_bundle_layout(
     tensors: Mapping[str, torch.Tensor],
 ) -> Tuple[int, Dict[str, Any]]:
-    """Describe same-device tensors inside one aligned byte allocation.
+    """Describe tensor layouts inside one aligned destination allocation.
 
     The tmp-pool LRU maps one cache key to one ``AllocationInfo``.  Packing
     model outputs into one physical allocation preserves that proven atomic
@@ -114,18 +132,11 @@ def tensor_bundle_layout(
     """
     offset = 0
     outputs: Dict[str, Any] = {}
-    bundle_device = None
     for name, value in tensors.items():
         if not isinstance(value, torch.Tensor):
             raise TypeError(f"tensor bundle output {name!r} is not a torch.Tensor")
-        device = str(value.device)
-        if bundle_device is None:
-            bundle_device = device
-        elif device != bundle_device:
-            raise ValueError(
-                "tensor bundle outputs must share one device; "
-                f"expected {bundle_device}, got {device} for {name!r}"
-            )
+        # Source devices may differ when publication resolves them to the
+        # same host fallback pool. Layout itself depends only on shape/dtype.
         if value.element_size() > _TENSOR_BUNDLE_ALIGNMENT:
             raise ValueError(
                 f"tensor bundle output {name!r} has unsupported "
@@ -164,11 +175,10 @@ def write_tensor_bundle(
         # Flatten first so scalar auxiliary outputs use the same byte-bundle
         # contract as vectors and preserve their empty manifest shape.
         source_bytes = value.reshape(-1).view(torch.uint8)
-        if source_bytes.device != storage_bytes.device:
-            raise ValueError(
-                f"tensor bundle output {name!r} is on {source_bytes.device}, "
-                f"storage is on {storage_bytes.device}"
-            )
+        # Placement is resolved before allocation. A host fallback or an
+        # explicit override may differ from the computation device. copy_ uses
+        # its blocking transfer contract here; native publication still owns
+        # the destination producer stream's physical completion fence.
         offset = int(spec["offset"])
         nbytes = int(spec["nbytes"])
         if source_bytes.numel() != nbytes:
@@ -205,7 +215,18 @@ def read_tensor_bundle(
                 f"tensor bundle output {name!r} is not aligned for {dtype}"
             )
         view = storage_bytes[offset : offset + nbytes].view(dtype)
-        outputs[name] = view.reshape(tuple(int(x) for x in spec["shape"]))
+        output = view.reshape(tuple(int(x) for x in spec["shape"]))
+        # Bind the exact view and native byte offset, as _tensor does for a
+        # queried subview. Empty tensors have data_ptr()==0 even when backed
+        # by nonempty storage, so pointer subtraction cannot recover their
+        # offset. The manifest already carries that validated layout.
+        binding = getattr(storage, "__data_flow_v2_output_binding__", None)
+        if binding is not None:
+            request, physical_name, _base, native_offset = binding
+            output.__data_flow_v2_output_binding__ = (
+                request, physical_name, output.data_ptr(), native_offset + offset
+            )
+        outputs[name] = output
     return outputs
 
 
@@ -248,6 +269,115 @@ class EncodeCacheMixin:
     nothing cached. An evicted key is just an ordinary step-1 miss.
     """
 
+    def _preferred_resident_cache_device(self) -> Optional[str]:
+        device = getattr(self, "device", None)
+        if device is None:
+            return None
+        target = device if isinstance(device, torch.device) else torch.device(device)
+        if target.type == "cpu":
+            return None
+        if target.index is None:
+            dev_module = torch.get_device_module(target)
+            dev_str = f"{target.type}:{dev_module.current_device()}"
+        else:
+            dev_str = str(target)
+        if not self.memory_manager.has_local_tmp_pool(dev_str):
+            return None
+        return dev_str
+
+    def _resident_cache_lock(self) -> threading.Lock:
+        lock = getattr(self, "_resident_cache_state_lock", None)
+        if lock is None:
+            lock = threading.Lock()
+            self._resident_cache_state_lock = lock
+        return lock
+
+    @resource_program
+    def _query_resident_tensor_bundle(self, meta, *, storage_name, cache_key):
+        """Read the existing host index and its device bundles."""
+        preferred = self._preferred_resident_cache_device()
+        with self._resident_cache_lock():
+            uses_host_index = bool(getattr(self, "_resident_cache_uses_host_index", False))
+            has_direct = bool(getattr(self, "_resident_cache_has_direct", False))
+        if preferred is not None and not uses_host_index:
+            direct = (yield paired_adapter_call(self, "_query_cached_tensor_bundle",
+                meta, storage_name=storage_name, cache_key=cache_key, device=preferred))
+            if direct is not None:
+                values, manifest = direct
+                values.pop("__index__", None)
+                return values, manifest
+        index = (yield paired_adapter_call(self, "_query_cached_tensor_bundle",
+            meta, storage_name=storage_name, cache_key=cache_key, device="cpu"))
+        if index is None:
+            if preferred is not None and uses_host_index and has_direct:
+                direct = (yield paired_adapter_call(self, "_query_cached_tensor_bundle",
+                    meta, storage_name=storage_name, cache_key=cache_key, device=preferred))
+                if direct is not None:
+                    values, manifest = direct
+                    values.pop("__index__", None)
+                    return values, manifest
+            return None
+        with self._resident_cache_lock():
+            self._resident_cache_uses_host_index = True
+        values, manifest = index
+        values.pop("__index__", None)
+        bundles = manifest.get("bundles", ())
+        # The host index may outlive a role's device allocation/configuration.
+        # Missing local storage is a cache miss, not permission to map another
+        # rank's pool or attempt IO against an unavailable device.
+        if any(not self.memory_manager.has_local_tmp_pool(str(bundle["device"]))
+               for bundle in bundles):
+            return None
+        for bundle in bundles:
+            cached = (yield paired_adapter_call(self, "_query_cached_tensor_bundle",
+                meta, storage_name=str(bundle["storage_name"]),
+                cache_key=str(bundle["cache_key"]), device=str(bundle["device"])))
+            if cached is None:
+                return None
+            values.update(cached[0])
+        return values, manifest
+
+    @resource_program
+    def _publish_resident_tensor_bundle(self, meta, *, storage_name, cache_key,
+                                       tensors, manifest_fields=None, bundle_prefix=None):
+        # Shared extraction of the audio/vision/VAE bundle protocol. Pool
+        # ownership, cache publication and physical receipts remain in MM.
+        from omni_flow.compute_flow.encoder.output import publication_device
+        grouped = {}
+        for name, value in tensors.items():
+            grouped.setdefault(publication_device(self.memory_manager, value), {})[name] = value
+        pooled, bundles, published = {}, [], True
+        cpu_tensors = grouped.pop("cpu", {})
+        preferred = self._preferred_resident_cache_device()
+        if not cpu_tensors and len(grouped) == 1 and preferred in grouped:
+            fields = dict(manifest_fields or {})
+            fields["bundles"] = []
+            with self._resident_cache_lock():
+                self._resident_cache_has_direct = True
+            outputs, ok = (yield paired_adapter_call(self, "_publish_cached_tensor_bundle",
+                meta, storage_name=storage_name, cache_key=cache_key,
+                tensors=grouped[preferred], manifest_fields=fields, device=preferred))
+            return outputs, ok
+        with self._resident_cache_lock():
+            self._resident_cache_uses_host_index = True
+        for device, values in grouped.items():
+            name = f"{bundle_prefix or storage_name}_{device.replace(':', '_')}"
+            key = f"{cache_key}:device:{device}"
+            outputs, ok = (yield paired_adapter_call(self, "_publish_cached_tensor_bundle",
+                meta, storage_name=name, cache_key=key, tensors=values, device=device))
+            pooled.update(outputs)
+            published = published and ok
+            bundles.append(dict(device=device, storage_name=name, cache_key=key))
+        fields = dict(manifest_fields or {})
+        fields["bundles"] = bundles
+        outputs, ok = (yield paired_adapter_call(self, "_publish_cached_tensor_bundle",
+            meta, storage_name=storage_name, cache_key=cache_key,
+            tensors=cpu_tensors or {"__index__": torch.zeros(1, dtype=torch.uint8)},
+            manifest_fields=fields, device="cpu"))
+        outputs.pop("__index__", None)
+        pooled.update(outputs)
+        return pooled, published and ok
+
     # ---- aux (de)serialization: opaque JSON carried inside the LRU value ----
 
     @staticmethod
@@ -280,19 +410,23 @@ class EncodeCacheMixin:
             out[name] = t
         return out
 
+    @resource_program
     def _emit_output(self, meta, name, src, device) -> "torch.Tensor":
         """Allocate a fresh (uncached) pool block and copy ``src`` into it."""
-        out = self.memory_manager.create_output(
+        out = (yield adapter_call(self.memory_manager, "create_output",
             name,
             req_id=meta.gc_id,
             session_id=meta.session_id,
             shape=tuple(src.shape),
             dtype=src.dtype,
             device=device,
-        )
-        out.copy_(src.to(out.device))
+        ))
+        out.copy_(src)
         return out
 
+    _emit_output_async = _emit_output.asynchronous
+
+    @resource_program
     def _query_cached_tensor_bundle(
         self,
         meta,
@@ -307,7 +441,7 @@ class EncodeCacheMixin:
         cached allocation with the current request before this method returns,
         preserving the normal request-scoped release contract.
         """
-        storage, info = self.memory_manager.create_output(
+        storage, info = (yield adapter_call(self.memory_manager, "create_output",
             storage_name,
             req_id=meta.gc_id,
             session_id=meta.session_id,
@@ -316,7 +450,7 @@ class EncodeCacheMixin:
             device=device,
             cache_key=cache_key,
             query_only=True,
-        )
+        ))
         if storage is None or info is None or not getattr(info, "cache_hit", True):
             return None
         raw_manifest = getattr(info, "aux", None)
@@ -329,6 +463,9 @@ class EncodeCacheMixin:
         )
         return read_tensor_bundle(storage, manifest), manifest
 
+    _query_cached_tensor_bundle_async = _query_cached_tensor_bundle.asynchronous
+
+    @resource_program
     def _publish_cached_tensor_bundle(
         self,
         meta,
@@ -345,6 +482,8 @@ class EncodeCacheMixin:
         allocation.  A failed publish only disables reuse by later requests;
         the current request can still consume and release the allocation.
         """
+        trace = os.environ.get("OMNI_FLOW_SGLANG_TTFT_DIAGNOSTICS") == "1"
+        began = perf_counter() if trace else 0.0
         total_nbytes, manifest = tensor_bundle_layout(tensors)
         if total_nbytes <= 0:
             raise ValueError("cannot publish an empty tensor bundle")
@@ -360,34 +499,52 @@ class EncodeCacheMixin:
         # float64 is only a byte-storage carrier.  The bundle layout rounds
         # its total capacity to eight bytes and reconstructs typed views from
         # the manifest; no floating-point conversion is involved.
-        storage = self.memory_manager.create_output(
+        layout_done = perf_counter() if trace else 0.0
+        storage = (yield adapter_call(self.memory_manager, "create_output",
             storage_name,
             req_id=meta.gc_id,
             session_id=meta.session_id,
             shape=(total_nbytes // _TENSOR_BUNDLE_ALIGNMENT,),
             dtype=torch.float64,
             device=device,
-        )
+        ))
         if storage is None:
             raise MemoryError(
                 f"cannot allocate {total_nbytes} bytes for tensor bundle "
                 f"{storage_name!r}"
             )
+        allocated = perf_counter() if trace else 0.0
         write_tensor_bundle(storage, tensors, manifest)
-        if storage.device.type != "cpu":
-            torch.get_device_module(storage.device).synchronize(storage.device)
+        copied = perf_counter() if trace else 0.0
+        # publish_output finishes this allocation's producer on the captured
+        # compute stream and awaits its native receipt before exposing a cache
+        # binding. A device-wide fence here also touches unrelated captures on
+        # other business workers and can invalidate their CUDA graphs.
+        # Other members of this request may reuse storage_name while this
+        # coroutine awaits publication. Publish this allocation, not the latest
+        # logical alias; the native handle owns its immutable physical name.
+        binding = getattr(storage, "__data_flow_v2_output_binding__", None)
+        published_name = binding[1] if binding is not None else storage_name
         published = bool(
-            self.memory_manager.publish_output(
-                storage_name,
+            (yield adapter_call(self.memory_manager, "publish_output",
+                published_name,
                 req_id=meta.gc_id,
                 session_id=meta.session_id,
                 device=device,
                 cache_key=cache_key,
                 aux=json.dumps(manifest, sort_keys=True, separators=(",", ":")),
-            )
+            ))
         )
-        return read_tensor_bundle(storage, manifest), published
+        published_at = perf_counter() if trace else 0.0
+        values = read_tensor_bundle(storage, manifest)
+        if trace:
+            ended = perf_counter()
+            logger.info("[ttft.encoder.bundle] session=%s name=%s device=%s bytes=%d begin_mono=%.9f end_mono=%.9f layout_ms=%.3f allocate_ms=%.3f copy_ms=%.3f publish_ms=%.3f views_ms=%.3f", meta.session_id, storage_name, device, total_nbytes, began, ended, (layout_done-began)*1000, (allocated-layout_done)*1000, (copied-allocated)*1000, (published_at-copied)*1000, (ended-published_at)*1000)
+        return values, published
 
+    _publish_cached_tensor_bundle_async = _publish_cached_tensor_bundle.asynchronous
+
+    @resource_program
     def _encode_one_cached(
         self,
         meta,
@@ -428,7 +585,7 @@ class EncodeCacheMixin:
 
         # ── Step 1: query the LRU (no allocation on miss). ──────────────────
         if key is not None:
-            primary, info = mm.create_output(
+            primary, info = (yield adapter_call(mm, "create_output",
                 primary_name,
                 req_id=meta.gc_id,
                 session_id=meta.session_id,
@@ -437,7 +594,7 @@ class EncodeCacheMixin:
                 device=device,
                 cache_key=key,
                 query_only=True,
-            )
+            ))
             if info is not None and info.cache_hit:
                 logger.info(
                     "[%s] encode cache HIT salt=%s rid=%s (forward skipped)",
@@ -448,7 +605,7 @@ class EncodeCacheMixin:
                 out = {primary_name: primary}
                 aux_map = self._aux_from_json(getattr(info, "aux", None))
                 for an in aux_names:
-                    out[an] = self._emit_output(meta, an, aux_map[an], device)
+                    out[an] = (yield paired_adapter_call(self, "_emit_output", meta, an, aux_map[an], device))
                 return out
 
         # ── Step 2: miss (or caching off) → forward, then publish. ──────────
@@ -459,19 +616,21 @@ class EncodeCacheMixin:
         # Emit the primary as a NORMAL (uncached) pool block first, copy the
         # forward result in, then publish it under ``key`` so the next identical
         # image hits in step 1. Aux tensors ride inside the cache entry as JSON.
-        primary = self._emit_output(meta, primary_name, src, device)
+        primary = (yield paired_adapter_call(self, "_emit_output", meta, primary_name, src, device))
         if key is not None:
             aux_json = self._aux_to_json(aux_srcs)
-            mm.publish_output(
+            (yield adapter_call(mm, "publish_output",
                 primary_name,
                 req_id=meta.gc_id,
                 session_id=meta.session_id,
                 device=device,
                 cache_key=key,
                 aux=aux_json,
-            )
+            ))
 
         out = {primary_name: primary}
         for an in aux_names:
-            out[an] = self._emit_output(meta, an, aux_srcs[an], device)
+            out[an] = (yield paired_adapter_call(self, "_emit_output", meta, an, aux_srcs[an], device))
         return out
+
+    _encode_one_cached_async = _encode_one_cached.asynchronous

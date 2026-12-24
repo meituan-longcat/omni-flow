@@ -1,22 +1,29 @@
 """Split Whisper graph: batched audio encoder plus SGLang decoder."""
 
-from omni_flow.control_flow.graph.graph_define import (
-    BatchingStrategy,
-    GlobalParameters,
-    Placeholder,
-    Role,
-    SessionLoadBalance,
-)
+from omni_flow.control_flow.sdk.graph import KeyedLoadBalance, BatchingStrategy, GlobalParameters, Placeholder, Role, SessionLoadBalance
 
-kv_cache = GlobalParameters(equivalent="kv_cache", recomputable=True)
-decoder = Role(launch_order=0)
-audio_encoder = Role(launch_order=1)
+kv_cache = GlobalParameters(equivalent="kv_cache")
+decoder = Role(launch_order=1, needs_kv_pool_barrier=True)
+audio_encoder = Role(launch_order=0)
 entry = Role(launch_order=2)
 input_request = Placeholder()
 
-audio, input_ids, sampling_params = decoder.parse_request(inputs=[input_request])
+audio, input_ids, sampling_params, hash_id = entry.parse_request(
+    inputs=[input_request],
+    config={
+        "join_mode": True,
+        "request_parser": {
+            "implementation": "whisper.parse_request",
+            "class": (
+                "omni_flow.examples.whisper_asr.role_impl."
+                "asr_backend_request.WhisperRequestParser"
+            ),
+            "source_role": "decoder",
+        },
+    },
+)
 encoder_hidden_states = audio_encoder.encode(
-    inputs=[audio], batching_strategy=BatchingStrategy.DynamicBatching,
+    inputs=[audio, hash_id], load_balance=KeyedLoadBalance(input_key_name="hash_id"), batching_strategy=BatchingStrategy.DynamicBatching,
 )
 output_text, output_tokens, step, finish = decoder.generate(
     inputs=[input_ids, encoder_hidden_states, sampling_params],

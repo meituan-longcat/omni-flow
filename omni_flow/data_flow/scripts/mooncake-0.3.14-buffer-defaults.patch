@@ -1,0 +1,24 @@
+diff --git a/mooncake-transfer-engine/include/transfer_metadata.h b/mooncake-transfer-engine/include/transfer_metadata.h
+index 6d7cdb9..00651a4 100644
+--- a/mooncake-transfer-engine/include/transfer_metadata.h
++++ b/mooncake-transfer-engine/include/transfer_metadata.h
+@@ -68,8 +68,8 @@ class TransferMetadata {
+ 
+     struct BufferDesc {
+         std::string name;
+-        uint64_t addr;
+-        uint64_t length;
++        uint64_t addr = 0;
++        uint64_t length = 0;
+         int32_t device_id = -1;  // CUDA device (NCCL) or Ascend engine index
+ #ifdef ENABLE_MULTI_PROTOCOL
+         std::string protocol;  // for multi-protocol mode (cxl/tcp/rdma)
+@@ -85,7 +85,7 @@ class TransferMetadata {
+         std::vector<mr_key_t> lkey;  // for rdma/efa
+         std::vector<mr_key_t> rkey;  // for rdma/efa
+         std::string shm_name;  // nvlink/hip IPC blob, or POSIX shm object name
+-        uint64_t offset;       // for cxl
++        uint64_t offset = 0;   // for cxl
+         std::vector<std::string> tseg;      // for ub/urma
+         std::vector<uint32_t> l_seg_index;  // for ub/urma
+ 

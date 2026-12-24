@@ -98,3 +98,31 @@ def test_cache_dit_skip_final_norm_accepts_residual_free_hidden_states():
 
     assert _finalize_hidden_states(Norm(), hidden, None).item() == 3
     assert _finalize_hidden_states(Norm(), hidden, hidden).item() == 4
+
+
+def test_dit_cond_timestep_injects_zero_and_preserves_gen_timestep():
+    model = _ragged_hook_model()
+    image = 128006
+    timestep_token = 128017
+    ids = torch.tensor(
+        [9, timestep_token, image, 128077, image, 8, timestep_token, image, image, 10]
+    )
+    embeddings = torch.full((ids.shape[0], 3), -1.0)
+    extras = {
+        "images": torch.zeros((1, 1, 1, 2)),
+        "timesteps": torch.tensor([15.0]),
+        "first_step": False,
+        "_input_ids": ids,
+        "_dit_row_lengths": [int(ids.shape[0])],
+        "vae_latents": [torch.full((1, 3), 2.0)],
+        "image_embeds": [torch.full((1, 3), 3.0)],
+    }
+    injected = model._inject_cond_image_embeds(
+        input_ids=ids, input_embeds=embeddings, extra=extras
+    )
+    injected = model._inject_cond_timestep_embeds(ids, injected)
+    injected = model._dit_pre_forward(injected, extras)
+    assert injected[1].tolist() == [0.0, 0.0, 0.0]
+    assert injected[2].tolist() == [2.0, 2.0, 2.0]
+    assert injected[4].tolist() == [3.0, 3.0, 3.0]
+    assert injected[6].tolist() == [15.0, 15.0, 15.0]

@@ -591,7 +591,7 @@ class OmniMMProcessor(object):
                 config,
                 training,
                 relative_path=None,
-                default_client='s3mosnetmirror.sankuai.com',
+                default_client='',
                 parallel=None,
                 **kwargs, 
     ):

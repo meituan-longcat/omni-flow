@@ -1,0 +1,2340 @@
+{
+  "artifacts_dir": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-edge_reasoner-cd94ca4c19/cosmos3-release-20260902-r4-mixedres.cosmos3-edge_reasoner-cd94ca4c19/cases/cosmos3/edge_reasoner/perf/diffusion_v2_edge_reasoner_perf/edge_heterogeneous_reasoner_c4/iteration-001/case/outputs/performance.requests/run-1788317893865846560-2370316",
+  "attempt_throughput_rps": 0.5449825332554801,
+  "command": [
+    "/usr/local/bin/python3",
+    "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/omni_flow/examples/cosmos3/ci/tools/heterogeneous_task_command.py",
+    "--cases",
+    "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/omni_flow/examples/cosmos3/ci/cases/diffusion_v2_reasoner_cases.json",
+    "--model-root",
+    "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/nvidia/Cosmos3-Edge",
+    "--variant",
+    "edge",
+    "--workload",
+    "reason",
+    "--steps",
+    "20",
+    "--frames",
+    "61",
+    "--height",
+    "480",
+    "--width",
+    "832",
+    "--max-new-tokens",
+    "64",
+    "--action-horizon",
+    "16",
+    "--seed-offset",
+    "100"
+  ],
+  "concurrency": 4,
+  "contract_version": 1,
+  "count": 4,
+  "failure_count": 0,
+  "measured_failure_count": 0,
+  "measurement_policy": {
+    "measured_concurrency": 4,
+    "measured_request_count": 4,
+    "warmup_excluded_from_samples": true,
+    "warmup_excluded_from_wall_time": true
+  },
+  "metric_coverage": {
+    "output_characters": {
+      "complete": true,
+      "expected_count": 4,
+      "missing_request_ids": [],
+      "observed_count": 4
+    },
+    "output_throughput_tokens_s": {
+      "complete": true,
+      "expected_count": 4,
+      "missing_request_ids": [],
+      "observed_count": 4
+    },
+    "output_tokens": {
+      "complete": true,
+      "expected_count": 4,
+      "missing_request_ids": [],
+      "observed_count": 4
+    },
+    "tpot_ms": {
+      "complete": true,
+      "expected_count": 4,
+      "missing_request_ids": [],
+      "observed_count": 4
+    },
+    "ttft_ms": {
+      "complete": true,
+      "expected_count": 4,
+      "missing_request_ids": [],
+      "observed_count": 4
+    }
+  },
+  "metric_coverage_errors": [],
+  "metric_coverage_policy": "complete_required",
+  "output_characters": {
+    "count": 4,
+    "max": 303.0,
+    "mean": 294.0,
+    "min": 289.0,
+    "p50": 292.0,
+    "p95": 301.5,
+    "p99": 302.7,
+    "total": 1176.0
+  },
+  "output_throughput_tokens_s": {
+    "count": 4,
+    "max": 8089659.759866061,
+    "mean": 6746457.411302354,
+    "min": 5597032.509680622,
+    "p50": 6649568.687831366,
+    "p95": 7893541.880385851,
+    "p99": 8050436.183970018,
+    "total": 26985829.645209417
+  },
+  "output_tokens": {
+    "count": 4,
+    "max": 64.0,
+    "mean": 64.0,
+    "min": 64.0,
+    "p50": 64.0,
+    "p95": 64.0,
+    "p99": 64.0,
+    "total": 256.0
+  },
+  "passed": true,
+  "protocol": "ndjson",
+  "request_duration_ms": {
+    "count": 4,
+    "max": 7324.870912358165,
+    "mean": 5810.680111404508,
+    "min": 4221.052967011929,
+    "p50": 5848.39828312397,
+    "p95": 7107.182910013944,
+    "p99": 7281.333311889321
+  },
+  "request_throughput_rps": 0.5449825332554801,
+  "requests": 4,
+  "results": [
+    {
+      "command": [
+        "/usr/local/bin/python3",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/omni_flow/examples/cosmos3/ci/tools/heterogeneous_task_command.py",
+        "--cases",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/omni_flow/examples/cosmos3/ci/cases/diffusion_v2_reasoner_cases.json",
+        "--model-root",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/nvidia/Cosmos3-Edge",
+        "--variant",
+        "edge",
+        "--workload",
+        "reason",
+        "--steps",
+        "20",
+        "--frames",
+        "61",
+        "--height",
+        "480",
+        "--width",
+        "832",
+        "--max-new-tokens",
+        "64",
+        "--action-horizon",
+        "16",
+        "--seed-offset",
+        "100"
+      ],
+      "duration_ms": 4221.052967011929,
+      "errors": [],
+      "metrics": {
+        "output_characters": 289.0,
+        "output_throughput_tokens_s": 5597032.509680622,
+        "output_tokens": 64,
+        "tpot_ms": 0.0001786661053460742,
+        "ttft_ms": 4199.09686408937
+      },
+      "ok": true,
+      "phase": "measured",
+      "protocol_validation": {
+        "applicable": true,
+        "frame_count": 17,
+        "frames": [
+          {
+            "data": {
+              "output_text": "Got",
+              "output_tokens": [
+                83704
+              ],
+              "step": [
+                5257
+              ]
+            },
+            "index": 0,
+            "kind": "wait",
+            "line_number": 1,
+            "received_at_ms": 4199.09686408937
+          },
+          {
+            "data": {
+              "output_text": " it, let's",
+              "output_tokens": [
+                1494,
+                1044,
+                2878,
+                1681
+              ],
+              "step": [
+                5258,
+                5259,
+                5260,
+                5261
+              ]
+            },
+            "index": 1,
+            "kind": "wait",
+            "line_number": 2,
+            "received_at_ms": 4199.099471792579
+          },
+          {
+            "data": {
+              "output_text": " analyze the scene.",
+              "output_tokens": [
+                26812,
+                1278,
+                13327,
+                1046
+              ],
+              "step": [
+                5262,
+                5263,
+                5264,
+                5265
+              ]
+            },
+            "index": 2,
+            "kind": "wait",
+            "line_number": 3,
+            "received_at_ms": 4199.099911376834
+          },
+          {
+            "data": {
+              "output_text": " The image shows a",
+              "output_tokens": [
+                1531,
+                3937,
+                6122,
+                1261
+              ],
+              "step": [
+                5266,
+                5267,
+                5268,
+                5269
+              ]
+            },
+            "index": 3,
+            "kind": "wait",
+            "line_number": 4,
+            "received_at_ms": 4199.100263416767
+          },
+          {
+            "data": {
+              "output_text": " car driving on a",
+              "output_tokens": [
+                2382,
+                15538,
+                1408,
+                1261
+              ],
+              "step": [
+                5270,
+                5271,
+                5272,
+                5273
+              ]
+            },
+            "index": 4,
+            "kind": "wait",
+            "line_number": 5,
+            "received_at_ms": 4199.100794270635
+          },
+          {
+            "data": {
+              "output_text": " winding coastal road with",
+              "output_tokens": [
+                53301,
+                38167,
+                9480,
+                1454
+              ],
+              "step": [
+                5274,
+                5275,
+                5276,
+                5277
+              ]
+            },
+            "index": 5,
+            "kind": "wait",
+            "line_number": 6,
+            "received_at_ms": 4199.10148344934
+          },
+          {
+            "data": {
+              "output_text": " a steep cliff on",
+              "output_tokens": [
+                1261,
+                47147,
+                81468,
+                1408
+              ],
+              "step": [
+                5278,
+                5279,
+                5280,
+                5281
+              ]
+            },
+            "index": 6,
+            "kind": "wait",
+            "line_number": 7,
+            "received_at_ms": 4199.101815000176
+          },
+          {
+            "data": {
+              "output_text": " one side and the",
+              "output_tokens": [
+                1925,
+                4258,
+                1321,
+                1278
+              ],
+              "step": [
+                5282,
+                5283,
+                5284,
+                5285
+              ]
+            },
+            "index": 7,
+            "kind": "wait",
+            "line_number": 8,
+            "received_at_ms": 4199.102219194174
+          },
+          {
+            "data": {
+              "output_text": " ocean on the other",
+              "output_tokens": [
+                27208,
+                1408,
+                1278,
+                2147
+              ],
+              "step": [
+                5286,
+                5287,
+                5288,
+                5289
+              ]
+            },
+            "index": 8,
+            "kind": "wait",
+            "line_number": 9,
+            "received_at_ms": 4199.102530255914
+          },
+          {
+            "data": {
+              "output_text": ". There's a",
+              "output_tokens": [
+                1046,
+                3730,
+                1681,
+                1261
+              ],
+              "step": [
+                5290,
+                5291,
+                5292,
+                5293
+              ]
+            },
+            "index": 9,
+            "kind": "wait",
+            "line_number": 10,
+            "received_at_ms": 4199.1030387580395
+          },
+          {
+            "data": {
+              "output_text": " yellow diamond-shaped road",
+              "output_tokens": [
+                19502,
+                49198,
+                26144,
+                9480
+              ],
+              "step": [
+                5294,
+                5295,
+                5296,
+                5297
+              ]
+            },
+            "index": 10,
+            "kind": "wait",
+            "line_number": 11,
+            "received_at_ms": 4199.103599414229
+          },
+          {
+            "data": {
+              "output_text": " sign indicating a curve",
+              "output_tokens": [
+                2287,
+                14655,
+                1261,
+                14853
+              ],
+              "step": [
+                5298,
+                5299,
+                5300,
+                5301
+              ]
+            },
+            "index": 11,
+            "kind": "wait",
+            "line_number": 12,
+            "received_at_ms": 4199.103841558099
+          },
+          {
+            "data": {
+              "output_text": " ahead, which suggests",
+              "output_tokens": [
+                17277,
+                1044,
+                1799,
+                12551
+              ],
+              "step": [
+                5302,
+                5303,
+                5304,
+                5305
+              ]
+            },
+            "index": 12,
+            "kind": "wait",
+            "line_number": 13,
+            "received_at_ms": 4199.104027822614
+          },
+          {
+            "data": {
+              "output_text": " the road is cur",
+              "output_tokens": [
+                1278,
+                9480,
+                1395,
+                4524
+              ],
+              "step": [
+                5306,
+                5307,
+                5308,
+                5309
+              ]
+            },
+            "index": 13,
+            "kind": "wait",
+            "line_number": 14,
+            "received_at_ms": 4199.104227125645
+          },
+          {
+            "data": {
+              "output_text": "ving to the right",
+              "output_tokens": [
+                6362,
+                1317,
+                1278,
+                3169
+              ],
+              "step": [
+                5310,
+                5311,
+                5312,
+                5313
+              ]
+            },
+            "index": 14,
+            "kind": "wait",
+            "line_number": 15,
+            "received_at_ms": 4199.1076320409775
+          },
+          {
+            "data": {
+              "output_text": ". The road has guardrails,",
+              "output_tokens": [
+                1046,
+                1531,
+                9480,
+                1934,
+                10482,
+                77505,
+                1044
+              ],
+              "step": [
+                5314,
+                5315,
+                5316,
+                5317,
+                5318,
+                5319,
+                5320
+              ]
+            },
+            "index": 15,
+            "kind": "wait",
+            "line_number": 16,
+            "received_at_ms": 4199.108120054007
+          },
+          {
+            "data": {
+              "__system_finish__": [],
+              "full_output_text": "Got it, let's analyze the scene. The image shows a car driving on a winding coastal road with a steep cliff on one side and the ocean on the other. There's a yellow diamond-shaped road sign indicating a curve ahead, which suggests the road is curving to the right. The road has guardrails,"
+            },
+            "index": 16,
+            "kind": "finish",
+            "line_number": 17,
+            "received_at_ms": 4199.108947068453
+          }
+        ],
+        "mode": "ndjson",
+        "passed": true
+      },
+      "quality_expectations": [],
+      "request_dir": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-edge_reasoner-cd94ca4c19/cosmos3-release-20260902-r4-mixedres.cosmos3-edge_reasoner-cd94ca4c19/cases/cosmos3/edge_reasoner/perf/diffusion_v2_edge_reasoner_perf/edge_heterogeneous_reasoner_c4/iteration-001/case/outputs/performance.requests/run-1788317893865846560-2370316/request-000000",
+      "request_id": 0,
+      "required_files": [
+        {
+          "bytes": 450,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-edge_reasoner-cd94ca4c19/cosmos3-release-20260902-r4-mixedres.cosmos3-edge_reasoner-cd94ca4c19/cases/cosmos3/edge_reasoner/perf/diffusion_v2_edge_reasoner_perf/edge_heterogeneous_reasoner_c4/iteration-001/case/outputs/performance.requests/run-1788317893865846560-2370316/request-000000/result.json"
+        },
+        {
+          "bytes": 60,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-edge_reasoner-cd94ca4c19/cosmos3-release-20260902-r4-mixedres.cosmos3-edge_reasoner-cd94ca4c19/cases/cosmos3/edge_reasoner/perf/diffusion_v2_edge_reasoner_perf/edge_heterogeneous_reasoner_c4/iteration-001/case/outputs/performance.requests/run-1788317893865846560-2370316/request-000000/prompt.txt"
+        },
+        {
+          "bytes": 18,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-edge_reasoner-cd94ca4c19/cosmos3-release-20260902-r4-mixedres.cosmos3-edge_reasoner-cd94ca4c19/cases/cosmos3/edge_reasoner/perf/diffusion_v2_edge_reasoner_perf/edge_heterogeneous_reasoner_c4/iteration-001/case/outputs/performance.requests/run-1788317893865846560-2370316/request-000000/task.txt"
+        }
+      ],
+      "return_code": 0,
+      "stderr_bytes": 0,
+      "stdout_bytes": 2642,
+      "timed_out": false
+    },
+    {
+      "command": [
+        "/usr/local/bin/python3",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/omni_flow/examples/cosmos3/ci/tools/heterogeneous_task_command.py",
+        "--cases",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/omni_flow/examples/cosmos3/ci/cases/diffusion_v2_reasoner_cases.json",
+        "--model-root",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/nvidia/Cosmos3-Edge",
+        "--variant",
+        "edge",
+        "--workload",
+        "reason",
+        "--steps",
+        "20",
+        "--frames",
+        "61",
+        "--height",
+        "480",
+        "--width",
+        "832",
+        "--max-new-tokens",
+        "64",
+        "--action-horizon",
+        "16",
+        "--seed-offset",
+        "100"
+      ],
+      "duration_ms": 5823.179002851248,
+      "errors": [],
+      "metrics": {
+        "output_characters": 291.0,
+        "output_throughput_tokens_s": 6782207.229997994,
+        "output_tokens": 64,
+        "tpot_ms": 0.000147444624749441,
+        "ttft_ms": 5807.089444249868
+      },
+      "ok": true,
+      "phase": "measured",
+      "protocol_validation": {
+        "applicable": true,
+        "frame_count": 18,
+        "frames": [
+          {
+            "data": {
+              "output_text": "Got",
+              "output_tokens": [
+                83704
+              ],
+              "step": [
+                206
+              ]
+            },
+            "index": 0,
+            "kind": "wait",
+            "line_number": 1,
+            "received_at_ms": 5807.089444249868
+          },
+          {
+            "data": {
+              "output_text": " it, let's",
+              "output_tokens": [
+                1494,
+                1044,
+                2878,
+                1681
+              ],
+              "step": [
+                207,
+                208,
+                209,
+                210
+              ]
+            },
+            "index": 1,
+            "kind": "wait",
+            "line_number": 2,
+            "received_at_ms": 5807.09145590663
+          },
+          {
+            "data": {
+              "output_text": " first identify the objects",
+              "output_tokens": [
+                2158,
+                9086,
+                1278,
+                9536
+              ],
+              "step": [
+                211,
+                212,
+                213,
+                214
+              ]
+            },
+            "index": 2,
+            "kind": "wait",
+            "line_number": 3,
+            "received_at_ms": 5807.091914117336
+          },
+          {
+            "data": {
+              "output_text": " in the image.",
+              "output_tokens": [
+                1294,
+                1278,
+                3937,
+                1046
+              ],
+              "step": [
+                215,
+                216,
+                217,
+                218
+              ]
+            },
+            "index": 3,
+            "kind": "wait",
+            "line_number": 4,
+            "received_at_ms": 5807.092329487205
+          },
+          {
+            "data": {
+              "output_text": " The main objects are",
+              "output_tokens": [
+                1531,
+                2830,
+                9536,
+                1584
+              ],
+              "step": [
+                219,
+                220,
+                221,
+                222
+              ]
+            },
+            "index": 4,
+            "kind": "wait",
+            "line_number": 5,
+            "received_at_ms": 5807.093024253845
+          },
+          {
+            "data": {
+              "output_text": " the robotic arm,",
+              "output_tokens": [
+                1278,
+                80273,
+                5882,
+                1044
+              ],
+              "step": [
+                223,
+                224,
+                225,
+                226
+              ]
+            },
+            "index": 5,
+            "kind": "wait",
+            "line_number": 6,
+            "received_at_ms": 5807.093502953649
+          },
+          {
+            "data": {
+              "output_text": " the wooden table,",
+              "output_tokens": [
+                1278,
+                32656,
+                4234,
+                1044
+              ],
+              "step": [
+                227,
+                228,
+                229,
+                230
+              ]
+            },
+            "index": 6,
+            "kind": "wait",
+            "line_number": 7,
+            "received_at_ms": 5807.093929499388
+          },
+          {
+            "data": {
+              "output_text": " the red flower,",
+              "output_tokens": [
+                1278,
+                4804,
+                33936,
+                1044
+              ],
+              "step": [
+                231,
+                232,
+                233,
+                234
+              ]
+            },
+            "index": 7,
+            "kind": "wait",
+            "line_number": 8,
+            "received_at_ms": 5807.094348594546
+          },
+          {
+            "data": {
+              "output_text": " the blue vase,",
+              "output_tokens": [
+                1278,
+                10991,
+                108163,
+                1044
+              ],
+              "step": [
+                235,
+                236,
+                237,
+                238
+              ]
+            },
+            "index": 8,
+            "kind": "wait",
+            "line_number": 9,
+            "received_at_ms": 5807.094832882285
+          },
+          {
+            "data": {
+              "output_text": " the red vase,",
+              "output_tokens": [
+                1278,
+                4804,
+                108163,
+                1044
+              ],
+              "step": [
+                239,
+                240,
+                241,
+                242
+              ]
+            },
+            "index": 9,
+            "kind": "wait",
+            "line_number": 10,
+            "received_at_ms": 5807.095384225249
+          },
+          {
+            "data": {
+              "output_text": " and the yellow vase",
+              "output_tokens": [
+                1321,
+                1278,
+                19502,
+                108163
+              ],
+              "step": [
+                243,
+                244,
+                245,
+                246
+              ]
+            },
+            "index": 10,
+            "kind": "wait",
+            "line_number": 11,
+            "received_at_ms": 5807.095900177956
+          },
+          {
+            "data": {
+              "output_text": ". Now, let",
+              "output_tokens": [
+                1046,
+                9032,
+                1044,
+                2878
+              ],
+              "step": [
+                247,
+                248,
+                249,
+                250
+              ]
+            },
+            "index": 11,
+            "kind": "wait",
+            "line_number": 12,
+            "received_at_ms": 5807.096237316728
+          },
+          {
+            "data": {
+              "output_text": "'s analyze their spatial",
+              "output_tokens": [
+                1681,
+                26812,
+                2034,
+                17345
+              ],
+              "step": [
+                251,
+                252,
+                253,
+                254
+              ]
+            },
+            "index": 12,
+            "kind": "wait",
+            "line_number": 13,
+            "received_at_ms": 5807.09682404995
+          },
+          {
+            "data": {
+              "output_text": " relationships.\n\nFirst,",
+              "output_tokens": [
+                14608,
+                1338,
+                10107,
+                1044
+              ],
+              "step": [
+                255,
+                256,
+                257,
+                258
+              ]
+            },
+            "index": 13,
+            "kind": "wait",
+            "line_number": 14,
+            "received_at_ms": 5807.097202166915
+          },
+          {
+            "data": {
+              "output_text": " the robotic arm is",
+              "output_tokens": [
+                1278,
+                80273,
+                5882,
+                1395
+              ],
+              "step": [
+                259,
+                260,
+                261,
+                262
+              ]
+            },
+            "index": 14,
+            "kind": "wait",
+            "line_number": 15,
+            "received_at_ms": 5807.0974964648485
+          },
+          {
+            "data": {
+              "output_text": " positioned above the wooden",
+              "output_tokens": [
+                25792,
+                4455,
+                1278,
+                32656
+              ],
+              "step": [
+                263,
+                264,
+                265,
+                266
+              ]
+            },
+            "index": 15,
+            "kind": "wait",
+            "line_number": 16,
+            "received_at_ms": 5807.098040357232
+          },
+          {
+            "data": {
+              "output_text": " table, with",
+              "output_tokens": [
+                4234,
+                1044,
+                1454
+              ],
+              "step": [
+                267,
+                268,
+                269
+              ]
+            },
+            "index": 16,
+            "kind": "wait",
+            "line_number": 17,
+            "received_at_ms": 5807.098733261228
+          },
+          {
+            "data": {
+              "__system_finish__": [],
+              "full_output_text": "Got it, let's first identify the objects in the image. The main objects are the robotic arm, the wooden table, the red flower, the blue vase, the red vase, and the yellow vase. Now, let's analyze their spatial relationships.\n\nFirst, the robotic arm is positioned above the wooden table, with"
+            },
+            "index": 17,
+            "kind": "finish",
+            "line_number": 18,
+            "received_at_ms": 5807.099478319287
+          }
+        ],
+        "mode": "ndjson",
+        "passed": true
+      },
+      "quality_expectations": [],
+      "request_dir": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-edge_reasoner-cd94ca4c19/cosmos3-release-20260902-r4-mixedres.cosmos3-edge_reasoner-cd94ca4c19/cases/cosmos3/edge_reasoner/perf/diffusion_v2_edge_reasoner_perf/edge_heterogeneous_reasoner_c4/iteration-001/case/outputs/performance.requests/run-1788317893865846560-2370316/request-000001",
+      "request_id": 1,
+      "required_files": [
+        {
+          "bytes": 454,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-edge_reasoner-cd94ca4c19/cosmos3-release-20260902-r4-mixedres.cosmos3-edge_reasoner-cd94ca4c19/cases/cosmos3/edge_reasoner/perf/diffusion_v2_edge_reasoner_perf/edge_heterogeneous_reasoner_c4/iteration-001/case/outputs/performance.requests/run-1788317893865846560-2370316/request-000001/result.json"
+        },
+        {
+          "bytes": 68,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-edge_reasoner-cd94ca4c19/cosmos3-release-20260902-r4-mixedres.cosmos3-edge_reasoner-cd94ca4c19/cases/cosmos3/edge_reasoner/perf/diffusion_v2_edge_reasoner_perf/edge_heterogeneous_reasoner_c4/iteration-001/case/outputs/performance.requests/run-1788317893865846560-2370316/request-000001/prompt.txt"
+        },
+        {
+          "bytes": 21,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-edge_reasoner-cd94ca4c19/cosmos3-release-20260902-r4-mixedres.cosmos3-edge_reasoner-cd94ca4c19/cases/cosmos3/edge_reasoner/perf/diffusion_v2_edge_reasoner_perf/edge_heterogeneous_reasoner_c4/iteration-001/case/outputs/performance.requests/run-1788317893865846560-2370316/request-000001/task.txt"
+        }
+      ],
+      "return_code": 0,
+      "stderr_bytes": 0,
+      "stdout_bytes": 2662,
+      "timed_out": false
+    },
+    {
+      "command": [
+        "/usr/local/bin/python3",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/omni_flow/examples/cosmos3/ci/tools/heterogeneous_task_command.py",
+        "--cases",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/omni_flow/examples/cosmos3/ci/cases/diffusion_v2_reasoner_cases.json",
+        "--model-root",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/nvidia/Cosmos3-Edge",
+        "--variant",
+        "edge",
+        "--workload",
+        "reason",
+        "--steps",
+        "20",
+        "--frames",
+        "61",
+        "--height",
+        "480",
+        "--width",
+        "832",
+        "--max-new-tokens",
+        "64",
+        "--action-horizon",
+        "16",
+        "--seed-offset",
+        "100"
+      ],
+      "duration_ms": 5873.617563396692,
+      "errors": [],
+      "metrics": {
+        "output_characters": 293.0,
+        "output_throughput_tokens_s": 8089659.759866061,
+        "output_tokens": 64,
+        "tpot_ms": 0.00012361459315769256,
+        "ttft_ms": 5817.498231306672
+      },
+      "ok": true,
+      "phase": "measured",
+      "protocol_validation": {
+        "applicable": true,
+        "frame_count": 18,
+        "frames": [
+          {
+            "data": {
+              "output_text": "Got",
+              "output_tokens": [
+                83704
+              ],
+              "step": [
+                4804
+              ]
+            },
+            "index": 0,
+            "kind": "wait",
+            "line_number": 1,
+            "received_at_ms": 5817.498231306672
+          },
+          {
+            "data": {
+              "output_text": " it, let's",
+              "output_tokens": [
+                1494,
+                1044,
+                2878,
+                1681
+              ],
+              "step": [
+                4805,
+                4806,
+                4807,
+                4808
+              ]
+            },
+            "index": 1,
+            "kind": "wait",
+            "line_number": 2,
+            "received_at_ms": 5817.500680685043
+          },
+          {
+            "data": {
+              "output_text": " try to figure out",
+              "output_tokens": [
+                3352,
+                1317,
+                8240,
+                1848
+              ],
+              "step": [
+                4809,
+                4810,
+                4811,
+                4812
+              ]
+            },
+            "index": 2,
+            "kind": "wait",
+            "line_number": 3,
+            "received_at_ms": 5817.501254379749
+          },
+          {
+            "data": {
+              "output_text": " what's happening here",
+              "output_tokens": [
+                2549,
+                1681,
+                24300,
+                3226
+              ],
+              "step": [
+                4813,
+                4814,
+                4815,
+                4816
+              ]
+            },
+            "index": 3,
+            "kind": "wait",
+            "line_number": 4,
+            "received_at_ms": 5817.5017815083265
+          },
+          {
+            "data": {
+              "output_text": ". The video shows",
+              "output_tokens": [
+                1046,
+                1531,
+                7476,
+                6122
+              ],
+              "step": [
+                4817,
+                4818,
+                4819,
+                4820
+              ]
+            },
+            "index": 4,
+            "kind": "wait",
+            "line_number": 5,
+            "received_at_ms": 5817.5023682415485
+          },
+          {
+            "data": {
+              "output_text": " a vehicle (probably",
+              "output_tokens": [
+                1261,
+                11491,
+                1319,
+                91613
+              ],
+              "step": [
+                4821,
+                4822,
+                4823,
+                4824
+              ]
+            },
+            "index": 5,
+            "kind": "wait",
+            "line_number": 6,
+            "received_at_ms": 5817.502796649933
+          },
+          {
+            "data": {
+              "output_text": " a car) following",
+              "output_tokens": [
+                1261,
+                2382,
+                1041,
+                3629
+              ],
+              "step": [
+                4825,
+                4826,
+                4827,
+                4828
+              ]
+            },
+            "index": 6,
+            "kind": "wait",
+            "line_number": 7,
+            "received_at_ms": 5817.50300526619
+          },
+          {
+            "data": {
+              "output_text": " a truck on a",
+              "output_tokens": [
+                1261,
+                22676,
+                1408,
+                1261
+              ],
+              "step": [
+                4829,
+                4830,
+                4831,
+                4832
+              ]
+            },
+            "index": 7,
+            "kind": "wait",
+            "line_number": 8,
+            "received_at_ms": 5817.503206431866
+          },
+          {
+            "data": {
+              "output_text": " curved road. The",
+              "output_tokens": [
+                43536,
+                9480,
+                1046,
+                1531
+              ],
+              "step": [
+                4833,
+                4834,
+                4835,
+                4836
+              ]
+            },
+            "index": 8,
+            "kind": "wait",
+            "line_number": 9,
+            "received_at_ms": 5817.50350445509
+          },
+          {
+            "data": {
+              "output_text": " truck is moving forward",
+              "output_tokens": [
+                22676,
+                1395,
+                11090,
+                8848
+              ],
+              "step": [
+                4837,
+                4838,
+                4839,
+                4840
+              ]
+            },
+            "index": 9,
+            "kind": "wait",
+            "line_number": 10,
+            "received_at_ms": 5817.503914237022
+          },
+          {
+            "data": {
+              "output_text": ", and the car",
+              "output_tokens": [
+                1044,
+                1321,
+                1278,
+                2382
+              ],
+              "step": [
+                4841,
+                4842,
+                4843,
+                4844
+              ]
+            },
+            "index": 10,
+            "kind": "wait",
+            "line_number": 11,
+            "received_at_ms": 5817.504344508052
+          },
+          {
+            "data": {
+              "output_text": " is maintaining a safe",
+              "output_tokens": [
+                1395,
+                24925,
+                1261,
+                12663
+              ],
+              "step": [
+                4845,
+                4846,
+                4847,
+                4848
+              ]
+            },
+            "index": 11,
+            "kind": "wait",
+            "line_number": 12,
+            "received_at_ms": 5817.504787817597
+          },
+          {
+            "data": {
+              "output_text": " distance. The road",
+              "output_tokens": [
+                7786,
+                1046,
+                1531,
+                9480
+              ],
+              "step": [
+                4849,
+                4850,
+                4851,
+                4852
+              ]
+            },
+            "index": 12,
+            "kind": "wait",
+            "line_number": 13,
+            "received_at_ms": 5817.505091428757
+          },
+          {
+            "data": {
+              "output_text": " has clear lane markings",
+              "output_tokens": [
+                1934,
+                6133,
+                34417,
+                109922
+              ],
+              "step": [
+                4853,
+                4854,
+                4855,
+                4856
+              ]
+            },
+            "index": 13,
+            "kind": "wait",
+            "line_number": 14,
+            "received_at_ms": 5817.5052758306265
+          },
+          {
+            "data": {
+              "output_text": ", and the surroundings",
+              "output_tokens": [
+                1044,
+                1321,
+                1278,
+                61856
+              ],
+              "step": [
+                4857,
+                4858,
+                4859,
+                4860
+              ]
+            },
+            "index": 14,
+            "kind": "wait",
+            "line_number": 15,
+            "received_at_ms": 5817.505436018109
+          },
+          {
+            "data": {
+              "output_text": " are green with trees",
+              "output_tokens": [
+                1584,
+                11223,
+                1454,
+                16429
+              ],
+              "step": [
+                4861,
+                4862,
+                4863,
+                4864
+              ]
+            },
+            "index": 15,
+            "kind": "wait",
+            "line_number": 16,
+            "received_at_ms": 5817.505719140172
+          },
+          {
+            "data": {
+              "output_text": " and grass.",
+              "output_tokens": [
+                1321,
+                23170,
+                1046
+              ],
+              "step": [
+                4865,
+                4866,
+                4867
+              ]
+            },
+            "index": 16,
+            "kind": "wait",
+            "line_number": 17,
+            "received_at_ms": 5817.506019026041
+          },
+          {
+            "data": {
+              "__system_finish__": [],
+              "full_output_text": "Got it, let's try to figure out what's happening here. The video shows a vehicle (probably a car) following a truck on a curved road. The truck is moving forward, and the car is maintaining a safe distance. The road has clear lane markings, and the surroundings are green with trees and grass."
+            },
+            "index": 17,
+            "kind": "finish",
+            "line_number": 18,
+            "received_at_ms": 5817.506654188037
+          }
+        ],
+        "mode": "ndjson",
+        "passed": true
+      },
+      "quality_expectations": [],
+      "request_dir": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-edge_reasoner-cd94ca4c19/cosmos3-release-20260902-r4-mixedres.cosmos3-edge_reasoner-cd94ca4c19/cases/cosmos3/edge_reasoner/perf/diffusion_v2_edge_reasoner_perf/edge_heterogeneous_reasoner_c4/iteration-001/case/outputs/performance.requests/run-1788317893865846560-2370316/request-000002",
+      "request_id": 2,
+      "required_files": [
+        {
+          "bytes": 454,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-edge_reasoner-cd94ca4c19/cosmos3-release-20260902-r4-mixedres.cosmos3-edge_reasoner-cd94ca4c19/cases/cosmos3/edge_reasoner/perf/diffusion_v2_edge_reasoner_perf/edge_heterogeneous_reasoner_c4/iteration-001/case/outputs/performance.requests/run-1788317893865846560-2370316/request-000002/result.json"
+        },
+        {
+          "bytes": 51,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-edge_reasoner-cd94ca4c19/cosmos3-release-20260902-r4-mixedres.cosmos3-edge_reasoner-cd94ca4c19/cases/cosmos3/edge_reasoner/perf/diffusion_v2_edge_reasoner_perf/edge_heterogeneous_reasoner_c4/iteration-001/case/outputs/performance.requests/run-1788317893865846560-2370316/request-000002/prompt.txt"
+        },
+        {
+          "bytes": 25,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-edge_reasoner-cd94ca4c19/cosmos3-release-20260902-r4-mixedres.cosmos3-edge_reasoner-cd94ca4c19/cases/cosmos3/edge_reasoner/perf/diffusion_v2_edge_reasoner_perf/edge_heterogeneous_reasoner_c4/iteration-001/case/outputs/performance.requests/run-1788317893865846560-2370316/request-000002/task.txt"
+        }
+      ],
+      "return_code": 0,
+      "stderr_bytes": 0,
+      "stdout_bytes": 2724,
+      "timed_out": false
+    },
+    {
+      "command": [
+        "/usr/local/bin/python3",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/omni_flow/examples/cosmos3/ci/tools/heterogeneous_task_command.py",
+        "--cases",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/omni_flow/examples/cosmos3/ci/cases/diffusion_v2_reasoner_cases.json",
+        "--model-root",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/nvidia/Cosmos3-Edge",
+        "--variant",
+        "edge",
+        "--workload",
+        "reason",
+        "--steps",
+        "20",
+        "--frames",
+        "61",
+        "--height",
+        "480",
+        "--width",
+        "832",
+        "--max-new-tokens",
+        "64",
+        "--action-horizon",
+        "16",
+        "--seed-offset",
+        "100"
+      ],
+      "duration_ms": 7324.870912358165,
+      "errors": [],
+      "metrics": {
+        "output_characters": 303.0,
+        "output_throughput_tokens_s": 6516930.145664739,
+        "output_tokens": 64,
+        "tpot_ms": 0.00015344648134140741,
+        "ttft_ms": 7304.336691275239
+      },
+      "ok": true,
+      "phase": "measured",
+      "protocol_validation": {
+        "applicable": true,
+        "frame_count": 19,
+        "frames": [
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 12,
+                "state": "active"
+              }
+            },
+            "index": 0,
+            "kind": "wait",
+            "line_number": 1,
+            "received_at_ms": 7304.334247484803
+          },
+          {
+            "data": {
+              "output_text": "Got",
+              "output_tokens": [
+                83704
+              ],
+              "step": [
+                4808
+              ]
+            },
+            "index": 1,
+            "kind": "wait",
+            "line_number": 2,
+            "received_at_ms": 7304.336691275239
+          },
+          {
+            "data": {
+              "output_text": " it, let's",
+              "output_tokens": [
+                1494,
+                1044,
+                2878,
+                1681
+              ],
+              "step": [
+                4809,
+                4810,
+                4811,
+                4812
+              ]
+            },
+            "index": 2,
+            "kind": "wait",
+            "line_number": 3,
+            "received_at_ms": 7304.337427020073
+          },
+          {
+            "data": {
+              "output_text": " analyze the sequence of",
+              "output_tokens": [
+                26812,
+                1278,
+                7980,
+                1307
+              ],
+              "step": [
+                4813,
+                4814,
+                4815,
+                4816
+              ]
+            },
+            "index": 3,
+            "kind": "wait",
+            "line_number": 4,
+            "received_at_ms": 7304.337978363037
+          },
+          {
+            "data": {
+              "output_text": " images. First,",
+              "output_tokens": [
+                8061,
+                1046,
+                7610,
+                1044
+              ],
+              "step": [
+                4817,
+                4818,
+                4819,
+                4820
+              ]
+            },
+            "index": 4,
+            "kind": "wait",
+            "line_number": 5,
+            "received_at_ms": 7304.338874295354
+          },
+          {
+            "data": {
+              "output_text": " the scene starts at",
+              "output_tokens": [
+                1278,
+                13327,
+                16896,
+                1513
+              ],
+              "step": [
+                4821,
+                4822,
+                4823,
+                4824
+              ]
+            },
+            "index": 5,
+            "kind": "wait",
+            "line_number": 6,
+            "received_at_ms": 7304.339678958058
+          },
+          {
+            "data": {
+              "output_text": " a traffic intersection at",
+              "output_tokens": [
+                1261,
+                16308,
+                32999,
+                1513
+              ],
+              "step": [
+                4825,
+                4826,
+                4827,
+                4828
+              ]
+            },
+            "index": 6,
+            "kind": "wait",
+            "line_number": 7,
+            "received_at_ms": 7304.340163245797
+          },
+          {
+            "data": {
+              "output_text": " night. The car",
+              "output_tokens": [
+                6757,
+                1046,
+                1531,
+                2382
+              ],
+              "step": [
+                4829,
+                4830,
+                4831,
+                4832
+              ]
+            },
+            "index": 7,
+            "kind": "wait",
+            "line_number": 8,
+            "received_at_ms": 7304.340602830052
+          },
+          {
+            "data": {
+              "output_text": " is making a right",
+              "output_tokens": [
+                1395,
+                6187,
+                1261,
+                3169
+              ],
+              "step": [
+                4833,
+                4834,
+                4835,
+                4836
+              ]
+            },
+            "index": 8,
+            "kind": "wait",
+            "line_number": 9,
+            "received_at_ms": 7304.341329261661
+          },
+          {
+            "data": {
+              "output_text": " turn, as indicated",
+              "output_tokens": [
+                3884,
+                1044,
+                1435,
+                10770
+              ],
+              "step": [
+                4837,
+                4838,
+                4839,
+                4840
+              ]
+            },
+            "index": 9,
+            "kind": "wait",
+            "line_number": 10,
+            "received_at_ms": 7304.34195138514
+          },
+          {
+            "data": {
+              "output_text": " by the lane markings",
+              "output_tokens": [
+                1536,
+                1278,
+                34417,
+                109922
+              ],
+              "step": [
+                4841,
+                4842,
+                4843,
+                4844
+              ]
+            },
+            "index": 10,
+            "kind": "wait",
+            "line_number": 11,
+            "received_at_ms": 7304.342282935977
+          },
+          {
+            "data": {
+              "output_text": " and the direction of",
+              "output_tokens": [
+                1321,
+                1278,
+                6195,
+                1307
+              ],
+              "step": [
+                4845,
+                4846,
+                4847,
+                4848
+              ]
+            },
+            "index": 11,
+            "kind": "wait",
+            "line_number": 12,
+            "received_at_ms": 7304.342789575458
+          },
+          {
+            "data": {
+              "output_text": " travel. As the",
+              "output_tokens": [
+                10601,
+                1046,
+                2813,
+                1278
+              ],
+              "step": [
+                4849,
+                4850,
+                4851,
+                4852
+              ]
+            },
+            "index": 12,
+            "kind": "wait",
+            "line_number": 13,
+            "received_at_ms": 7304.343331605196
+          },
+          {
+            "data": {
+              "output_text": " frames progress, the",
+              "output_tokens": [
+                24751,
+                8417,
+                1044,
+                1278
+              ],
+              "step": [
+                4853,
+                4854,
+                4855,
+                4856
+              ]
+            },
+            "index": 13,
+            "kind": "wait",
+            "line_number": 14,
+            "received_at_ms": 7304.344022646546
+          },
+          {
+            "data": {
+              "output_text": " car moves from the",
+              "output_tokens": [
+                2382,
+                20183,
+                1562,
+                1278
+              ],
+              "step": [
+                4857,
+                4858,
+                4859,
+                4860
+              ]
+            },
+            "index": 14,
+            "kind": "wait",
+            "line_number": 15,
+            "received_at_ms": 7304.344747215509
+          },
+          {
+            "data": {
+              "output_text": " intersection onto a multi",
+              "output_tokens": [
+                32999,
+                10529,
+                1261,
+                8549
+              ],
+              "step": [
+                4861,
+                4862,
+                4863,
+                4864
+              ]
+            },
+            "index": 15,
+            "kind": "wait",
+            "line_number": 16,
+            "received_at_ms": 7304.345365613699
+          },
+          {
+            "data": {
+              "output_text": "-lane road.",
+              "output_tokens": [
+                3217,
+                2868,
+                9480,
+                1046
+              ],
+              "step": [
+                4865,
+                4866,
+                4867,
+                4868
+              ]
+            },
+            "index": 16,
+            "kind": "wait",
+            "line_number": 17,
+            "received_at_ms": 7304.345950484276
+          },
+          {
+            "data": {
+              "output_text": " The traffic lights",
+              "output_tokens": [
+                1531,
+                16308,
+                26466
+              ],
+              "step": [
+                4869,
+                4870,
+                4871
+              ]
+            },
+            "index": 17,
+            "kind": "wait",
+            "line_number": 18,
+            "received_at_ms": 7304.3463584035635
+          },
+          {
+            "data": {
+              "__system_finish__": [],
+              "full_output_text": "Got it, let's analyze the sequence of images. First, the scene starts at a traffic intersection at night. The car is making a right turn, as indicated by the lane markings and the direction of travel. As the frames progress, the car moves from the intersection onto a multi-lane road. The traffic lights"
+            },
+            "index": 18,
+            "kind": "finish",
+            "line_number": 19,
+            "received_at_ms": 7304.34706620872
+          }
+        ],
+        "mode": "ndjson",
+        "passed": true
+      },
+      "quality_expectations": [],
+      "request_dir": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-edge_reasoner-cd94ca4c19/cosmos3-release-20260902-r4-mixedres.cosmos3-edge_reasoner-cd94ca4c19/cases/cosmos3/edge_reasoner/perf/diffusion_v2_edge_reasoner_perf/edge_heterogeneous_reasoner_c4/iteration-001/case/outputs/performance.requests/run-1788317893865846560-2370316/request-000003",
+      "request_id": 3,
+      "required_files": [
+        {
+          "bytes": 464,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-edge_reasoner-cd94ca4c19/cosmos3-release-20260902-r4-mixedres.cosmos3-edge_reasoner-cd94ca4c19/cases/cosmos3/edge_reasoner/perf/diffusion_v2_edge_reasoner_perf/edge_heterogeneous_reasoner_c4/iteration-001/case/outputs/performance.requests/run-1788317893865846560-2370316/request-000003/result.json"
+        },
+        {
+          "bytes": 66,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-edge_reasoner-cd94ca4c19/cosmos3-release-20260902-r4-mixedres.cosmos3-edge_reasoner-cd94ca4c19/cases/cosmos3/edge_reasoner/perf/diffusion_v2_edge_reasoner_perf/edge_heterogeneous_reasoner_c4/iteration-001/case/outputs/performance.requests/run-1788317893865846560-2370316/request-000003/prompt.txt"
+        },
+        {
+          "bytes": 24,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-edge_reasoner-cd94ca4c19/cosmos3-release-20260902-r4-mixedres.cosmos3-edge_reasoner-cd94ca4c19/cases/cosmos3/edge_reasoner/perf/diffusion_v2_edge_reasoner_perf/edge_heterogeneous_reasoner_c4/iteration-001/case/outputs/performance.requests/run-1788317893865846560-2370316/request-000003/task.txt"
+        }
+      ],
+      "return_code": 0,
+      "stderr_bytes": 0,
+      "stdout_bytes": 2813,
+      "timed_out": false
+    }
+  ],
+  "success_count": 4,
+  "success_rate": 1.0,
+  "successful_request_duration_ms": {
+    "count": 4,
+    "max": 7324.870912358165,
+    "mean": 5810.680111404508,
+    "min": 4221.052967011929,
+    "p50": 5848.39828312397,
+    "p95": 7107.182910013944,
+    "p99": 7281.333311889321
+  },
+  "tool": "omni_flow_command_stress",
+  "tpot_ms": {
+    "count": 4,
+    "max": 0.0001786661053460742,
+    "mean": 0.00015079295114865378,
+    "min": 0.00012361459315769256,
+    "p50": 0.0001504455530454242,
+    "p95": 0.00017488316174537417,
+    "p99": 0.0001779095166259342,
+    "total": 0.0006031718045946151
+  },
+  "ttft_ms": {
+    "count": 4,
+    "max": 7304.336691275239,
+    "mean": 5782.005307730287,
+    "min": 4199.09686408937,
+    "p50": 5812.29383777827,
+    "p95": 7081.310922279954,
+    "p99": 7259.731537476182,
+    "total": 23128.02123092115
+  },
+  "wall_time_s": 7.339684771373868,
+  "warmup": 1,
+  "warmup_duration_ms": {
+    "count": 1,
+    "max": 14363.51341754198,
+    "mean": 14363.51341754198,
+    "min": 14363.51341754198,
+    "p50": 14363.51341754198,
+    "p95": 14363.51341754198,
+    "p99": 14363.51341754198
+  },
+  "warmup_failure_count": 0,
+  "warmup_results": [
+    {
+      "command": [
+        "/usr/local/bin/python3",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/omni_flow/examples/cosmos3/ci/tools/heterogeneous_task_command.py",
+        "--cases",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/omni_flow/examples/cosmos3/ci/cases/diffusion_v2_reasoner_cases.json",
+        "--model-root",
+        "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/nvidia/Cosmos3-Edge",
+        "--variant",
+        "edge",
+        "--workload",
+        "reason",
+        "--steps",
+        "20",
+        "--frames",
+        "61",
+        "--height",
+        "480",
+        "--width",
+        "832",
+        "--max-new-tokens",
+        "64",
+        "--action-horizon",
+        "16",
+        "--seed-offset",
+        "100"
+      ],
+      "duration_ms": 14363.51341754198,
+      "errors": [],
+      "metrics": {
+        "output_characters": 289.0,
+        "output_throughput_tokens_s": 6338618.338830585,
+        "output_tokens": 64,
+        "tpot_ms": 0.0001577630875602601,
+        "ttft_ms": 14307.270683348179
+      },
+      "ok": true,
+      "phase": "warmup",
+      "protocol_validation": {
+        "applicable": true,
+        "frame_count": 20,
+        "frames": [
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 0,
+                "state": "active"
+              }
+            },
+            "index": 0,
+            "kind": "wait",
+            "line_number": 1,
+            "received_at_ms": 14307.266606017947
+          },
+          {
+            "data": {
+              "ci_queue": {
+                "sequence": 0,
+                "state": "active"
+              }
+            },
+            "index": 1,
+            "kind": "wait",
+            "line_number": 2,
+            "received_at_ms": 14307.26964585483
+          },
+          {
+            "data": {
+              "output_text": "Got",
+              "output_tokens": [
+                83704
+              ],
+              "step": [
+                5257
+              ]
+            },
+            "index": 2,
+            "kind": "wait",
+            "line_number": 3,
+            "received_at_ms": 14307.270683348179
+          },
+          {
+            "data": {
+              "output_text": " it, let's",
+              "output_tokens": [
+                1494,
+                1044,
+                2878,
+                1681
+              ],
+              "step": [
+                5258,
+                5259,
+                5260,
+                5261
+              ]
+            },
+            "index": 3,
+            "kind": "wait",
+            "line_number": 4,
+            "received_at_ms": 14307.271305471659
+          },
+          {
+            "data": {
+              "output_text": " analyze the scene.",
+              "output_tokens": [
+                26812,
+                1278,
+                13327,
+                1046
+              ],
+              "step": [
+                5262,
+                5263,
+                5264,
+                5265
+              ]
+            },
+            "index": 4,
+            "kind": "wait",
+            "line_number": 5,
+            "received_at_ms": 14307.271853089333
+          },
+          {
+            "data": {
+              "output_text": " The image shows a",
+              "output_tokens": [
+                1531,
+                3937,
+                6122,
+                1261
+              ],
+              "step": [
+                5266,
+                5267,
+                5268,
+                5269
+              ]
+            },
+            "index": 5,
+            "kind": "wait",
+            "line_number": 6,
+            "received_at_ms": 14307.272361591458
+          },
+          {
+            "data": {
+              "output_text": " car driving on a",
+              "output_tokens": [
+                2382,
+                15538,
+                1408,
+                1261
+              ],
+              "step": [
+                5270,
+                5271,
+                5272,
+                5273
+              ]
+            },
+            "index": 6,
+            "kind": "wait",
+            "line_number": 7,
+            "received_at_ms": 14307.272797450423
+          },
+          {
+            "data": {
+              "output_text": " winding coastal road with",
+              "output_tokens": [
+                53301,
+                38167,
+                9480,
+                1454
+              ],
+              "step": [
+                5274,
+                5275,
+                5276,
+                5277
+              ]
+            },
+            "index": 7,
+            "kind": "wait",
+            "line_number": 8,
+            "received_at_ms": 14307.273134589195
+          },
+          {
+            "data": {
+              "output_text": " a steep cliff on",
+              "output_tokens": [
+                1261,
+                47147,
+                81468,
+                1408
+              ],
+              "step": [
+                5278,
+                5279,
+                5280,
+                5281
+              ]
+            },
+            "index": 8,
+            "kind": "wait",
+            "line_number": 9,
+            "received_at_ms": 14307.273862883449
+          },
+          {
+            "data": {
+              "output_text": " one side and the",
+              "output_tokens": [
+                1925,
+                4258,
+                1321,
+                1278
+              ],
+              "step": [
+                5282,
+                5283,
+                5284,
+                5285
+              ]
+            },
+            "index": 9,
+            "kind": "wait",
+            "line_number": 10,
+            "received_at_ms": 14307.27451108396
+          },
+          {
+            "data": {
+              "output_text": " ocean on the other",
+              "output_tokens": [
+                27208,
+                1408,
+                1278,
+                2147
+              ],
+              "step": [
+                5286,
+                5287,
+                5288,
+                5289
+              ]
+            },
+            "index": 10,
+            "kind": "wait",
+            "line_number": 11,
+            "received_at_ms": 14307.274870574474
+          },
+          {
+            "data": {
+              "output_text": ". There's a",
+              "output_tokens": [
+                1046,
+                3730,
+                1681,
+                1261
+              ],
+              "step": [
+                5290,
+                5291,
+                5292,
+                5293
+              ]
+            },
+            "index": 11,
+            "kind": "wait",
+            "line_number": 12,
+            "received_at_ms": 14307.275297120214
+          },
+          {
+            "data": {
+              "output_text": " yellow diamond-shaped road",
+              "output_tokens": [
+                19502,
+                49198,
+                26144,
+                9480
+              ],
+              "step": [
+                5294,
+                5295,
+                5296,
+                5297
+              ]
+            },
+            "index": 12,
+            "kind": "wait",
+            "line_number": 13,
+            "received_at_ms": 14307.275984436274
+          },
+          {
+            "data": {
+              "output_text": " sign indicating a curve",
+              "output_tokens": [
+                2287,
+                14655,
+                1261,
+                14853
+              ],
+              "step": [
+                5298,
+                5299,
+                5300,
+                5301
+              ]
+            },
+            "index": 13,
+            "kind": "wait",
+            "line_number": 14,
+            "received_at_ms": 14307.276301085949
+          },
+          {
+            "data": {
+              "output_text": " ahead, which suggests",
+              "output_tokens": [
+                17277,
+                1044,
+                1799,
+                12551
+              ],
+              "step": [
+                5302,
+                5303,
+                5304,
+                5305
+              ]
+            },
+            "index": 14,
+            "kind": "wait",
+            "line_number": 15,
+            "received_at_ms": 14307.276664301753
+          },
+          {
+            "data": {
+              "output_text": " the road is cur",
+              "output_tokens": [
+                1278,
+                9480,
+                1395,
+                4524
+              ],
+              "step": [
+                5306,
+                5307,
+                5308,
+                5309
+              ]
+            },
+            "index": 15,
+            "kind": "wait",
+            "line_number": 16,
+            "received_at_ms": 14307.279681786895
+          },
+          {
+            "data": {
+              "output_text": "ving to the right",
+              "output_tokens": [
+                6362,
+                1317,
+                1278,
+                3169
+              ],
+              "step": [
+                5310,
+                5311,
+                5312,
+                5313
+              ]
+            },
+            "index": 16,
+            "kind": "wait",
+            "line_number": 17,
+            "received_at_ms": 14307.280022650957
+          },
+          {
+            "data": {
+              "output_text": ". The road has",
+              "output_tokens": [
+                1046,
+                1531,
+                9480,
+                1934
+              ],
+              "step": [
+                5314,
+                5315,
+                5316,
+                5317
+              ]
+            },
+            "index": 17,
+            "kind": "wait",
+            "line_number": 18,
+            "received_at_ms": 14307.2802554816
+          },
+          {
+            "data": {
+              "output_text": " guardrails,",
+              "output_tokens": [
+                10482,
+                77505,
+                1044
+              ],
+              "step": [
+                5318,
+                5319,
+                5320
+              ]
+            },
+            "index": 18,
+            "kind": "wait",
+            "line_number": 19,
+            "received_at_ms": 14307.280622422695
+          },
+          {
+            "data": {
+              "__system_finish__": [],
+              "full_output_text": "Got it, let's analyze the scene. The image shows a car driving on a winding coastal road with a steep cliff on one side and the ocean on the other. There's a yellow diamond-shaped road sign indicating a curve ahead, which suggests the road is curving to the right. The road has guardrails,"
+            },
+            "index": 19,
+            "kind": "finish",
+            "line_number": 20,
+            "received_at_ms": 14307.28135816753
+          }
+        ],
+        "mode": "ndjson",
+        "passed": true
+      },
+      "quality_expectations": [],
+      "request_dir": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-edge_reasoner-cd94ca4c19/cosmos3-release-20260902-r4-mixedres.cosmos3-edge_reasoner-cd94ca4c19/cases/cosmos3/edge_reasoner/perf/diffusion_v2_edge_reasoner_perf/edge_heterogeneous_reasoner_c4/iteration-001/case/outputs/performance.requests/run-1788317893865846560-2370316/warmup-000000",
+      "request_id": 0,
+      "required_files": [
+        {
+          "bytes": 450,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-edge_reasoner-cd94ca4c19/cosmos3-release-20260902-r4-mixedres.cosmos3-edge_reasoner-cd94ca4c19/cases/cosmos3/edge_reasoner/perf/diffusion_v2_edge_reasoner_perf/edge_heterogeneous_reasoner_c4/iteration-001/case/outputs/performance.requests/run-1788317893865846560-2370316/warmup-000000/result.json"
+        },
+        {
+          "bytes": 60,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-edge_reasoner-cd94ca4c19/cosmos3-release-20260902-r4-mixedres.cosmos3-edge_reasoner-cd94ca4c19/cases/cosmos3/edge_reasoner/perf/diffusion_v2_edge_reasoner_perf/edge_heterogeneous_reasoner_c4/iteration-001/case/outputs/performance.requests/run-1788317893865846560-2370316/warmup-000000/prompt.txt"
+        },
+        {
+          "bytes": 18,
+          "exists": true,
+          "path": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-edge_reasoner-cd94ca4c19/cosmos3-release-20260902-r4-mixedres.cosmos3-edge_reasoner-cd94ca4c19/cases/cosmos3/edge_reasoner/perf/diffusion_v2_edge_reasoner_perf/edge_heterogeneous_reasoner_c4/iteration-001/case/outputs/performance.requests/run-1788317893865846560-2370316/warmup-000000/task.txt"
+        }
+      ],
+      "return_code": 0,
+      "stderr_bytes": 0,
+      "stdout_bytes": 2853,
+      "timed_out": false
+    }
+  ],
+  "warmup_success_count": 1
+}

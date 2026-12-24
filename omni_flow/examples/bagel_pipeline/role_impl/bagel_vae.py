@@ -13,7 +13,7 @@
 from dataclasses import dataclass
 
 import torch
-from einops import rearrange
+import torch.nn.functional as F
 from torch import Tensor, nn
 from safetensors.torch import load_file as load_sft
 
@@ -32,8 +32,8 @@ class AutoEncoderParams:
     shift_factor: float
 
 
-def swish(x: Tensor) -> Tensor:
-    return x * torch.sigmoid(x)
+def swish(x: Tensor, *, inplace: bool = False) -> Tensor:
+    return F.silu(x, inplace=inplace)
 
 
 class AttnBlock(nn.Module):
@@ -55,12 +55,12 @@ class AttnBlock(nn.Module):
         v = self.v(h_)
 
         b, c, h, w = q.shape
-        q = rearrange(q, "b c h w -> b 1 (h w) c").contiguous()
-        k = rearrange(k, "b c h w -> b 1 (h w) c").contiguous()
-        v = rearrange(v, "b c h w -> b 1 (h w) c").contiguous()
-        h_ = nn.functional.scaled_dot_product_attention(q, k, v)
+        q = q.permute(0, 2, 3, 1).contiguous().reshape(b, 1, h * w, c)
+        k = k.permute(0, 2, 3, 1).contiguous().reshape(b, 1, h * w, c)
+        v = v.permute(0, 2, 3, 1).contiguous().reshape(b, 1, h * w, c)
+        h_ = F.scaled_dot_product_attention(q, k, v)
 
-        return rearrange(h_, "b 1 (h w) c -> b c h w", h=h, w=w, c=c, b=b)
+        return h_.reshape(b, h, w, c).permute(0, 3, 1, 2)
 
     def forward(self, x: Tensor) -> Tensor:
         return x + self.proj_out(self.attention(x))
@@ -81,13 +81,12 @@ class ResnetBlock(nn.Module):
             self.nin_shortcut = nn.Conv2d(in_channels, out_channels, kernel_size=1, stride=1, padding=0)
 
     def forward(self, x):
-        h = x
-        h = self.norm1(h)
-        h = swish(h)
+        h = self.norm1(x)
+        h = swish(h, inplace=True)
         h = self.conv1(h)
 
         h = self.norm2(h)
-        h = swish(h)
+        h = swish(h, inplace=True)
         h = self.conv2(h)
 
         if self.in_channels != self.out_channels:
@@ -189,7 +188,7 @@ class Encoder(nn.Module):
         h = self.mid.block_2(h)
         # end
         h = self.norm_out(h)
-        h = swish(h)
+        h = swish(h, inplace=True)
         h = self.conv_out(h)
         return h
 
@@ -268,7 +267,7 @@ class Decoder(nn.Module):
 
         # end
         h = self.norm_out(h)
-        h = swish(h)
+        h = swish(h, inplace=True)
         h = self.conv_out(h)
         return h
 

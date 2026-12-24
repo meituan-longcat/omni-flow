@@ -1,0 +1,3 @@
+/target/
+!tests/fixtures/*.json
+!tests/graph_fixtures/*.json

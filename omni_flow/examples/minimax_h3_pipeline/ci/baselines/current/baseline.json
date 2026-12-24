@@ -1,0 +1,405 @@
+{
+  "accuracy": {
+    "complete": true,
+    "kind": "absolute_and_judge_scores",
+    "scores": [
+      {
+        "artifact": "models/minimax_h3_pipeline/minimax_h3_pipeline-tp2_local-e4dade2c57/four-model-release-minimax-h3-20260902-r3.minimax_h3_pipeline-tp2_local-e4dade2c57/cases/minimax_h3_pipeline/tp2_local/quality/joint_av_ab/t2va_c4_distinct/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 1,
+        "blocking": true,
+        "error": null,
+        "kind": "vision_pairwise_judge",
+        "metric": "h3_joint_av_vision_ab",
+        "model": "minimax_h3_pipeline",
+        "passed": true,
+        "run_id": "t2va_c4_distinct",
+        "run_instance_id": "joint_av_ab.t2va_c4_distinct.001",
+        "score": 0.5,
+        "source": "evaluator",
+        "stage_id": "model.minimax_h3_pipeline.joint_av_ab.b7fb2958c4",
+        "suite": "joint_av_ab",
+        "threshold": null
+      },
+      {
+        "artifact": "models/minimax_h3_pipeline/minimax_h3_pipeline-tp2_local-e4dade2c57/four-model-release-minimax-h3-20260902-r3.minimax_h3_pipeline-tp2_local-e4dade2c57/cases/minimax_h3_pipeline/tp2_local/quality/joint_av_ab/t2va_c4_distinct/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 1,
+        "blocking": true,
+        "error": null,
+        "kind": "asr_pairwise_judge",
+        "metric": "h3_joint_av_audio_ab",
+        "model": "minimax_h3_pipeline",
+        "passed": true,
+        "run_id": "t2va_c4_distinct",
+        "run_instance_id": "joint_av_ab.t2va_c4_distinct.001",
+        "score": 0.5,
+        "source": "evaluator",
+        "stage_id": "model.minimax_h3_pipeline.joint_av_ab.b7fb2958c4",
+        "suite": "joint_av_ab",
+        "threshold": null
+      },
+      {
+        "artifact": "models/minimax_h3_pipeline/minimax_h3_pipeline-tp2_local-e4dade2c57/four-model-release-minimax-h3-20260902-r3.minimax_h3_pipeline-tp2_local-e4dade2c57/cases/minimax_h3_pipeline/tp2_local/quality/joint_av_functional/t2va_c4_distinct/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 2,
+        "blocking": true,
+        "error": null,
+        "kind": "vision_judge",
+        "metric": "h3_functional_vision",
+        "model": "minimax_h3_pipeline",
+        "passed": true,
+        "run_id": "t2va_c4_distinct",
+        "run_instance_id": "joint_av_functional.t2va_c4_distinct.001",
+        "score": 0.8,
+        "source": "evaluator",
+        "stage_id": "model.minimax_h3_pipeline.joint_av_functional.4e7ddb5e5b",
+        "suite": "joint_av_functional",
+        "threshold": null
+      },
+      {
+        "artifact": "models/minimax_h3_pipeline/minimax_h3_pipeline-tp2_local-e4dade2c57/four-model-release-minimax-h3-20260902-r3.minimax_h3_pipeline-tp2_local-e4dade2c57/cases/minimax_h3_pipeline/tp2_local/quality/joint_av_functional/t2va_c4_distinct/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 2,
+        "blocking": true,
+        "error": null,
+        "kind": "asr_judge",
+        "metric": "h3_functional_audio",
+        "model": "minimax_h3_pipeline",
+        "passed": true,
+        "run_id": "t2va_c4_distinct",
+        "run_instance_id": "joint_av_functional.t2va_c4_distinct.001",
+        "score": 1.0,
+        "source": "evaluator",
+        "stage_id": "model.minimax_h3_pipeline.joint_av_functional.4e7ddb5e5b",
+        "suite": "joint_av_functional",
+        "threshold": null
+      },
+      {
+        "artifact": "models/minimax_h3_pipeline/minimax_h3_pipeline-tp2_local-e4dade2c57/four-model-release-minimax-h3-20260902-r3.minimax_h3_pipeline-tp2_local-e4dade2c57/cases/minimax_h3_pipeline/tp2_local/quality/joint_av_perf/t2va_c4_distinct/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 3,
+        "blocking": true,
+        "error": null,
+        "kind": "vision_judge",
+        "metric": "h3_perf_vision",
+        "model": "minimax_h3_pipeline",
+        "passed": true,
+        "run_id": "t2va_c4_distinct",
+        "run_instance_id": "joint_av_perf.t2va_c4_distinct.001",
+        "score": 1.0,
+        "source": "evaluator",
+        "stage_id": "model.minimax_h3_pipeline.joint_av_perf.3aff9ebfed",
+        "suite": "joint_av_perf",
+        "threshold": null
+      },
+      {
+        "artifact": "models/minimax_h3_pipeline/minimax_h3_pipeline-tp2_local-e4dade2c57/four-model-release-minimax-h3-20260902-r3.minimax_h3_pipeline-tp2_local-e4dade2c57/cases/minimax_h3_pipeline/tp2_local/quality/joint_av_perf/t2va_c4_distinct/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 3,
+        "blocking": true,
+        "error": null,
+        "kind": "asr_judge",
+        "metric": "h3_perf_audio",
+        "model": "minimax_h3_pipeline",
+        "passed": true,
+        "run_id": "t2va_c4_distinct",
+        "run_instance_id": "joint_av_perf.t2va_c4_distinct.001",
+        "score": 1.0,
+        "source": "evaluator",
+        "stage_id": "model.minimax_h3_pipeline.joint_av_perf.3aff9ebfed",
+        "suite": "joint_av_perf",
+        "threshold": null
+      }
+    ]
+  },
+  "audio_ab_accuracy": {
+    "applicable": false,
+    "complete": true,
+    "reason": "model does not generate audio"
+  },
+  "completeness": {
+    "benchmark_count": 3,
+    "performance_metric_count": 7,
+    "quality_score_count": 6,
+    "unexecuted_benchmark_count": 0
+  },
+  "hardware": {
+    "accelerator_count": 2,
+    "accelerator_model": "NVIDIA H20-3e",
+    "platform": "gpu",
+    "topology": "local"
+  },
+  "kind": "complete_current_model_baseline",
+  "model": "minimax_h3_pipeline",
+  "model_revision": "9ac0dd7aabc2c651fcf0ace4c00b2bffd9c8c8a6",
+  "performance": {
+    "complete": true,
+    "kind": "all_aggregate_metrics",
+    "metrics": [
+      {
+        "artifact": "models/minimax_h3_pipeline/minimax_h3_pipeline-tp2_local-e4dade2c57/four-model-release-minimax-h3-20260902-r3.minimax_h3_pipeline-tp2_local-e4dade2c57/aggregate/joint_av_perf/performance.json",
+        "baseline_key": "minimax_h3_pipeline--gpu--tp2_local--performance--joint_av_perf--t2va_c4_distinct",
+        "benchmark_orders": [
+          3
+        ],
+        "blocking_regressed": false,
+        "metric": "audio_frames",
+        "model": "minimax_h3_pipeline",
+        "regressed": false,
+        "run_id": "t2va_c4_distinct",
+        "stage_id": "model.minimax_h3_pipeline.joint_av_perf.3aff9ebfed",
+        "statistics": {
+          "count": 4,
+          "max": 71680.0,
+          "mean": 71680.0,
+          "min": 71680.0,
+          "p50": 71680.0,
+          "p95": 71680.0,
+          "p99": 71680.0,
+          "total": 286720.0,
+          "unit": "frames"
+        },
+        "suite": "joint_av_perf"
+      },
+      {
+        "artifact": "models/minimax_h3_pipeline/minimax_h3_pipeline-tp2_local-e4dade2c57/four-model-release-minimax-h3-20260902-r3.minimax_h3_pipeline-tp2_local-e4dade2c57/aggregate/joint_av_perf/performance.json",
+        "baseline_key": "minimax_h3_pipeline--gpu--tp2_local--performance--joint_av_perf--t2va_c4_distinct",
+        "benchmark_orders": [
+          3
+        ],
+        "blocking_regressed": false,
+        "metric": "decode_seconds",
+        "model": "minimax_h3_pipeline",
+        "regressed": false,
+        "run_id": "t2va_c4_distinct",
+        "stage_id": "model.minimax_h3_pipeline.joint_av_perf.3aff9ebfed",
+        "statistics": {
+          "count": 4,
+          "max": 2.795725875,
+          "mean": 2.4179972025,
+          "min": 1.292531118,
+          "p50": 2.7918659085,
+          "p95": 2.7951683265,
+          "p99": 2.7956143653,
+          "total": 9.67198881,
+          "unit": "s"
+        },
+        "suite": "joint_av_perf"
+      },
+      {
+        "artifact": "models/minimax_h3_pipeline/minimax_h3_pipeline-tp2_local-e4dade2c57/four-model-release-minimax-h3-20260902-r3.minimax_h3_pipeline-tp2_local-e4dade2c57/aggregate/joint_av_perf/performance.json",
+        "baseline_key": "minimax_h3_pipeline--gpu--tp2_local--performance--joint_av_perf--t2va_c4_distinct",
+        "benchmark_orders": [
+          3
+        ],
+        "blocking_regressed": false,
+        "metric": "denoise_seconds",
+        "model": "minimax_h3_pipeline",
+        "regressed": false,
+        "run_id": "t2va_c4_distinct",
+        "stage_id": "model.minimax_h3_pipeline.joint_av_perf.3aff9ebfed",
+        "statistics": {
+          "count": 4,
+          "max": 16.386332816,
+          "mean": 16.3684773315,
+          "min": 16.35096044,
+          "p50": 16.368308035,
+          "p95": 16.386091602049998,
+          "p99": 16.38628457321,
+          "total": 65.473909326,
+          "unit": "s"
+        },
+        "suite": "joint_av_perf"
+      },
+      {
+        "artifact": "models/minimax_h3_pipeline/minimax_h3_pipeline-tp2_local-e4dade2c57/four-model-release-minimax-h3-20260902-r3.minimax_h3_pipeline-tp2_local-e4dade2c57/aggregate/joint_av_perf/performance.json",
+        "baseline_key": "minimax_h3_pipeline--gpu--tp2_local--performance--joint_av_perf--t2va_c4_distinct",
+        "benchmark_orders": [
+          3
+        ],
+        "blocking_regressed": false,
+        "metric": "generated_media_bytes",
+        "model": "minimax_h3_pipeline",
+        "regressed": false,
+        "run_id": "t2va_c4_distinct",
+        "stage_id": "model.minimax_h3_pipeline.joint_av_perf.3aff9ebfed",
+        "statistics": {
+          "count": 4,
+          "max": 389780.0,
+          "mean": 250774.25,
+          "min": 163775.0,
+          "p50": 224771.0,
+          "p95": 368816.74999999994,
+          "p99": 385587.35,
+          "total": 1003097.0,
+          "unit": "bytes"
+        },
+        "suite": "joint_av_perf"
+      },
+      {
+        "artifact": "models/minimax_h3_pipeline/minimax_h3_pipeline-tp2_local-e4dade2c57/four-model-release-minimax-h3-20260902-r3.minimax_h3_pipeline-tp2_local-e4dade2c57/aggregate/joint_av_perf/performance.json",
+        "baseline_key": "minimax_h3_pipeline--gpu--tp2_local--performance--joint_av_perf--t2va_c4_distinct",
+        "benchmark_orders": [
+          3
+        ],
+        "blocking_regressed": false,
+        "metric": "mux_seconds",
+        "model": "minimax_h3_pipeline",
+        "regressed": false,
+        "run_id": "t2va_c4_distinct",
+        "stage_id": "model.minimax_h3_pipeline.joint_av_perf.3aff9ebfed",
+        "statistics": {
+          "count": 4,
+          "max": 0.558307387,
+          "mean": 0.50293368675,
+          "min": 0.472164414,
+          "p50": 0.490631473,
+          "p95": 0.54937725115,
+          "p99": 0.5565213598300001,
+          "total": 2.011734747,
+          "unit": "s"
+        },
+        "suite": "joint_av_perf"
+      },
+      {
+        "artifact": "models/minimax_h3_pipeline/minimax_h3_pipeline-tp2_local-e4dade2c57/four-model-release-minimax-h3-20260902-r3.minimax_h3_pipeline-tp2_local-e4dade2c57/aggregate/joint_av_perf/performance.json",
+        "baseline_key": "minimax_h3_pipeline--gpu--tp2_local--performance--joint_av_perf--t2va_c4_distinct",
+        "benchmark_orders": [
+          3
+        ],
+        "blocking_regressed": false,
+        "metric": "request_duration_ms",
+        "model": "minimax_h3_pipeline",
+        "regressed": false,
+        "run_id": "t2va_c4_distinct",
+        "stage_id": "model.minimax_h3_pipeline.joint_av_perf.3aff9ebfed",
+        "statistics": {
+          "count": 4,
+          "max": 203493.45810711384,
+          "mean": 130168.42195391655,
+          "min": 64304.308496415615,
+          "p50": 126437.96060606837,
+          "p95": 201037.43381276727,
+          "p99": 203002.25324824452
+        },
+        "suite": "joint_av_perf"
+      },
+      {
+        "artifact": "models/minimax_h3_pipeline/minimax_h3_pipeline-tp2_local-e4dade2c57/four-model-release-minimax-h3-20260902-r3.minimax_h3_pipeline-tp2_local-e4dade2c57/aggregate/joint_av_perf/performance.json",
+        "baseline_key": "minimax_h3_pipeline--gpu--tp2_local--performance--joint_av_perf--t2va_c4_distinct",
+        "benchmark_orders": [
+          3
+        ],
+        "blocking_regressed": false,
+        "metric": "request_throughput_rps",
+        "model": "minimax_h3_pipeline",
+        "regressed": false,
+        "run_id": "t2va_c4_distinct",
+        "stage_id": "model.minimax_h3_pipeline.joint_av_perf.3aff9ebfed",
+        "statistics": {
+          "count": 1,
+          "max": 0.01493553624027409,
+          "mean": 0.01493553624027409,
+          "min": 0.01493553624027409,
+          "p50": 0.01493553624027409,
+          "p95": 0.01493553624027409,
+          "p99": 0.01493553624027409,
+          "value": 0.01493553624027409
+        },
+        "suite": "joint_av_perf"
+      }
+    ],
+    "source": "examples_summary"
+  },
+  "promotion_eligible": false,
+  "promotion_note": "Complete current reference captured from a dirty reviewed worktree; a clean protected run must promote it before blocking master CI.",
+  "schema_version": "1.0",
+  "source": {
+    "accuracy": {
+      "examples_summary": {
+        "path": "artifacts/ci/four-model-release-minimax-h3-20260902-r3/examples-summary.json",
+        "sha256": "104368926e21c749efe2767f9dd8ba6b78345ce269e6089a6c189b1ca0c1da1e",
+        "size_bytes": 74124
+      },
+      "git_sha": "3d75a18a0bde1281ee055c1edab22900309be9c5",
+      "pipeline_verdict": "passed",
+      "run_id": "four-model-release-minimax-h3-20260902-r3",
+      "summary": {
+        "path": "artifacts/ci/four-model-release-minimax-h3-20260902-r3/summary.json",
+        "sha256": "b0fb09bbb20726a8265289c0e33c9187d573a3e733922c3a4563c11511b7f695",
+        "size_bytes": 1410794
+      },
+      "workload_profile": "release"
+    },
+    "performance": {
+      "examples_summary": {
+        "path": "artifacts/ci/four-model-release-minimax-h3-20260902-r3/examples-summary.json",
+        "sha256": "104368926e21c749efe2767f9dd8ba6b78345ce269e6089a6c189b1ca0c1da1e",
+        "size_bytes": 74124
+      },
+      "git_sha": "3d75a18a0bde1281ee055c1edab22900309be9c5",
+      "pipeline_verdict": "passed",
+      "run_id": "four-model-release-minimax-h3-20260902-r3",
+      "summary": {
+        "path": "artifacts/ci/four-model-release-minimax-h3-20260902-r3/summary.json",
+        "sha256": "b0fb09bbb20726a8265289c0e33c9187d573a3e733922c3a4563c11511b7f695",
+        "size_bytes": 1410794
+      },
+      "workload_profile": "release"
+    },
+    "phased": true
+  },
+  "status": "provisional_dirty_reference",
+  "workload_profile": "release",
+  "workloads": [
+    {
+      "artifact": "models/minimax_h3_pipeline/minimax_h3_pipeline-tp2_local-e4dade2c57/four-model-release-minimax-h3-20260902-r3.minimax_h3_pipeline-tp2_local-e4dade2c57/cases/minimax_h3_pipeline/tp2_local/quality/joint_av_ab/t2va_c4_distinct/iteration-001/case/case.json",
+      "case_type": "accuracy",
+      "dataset": null,
+      "duration_ms": 203466.4237499237,
+      "execution_order": 1,
+      "iteration": 1,
+      "level": "quality",
+      "model": "minimax_h3_pipeline",
+      "run_id": "t2va_c4_distinct",
+      "run_instance_id": "joint_av_ab.t2va_c4_distinct.001",
+      "stage_attempt_order": 1,
+      "stage_id": "model.minimax_h3_pipeline.joint_av_ab.b7fb2958c4",
+      "suite": "joint_av_ab",
+      "synthetic": false,
+      "variant": "tp2_local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/minimax_h3_pipeline/minimax_h3_pipeline-tp2_local-e4dade2c57/four-model-release-minimax-h3-20260902-r3.minimax_h3_pipeline-tp2_local-e4dade2c57/cases/minimax_h3_pipeline/tp2_local/quality/joint_av_functional/t2va_c4_distinct/iteration-001/case/case.json",
+      "case_type": "functional",
+      "dataset": null,
+      "duration_ms": 268932.34753608704,
+      "execution_order": 2,
+      "iteration": 1,
+      "level": "quality",
+      "model": "minimax_h3_pipeline",
+      "run_id": "t2va_c4_distinct",
+      "run_instance_id": "joint_av_functional.t2va_c4_distinct.001",
+      "stage_attempt_order": 2,
+      "stage_id": "model.minimax_h3_pipeline.joint_av_functional.4e7ddb5e5b",
+      "suite": "joint_av_functional",
+      "synthetic": false,
+      "variant": "tp2_local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/minimax_h3_pipeline/minimax_h3_pipeline-tp2_local-e4dade2c57/four-model-release-minimax-h3-20260902-r3.minimax_h3_pipeline-tp2_local-e4dade2c57/cases/minimax_h3_pipeline/tp2_local/quality/joint_av_perf/t2va_c4_distinct/iteration-001/case/case.json",
+      "case_type": "performance",
+      "dataset": null,
+      "duration_ms": 299871.26636505127,
+      "execution_order": 3,
+      "iteration": 1,
+      "level": "quality",
+      "model": "minimax_h3_pipeline",
+      "run_id": "t2va_c4_distinct",
+      "run_instance_id": "joint_av_perf.t2va_c4_distinct.001",
+      "stage_attempt_order": 3,
+      "stage_id": "model.minimax_h3_pipeline.joint_av_perf.3aff9ebfed",
+      "suite": "joint_av_perf",
+      "synthetic": false,
+      "variant": "tp2_local",
+      "verdict": "passed"
+    }
+  ]
+}

@@ -11,11 +11,11 @@ from types import SimpleNamespace
 import pytest
 import torch
 
-from omni_flow.control_flow.protocol.ids import RequestKey
+from omni_flow.control_flow.sdk.protocol import RequestKey
 from omni_flow.compute_flow.utils.modeling.parallel import TensorParallelContext
 from omni_flow.compute_flow.utils.modeling.weights import load_parameter
 
-from omni_flow.compute_flow.diffusion_v2.contracts import (
+from omni_flow.compute_flow.diffusion.contracts import (
     BranchInput,
     DiffusionRequest,
     DiffusionSamplingParams,
@@ -26,21 +26,21 @@ from omni_flow.compute_flow.diffusion_v2.contracts import (
     RequestStreamMode,
     StreamPolicy,
 )
-from omni_flow.compute_flow.diffusion_v2.capabilities import (
+from omni_flow.compute_flow.diffusion.capabilities import (
     CapabilityManifest,
     CapabilityResult,
 )
-from omni_flow.compute_flow.diffusion_v2.domains import (
+from omni_flow.compute_flow.diffusion.domains import (
     BackendRef,
     BatchProfile,
     ExecutionDomainSpec,
 )
-from omni_flow.compute_flow.diffusion_v2.identity import FrozenParams, RequestGeneration
-from omni_flow.compute_flow.diffusion_v2.program.compiler import ProgramCompiler
-from omni_flow.compute_flow.diffusion_v2.program.ir import LoopRegion, SequenceRegion
-from omni_flow.compute_flow.diffusion_v2.program.validator import ProgramValidator
-from omni_flow.compute_flow.diffusion_v2.registry import DiffusionRegistry
-from omni_flow.compute_flow.diffusion_v2.runtime.state import ArtifactValue
+from omni_flow.compute_flow.diffusion.identity import FrozenParams, RequestGeneration
+from omni_flow.compute_flow.diffusion.program.compiler import ProgramCompiler
+from omni_flow.compute_flow.diffusion.program.ir import LoopRegion, SequenceRegion
+from omni_flow.compute_flow.diffusion.program.validator import ProgramValidator
+from omni_flow.compute_flow.diffusion.registry import DiffusionRegistry
+from omni_flow.compute_flow.diffusion.runtime.state import ArtifactValue
 from omni_flow.examples.minimax_h3_pipeline.role_impl.minimax_h3 import (
     H3CheckpointError,
     MiniMaxH3Adapter,
@@ -85,7 +85,7 @@ from omni_flow.examples.minimax_h3_pipeline.role_impl.minimax_h3.weights import 
 
 def test_h3_implementation_is_example_owned_and_graph_keeps_thin_roles() -> None:
     repository = Path(__file__).resolve().parents[4]
-    compute_root = repository / "omni_flow/compute_flow/diffusion_v2"
+    compute_root = repository / "omni_flow/compute_flow/diffusion"
     assert not [
         path for path in compute_root.rglob("*.py") if "minimax_h3" in path.name
     ]
@@ -887,10 +887,10 @@ def _distributed_h3_hybrid_worker(
 ) -> None:
     import torch.distributed as dist
 
-    from omni_flow.compute_flow.diffusion_v2.parallel.contracts import (
+    from omni_flow.compute_flow.diffusion.parallel.contracts import (
         ParallelTopology,
     )
-    from omni_flow.compute_flow.diffusion_v2.parallel.torch_mesh import (
+    from omni_flow.compute_flow.diffusion.parallel.torch_mesh import (
         materialize_torch_mesh,
     )
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fail-fast mixed synthetic/semantic workload for a running two-node PD service.
 
-The native Entry protocol is streaming NDJSON on ``POST /request``.  The
+The public Entry protocol is OpenAI Chat Completions. The
 default correctness request is text-only so the script can drive the
 DeepSeek-V2 1P1D graph.  A Qwen3-VL image check remains available explicitly.
 Workers claim one request at a time; after the first failed request no worker
@@ -12,19 +12,17 @@ allowed to finish and are retained in the output artifact.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import os
 import re
 import statistics
 import sys
-import threading
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 import uuid
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any, Callable, Iterable, Sequence
 
@@ -33,6 +31,22 @@ SCHEMA_VERSION = 1
 BENCHMARK_NAME = "pd_2node_stress"
 HERE = Path(__file__).resolve().parent
 OMNI_FLOW_ROOT = next(parent for parent in HERE.parents if parent.name == "omni_flow")
+REPOSITORY_ROOT = OMNI_FLOW_ROOT.parent
+if str(REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPOSITORY_ROOT))
+
+from omni_flow.examples.deepseek_v2_llm_only.benchmark_client import (  # noqa: E402
+    FULL_PROMPT as LOCAL_1P1D_PROMPT,
+    aligned_request_prompt,
+)
+from omni_flow.examples.tools.openai_chat_client import (  # noqa: E402
+    graph_envelope_to_chat,
+)
+from omni_flow.ci.benchmark.native_report import command_report  # noqa: E402
+from omni_flow.utils.client.batch import (discover_model, http_spec, run_batch,
+    measured_wall_s, openai_result, artifact_directory)
+import base64
+
 DEFAULT_IMAGE = OMNI_FLOW_ROOT / "examples" / "qwen3_vl" / "demo.jpeg"
 DEEPSEEK_REAL_PROMPT = "中国的首都是哪里？只回答城市名。"
 QWEN_REAL_PROMPT = (
@@ -67,7 +81,7 @@ _RUNTIME_FATAL_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 
 @dataclass(frozen=True)
 class BenchmarkConfig:
-    url: str = "http://127.0.0.1:8181/request"
+    url: str = "http://127.0.0.1:8181/v1/chat/completions"
     request_count: int = 48
     concurrency: int = 8
     max_new_tokens: int = 64
@@ -78,6 +92,9 @@ class BenchmarkConfig:
     image: str = str(DEFAULT_IMAGE)
     run_id: str = "pd-stress"
     topology: str = "unknown"
+    workload_profile: str = "stress"
+    request_index_offset: int = 0
+    model: str | None = None
 
     def validate(self) -> None:
         if self.request_count <= 0:
@@ -99,6 +116,8 @@ class BenchmarkConfig:
             raise ValueError(
                 "correctness-mode must be deepseek_text or qwen_image"
             )
+        if self.workload_profile not in {"stress", "local_1p1d"}:
+            raise ValueError("workload-profile must be stress or local_1p1d")
         if self.correctness_mode == "qwen_image":
             normalize_image_location(self.image)
 
@@ -127,11 +146,14 @@ class RequestResult:
     tpot_ms: float = 0.0
     e2e_ms: float = 0.0
     stream_token_events: int = 0
+    # Historical artifact key; values now require explicit protocol counts.
     output_tokens_approx: int = 0
     output: str = ""
     error: str = ""
     real_correct: bool | None = None
     parsed_answer: dict[str, int] | str | None = None
+    inter_chunk_ms: float = 0.0
+    output_tokens_available: bool = False
 
 
 @dataclass
@@ -179,83 +201,6 @@ def inspect_runtime_service_line(
     return None
 
 
-class ServiceLogGate:
-    """Incrementally inspect only bytes appended after benchmark admission."""
-
-    def __init__(self, path: Path, start_offset: int = 0) -> None:
-        if start_offset < 0:
-            raise ValueError("service-log offset must be non-negative")
-        self.path = path.expanduser().resolve()
-        self.start_offset = start_offset
-        self.offset = start_offset
-        self._identity: tuple[int, int] | None = None
-        self._partial = b""
-        self._partial_offset = start_offset
-
-    def describe(self) -> dict[str, Any]:
-        return {
-            "enabled": True,
-            "path": str(self.path),
-            "start_offset": self.start_offset,
-            "last_read_offset": self.offset,
-        }
-
-    def poll(self) -> ServiceLogFailure | None:
-        """Read newly appended complete lines and return the first fatal one."""
-
-        try:
-            stat = self.path.stat()
-        except FileNotFoundError:
-            return None
-        identity = (stat.st_dev, stat.st_ino)
-        if self._identity is None:
-            self._identity = identity
-        elif identity != self._identity:
-            # A replacement file contains only post-rotation output.
-            self._identity = identity
-            self.offset = 0
-            self._partial = b""
-            self._partial_offset = 0
-        if stat.st_size < self.offset:
-            # The active run log was truncated in place.  Its current contents
-            # are new relative to the benchmark's original byte boundary.
-            self.offset = 0
-            self._partial = b""
-            self._partial_offset = 0
-        if stat.st_size == self.offset:
-            return None
-
-        read_offset = self.offset
-        with self.path.open("rb") as stream:
-            stream.seek(read_offset)
-            appended = stream.read()
-        self.offset += len(appended)
-        if not appended:
-            return None
-
-        if self._partial:
-            data = self._partial + appended
-            line_offset = self._partial_offset
-        else:
-            data = appended
-            line_offset = read_offset
-        pieces = data.splitlines(keepends=True)
-        self._partial = b""
-        if pieces and not pieces[-1].endswith((b"\n", b"\r")):
-            self._partial = pieces.pop()
-            self._partial_offset = line_offset + sum(map(len, pieces))
-
-        for raw_line in pieces:
-            failure = inspect_runtime_service_line(
-                raw_line.decode("utf-8", errors="replace"),
-                byte_offset=line_offset,
-            )
-            if failure is not None:
-                return failure
-            line_offset += len(raw_line)
-        return None
-
-
 def normalize_image_location(value: str) -> str:
     """Return a URL/data URI unchanged and turn a local image into a file URI."""
 
@@ -299,6 +244,16 @@ def make_request_specs(config: BenchmarkConfig) -> list[RequestSpec]:
     safe_run_id = safe_run_id or "pd-stress"
     for index in range(config.request_count):
         session = f"{safe_run_id}-{index:06d}-{uuid.uuid4().hex[:12]}"
+        if config.workload_profile == "local_1p1d":
+            specs.append(RequestSpec(
+                index=index,
+                session_id=session,
+                kind="synthetic_text",
+                prompt=aligned_request_prompt(
+                    LOCAL_1P1D_PROMPT, index + config.request_index_offset,
+                ),
+            ))
+            continue
         if index == real_index:
             if config.correctness_mode == "qwen_image":
                 specs.append(RequestSpec(
@@ -361,7 +316,7 @@ def build_payload(spec: RequestSpec, config: BenchmarkConfig) -> dict[str, Any]:
         "name": "send_request",
         "meta": {"session_id": spec.session_id},
         "user_meta": {
-            "_omni_perf_entry_start_unix_ns": time.time_ns(),
+            "_omni_perf_entry_start_unix_ns": 0,
             "_omni_perf_include_in_avg": True,
             "pd_stress_kind": spec.kind,
         },
@@ -379,16 +334,6 @@ def _text_from_event_data(data: Any, key: str) -> str:
     if isinstance(value, list):
         return "".join(str(item) for item in value)
     return "" if value is None else str(value)
-
-
-def approximate_output_tokens(text: str) -> int:
-    """Dependency-free token approximation used when the stream has no count."""
-
-    # CJK characters are commonly individual tokens; contiguous Latin/digit
-    # words and remaining punctuation each form one approximate unit.
-    return len(re.findall(
-        r"[\u3400-\u4dbf\u4e00-\u9fff]|[A-Za-z0-9_]+|[^\s\w]", text,
-    ))
 
 
 def parse_people_dogs(text: str) -> dict[str, int] | None:
@@ -424,339 +369,78 @@ def validate_deepseek_answer(text: str) -> tuple[bool, str]:
     return "北京" in normalized, normalized
 
 
-def send_request(spec: RequestSpec, config: BenchmarkConfig) -> RequestResult:
-    """Issue one streaming NDJSON request and collect client-side timings."""
-
-    payload = build_payload(spec, config)
-    request = urllib.request.Request(
-        config.url,
-        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-        headers={
-            "Content-Type": "application/json",
-            "Accept": "application/x-ndjson",
-        },
-        method="POST",
-    )
-    started = time.perf_counter()
-    first_token_at: float | None = None
-    last_token_at: float | None = None
-    stream_token_events = 0
-    status = 0
-    pieces: list[str] = []
-    final_text = ""
-    terminal = False
-    try:
-        with urllib.request.urlopen(
-            request, timeout=config.timeout_s + 30.0,
-        ) as response:
-            status = int(getattr(response, "status", 200))
-            for raw_line in response:
-                line = raw_line.decode("utf-8", errors="replace").strip()
-                if not line:
-                    continue
-                try:
-                    event = json.loads(line)
-                except json.JSONDecodeError as exc:
-                    raise RuntimeError(f"invalid NDJSON event: {exc}: {line[:200]}") from exc
-                kind = event.get("kind")
-                data = event.get("data")
-                if kind == "wait":
-                    now = time.perf_counter()
-                    first_token_at = first_token_at or now
-                    last_token_at = now
-                    stream_token_events += 1
-                    text = _text_from_event_data(data, "output_text")
-                    if text:
-                        pieces.append(text)
-                elif kind == "finish":
-                    terminal = True
-                    final_text = _text_from_event_data(data, "full_output_text")
-                    break
-                elif kind == "error":
-                    raise RuntimeError(f"server error: {data}")
-    except urllib.error.HTTPError as exc:
-        try:
-            detail = exc.read().decode("utf-8", errors="replace")
-        except Exception:  # noqa: BLE001 - preserve the original HTTP failure
-            detail = ""
-        return RequestResult(
-            spec.index, spec.session_id, spec.kind, False,
-            status=exc.code,
-            e2e_ms=(time.perf_counter() - started) * 1000.0,
-            error=f"HTTP {exc.code}: {detail or exc.reason}",
-        )
-    except Exception as exc:  # noqa: BLE001 - one failed request stops dispatch
-        return RequestResult(
-            spec.index, spec.session_id, spec.kind, False,
-            status=status,
-            e2e_ms=(time.perf_counter() - started) * 1000.0,
-            error=f"{type(exc).__name__}: {exc}",
-        )
-
-    finished = time.perf_counter()
-    output = (final_text or "".join(pieces)).strip()
-    if not terminal:
-        return RequestResult(
-            spec.index, spec.session_id, spec.kind, False,
-            status=status,
-            e2e_ms=(finished - started) * 1000.0,
-            output=output,
-            error="stream ended without a finish event",
-        )
-    if not output:
-        return RequestResult(
-            spec.index, spec.session_id, spec.kind, False,
-            status=status,
-            e2e_ms=(finished - started) * 1000.0,
-            error="request finished without generated text",
-        )
-    # A final-only response is legal. Treat its arrival as the first output for
-    # TTFT, but retain zero stream events so the artifact exposes the fallback.
-    first_for_metric = first_token_at or finished
-    last_for_metric = last_token_at or first_for_metric
-    token_count = stream_token_events or approximate_output_tokens(output)
-    tpot_ms = (
-        (last_for_metric - first_for_metric) * 1000.0
-        / (stream_token_events - 1)
-        if stream_token_events >= 2 else 0.0
-    )
-    real_correct: bool | None = None
-    parsed_answer: dict[str, int] | str | None = None
-    error = ""
-    ok = True
-    if spec.is_real:
-        if spec.kind == "real_image_correctness":
-            real_correct, parsed_answer = validate_real_answer(output)
-            expected = '{"people":1,"dogs":1}'
-        else:
-            real_correct, parsed_answer = validate_deepseek_answer(output)
-            expected = "北京"
-        if not real_correct:
-            ok = False
-            error = f"real semantic correctness failed: expected {expected}"
-    return RequestResult(
-        index=spec.index,
-        session_id=spec.session_id,
-        kind=spec.kind,
-        ok=ok,
-        status=status,
-        ttft_ms=(first_for_metric - started) * 1000.0,
-        tpot_ms=tpot_ms,
-        e2e_ms=(finished - started) * 1000.0,
-        stream_token_events=stream_token_events,
-        output_tokens_approx=token_count,
-        output=output,
-        error=error,
-        real_correct=real_correct,
-        parsed_answer=parsed_answer,
-    )
+def evaluate_request(spec, row):
+    value = openai_result(row)
+    output = value["text"].strip()
+    real_correct, parsed_answer = None, None
+    error = value["error"]
+    if spec.is_real and output:
+        real_correct, parsed_answer = (validate_real_answer(output) if spec.kind == "real_image_correctness"
+            else validate_deepseek_answer(output))
+        if not real_correct: error = "real semantic correctness failed"
+    arrivals = value["output_events_timing"]
+    inter_chunk = ((arrivals[-1]["observed_ns"]-arrivals[0]["observed_ns"])/1e6/(len(arrivals)-1)
+        if len(arrivals)>1 else 0.0)
+    return RequestResult(spec.index,spec.session_id,spec.kind,not bool(error),status=row["status"],
+        ttft_ms=value["ttft_ms"] or 0.0,tpot_ms=value["tpot_ms"] or 0.0,e2e_ms=value["e2e_ms"],
+        stream_token_events=value["output_events"],output_tokens_approx=value["output_tokens"] or 0,
+        output=output,error=error,real_correct=real_correct,parsed_answer=parsed_answer,inter_chunk_ms=inter_chunk,
+        output_tokens_available=value["output_tokens"] is not None)
 
 
-class _ClaimState:
-    def __init__(self, specs: Sequence[RequestSpec]) -> None:
-        self._specs = specs
-        self._condition = threading.Condition()
-        self._next = 0
-        self._stopped = False
-        self._stop_monotonic: float | None = None
-        self._stop_source = ""
-        self._external_failure: dict[str, Any] | None = None
-        self._active: dict[int, RequestSpec] = {}
-        self.results: list[RequestResult] = []
-        self.first_failure_index: int | None = None
-        self.first_failure_reason = ""
-
-    def claim(self) -> RequestSpec | None:
-        with self._condition:
-            if self._stopped or self._next >= len(self._specs):
-                return None
-            spec = self._specs[self._next]
-            self._next += 1
-            self._active[spec.index] = spec
-            return spec
-
-    def complete(self, result: RequestResult) -> None:
-        with self._condition:
-            self._active.pop(result.index, None)
-            self.results.append(result)
-            if not result.ok and not self._stopped:
-                self._stopped = True
-                self._stop_monotonic = time.monotonic()
-                self._stop_source = "request_failure"
-                self.first_failure_index = result.index
-                self.first_failure_reason = result.error
-            self._condition.notify_all()
-
-    def stop_external(
-        self,
-        source: str,
-        failure: dict[str, Any] | None = None,
-    ) -> None:
-        with self._condition:
-            if not self._stopped:
-                self._stopped = True
-                self._stop_monotonic = time.monotonic()
-                self._stop_source = source
-                if failure:
-                    self.first_failure_reason = str(
-                        failure.get("line") or failure.get("reason") or source
-                    )
-            if failure is not None and self._external_failure is None:
-                self._external_failure = dict(failure)
-            self._condition.notify_all()
-
-    def wait(self, timeout_s: float) -> None:
-        with self._condition:
-            self._condition.wait(timeout=max(0.0, timeout_s))
-
-    def progress(self) -> tuple[bool, float | None, bool]:
-        """Return ``(stopped, stop_time, finished)`` atomically."""
-
-        with self._condition:
-            finished = not self._active and (
-                self._stopped or self._next >= len(self._specs)
-            )
-            return self._stopped, self._stop_monotonic, finished
-
-    def snapshot(
-        self,
-        *,
-        interrupted: bool,
-        drain_timed_out: bool,
-    ) -> ClaimOutcome:
-        with self._condition:
-            return ClaimOutcome(
-                results=sorted(self.results, key=lambda item: item.index),
-                claimed_count=self._next,
-                first_failure_index=self.first_failure_index,
-                first_failure_reason=self.first_failure_reason,
-                stop_source=self._stop_source,
-                external_failure=(
-                    dict(self._external_failure)
-                    if self._external_failure is not None else None
-                ),
-                interrupted=interrupted,
-                drain_timed_out=drain_timed_out,
-                inflight_indexes=tuple(sorted(self._active)),
-            )
-
-    @property
-    def claimed_count(self) -> int:
-        with self._condition:
-            return self._next
+def run_native_requests(specs, config, args):
+    prepared=[]
+    for spec in specs:
+        payload=build_payload(spec,config)
+        chat=graph_envelope_to_chat(payload,config.url,model=config.model)
+        chat["user_meta"]=payload["user_meta"]
+        prepared.append(http_spec(config.url,chat))
+    for spec,request in zip(specs,prepared,strict=True):
+        request["send_time_unix_ns_json_pointers"] = ["/user_meta/_omni_perf_entry_start_unix_ns"]
+        if spec.is_real:
+            request["output_contract"] = dict(json_pointer="/choices/0/delta/content",
+                **(dict(embedded_object={"people":1,"dogs":1}) if spec.kind == "real_image_correctness"
+                    else dict(remove_whitespace=True,contains="北京")))
+    log = None
+    if args.service_log is not None:
+        # Literal AND clauses are a generic native log policy; no caller identity branches.
+        log = dict(path=str(args.service_log.expanduser().resolve()),offset=args.service_log_offset,
+            poll_s=args.service_log_poll_interval,case_insensitive=True,whitespace_tokens=["[ERROR]"],
+            clauses=[["[MemoryManager]", "handle error"],
+                ["control-flow request failed"],["ActorDiedError"],["RayActorError"],
+                ["Exception raised in creation task:"]])
+    native_dir = args.output.with_suffix(".native-"+uuid.uuid4().hex)
+    native = run_batch(prepared,[],concurrency=config.concurrency,warmup_concurrency=1,
+        timeout_s=config.timeout_s+30,directory=native_dir,
+        fail_fast=True,failure_log=log,failure_drain_grace_s=args.failure_drain_grace)
+    native["_directory"] = str(native_dir)
+    results = [evaluate_request(specs[int(row["id"].rsplit("-",1)[1])],row) for row in native["requests"]]
+    failures = [result for result in results if not result.ok]
+    clocks={specs[int(row["id"].rsplit("-",1)[1])].index:row["drained_ns"] for row in native["requests"]}
+    first = min(failures,key=lambda result:clocks[result.index]) if failures else None
+    external = None
+    for reason in native["errors"]:
+        if reason.startswith("native failure log: "):
+            external=json.loads(reason.split(": ",1)[1])
+            classified=inspect_runtime_service_line(external["line"],byte_offset=external["byte_offset"])
+            if classified is not None:external["kind"]=classified.kind
+    outcome = ClaimOutcome(results=sorted(results,key=lambda result:result.index),claimed_count=len(results),
+        first_failure_index=first.index if first else None,first_failure_reason=first.error if first else "; ".join(native["errors"]),
+        stop_source="service_log" if external else "keyboard_interrupt" if native["interrupted"] else "request_failure" if failures else "native_batch_failure" if not native["passed"] or native["errors"] else "",
+        external_failure=external,interrupted=native["interrupted"],
+        drain_timed_out=any("interrupted" in (row.get("error") or "") for row in native["requests"]))
+    return outcome,native
 
 
-def run_claim_workers(
-    specs: Sequence[RequestSpec],
-    concurrency: int,
-    runner: Callable[[RequestSpec], RequestResult],
-    *,
-    service_log_gate: ServiceLogGate | None = None,
-    failure_drain_grace_s: float = 10.0,
-    poll_interval_s: float = 0.1,
-    stop_callback: Callable[[ClaimOutcome], None] | None = None,
-) -> ClaimOutcome:
-    """Run lazy work with externally-triggered stop and bounded draining.
-
-    Worker threads are daemon threads because Python cannot safely cancel a
-    blocking ``urlopen`` read.  Once the first request/log/interrupt failure is
-    observed, dispatch closes atomically.  In-flight workers receive a bounded
-    grace period; completed results are snapshotted even if a stream remains
-    wedged beyond that deadline.
-    """
-
-    if concurrency <= 0:
-        raise ValueError("concurrency must be positive")
-    if failure_drain_grace_s < 0:
-        raise ValueError("failure-drain-grace must be non-negative")
-    if poll_interval_s <= 0:
-        raise ValueError("service-log poll interval must be positive")
-    state = _ClaimState(specs)
-
-    def worker() -> None:
-        while True:
-            spec = state.claim()
-            if spec is None:
-                return
-            try:
-                result = runner(spec)
-            except BaseException as exc:  # keep worker failures in the artifact
-                result = RequestResult(
-                    spec.index,
-                    spec.session_id,
-                    spec.kind,
-                    False,
-                    error=f"{type(exc).__name__}: {exc}",
-                )
-            state.complete(result)
-
-    threads = [
-        threading.Thread(target=worker, name=f"pd-stress-{index}", daemon=True)
-        for index in range(min(concurrency, max(1, len(specs))))
-    ]
-    for thread in threads:
-        thread.start()
-
-    interrupted = False
-    drain_timed_out = False
-    checkpoint_written = False
-    while True:
-        try:
-            if service_log_gate is not None:
-                log_failure = service_log_gate.poll()
-                if log_failure is not None:
-                    state.stop_external(
-                        "service_log",
-                        asdict(log_failure),
-                    )
-            stopped, stopped_at, finished = state.progress()
-            if stopped and not checkpoint_written and stop_callback is not None:
-                try:
-                    stop_callback(state.snapshot(
-                        interrupted=interrupted,
-                        drain_timed_out=False,
-                    ))
-                except Exception as exc:  # noqa: BLE001 - keep draining safely
-                    print(
-                        f"failed to write fail-fast checkpoint: "
-                        f"{type(exc).__name__}: {exc}",
-                        file=sys.stderr,
-                        flush=True,
-                    )
-                checkpoint_written = True
-            if finished:
-                break
-            wait_s = poll_interval_s
-            if stopped:
-                assert stopped_at is not None
-                remaining = failure_drain_grace_s - (
-                    time.monotonic() - stopped_at
-                )
-                if remaining <= 0:
-                    drain_timed_out = True
-                    break
-                wait_s = min(wait_s, remaining)
-            state.wait(wait_s)
-        except KeyboardInterrupt:
-            # A first Ctrl-C is converted into the same bounded fail-fast path
-            # so the caller can persist all results that completed beforehand.
-            # A second Ctrl-C skips the remaining grace period.
-            if interrupted:
-                drain_timed_out = bool(state.snapshot(
-                    interrupted=True,
-                    drain_timed_out=False,
-                ).inflight_indexes)
-                break
-            interrupted = True
-            state.stop_external(
-                "keyboard_interrupt",
-                {"kind": "keyboard_interrupt", "reason": "SIGINT/KeyboardInterrupt"},
-            )
-
-    return state.snapshot(
-        interrupted=interrupted,
-        drain_timed_out=drain_timed_out,
-    )
+def timeline_control(url,payload,timeout_s):
+    native = run_batch([dict(url=url,body=json.dumps(payload).encode(),headers={"content-type":"application/json"},
+        framing="json",terminal=None)],[],concurrency=1,warmup_concurrency=1,timeout_s=timeout_s,
+        directory=artifact_directory(prefix="timeline-control"))
+    if not native["passed"]: raise RuntimeError(f"timeline control transport failed: {native['errors']}")
+    result=json.loads(b"".join(base64.b64decode(event["data_base64"]) for event in native["requests"][0]["events"]))
+    if not isinstance(result,dict) or not result.get("success"): raise RuntimeError(f"timeline control rejected: {result!r}")
+    result["_native_evidence"]=native
+    return result
 
 
 def percentile(values: Sequence[float], fraction: float) -> float:
@@ -796,7 +480,8 @@ def summarize(
     successes = [result for result in results if result.ok]
     failures = [result for result in results if not result.ok]
     real = [result for result in results if result.kind.startswith("real_")]
-    total_tokens = sum(result.output_tokens_approx for result in successes)
+    counts_available=all(result.output_tokens_available for result in successes)
+    total_tokens = sum(result.output_tokens_approx for result in successes) if counts_available else None
     return {
         "requested_count": config.request_count,
         "claimed_count": outcome.claimed_count,
@@ -820,11 +505,16 @@ def summarize(
         "real_correct": bool(real and real[0].ok and real[0].real_correct),
         "wall_time_s": wall_s,
         "request_throughput_rps": len(successes) / wall_s if wall_s else 0.0,
-        "approx_output_tokens_per_s": total_tokens / wall_s if wall_s else 0.0,
+        "approx_output_tokens_per_s": total_tokens / wall_s if wall_s and total_tokens is not None else None,
+        "token_count_coverage": {"known":sum(result.output_tokens_available for result in successes),"successful_requests":len(successes)},
         "approx_output_tokens": total_tokens,
         "ttft_ms": distribution(result.ttft_ms for result in successes),
         "tpot_ms": distribution(
             result.tpot_ms for result in successes
+            if result.tpot_ms > 0
+        ),
+        "inter_chunk_ms": distribution(
+            result.inter_chunk_ms for result in successes
             if result.stream_token_events >= 2
         ),
         "e2e_ms": distribution(result.e2e_ms for result in successes),
@@ -836,25 +526,6 @@ def timeline_url_for(request_url: str) -> str:
     return urllib.parse.urlunsplit((
         parsed.scheme, parsed.netloc, "/timeline/profile", "", "",
     ))
-
-
-def timeline_control(
-    url: str,
-    payload: dict[str, Any],
-    timeout_s: float,
-) -> dict[str, Any]:
-    request = urllib.request.Request(
-        url,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    with urllib.request.urlopen(request, timeout=timeout_s) as response:
-        raw = response.read().decode("utf-8", errors="replace")
-        result = json.loads(raw)
-    if not isinstance(result, dict) or not result.get("success"):
-        raise RuntimeError(f"timeline control rejected: {result!r}")
-    return result
 
 
 def write_json(path: Path, value: dict[str, Any]) -> None:
@@ -870,11 +541,13 @@ def write_json(path: Path, value: dict[str, Any]) -> None:
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--url", default="http://127.0.0.1:8181/request")
+    parser.add_argument("--model", help="served model ID; discover once when omitted")
+    parser.add_argument("--url", default="http://127.0.0.1:8181/v1/chat/completions")
     parser.add_argument(
         "--requests", "--num-requests", dest="request_count", type=int,
         default=512,
     )
+    parser.add_argument("--request-index-offset", type=int, default=0)
     parser.add_argument("--concurrency", type=int, default=8)
     parser.add_argument("--max-new-tokens", type=int, default=64)
     parser.add_argument(
@@ -895,6 +568,12 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--image", default=str(DEFAULT_IMAGE))
     parser.add_argument("--run-id", default=f"pd-stress-{uuid.uuid4().hex[:8]}")
     parser.add_argument("--topology", default="unknown")
+    parser.add_argument(
+        "--workload-profile", choices=("stress", "local_1p1d"),
+        default="stress",
+        help=("stress keeps the long two-node workload; local_1p1d reuses "
+              "the exact local PD prompt for topology-aligned performance A/B"),
+    )
     parser.add_argument("--output", type=Path, default=Path("benchmark.json"))
     parser.add_argument(
         "--service-log",
@@ -917,13 +596,13 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         "--failure-drain-grace",
         type=float,
         default=10.0,
-        help="maximum seconds to retain already in-flight requests after stop",
+        help="native grace before cancelling in-flight requests; every transport owner is still joined",
     )
     parser.add_argument(
         "--failure-diagnostic-output",
         type=Path,
         default=None,
-        help="atomic checkpoint written as soon as the first stop is observed",
+        help="atomic diagnostic written after the native cancellation/drain fence completes",
     )
     parser.add_argument(
         "--timeline", "--profile-timeline",
@@ -955,6 +634,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         image=args.image,
         run_id=args.run_id,
         topology=args.topology,
+        workload_profile=args.workload_profile,
+        request_index_offset=args.request_index_offset,
     )
     artifact: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
@@ -976,17 +657,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         artifact["fatal_error"] = "failure-drain-grace must be non-negative"
         write_json(args.output, artifact)
         return 2
-    service_log_gate = (
-        ServiceLogGate(args.service_log, args.service_log_offset)
-        if args.service_log is not None else None
-    )
+    log_description = dict(enabled=args.service_log is not None,
+        path=str(args.service_log.expanduser().resolve()) if args.service_log is not None else None,
+        start_offset=args.service_log_offset, last_read_offset=None, owner="native")
     artifact["failure_gate"] = {
         "service_log": (
-            service_log_gate.describe()
-            if service_log_gate is not None else {"enabled": False}
+            dict(log_description)
         ),
         "poll_interval_s": args.service_log_poll_interval,
         "drain_grace_s": args.failure_drain_grace,
+        "diagnostic_capture_boundary": "after-native-io-drain",
         "diagnostic_output": (
             str(args.failure_diagnostic_output.expanduser().resolve())
             if args.failure_diagnostic_output is not None else None
@@ -1000,6 +680,28 @@ def main(argv: Sequence[str] | None = None) -> int:
     timeline_url = args.timeline_url or timeline_url_for(config.url)
     try:
         specs = make_request_specs(config)
+        config = replace(config, model=args.model or discover_model(config.url))
+        artifact["client_initialization"] = {"model": config.model, "discovery_ms": None}
+        artifact["config"] = asdict(config)
+        prompt_hashes = sorted({
+            hashlib.sha256(spec.prompt.encode("utf-8")).hexdigest()
+            for spec in specs
+        })
+        artifact["workload_contract"] = {
+            "profile": config.workload_profile,
+            "prompt_sha256": prompt_hashes,
+            "prompt_chars": sorted({len(spec.prompt) for spec in specs}),
+            "sampling": {
+                "max_new_tokens": config.max_new_tokens,
+                "temperature": 0.0,
+                "top_k": 1,
+                "ignore_eos": True,
+            },
+            "request_plan": {
+                "concurrency": config.concurrency,
+                "num_requests": config.request_count,
+            },
+        }
         if args.timeline:
             start_response = timeline_control(
                 timeline_url,
@@ -1016,7 +718,6 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "session": profile_session,
                 "start": start_response,
             })
-        wall_started = time.perf_counter()
 
         def persist_stop_checkpoint(partial: ClaimOutcome) -> None:
             if args.failure_diagnostic_output is None:
@@ -1028,8 +729,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "topology": config.topology,
                 "detected_at_unix_s": time.time(),
                 "service_log": (
-                    service_log_gate.describe()
-                    if service_log_gate is not None else {"enabled": False}
+                    dict(log_description)
                 ),
                 "stop_source": partial.stop_source,
                 "external_failure": partial.external_failure,
@@ -1043,30 +743,50 @@ def main(argv: Sequence[str] | None = None) -> int:
                 ],
             })
 
-        outcome = run_claim_workers(
-            specs,
-            config.concurrency,
-            lambda spec: send_request(spec, config),
-            service_log_gate=service_log_gate,
-            failure_drain_grace_s=args.failure_drain_grace,
-            poll_interval_s=args.service_log_poll_interval,
-            stop_callback=persist_stop_checkpoint,
-        )
-        wall_s = time.perf_counter() - wall_started
+        outcome,native = run_native_requests(specs,config,args)
+        wall_s = measured_wall_s(native)
+        # Preserve the measurement contract at the result root for CI consumers.
+        artifact["timing_identity"] = native["timing_identity"]
+        artifact["timing_boundaries"] = native["timing_boundaries"]
+        artifact["native"] = {key:native[key] for key in ("raw_events_file","timing_identity","timing_boundaries",
+            "client_sha256","arrival_schedule","initialization_ns","cleanup_ns","errors","passed","interrupted")}
+        by_index = {result.index: asdict(result) for result in outcome.results}
+        ordered_evals = [by_index[specs[int(row["id"].rsplit("-", 1)[1])].index] for row in native["requests"]]
+        if ordered_evals:
+            artifact["native_client"] = command_report(
+                native,
+                ordered_evals,
+                [],
+                requests=config.request_count,
+                concurrency=config.concurrency,
+                warmup=0,
+                warmup_concurrency=1,
+                directory=Path(native.get("_directory") or Path(native["raw_events_file"]).parent),
+                metrics=(),
+            )
+        if outcome.stop_source: persist_stop_checkpoint(outcome)
         summary = summarize(config, outcome, wall_s)
         artifact["summary"] = summary
         artifact["results"] = [asdict(result) for result in outcome.results]
         artifact["failure_gate"]["service_log"] = (
-            service_log_gate.describe()
-            if service_log_gate is not None else {"enabled": False}
+            dict(log_description)
         )
         artifact["failure_gate"]["detected"] = outcome.external_failure
-        # A fail-fast run cannot establish image correctness if it stopped
-        # before reaching the middle probe, so that is a failed run too.
+        # The stress profile owns one semantic probe.  The local_1p1d profile
+        # is deliberately performance-only so every request can reuse the
+        # exact local benchmark payload; it must not require a probe that the
+        # aligned workload intentionally does not dispatch.
+        correctness_ok = (
+            summary["real_correct"]
+            if config.workload_profile == "stress" else True
+        )
         exit_code = 0 if (
-            summary["failure_count"] == 0
+            native["passed"]
+            and not native["interrupted"]
+            and not native["errors"]
+            and summary["failure_count"] == 0
             and summary["completed_count"] == config.request_count
-            and summary["real_correct"]
+            and correctness_ok
         ) else 1
     except Exception as exc:  # noqa: BLE001 - always persist the diagnostic
         artifact["fatal_error"] = f"{type(exc).__name__}: {exc}"

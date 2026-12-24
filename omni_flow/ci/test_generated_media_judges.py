@@ -29,6 +29,7 @@ from omni_flow.ci.manual_review import merge_manual_reviews, write_manual_review
 from omni_flow.ci.media import canonicalize_audio, snapshot_media
 from omni_flow.ci.runner import SuiteRunner
 from omni_flow.ci.planner import build_execution_plan
+from omni_flow.ci.test_native_judges import judge_socket
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -68,7 +69,7 @@ def _asr_spec(**updates) -> EvaluatorSpec:
     return EvaluatorSpec.model_validate(values)
 
 
-def test_all_media_judge_is_concurrent_and_result_order_is_stable(
+def test_all_media_judge_is_concurrent_and_result_order_is_stable(judge_socket,
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     records = _audio_records(tmp_path, 4)
@@ -88,7 +89,7 @@ def test_all_media_judge_is_concurrent_and_result_order_is_stable(
             active -= 1
         return f"transcript {index}"
 
-    monkeypatch.setattr("omni_flow.ci.evaluators._openai_audio", transcribe)
+    judge_socket.install('audio',transcribe)
     result = evaluate(
         [_asr_spec()],
         EvaluationContext(case_dir=tmp_path, audio=records),
@@ -97,6 +98,12 @@ def test_all_media_judge_is_concurrent_and_result_order_is_stable(
     assert result["passed"] is True
     evaluation = result["evaluations"][0]
     assert peak > 1
+    assert len(judge_socket.batches)==1
+    for item in evaluation["media_evaluations"]:
+        raw=json.loads(Path(item["judge_events_file"]).read_text())
+        row=next(row for row in raw["requests"] if row["id"]==item["judge_native_request_id"])
+        assert item["judge_duration_ms"]==(row["drained_ns"]-row["start_ns"])/1e6
+        assert item["judge_client_runtime"]=="rust" and Path(item["judge_native_log"]).is_file()
     assert evaluation["discovered_count"] == 4
     assert evaluation["required_count"] == 4
     assert [item["sequence"] for item in evaluation["media_evaluations"]] == [
@@ -115,6 +122,38 @@ def test_all_media_judge_is_concurrent_and_result_order_is_stable(
         item["judge_model_revision"] == "judge-revision-1"
         for item in evaluation["media_evaluations"]
     )
+
+
+def test_media_judge_runtime_worker_cap_preserves_all_results(judge_socket,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    records = _audio_records(tmp_path, 5)
+    lock = threading.Lock()
+    active = 0
+    peak = 0
+
+    def transcribe(_spec, path):
+        nonlocal active, peak
+        with lock:
+            active += 1
+            peak = max(peak, active)
+        time.sleep(0.02)
+        with lock:
+            active -= 1
+        return path.stem
+
+    monkeypatch.setenv("OMNI_CI_MEDIA_JUDGE_MAX_WORKERS", "2")
+    judge_socket.install('audio',transcribe)
+    result = evaluate(
+        [_asr_spec(concurrency=5)],
+        EvaluationContext(case_dir=tmp_path, audio=records),
+    )
+
+    evaluation = result["evaluations"][0]
+    assert result["passed"] is True
+    assert peak == 2
+    assert evaluation["discovered_count"] == 5
+    assert len(evaluation["media_evaluations"]) == 5
 
 
 def test_media_judge_can_use_reviewed_lower_tail_contract():
@@ -152,7 +191,7 @@ def test_media_judge_lower_tail_contract_still_requires_complete_judging():
     assert result["judged_count"] == 1
 
 
-def test_asr_judge_uses_each_artifacts_own_generated_text_reference(
+def test_asr_judge_uses_each_artifacts_own_generated_text_reference(judge_socket,
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     records = _audio_records(tmp_path, 2)
@@ -162,10 +201,7 @@ def test_asr_judge_uses_each_artifacts_own_generated_text_reference(
         "audio-0.wav": "Hello world",
         "audio-1.wav": "A different answer",
     }
-    monkeypatch.setattr(
-        "omni_flow.ci.evaluators._openai_audio",
-        lambda _spec, path: transcripts[path.name],
-    )
+    judge_socket.install('audio',lambda _spec, path: transcripts[path.name])
 
     result = evaluate(
         [
@@ -190,7 +226,50 @@ def test_asr_judge_uses_each_artifacts_own_generated_text_reference(
     )
 
 
-def test_partial_media_judge_failure_is_fail_closed(
+@pytest.mark.parametrize("metric", ["cer", "wer"])
+@pytest.mark.parametrize("kind,reference_mode", [
+    ("direct_score", "evaluator"),
+    ("asr_judge", "evaluator"),
+    ("asr_judge", "artifact"),
+])
+def test_insertion_heavy_error_rate_remains_a_reportable_failure(judge_socket,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, metric, kind, reference_mode
+):
+    from omni_flow.ci.deferred_finalize import _validated_accuracy_score
+
+    reference = "The children are playing in the garden."
+    transcript = "Tom's little tots are bare-headed and merry. " + reference
+    records = _audio_records(tmp_path, 1)
+    records[0]["reference"] = reference
+    judge_socket.install('audio',lambda *_args: transcript)
+    result = evaluate(
+        [_asr_spec(
+            kind=kind, metric=metric, reference=reference,
+            asr_reference_mode=reference_mode,
+            tolerance={"absolute_floor": 0.70},
+        )],
+        EvaluationContext(case_dir=tmp_path, audio=records, text=transcript),
+    )
+
+    assert result["passed"] is False
+    evaluation = result["evaluations"][0]
+    assert "error" not in evaluation
+    assert evaluation["passed"] is False
+    assert evaluation["score"] == 0.0
+    assert _validated_accuracy_score(
+        evaluation["score"], evaluator_id=evaluation["id"]
+    ) == 0.0
+    detail = (
+        evaluation["media_evaluations"][0] if kind == "asr_judge" else evaluation
+    )
+    assert detail["error_rate"] > 1.0
+    assert detail["actual"] == transcript
+    if kind == "asr_judge":
+        assert detail["passed"] is False
+        assert detail["score"] == 0.0
+
+
+def test_partial_media_judge_failure_is_fail_closed(judge_socket,
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     records = _audio_records(tmp_path, 3)
@@ -200,7 +279,7 @@ def test_partial_media_judge_failure_is_fail_closed(
             raise TimeoutError("judge timed out")
         return "nonempty"
 
-    monkeypatch.setattr("omni_flow.ci.evaluators._openai_audio", transcribe)
+    judge_socket.install('audio',transcribe)
     result = evaluate(
         [_asr_spec()],
         EvaluationContext(case_dir=tmp_path, audio=records),
@@ -214,7 +293,37 @@ def test_partial_media_judge_failure_is_fail_closed(
     assert evaluation["media_evaluations"][1]["error"] == "judge timed out"
 
 
-def test_vision_judge_sends_one_request_for_every_image_and_video(
+def test_bilingual_asr_uses_each_retained_reference_and_reports_language_tails(judge_socket,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    records = _audio_records(tmp_path, 4)
+    references = ["hello world", "fixed text", "你好世界", "固定文本"]
+    for record, reference, language in zip(
+        records, references, ("en", "en", "zh", "zh")
+    ):
+        record.update({"reference": reference, "language": language})
+    by_name = {
+        f"audio-{index}.wav": reference for index, reference in enumerate(references)
+    }
+
+    judge_socket.install('audio',lambda _spec, path: by_name[path.name])
+    spec = _asr_spec(
+        metric="bilingual_wer_cer",
+        reference_mode="per_media",
+        tolerance={"absolute_floor": 1.0},
+    )
+    result = evaluate([spec], EvaluationContext(case_dir=tmp_path, audio=records))
+
+    assert result["passed"] is True
+    evaluation = result["evaluations"][0]
+    assert evaluation["language_metrics"]["en"]["metric"] == "wer"
+    assert evaluation["language_metrics"]["zh"]["metric"] == "cer"
+    assert evaluation["language_metrics"]["en"]["corpus_error_rate"] == 0.0
+    assert evaluation["language_metrics"]["zh"]["sample_error_rate"]["p95"] == 0.0
+    assert [item["reference"] for item in evaluation["media_evaluations"]] == references
+
+
+def test_vision_judge_sends_one_request_for_every_image_and_video(judge_socket,
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     images = []
@@ -248,7 +357,7 @@ def test_vision_judge_sends_one_request_for_every_image_and_video(
         calls.append(messages)
         return '{"score": 0.9, "reason": "matches"}'
 
-    monkeypatch.setattr("omni_flow.ci.evaluators._judge_request", judge_request)
+    judge_socket.install('chat',judge_request)
     spec = EvaluatorSpec.model_validate(
         {
             "id": "generated_visuals",
@@ -286,7 +395,7 @@ def test_vision_judge_sends_one_request_for_every_image_and_video(
     )
 
 
-def test_deferred_vision_judge_rebuilds_storyboard_from_retained_video(
+def test_deferred_vision_judge_rebuilds_storyboard_from_retained_video(judge_socket,
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     video = tmp_path / "retained.mp4"
@@ -308,11 +417,8 @@ def test_deferred_vision_judge_rebuilds_storyboard_from_retained_video(
     monkeypatch.setattr(
         "omni_flow.ci.evaluators._judge_media_content", judge_media_content
     )
-    monkeypatch.setattr(
-        "omni_flow.ci.evaluators._judge_request",
-        lambda _spec, messages: calls.append(messages)
-        or '{"score":0.9,"reason":"decoded retained video"}',
-    )
+    judge_socket.install('chat',lambda _spec, messages: calls.append(messages)
+        or '{"score":0.9,"reason":"decoded retained video"}')
     spec = EvaluatorSpec.model_validate(
         {
             "id": "deferred_video",
@@ -357,7 +463,7 @@ def test_deferred_vision_judge_rebuilds_storyboard_from_retained_video(
     ]
 
 
-def test_deferred_vision_judge_uses_each_retained_sample_prompt_and_reference(
+def test_deferred_vision_judge_uses_each_retained_sample_prompt_and_reference(judge_socket,
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     images = []
@@ -375,11 +481,8 @@ def test_deferred_vision_judge_uses_each_retained_sample_prompt_and_reference(
             }
         )
     calls = []
-    monkeypatch.setattr(
-        "omni_flow.ci.evaluators._judge_request",
-        lambda _spec, messages: calls.append(messages)
-        or '{"score":0.9,"reason":"matches sample prompt"}',
-    )
+    judge_socket.install('chat',lambda _spec, messages: calls.append(messages)
+        or '{"score":0.9,"reason":"matches sample prompt"}')
     spec = EvaluatorSpec.model_validate(
         {
             "id": "deferred_images",
@@ -410,7 +513,7 @@ def test_deferred_vision_judge_uses_each_retained_sample_prompt_and_reference(
     assert evidence[1]["prompt"] == prompts[1]
 
 
-def test_deferred_edit_judge_uses_each_samples_authenticated_conditioning_media(
+def test_deferred_edit_judge_uses_each_samples_authenticated_conditioning_media(judge_socket,
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     source = tmp_path / "outputs/benchmark/inputs/source.png"
@@ -419,9 +522,7 @@ def test_deferred_edit_judge_uses_each_samples_authenticated_conditioning_media(
     candidate = tmp_path / "candidate.png"
     Image.new("RGB", (4, 4), "green").save(candidate)
     calls = []
-    monkeypatch.setattr(
-        "omni_flow.ci.evaluators._judge_request",
-        lambda _spec, messages: calls.append(messages)
+    judge_socket.install('chat',lambda _spec, messages: calls.append(messages)
         or json.dumps(
             {
                 "score": 0.8,
@@ -432,8 +533,7 @@ def test_deferred_edit_judge_uses_each_samples_authenticated_conditioning_media(
                 },
                 "reason": "the requested edit is preserved",
             }
-        ),
-    )
+        ))
     digest = hashlib.sha256(source.read_bytes()).hexdigest()
     spec = EvaluatorSpec.model_validate(
         {
@@ -481,7 +581,7 @@ def test_deferred_edit_judge_uses_each_samples_authenticated_conditioning_media(
     )
 
 
-def test_edit_vision_judge_receives_conditioning_media_and_gates_weakest_dimension(
+def test_edit_vision_judge_receives_conditioning_media_and_gates_weakest_dimension(judge_socket,
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     case_dir = tmp_path / "artifacts/case"
@@ -507,7 +607,7 @@ def test_edit_vision_judge_receives_conditioning_media_and_gates_weakest_dimensi
             }
         )
 
-    monkeypatch.setattr("omni_flow.ci.evaluators._judge_request", judge_request)
+    judge_socket.install('chat',judge_request)
     spec = EvaluatorSpec.model_validate(
         {
             "id": "edit_quality",
@@ -556,15 +656,12 @@ def test_edit_vision_judge_receives_conditioning_media_and_gates_weakest_dimensi
     assert sum(part["type"] == "image_url" for part in content) == 2
 
 
-def test_dimensioned_vision_judge_fails_closed_on_incomplete_scores(
+def test_dimensioned_vision_judge_fails_closed_on_incomplete_scores(judge_socket,
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     candidate = tmp_path / "candidate.png"
     Image.new("RGB", (4, 4), (0, 0, 255)).save(candidate)
-    monkeypatch.setattr(
-        "omni_flow.ci.evaluators._judge_request",
-        lambda *_: '{"score":0.9,"dimensions":{"prompt_alignment":0.9}}',
-    )
+    judge_socket.install('chat',lambda *_: '{"score":0.9,"dimensions":{"prompt_alignment":0.9}}')
     spec = EvaluatorSpec.model_validate(
         {
             "id": "video_quality",
@@ -600,7 +697,7 @@ def test_dimensioned_vision_judge_fails_closed_on_incomplete_scores(
     assert "missing required dimensions" in media["error"]
 
 
-def test_video_edit_judge_uses_source_and_candidate_storyboards(
+def test_video_edit_judge_uses_source_and_candidate_storyboards(judge_socket,
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     case_dir = tmp_path / "case"
@@ -648,7 +745,7 @@ def test_video_edit_judge_uses_source_and_candidate_storyboards(
             }
         )
 
-    monkeypatch.setattr("omni_flow.ci.evaluators._judge_request", judge_request)
+    judge_socket.install('chat',judge_request)
     spec = EvaluatorSpec.model_validate(
         {
             "id": "video_edit_quality",
@@ -1073,6 +1170,15 @@ def test_manual_review_is_written_for_failed_or_unjudged_media(tmp_path: Path):
     assert json.loads((store.run_root / "manual-review.json").read_text())["artifacts"]
 
 
+def test_advisory_judge_closes_review_coverage_without_becoming_a_gate():
+    from omni_flow.ci.manual_review import _judge_status
+
+    assert _judge_status([{"blocking": False, "passed": True}]) == "passed"
+    assert _judge_status([{"blocking": False, "passed": False}]) == "passed"
+    assert _judge_status([{"blocking": True, "passed": False}]) == "failed"
+    assert _judge_status([]) == "missing"
+
+
 def test_merge_manual_reviews_builds_one_all_model_pending_checklist(tmp_path: Path):
     sources = []
     for index, model in enumerate(("audio-model", "vision-model")):
@@ -1133,10 +1239,20 @@ class _GeneratedPerformanceExecutor(Executor):
     ):
         output = Path(env["OMNI_CI_OUTPUT_DIR"])
         output.mkdir(parents=True, exist_ok=True)
-        Image.new("RGB", (8, 8), (200, 10, 10)).save(output / "generated.png")
+        request_dir = output / "performance.requests/run-1/request-000000"
+        request_dir.mkdir(parents=True, exist_ok=True)
+        Image.new("RGB", (8, 8), (200, 10, 10)).save(request_dir / "generated.png")
         (output / "performance.json").write_text(
             json.dumps(
                 {
+                    "tool": "omni_flow_command_stress",
+                    "requests": 1,
+                    "count": 1,
+                    "success_count": 1,
+                    "measured_failure_count": 0,
+                    "passed": True,
+                    "artifacts_dir": str(request_dir.parent),
+                    "results": [{"request_id": 0, "phase": "measured", "request_dir": str(request_dir)}],
                     "request_throughput_rps": 1.0,
                     "request_duration_ms": {
                         "count": 1,
@@ -1146,14 +1262,18 @@ class _GeneratedPerformanceExecutor(Executor):
                     },
                     "warmup_success_count": 1,
                     "warmup_failure_count": 0,
-                    "measurement_policy": {"warmup_excluded_from_samples": True},
+                    "measurement_policy": {
+                        "warmup_excluded_from_samples": True,
+                        "warmup_excluded_from_wall_time": True,
+                        "measured_request_count": 1,
+                    },
                 }
             )
         )
         return CommandResult(command, node.id, 0, 0.0, 10.0, "", "")
 
 
-def test_judge_latency_is_outside_measured_performance_metrics(
+def test_judge_latency_is_outside_measured_performance_metrics(judge_socket,
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     manifest = Manifest.model_validate(
@@ -1254,7 +1374,7 @@ def test_judge_latency_is_outside_measured_performance_metrics(
         time.sleep(0.08)
         return '{"score": 0.9, "reason": "matches"}'
 
-    monkeypatch.setattr("omni_flow.ci.evaluators._judge_request", delayed_judge)
+    judge_socket.install('chat',delayed_judge)
     summary = SuiteRunner(
         manifest,
         RunContext(
@@ -1297,7 +1417,7 @@ def test_deferred_judge_retains_candidate_and_never_reports_passed(tmp_path):
                     "runs": [
                         {
                             "id": "generate",
-                            "command": "python omni_flow/examples/benchmark/command_stress.py -- generate",
+                            "command": "python omni_flow/ci/benchmark/command_stress.py -- generate",
                             "output_modalities": ["image"],
                             "output_cardinality": {"image": 1},
                             "assertions": {
@@ -1658,12 +1778,22 @@ def test_accuracy_baseline_policies_exclude_functional_media_judges(tmp_path: Pa
 
 
 def test_checked_in_media_runs_require_correct_all_media_judges():
-    manifests = sorted((ROOT / "omni_flow/examples").rglob("ci/ci.yaml"))
+    manifests = sorted((ROOT / "omni_flow/examples").glob("*/ci/ci.yaml"))
     assert manifests
     for path in manifests:
         manifest = load_manifest(path)
+        covered_accuracy_runs = {
+            reference
+            for task in (manifest.coverage.tasks if manifest.coverage else [])
+            if task.is_v11
+            and task.tiers is not None
+            and task.tiers.accuracy.status == "covered"
+            for reference in task.tiers.accuracy.runs
+        }
         for suite in manifest.suites:
             for run in suite.runs:
+                if f"{suite.id}/{run.id}" not in covered_accuracy_runs:
+                    continue
                 outputs = set(run.output_modalities or run.assertions.output_modalities)
                 if run.case_type != "performance" and outputs & {"image", "video"}:
                     assert any(

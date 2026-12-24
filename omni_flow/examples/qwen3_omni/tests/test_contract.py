@@ -2,6 +2,7 @@ import contextlib
 import asyncio
 import io
 import json
+from unittest.mock import AsyncMock
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -13,13 +14,14 @@ from omni_flow.compute_flow.llm.tts.test_support import (
     complete_tts_request_cache_config,
 )
 from omni_flow.compute_flow.llm.tts.backend import TtsSglangBackend
-from omni_flow.compute_flow.llm.sglang_backend import SglangBackend
+from omni_flow.compute_flow.llm.llm_backend import LlmBackend
 from omni_flow.compute_flow.encoder.output import declared_output_device
 from omni_flow.compute_flow.encoder.vision_encoder.base import VisionEncoderBatch
-from omni_flow.control_flow.graph.compiler import compile_graph
-from omni_flow.control_flow.graph.graph_parser import GraphParser
-from omni_flow.control_flow.roles.role import RequestMeta
-from omni_flow.examples.qwen3_omni.role_impl.bridge import (
+from omni_flow.control_flow.sdk.graph import compile_graph
+from omni_flow.control_flow.sdk.graph import GraphParser
+from omni_flow.control_flow.sdk.role import RequestMeta, RoleImpl
+from omni_flow.control_flow.sdk.role_lifecycle import HookOutcome, InterfaceCancelContext
+from omni_flow.examples.qwen3_omni.role_impl.talker import (
     BRIDGE_FIELDS,
     normalize_bridge_frame,
 )
@@ -30,20 +32,217 @@ from omni_flow.examples.qwen3_omni.role_impl.encoders import (
     Qwen3OmniVisionEncoderHook,
     _PreparedVisual,
 )
-from omni_flow.examples.qwen3_omni.role_impl.request import normalize_chat_request
 from omni_flow.examples.qwen3_omni.role_impl.layout import (
     TALKER_CODEC_TOKEN_IDS_KEY,
     TALKER_INPUT_MODE_KEY,
     TALKER_MROPE_POSITIONS_KEY,
+    TALKER_MROPE_DECODE_BASE_KEY,
     TALKER_THINKER_HIDDEN_KEY,
     TALKER_THINKER_TOKEN_IDS_KEY,
 )
 from omni_flow.examples.qwen3_omni.role_impl.talker import Qwen3OmniTalkerRole
 from omni_flow.examples.qwen3_omni.role_impl.thinker import Qwen3OmniThinkerRole
-from sglang.srt.managers.scheduler_output_processor_mixin import (
+from sglang.srt.integration.auxiliary_outputs import (
     _collect_compact_prefill_hidden_state,
     _use_compact_hidden_state_transport,
 )
+
+
+def _prompt_content():
+    return {"binding": "test-model-v1", "output": "accept-hidden/bf16/mrope-v1", "ids": [1, 2, 3]}
+
+
+@pytest.fixture
+def lightweight_moe_constructor(monkeypatch):
+    from sglang.srt.models import qwen3_moe
+
+    calls = []
+
+    class Backbone(torch.nn.Module):
+        def __init__(self, config, quant_config, prefix):
+            super().__init__()
+            calls.append((type(self), config, quant_config, prefix))
+
+    monkeypatch.setattr(qwen3_moe, "Qwen3MoeModel", Backbone)
+    monkeypatch.setattr(qwen3_moe.Qwen3MoeForCausalLM, "model_cls", Backbone)
+    monkeypatch.setattr(qwen3_moe, "get_parallel", lambda: SimpleNamespace(
+        pp_group=object(), enable_dp_lm_head=False, attn_cp_size=1, moe_dp_size=1))
+    monkeypatch.setattr(qwen3_moe, "ParallelLMHead", lambda *a, **k: torch.nn.Identity())
+    monkeypatch.setattr(qwen3_moe, "LogitsProcessor", lambda config: torch.nn.Identity())
+    return qwen3_moe, Backbone, calls
+
+
+@pytest.mark.parametrize("custom", [False, True])
+def test_moe_constructor_builds_selected_backbone_once(lightweight_moe_constructor, custom):
+    qwen3_moe, Backbone, calls = lightweight_moe_constructor
+
+    class CustomBackbone(Backbone):
+        pass
+
+    config = SimpleNamespace(vocab_size=8, hidden_size=4)
+    quant = object()
+    kwargs = {"language_model_cls": CustomBackbone} if custom else {}
+    model = qwen3_moe.Qwen3MoeForCausalLM(config, quant, "outer", **kwargs)
+    selected = CustomBackbone if custom else Backbone
+    assert calls == [(selected, config, quant, "outer.model")]
+    assert type(model.model) is selected
+    assert model.config is config
+    assert model.quant_config is quant
+
+
+@pytest.mark.parametrize("accept_layer", [None, 7])
+def test_thinker_constructs_only_deepstack_backbone(
+    monkeypatch, lightweight_moe_constructor, accept_layer,
+):
+    from omni_flow.examples.qwen3_omni.role_impl.modeling import thinker as adapter
+    _, Backbone, calls = lightweight_moe_constructor
+
+    class DeepstackBackbone(Backbone):
+        pass
+
+    monkeypatch.setattr(adapter, "Qwen3MoeLLMModel", DeepstackBackbone)
+    text = SimpleNamespace(vocab_size=8, hidden_size=4)
+    thinker = SimpleNamespace(text_config=text, image_token_id=10,
+                              audio_token_id=12,
+                              vision_config=SimpleNamespace(deepstack_visual_indexes=[1, 3]))
+    root = SimpleNamespace(thinker_config=thinker)
+    if accept_layer is not None:
+        root.talker_config = SimpleNamespace(accept_hidden_layer=accept_layer)
+    quant = object()
+    model = adapter.OmniQwen3OmniThinkerForCausalLM(
+        root, quant_config=quant, prefix="outer",
+    )
+    assert calls == [(DeepstackBackbone, text, quant, "outer.model")]
+    assert type(model.model) is DeepstackBackbone
+    assert model.model.layers_to_capture == [24 if accept_layer is None else accept_layer]
+    assert model.config is text
+    assert model.thinker_config is model._omni_model_config is thinker
+    assert model.multimodal_pad_token_ids == (10, 12)
+    assert model.num_deepstack_embeddings == 2
+
+
+@pytest.fixture
+def lightweight_decoder_constructor(monkeypatch):
+    from sglang.srt.models import qwen3_moe
+
+    calls = []
+
+    class Block(torch.nn.Module):
+        def __init__(self, *, layer_id, config, prefix, quant_config=None):
+            super().__init__()
+            calls.append((type(self), layer_id, config, quant_config, prefix))
+
+    class Attention(torch.nn.Module):
+        def __init__(self, **kwargs):
+            super().__init__()
+
+    monkeypatch.setattr(qwen3_moe, "Qwen3MoeSparseMoeBlock", Block)
+    monkeypatch.setattr(qwen3_moe, "Qwen3MoeAttention", Attention)
+    monkeypatch.setattr(qwen3_moe, "get_rope_config", lambda config: (10000, None))
+    monkeypatch.setattr(qwen3_moe, "RMSNorm", lambda *a, **k: torch.nn.Identity())
+    monkeypatch.setattr(qwen3_moe, "declare_attn", lambda: object())
+    monkeypatch.setattr(qwen3_moe, "declare_ffn", lambda **k: SimpleNamespace(sparse=True))
+    monkeypatch.setattr(qwen3_moe, "append_stages", lambda *a: (object(), object()))
+    config = SimpleNamespace(hidden_size=4, num_attention_heads=2, num_key_value_heads=1,
+                              head_dim=2, rms_norm_eps=1e-6, attention_bias=False,
+                              num_hidden_layers=2, vocab_size=8)
+    return qwen3_moe, Block, calls, config
+
+
+@pytest.mark.parametrize("custom", [False, True])
+def test_decoder_constructs_selected_sparse_block_once(lightweight_decoder_constructor, custom):
+    module, Block, calls, config = lightweight_decoder_constructor
+
+    class CustomBlock(Block):
+        pass
+
+    quant = object()
+    kwargs = {"sparse_moe_block_cls": CustomBlock} if custom else {}
+    layer = module.Qwen3MoeDecoderLayer(config, 1, quant_config=quant, prefix="outer.layers.1", **kwargs)
+    selected = CustomBlock if custom else Block
+    assert calls == [(selected, 1, config, quant, "outer.layers.1.mlp")]
+    assert type(layer.mlp) is selected
+
+
+def test_talker_factory_constructs_each_sparse_block_once(
+    monkeypatch, lightweight_moe_constructor, lightweight_decoder_constructor,
+):
+    from omni_flow.examples.qwen3_omni.role_impl.modeling import talker as adapter
+    from transformers.models.qwen3_omni_moe import modeling_qwen3_omni_moe as hf
+    module, Block, calls, config = lightweight_decoder_constructor
+    backbone_calls = []
+
+    class Backbone(torch.nn.Module):
+        def __init__(self, config, quant_config, prefix, decoder_layer_type=None):
+            decoder_layer_type = decoder_layer_type or module.Qwen3MoeDecoderLayer
+            super().__init__()
+            backbone_calls.append((config, quant_config, prefix))
+            assert callable(decoder_layer_type.stage_facts)
+            self.layers = torch.nn.ModuleList([
+                decoder_layer_type(config=config, layer_id=i, quant_config=quant_config,
+                                   prefix=f"{prefix}.layers.{i}")
+                for i in range(config.num_hidden_layers)
+            ])
+
+    class TalkerBlock(Block):
+        pass
+
+    config.rope_scaling = {"interleaved": True}
+    predictor = SimpleNamespace(layer_types=["full_attention"], num_hidden_layers=1,
+                                num_key_value_heads=1, head_dim=2)
+    talker = SimpleNamespace(text_config=config, code_predictor_config=predictor,
+                              num_code_groups=2, codec_eos_token_id=3)
+    root = SimpleNamespace(talker_config=talker)
+    monkeypatch.setattr(module, "Qwen3MoeModel", Backbone)
+    monkeypatch.setattr(adapter, "Qwen3MoeModel", Backbone, raising=False)
+    monkeypatch.setattr(adapter, "_TalkerSparseMoeBlock", TalkerBlock)
+    monkeypatch.setattr(adapter, "_ResizeMLP", lambda config: torch.nn.Identity())
+    monkeypatch.setattr(adapter, "_ThinkerEmbeddingRows", lambda path: object())
+    monkeypatch.setattr(adapter.AutoConfig, "from_pretrained", lambda *a, **k: root)
+    monkeypatch.setattr(adapter, "get_model",
+                        lambda: SimpleNamespace(model_path="unused", max_running_requests=2))
+    monkeypatch.setattr(hf, "Qwen3OmniMoeTalkerCodePredictorModelForConditionalGeneration",
+                        lambda config: torch.nn.Identity())
+    quant = object()
+    model = adapter.OmniQwen3OmniTalkerForCausalLM(config, quant_config=quant, prefix="outer")
+    assert backbone_calls == [(config, quant, "outer.model")]
+    assert calls == [(TalkerBlock, i, config, quant, f"outer.model.layers.{i}.mlp")
+                     for i in range(2)]
+    assert all(type(layer.mlp) is TalkerBlock for layer in model.model.layers)
+    assert all(type(layer.self_attn) is adapter._ContiguousMropeAttention
+               for layer in model.model.layers)
+    assert config.rope_scaling["mrope_interleaved"] is True
+    assert model.talker_config is talker
+
+
+def test_talker_sparse_block_preserves_quantization_for_both_experts(monkeypatch):
+    from omni_flow.examples.qwen3_omni.role_impl.modeling import talker as adapter
+    calls = []
+
+    def routed_init(self, **kwargs):
+        torch.nn.Module.__init__(self)
+        calls.append(("routed", kwargs))
+
+    def shared_init(**kwargs):
+        calls.append(("shared", kwargs))
+        return torch.nn.Identity()
+
+    monkeypatch.setattr(adapter.Qwen3MoeSparseMoeBlock, "__init__", routed_init)
+    monkeypatch.setattr(adapter, "Qwen3MoeMLP", shared_init)
+    config = SimpleNamespace(hidden_size=4, shared_expert_intermediate_size=8,
+                              hidden_act="silu")
+    quant = object()
+    block = adapter._TalkerSparseMoeBlock(
+        layer_id=1, config=config, prefix="outer.layers.1.mlp", quant_config=quant,
+    )
+    assert calls == [
+        ("routed", dict(layer_id=1, config=config, quant_config=quant,
+                        prefix="outer.layers.1.mlp")),
+        ("shared", dict(hidden_size=4, intermediate_size=8, hidden_act="silu",
+                        quant_config=quant, reduce_results=False,
+                        prefix="outer.layers.1.mlp.shared_expert")),
+    ]
+    assert block.shared_expert_gate.weight.shape == (1, 4)
 
 
 def _frame(**updates):
@@ -51,13 +250,16 @@ def _frame(**updates):
         "talker_prompt_ids": torch.tensor([1, 2, 3]),
         "talker_prompt_hidden_states": torch.zeros(3, 4),
         "talker_prompt_mrope_positions": torch.arange(9).reshape(3, 3),
+        "talker_prompt_content": json.dumps(_prompt_content()),
+        "talker_prompt_start_len": 0,
+        "talker_history": "{}",
         "talker_input_ids": torch.tensor([4, 5]),
         "bridge_sequence_no": 0,
         "bridge_is_final": False,
         "bridge_generation_id": "generation-1",
         "talker_max_new_tokens": 64,
         "talker_sampling_params": '{"temperature": 0.9}',
-        "talker_input_extra_infos": '{"voice": "Ethan"}',
+        "talker_input_extra_infos": json.dumps({"voice": "Ethan"}),
     }
     value.update(updates)
     if int(value["bridge_sequence_no"]) > 0:
@@ -65,6 +267,7 @@ def _frame(**updates):
             "talker_prompt_ids",
             "talker_prompt_hidden_states",
             "talker_prompt_mrope_positions",
+            "talker_prompt_content", "talker_prompt_start_len", "talker_history",
         ):
             if name not in updates:
                 value[name] = None
@@ -103,59 +306,16 @@ def test_bridge_rejects_repeated_prompt_on_delta():
         )
 
 
-def test_openai_request_normalization_controls_output_branches():
-    request = normalize_chat_request(
-        {
-            "messages": [{"role": "user", "content": "hello"}],
-            "modalities": ["text"],
-            "max_tokens": 17,
-            "temperature": 0.2,
-        }
-    )
-    assert request["sampling_params"]["max_new_tokens"] == 17
-    assert request["input_extra_infos"]["text_enabled"] is True
-    assert request["input_extra_infos"]["audio_enabled"] is False
 
 
-def test_openai_voice_is_forwarded_to_sglang_speaker_resolver():
-    request = normalize_chat_request(
-        {
-            "messages": [{"role": "user", "content": "hello"}],
-            "voice": "Ethan",
-        }
-    )
-    assert request["input_extra_infos"]["voice"] == "Ethan"
-    assert request["input_extra_infos"]["speaker"] == "Ethan"
 
 
-def test_audio_thinker_uses_compact_hidden_state_ipc_transport():
-    role = object.__new__(Qwen3OmniThinkerRole)
-    prepared = role._prepare_generate_input_params(
-        input_params={
-            "input_extra_infos": json.dumps(
-                {"audio_enabled": True, "text_enabled": True}
-            )
-        }
-    )
-    extra = json.loads(prepared["input_extra_infos"])
-    assert extra["_omni_compact_hidden_state_transport"] is True
-    assert _use_compact_hidden_state_transport(
-        SimpleNamespace(input_extra_infos=extra)
-    )
 
 
-def test_text_only_thinker_retains_native_hidden_state_transport():
-    role = object.__new__(Qwen3OmniThinkerRole)
-    prepared = role._prepare_generate_input_params(
-        input_params={
-            "input_extra_infos": json.dumps({"audio_enabled": False})
-        }
-    )
-    extra = json.loads(prepared["input_extra_infos"])
-    assert "_omni_compact_hidden_state_transport" not in extra
-    assert not _use_compact_hidden_state_transport(
-        SimpleNamespace(input_extra_infos=extra)
-    )
+def _resolved_hidden(req):
+    from omni_flow.compute_flow.llm.engine_outputs import resolve_outputs
+    return resolve_outputs(req.hidden_states,
+        req.input_extra_infos["omni_flow"]["native_auxiliary_outputs"]["output_tensors"], "hidden_states")
 
 
 def _hidden_req(*, extend_input_len, compact, return_hidden_states=True):
@@ -165,102 +325,33 @@ def _hidden_req(*, extend_input_len, compact, return_hidden_states=True):
         return_hidden_states=return_hidden_states,
         input_extra_infos={
             "_omni_compact_hidden_state_transport": compact,
+            "omni_flow": {"native_auxiliary_outputs": {
+                "rank": 0, "frontiers": {},
+                "output_tensors": {"hidden_states": torch.empty(17000, 1)}}},
         },
     )
 
 
-def test_compact_prefill_hidden_states_accumulate_across_chunk_boundary():
-    # Overlap scheduling mutates the shared Req to the next 271-token chunk
-    # before the previous 16384-token result is processed.  The immutable
-    # per-result snapshot must win over this live value.
-    prompt = _hidden_req(extend_input_len=271, compact=True)
-    terminal = _hidden_req(extend_input_len=3, compact=True)
-    after = _hidden_req(extend_input_len=2, compact=True)
-    first_prompt_chunk = torch.arange(16384, dtype=torch.float32).unsqueeze(1)
-    first_batch = torch.cat(
-        [
-            torch.full((3, 1), -1),
-            first_prompt_chunk,
-            torch.full((2, 1), -2),
-        ]
-    )
-
-    offset = 0
-    for req, extend_input_len, should_collect in zip(
-        (terminal, prompt, after),
-        (3, 16384, 2),
-        (False, True, True),
-    ):
-        offset = _collect_compact_prefill_hidden_state(
-            req,
-            first_batch,
-            offset,
-            extend_input_len,
-            should_collect=should_collect,
-        )
-
-    assert offset == first_batch.shape[0]
-    assert terminal.hidden_states == []
-    torch.testing.assert_close(prompt.hidden_states[0], first_prompt_chunk)
-    torch.testing.assert_close(after.hidden_states[0], first_batch[-2:])
-    with pytest.raises(RuntimeError, match="immutable.*snapshot"):
-        _collect_compact_prefill_hidden_state(prompt, first_batch, 0, None)
-
-    prompt.extend_input_len = 271
-    second_before = _hidden_req(
-        extend_input_len=5,
-        compact=False,
-        return_hidden_states=False,
-    )
-    final_prompt_chunk = torch.arange(
-        16384, 16655, dtype=torch.float32
-    ).unsqueeze(1)
-    second_batch = torch.cat([torch.full((5, 1), -3), final_prompt_chunk])
-
-    offset = 0
-    for req, extend_input_len in zip((second_before, prompt), (5, 271)):
-        offset = _collect_compact_prefill_hidden_state(
-            req, second_batch, offset, extend_input_len
-        )
-
-    assert offset == second_batch.shape[0]
-    complete_prompt = torch.cat(prompt.hidden_states)
-    assert complete_prompt.shape == (16655, 1)
-    torch.testing.assert_close(
-        complete_prompt[:, 0], torch.arange(16655, dtype=torch.float32)
-    )
-
-    class PromptMemory:
-        @staticmethod
-        def create_output(name, req_id, session_id, shape, dtype, device):
-            del name, req_id, session_id
-            return torch.empty(shape, dtype=dtype, device=device)
-
-    role = object.__new__(Qwen3OmniThinkerRole)
-    role.memory_manager = PromptMemory()
-    role._has_bridge_history = False
-    role._bridge_prompt_hidden = {}
-    frame = role._augment_generation_frame(
-        {"finish": False},
-        engine_output={"meta_info": {"hidden_states": prompt.hidden_states}},
-        input_params={
-            "joined_input_ids": torch.arange(16655),
-            "input_extra_infos": json.dumps({"audio_enabled": True}),
-        },
-        plan=SimpleNamespace(engine_prefix_len=0),
-        rid="chunked-request",
-        session_id="session",
-    )
-    assert frame["talker_accept_hidden_states"].shape == (16655, 1)
 
 
-def test_entry_stream_audio_declares_the_webui_pcm_contract():
-    entry = Path(__file__).parents[1] / "entry.py"
-    source = entry.read_text(encoding="utf-8")
-    assert '"mime_type": "audio/pcm"' in source
-    assert '"format": "pcm_s16le"' in source
-    assert '"channels": 1' in source
-    assert '"bit_depth": 16' in source
+def test_entry_declares_shared_native_pcm_output(monkeypatch):
+    from omni_flow.examples.qwen3_omni.entry import Qwen3OmniEntry
+    from omni_flow.compute_flow.entry.entry import EntryImpl
+    captured = {}
+    monkeypatch.setattr(EntryImpl, "__init__", lambda self, **kwargs: setattr(self, "memory_manager", SimpleNamespace()))
+    monkeypatch.setattr(Qwen3OmniEntry, "bind_rust_implementation", lambda *args: object())
+    monkeypatch.setattr(Qwen3OmniEntry, "_realtime", object())
+    monkeypatch.setattr(Qwen3OmniEntry, "start_outer_http", lambda self, **kwargs: None)
+    def prepared(self, prepare, **kwargs):
+        captured.update(kwargs)
+        return prepare
+    monkeypatch.setattr(Qwen3OmniEntry, "prepared_chat_http", prepared)
+    Qwen3OmniEntry("unused", {})
+    assert "materialize" not in captured
+    assert captured["chat_options"]["pcm_output"] == {
+        "input": "audio_parts", "output": "audio", "sample_rate_field": "sample_rate",
+        "default_sample_rate": 24000,
+    }
 
 
 def test_entry_does_not_manage_model_session_cache_lifecycle():
@@ -280,239 +371,18 @@ def test_bridge_derives_phase_instead_of_transmitting_it():
     )["bridge_phase"] == "final"
 
 
-def test_talker_generate_accumulates_streamed_thinker_tokens():
-    role = object.__new__(Qwen3OmniTalkerRole)
-    role._accumulators = {}
-    role.root_config = SimpleNamespace(im_end_token_id=99)
-    first = role._accumulate(
-        normalize_bridge_frame(_frame(talker_input_ids=torch.tensor([4])))
-    )
-    final = role._accumulate(
-        normalize_bridge_frame(
-            _frame(
-                talker_input_ids=torch.tensor([5]),
-                bridge_sequence_no=1,
-                bridge_is_final=True,
-            )
-        )
-    )
-    assert first is final
-    assert torch.cat(final.token_parts).tolist() == [4, 5]
 
 
-def test_talker_retains_only_the_fixed_prefix_after_segment_generation_starts():
-    role = object.__new__(Qwen3OmniTalkerRole)
-    role._accumulators = {}
-    role.root_config = SimpleNamespace(im_end_token_id=99)
-    state = role._accumulate(
-        normalize_bridge_frame(_frame(talker_input_ids=torch.tensor([4])))
-    )
-    state.started = True
-
-    role._accumulate(
-        normalize_bridge_frame(
-            _frame(
-                talker_input_ids=torch.tensor([5, 6]),
-                bridge_sequence_no=1,
-            )
-        )
-    )
-
-    assert len(state.token_parts) == 1
-    assert state.token_parts[0].tolist() == [4]
-    assert state.text_token_count == 3
 
 
-def test_thinker_emits_init_and_final_delta_before_text_eos(monkeypatch):
-    async def base_generate(self, meta, input_params):
-        del self, meta, input_params
-        yield {
-            "output_text": "hello",
-            "output_tokens": torch.tensor([10, 11]),
-            "step": 2,
-            "finish": False,
-            "talker_accept_hidden_states": torch.zeros(3, 4),
-        }
-        yield {
-            "output_text": "!",
-            "output_tokens": torch.tensor([12]),
-            "step": 3,
-            "finish": True,
-            "talker_accept_hidden_states": torch.zeros(3, 4),
-        }
-
-    monkeypatch.setattr(SglangBackend, "generate", base_generate)
-
-    class Memory:
-        get_real_tensor = staticmethod(lambda value: value)
-        wrap_output_for_return = staticmethod(lambda value: value)
-
-    role = object.__new__(Qwen3OmniThinkerRole)
-    role.memory_manager = Memory()
-    role._talker_bridge_streaming_enabled = True
-    role._talker_bridge_chunk_tokens = 2
-    role._bridge_prompt_hidden = {}
-    meta = RequestMeta(session_id="session", gc_id="request")
-    inputs = {
-        "joined_input_ids": torch.tensor([1, 2, 3]),
-        "qwen3_omni_mrope_positions": torch.arange(9).reshape(3, 3),
-        "input_extra_infos": json.dumps(
-            {"audio_enabled": True, "generation_id": "generation-1"}
-        ),
-    }
-
-    async def collect():
-        return [frame async for frame in role.generate(meta, inputs)]
-
-    outputs = asyncio.run(collect())
-    assert outputs[0]["bridge_sequence_no"] == 0
-    assert outputs[0]["bridge_is_final"] is False
-    assert outputs[0]["talker_input_ids"].tolist() == [10, 11]
-    assert outputs[0]["talker_prompt_ids"].tolist() == [1, 2, 3]
-    assert outputs[1]["bridge_sequence_no"] == 1
-    assert outputs[1]["bridge_is_final"] is True
-    assert "bridge_completion_generation_id" not in outputs[1]
-    assert outputs[1]["talker_input_ids"].tolist() == [12]
-    assert outputs[1]["talker_prompt_ids"] is None
-    assert outputs[1]["talker_prompt_hidden_states"] is None
 
 
-def test_thinker_splits_oversized_backend_delta_into_fixed_bridge_chunks(
-    monkeypatch,
-):
-    async def base_generate(self, meta, input_params):
-        del self, meta, input_params
-        yield {
-            "output_text": "hello",
-            "output_tokens": torch.tensor([10, 11, 12, 13, 14]),
-            "step": 5,
-            "finish": True,
-            "talker_accept_hidden_states": torch.zeros(6, 4),
-        }
+# Natural completion now exercises native generate + scheduler protocol + MM in
+# test_native_sequence_generate.HistorySequenceTest.test_native_generate_thinker_business_terminal,
+# including hidden output arriving after the sampled-token frame.
 
-    monkeypatch.setattr(SglangBackend, "generate", base_generate)
-
-    class Memory:
-        get_real_tensor = staticmethod(lambda value: value)
-        wrap_output_for_return = staticmethod(lambda value: value)
-
-    role = object.__new__(Qwen3OmniThinkerRole)
-    role.memory_manager = Memory()
-    role._talker_bridge_streaming_enabled = True
-    role._talker_bridge_chunk_tokens = 2
-    role._bridge_prompt_hidden = {}
-    meta = RequestMeta(session_id="session", gc_id="request")
-    inputs = {
-        "joined_input_ids": torch.tensor([1, 2, 3]),
-        "qwen3_omni_mrope_positions": torch.arange(9).reshape(3, 3),
-        "input_extra_infos": json.dumps(
-            {"audio_enabled": True, "generation_id": "generation-1"}
-        ),
-    }
-
-    async def collect():
-        return [frame async for frame in role.generate(meta, inputs)]
-
-    outputs = asyncio.run(collect())
-    assert [frame["talker_input_ids"].tolist() for frame in outputs] == [
-        [10, 11],
-        [12, 13],
-        [14],
-    ]
-    assert [frame["bridge_sequence_no"] for frame in outputs] == [0, 1, 2]
-    assert [frame["bridge_is_final"] for frame in outputs] == [False, False, True]
-    assert outputs[0]["output_text"] == "hello"
-    assert "output_text" not in outputs[1]
-    assert outputs[0]["talker_prompt_ids"].tolist() == [1, 2, 3]
-    assert outputs[1]["talker_prompt_ids"] is None
-
-
-def test_talker_bridge_cpu_tensor_owns_compact_storage():
-    backing = torch.arange(4096, dtype=torch.float32)
-    narrow = backing[:8]
-
-    compact = Qwen3OmniTalkerRole._cpu_tensor(narrow)
-
-    torch.testing.assert_close(compact, narrow)
-    assert compact.is_contiguous()
-    assert compact.data_ptr() != narrow.data_ptr()
-    assert compact.untyped_storage().nbytes() == compact.nbytes
-    assert narrow.untyped_storage().nbytes() > narrow.nbytes
-
-
-def test_talker_interrupt_discards_segment_state_before_engine_abort(monkeypatch):
-    role = object.__new__(Qwen3OmniTalkerRole)
-    role._generation_by_request = {"request-1": "generation-1"}
-    role._accumulators = {"generation-1": object()}
-    calls = []
-    monkeypatch.setattr(
-        SglangBackend,
-        "cancel_generate",
-        lambda self, session_id, rid: calls.append(
-            ("abort", session_id, rid)
-        ),
-    )
-
-    Qwen3OmniTalkerRole.cancel_generate(role, "session-1", "request-1")
-
-    assert calls == [("abort", "session-1", "request-1")]
-    assert role._generation_by_request == {}
-    assert role._accumulators == {}
-
-
-def test_talker_interrupt_cleans_logical_stream_between_activations(monkeypatch):
-    async def no_active_forward(
-        self, request, interface, *, cancel_id, reason
-    ):
-        del self, request, interface, cancel_id, reason
-        return ()
-
-    monkeypatch.setattr(
-        TtsSglangBackend,
-        "_invoke_active_interface_hook",
-        no_active_forward,
-    )
-    role = object.__new__(Qwen3OmniTalkerRole)
-    role._generation_by_request = {"request-1": "generation-1"}
-    calls = []
-    role.cancel_generate = lambda session_id, gc_id: calls.append(
-        (session_id, gc_id)
-    )
-    request = RequestMeta(
-        session_id="session-1", gc_id="request-1"
-    ).request_key
-
-    result = asyncio.run(
-        role._invoke_active_interface_hook(
-            request,
-            "generate",
-            cancel_id="cancel-1",
-            reason="barge_in",
-        )
-    )
-
-    assert result == ("request-1",)
-    assert calls == [("session-1", "request-1")]
-
-
-def test_talker_codec_chunk_exposes_text_feedback_checkpoint():
-    role = object.__new__(Qwen3OmniTalkerRole)
-    metadata = role.codec_frame_metadata(
-        {"input_extra_infos": '{"trailing_text_ids":[1,2,3,4]}'},
-        SimpleNamespace(),
-        sequence_no=1,
-        is_final=False,
-        frame_count=2,
-        generated_frame_count=3,
-    )
-
-    assert metadata == {
-        "alignment_kind": "qwen_talker_text_feedback_v1",
-        "codec_frame_start": 1,
-        "codec_frame_end": 3,
-        "text_token_end": 3,
-        "text_token_count": 4,
-    }
+# Oversized token-delta assertions now exercise the native service and MM in
+# test_native_sequence_generate.HistorySequenceTest.test_native_qwen_thinker_splits_oversized_backend_delta.
 
 
 def test_graph_declares_model_owned_prefix_namespaces_and_explicit_bridge():
@@ -520,17 +390,10 @@ def test_graph_declares_model_owned_prefix_namespaces_and_explicit_bridge():
     source = graph.read_text(encoding="utf-8")
     for owner in ("thinker", "talker"):
         assert (
-            f'{owner}_history_info = GlobalParameters(equivalent="history_info")'
-            in source
-        )
-        assert (
             f"{owner}_kv_cache = GlobalParameters(\n"
-            '    equivalent="kv_cache", recomputable=True,'
+            '    equivalent="kv_cache",'
         ) in source
-    assert (
-        'thinker_bridge_history = GlobalParameters(equivalent="bridge_history")'
-        in source
-    )
+    assert "bridge_history" not in source
     assert "history_info = GlobalParameters()" not in source
     assert "kv_cache = GlobalParameters()" not in source
     assert "session_id_suffix" not in source
@@ -561,7 +424,9 @@ def test_thinker_llm_uses_only_pure_text_sglang_classes():
     source = model.read_text(encoding="utf-8")
     assert "from sglang.srt.models.qwen3_moe import Qwen3MoeForCausalLM" in source
     assert "from sglang.srt.models.qwen3_vl_moe import Qwen3MoeLLMModel" in source
-    assert "MultimodalEmbeddingOverlayMixin, Qwen3MoeForCausalLM" in source
+    from omni_flow.examples.qwen3_omni.role_impl.modeling.thinker import OmniQwen3OmniThinkerForCausalLM
+    from omni_flow.compute_flow.llm.modeling_base import MultimodalEmbeddingOverlayMixin
+    assert issubclass(OmniQwen3OmniThinkerForCausalLM, MultimodalEmbeddingOverlayMixin)
     assert "Qwen3OmniMoeForConditionalGeneration" not in source
     assert "Qwen3OmniMoeThinkerForConditionalGeneration" not in source
 
@@ -569,8 +434,8 @@ def test_thinker_llm_uses_only_pure_text_sglang_classes():
 def test_thinker_role_directly_reuses_compute_flow_sglang_backend():
     role = Path(__file__).parents[1] / "role_impl" / "thinker.py"
     source = role.read_text(encoding="utf-8")
-    assert "from omni_flow.compute_flow.llm.sglang_backend import SglangBackend" in source
-    assert "class Qwen3OmniThinkerRole(SglangBackend):" in source
+    assert "from omni_flow.compute_flow.llm.llm_backend import LlmBackend" in source
+    assert issubclass(Qwen3OmniThinkerRole, LlmBackend)
     assert "omni_flow.examples.qwen3_vl" not in source
 
 
@@ -585,171 +450,37 @@ def test_thinker_and_talker_are_distinct_autoregressive_models():
         encoding="utf-8"
     )
 
-    assert "class Qwen3OmniThinkerRole(SglangBackend):" in thinker_role
+    assert issubclass(Qwen3OmniThinkerRole, LlmBackend)
     assert "Qwen3MoeForCausalLM" in thinker_model
     assert "class Qwen3OmniTalkerRole(TtsSglangBackend):" in talker_role
-    assert "class OmniQwen3OmniTalkerForCausalLM(Qwen3MoeForCausalLM):" in talker_model
-    assert 'checkpoint_name.startswith("talker.")' in talker_model
+    from omni_flow.examples.qwen3_omni.role_impl.modeling.talker import OmniQwen3OmniTalkerForCausalLM
+    from sglang.srt.models.qwen3_moe import Qwen3MoeForCausalLM
+    assert issubclass(OmniQwen3OmniTalkerForCausalLM, Qwen3MoeForCausalLM)
     assert "DynamicCache" not in talker_role
 
 
 def test_visual_recompute_fields_are_persisted_in_request_cache():
-    role = Path(__file__).parents[1] / "role_impl" / "thinker.py"
-    model = Path(__file__).parents[1] / "role_impl" / "modeling" / "thinker.py"
-    role_source = role.read_text(encoding="utf-8")
-    model_source = model.read_text(encoding="utf-8")
-    assert "add_param(DEEPSTACK_EMBEDS_KEY" in role_source
-    assert '"history_input_embs"' in role_source
-    assert "DEEPSTACK_EMBEDS_KEY, kwargs.get" in model_source
-    assert "merge_request_cache_embeddings(native, forward_batch)" in model_source
-
-
-def test_deepstack_join_fills_visual_ranges_and_leaves_audio_zero():
-    class Memory:
-        @staticmethod
-        def create_output(name, req_id, session_id, shape, dtype, device):
-            del name, req_id, session_id, device
-            return torch.empty(shape, dtype=dtype)
-
-    role = object.__new__(Qwen3OmniThinkerRole)
-    role.memory_manager = Memory()
-    role.model_config = {
-        "thinker_config": {
-            "image_token_id": 10,
-            "video_token_id": 11,
-            "vision_config": {},
-        }
-    }
-    role.all_cache_info = [("input_deepstack_embeds", torch.float32, 6)]
-    role._has_history_info = False
-    deep = torch.arange(12, dtype=torch.float32).reshape(2, 6)
-    result = role._build_join_aux_inputs(
-        input_params={"input_deepstack_embeds": deep},
-        final_ids=[10, 10, 12],
-        final_ranges=[(0, 2), (2, 3)],
-        req_id="rid",
-        session_id="session",
+    from omni_flow.examples.qwen3_omni.role_impl.thinker import Qwen3OmniThinkerRole
+    from omni_flow.examples.qwen3_omni.role_impl.layout import (
+        DEEPSTACK_EMBEDS_KEY, deepstack_layer_keys,
     )
-    dense = result["input_deepstack_embeds"]
-    assert torch.equal(dense[:2], deep)
-    assert torch.equal(dense[2], torch.zeros(6))
-
-
-def test_mixed_image_video_join_keeps_both_deepstacks_in_prompt_order(
-    monkeypatch,
-):
-    from sglang.srt.layers.rotary_embedding import MRotaryEmbedding
-
-    class Memory:
-        get_real_tensor = staticmethod(lambda value: value)
-        wrap_output_for_return = staticmethod(lambda value: value)
-
-        @staticmethod
-        def create_output(name, req_id, session_id, shape, dtype, device):
-            del name, req_id, session_id
-            return torch.empty(shape, dtype=dtype, device=device)
-
-    def fake_rope_index(**kwargs):
-        token_count = int(kwargs["input_ids"].shape[-1])
-        positions = torch.arange(token_count, dtype=torch.long).view(1, 1, -1)
-        return positions.expand(3, 1, -1).contiguous(), torch.zeros(1)
-
-    monkeypatch.setattr(
-        MRotaryEmbedding,
-        "get_rope_index",
-        staticmethod(fake_rope_index),
-    )
-
     role = object.__new__(Qwen3OmniThinkerRole)
-    role.memory_manager = Memory()
-    role.model_config = {
-        "thinker_config": {
-            "image_token_id": 10,
-            "video_token_id": 11,
-            "vision_start_token_id": 12,
-            "audio_token_id": 13,
-            "audio_start_token_id": 14,
-            "vision_config": {
-                "spatial_merge_size": 2,
-                "tokens_per_second": 2,
-            },
-        }
-    }
-    role.all_cache_info = [("input_deepstack_embeds", torch.float32, 6)]
-    role._has_history_info = False
-
-    image_emb = torch.full((3, 4), 1.0)
-    video_emb = torch.full((2, 4), 2.0)
-    image_deep = torch.full((3, 6), 101.0)
-    video_deep = torch.full((2, 6), 202.0)
-    # Runtime facet order follows graph wiring (video, image, audio), whereas
-    # the template places image, audio, video. This is the real4 failure shape.
-    grouped = [
-        {
-            "visual_emb": video_emb,
-            "input_deepstack_embeds": video_deep,
-            "video_grid_thw": torch.tensor([[1, 2, 4]]),
-            "second_per_grid_ts": torch.tensor([1.0]),
-            "modality_offset": 5,
-            "modality_source_length": 1,
-            "pad_token_id": 11,
-            "hash_id": 211,
-        },
-        {
-            "visual_emb": image_emb,
-            "input_deepstack_embeds": image_deep,
-            "image_grid_thw": torch.tensor([[1, 3, 4]]),
-            "modality_offset": 1,
-            "modality_source_length": 1,
-            "pad_token_id": 10,
-            "hash_id": 110,
-        },
-        {
-            "audio_emb": torch.full((2, 4), 3.0),
-            "audio_feature_lengths": torch.tensor([4]),
-            "modality_offset": 3,
-            "modality_source_length": 1,
-            "pad_token_id": 13,
-            "hash_id": 313,
-        },
-        {
-            "full_text_ids": [50, 10, 51, 13, 52, 11, 53],
-            "modality_count": 3,
-            "max_new_tokens": 0,
-        },
-    ]
-
-    output = list(
-        role.join_input(
-            RequestMeta(session_id="session", gc_id="request"),
-            grouped,
-        )
-    )[0]
-
-    assert output["joined_input_ids"].tolist() == [
-        50,
-        10,
-        10,
-        10,
-        51,
-        13,
-        13,
-        52,
-        11,
-        11,
-        53,
-    ]
-    deep = output["input_deepstack_embeds"]
-    torch.testing.assert_close(deep[1:4], image_deep)
-    torch.testing.assert_close(deep[8:10], video_deep)
-    assert torch.count_nonzero(deep[[0, 4, 5, 6, 7, 10]]) == 0
+    role.model_config = {"vision_config": {"deepstack_visual_indexes": [0, 1, 2]}}
+    config = {"request_cache_name_dtype_dim": [f"{DEEPSTACK_EMBEDS_KEY},bfloat16,24"],
+              "request_cache_input_names": [DEEPSTACK_EMBEDS_KEY],
+              "request_cache_output_names": [DEEPSTACK_EMBEDS_KEY]}
+    role._configure_request_cache_config(config, model_hidden_size=8, model_dtype="bfloat16")
+    layers = deepstack_layer_keys(3)
+    for name in layers:
+        assert f"{name},bfloat16,8" in config["request_cache_name_dtype_dim"]
+        assert name in config["request_cache_input_names"]
+        assert name in config["request_cache_sparse_input_names"]
+        assert name not in config["request_cache_output_names"]
+    assert DEEPSTACK_EMBEDS_KEY not in config["request_cache_input_names"]
 
 
-def test_thinker_reads_only_its_mrope_history_subfield():
-    role = Path(__file__).parents[1] / "role_impl" / "thinker.py"
-    source = role.read_text(encoding="utf-8")
-    assert "sub_names_list=[[MROPE_POSITIONS_KEY]]" in source
-    assert "tensor_buffer={MROPE_POSITIONS_KEY" not in source
+
+
 
 
 def test_talker_uses_global_paged_kv_and_preserves_recompute_inputs():
@@ -758,71 +489,45 @@ def test_talker_uses_global_paged_kv_and_preserves_recompute_inputs():
     role_source = role.read_text(encoding="utf-8")
     model_source = model.read_text(encoding="utf-8")
     assert "class Qwen3OmniTalkerRole(TtsSglangBackend):" in role_source
-    assert "self._wrap_local_join_inputs(" in role_source
-    assert "super().join_input(meta, wrapped_join_inputs)" in role_source
-    assert '"request_step": 0' in role_source
-    assert '"modality_source_length": [row_count]' in role_source
-    assert '"modality_count": 1' in role_source
-    assert "HISTORY_INPUT_EMBS_KEY: feedback" in model_source
-    assert "TALKER_MROPE_POSITIONS_KEY: next_positions" in model_source
-    assert "Do not clear history_input_embs" in model_source
+    assert "_wrap_local_join_inputs" not in role_source
+    # Packed-row/rollback semantics are exercised by the native MM service
+    # tests; this boundary verifies the production role uses the shared backend.
+    instance = object.__new__(Qwen3OmniTalkerRole)
+    instance.config = {}
+    LlmBackend._validate_native_generate_contract(instance)
+    assert "_native_business_hook" in vars(Qwen3OmniTalkerRole)
+    from omni_flow.examples.qwen3_omni.role_impl.modeling.talker import OmniQwen3OmniTalkerForCausalLM
+    from omni_flow.examples.qwen3_omni.role_impl.talker_inputs import TalkerRequestInputs
+    assert OmniQwen3OmniTalkerForCausalLM.sample is TalkerRequestInputs.sample
+    assert OmniQwen3OmniTalkerForCausalLM.fill_input_buffer_decode is TalkerRequestInputs.fill_input_buffer_decode
 
 
-def test_graph_forwards_join_owned_kv_prefix_to_thinker_generate():
-    source = (Path(__file__).parents[1] / "graph.py").read_text(encoding="utf-8")
-    join_outputs = source.split(") = thinker.join_input(", 1)[0]
-    assert "kv_prefix_len," in join_outputs
-    generate_inputs = source.split(") = thinker.generate(", 1)[1].split(
-        "input_name_map=", 1
-    )[0]
-    assert generate_inputs.count("kv_prefix_len,") == 2
+def test_graph_uses_one_public_generate_for_each_autoregressive_role():
+    import ast
+
+    graph = ast.parse((Path(__file__).parents[1] / "graph.py").read_text())
+    for owner, cls in (("thinker", Qwen3OmniThinkerRole), ("talker", Qwen3OmniTalkerRole)):
+        calls = [node for node in ast.walk(graph) if isinstance(node, ast.Call)
+                 and isinstance(node.func, ast.Attribute)
+                 and isinstance(node.func.value, ast.Name)
+                 and node.func.value.id == owner]
+        assert [node.func.attr for node in calls if node.func.attr != "parse_request"] == ["generate"]
+        generate = next(node for node in calls if node.func.attr == "generate")
+        config = next(item.value for item in generate.keywords if item.arg == "config")
+        assert ast.literal_eval(config)["assemble_input"] is True
+        # generate/cancel are strong native bindings installed on the instance,
+        # not inherited Python methods. Reject any remaining business override.
+        instance = object.__new__(cls)
+        instance.config = {}
+        LlmBackend._validate_native_generate_contract(instance)
+        assert "generate" not in vars(cls)
+        assert "cancel_generate" not in vars(cls)
+        assert not hasattr(cls, "join_input")
+        assert not hasattr(cls, "merge_input")
 
 
-def test_talker_packed_bridge_keeps_one_segment_with_per_row_identity():
-    class Memory:
-        get_real_tensor = staticmethod(lambda value: value)
-        wrap_output_for_return = staticmethod(lambda value: value)
 
-        @staticmethod
-        def create_output(name, req_id, session_id, shape, dtype, device):
-            del name, req_id, session_id
-            return torch.empty(shape, dtype=dtype, device=device)
 
-    role = object.__new__(Qwen3OmniTalkerRole)
-    role.memory_manager = Memory()
-    role.compute_device = "cpu"
-    role._has_history_info = False
-    role._thinker_hidden_size = 2
-    embeddings = torch.arange(12, dtype=torch.float32).reshape(3, 4)
-    positions = torch.arange(9, dtype=torch.int64).reshape(3, 3)
-
-    output = list(
-        role.join_input(
-            RequestMeta(session_id="session", gc_id="request"),
-            {
-                "full_text_ids": [7, 7, 7],
-                "modality_emb": embeddings,
-                "modality_offset": [0],
-                "modality_source_length": [3],
-                "pad_token_id": torch.tensor([7, 7, 7]),
-                "hash_id": torch.tensor([101, 102, 103]),
-                "modality_count": 1,
-                    "qwen3_omni_talker_mrope_positions": positions,
-                    TALKER_THINKER_TOKEN_IDS_KEY: torch.tensor([1, 2, 3]),
-                    TALKER_THINKER_HIDDEN_KEY: torch.zeros(3, 2),
-                    TALKER_CODEC_TOKEN_IDS_KEY: torch.zeros(3),
-                    TALKER_INPUT_MODE_KEY: torch.zeros(3),
-                "max_new_tokens": 0,
-            },
-        )
-    )[0]
-
-    assert output["joined_input_ids"].tolist() == [7, 7, 7]
-    assert output["joined_hash_ids"].tolist() == [101, 102, 103]
-    torch.testing.assert_close(output["joined_emb"], embeddings)
-    torch.testing.assert_close(
-        output["qwen3_omni_talker_mrope_positions"], positions
-    )
 
 
 def test_talker_runtime_enables_interleaved_mrope_and_drops_thinker_eos():
@@ -839,13 +544,9 @@ def test_talker_runtime_enables_interleaved_mrope_and_drops_thinker_eos():
     assert 'rope_scaling.get("interleaved", False)' in model
     assert "class _TalkerSparseMoeBlock(Qwen3MoeSparseMoeBlock)" in model
     assert "self.shared_expert_gate" in model
-    assert "layer.mlp = _TalkerSparseMoeBlock(" in model
-    assert "def _feedback_generation_steps(" in model
-    assert "_omni_qwen3_omni_next_generation_step" in model
-    assert "generated_ids = generated_ids[:-1]" in role
-    assert "self.root_config.im_end_token_id" in role
-    assert '"full_text_ids": [logical_pad_id] * row_count' in role
-    assert '"pad_token_id": logical_ids' in role
+    from omni_flow.examples.qwen3_omni.role_impl.modeling.talker import OmniQwen3OmniTalkerForCausalLM
+    from omni_flow.examples.qwen3_omni.role_impl.talker_inputs import TalkerRequestInputs
+    assert OmniQwen3OmniTalkerForCausalLM._feedback_generation_steps is TalkerRequestInputs._feedback_generation_steps
 
 
 def test_talker_request_cache_yaml_is_self_contained():
@@ -879,12 +580,6 @@ def test_talker_request_cache_yaml_is_self_contained():
     expected["request_cache_output_names"].append(
         "qwen3_omni_talker_mrope_positions"
     )
-    expected["request_cache_output_names"].extend(
-        [
-            "qwen3_omni_talker_thinker_token_ids",
-            "qwen3_omni_talker_input_mode",
-        ]
-    )
     expected["request_cache_input_defaults"] = {
         "qwen3_omni_talker_input_mode": 3
     }
@@ -894,9 +589,9 @@ def test_talker_request_cache_yaml_is_self_contained():
 
 def test_talker_schema_does_not_hide_missing_authored_mrope():
     role = object.__new__(Qwen3OmniTalkerRole)
-    role.history_input_ids_key = "history_input_ids"
-    role.history_input_hash_ids_key = "history_input_hash_ids"
-    role.history_input_embs_key = "history_input_embs"
+    role.sequence_input_ids_key = "sequence_input_ids"
+    role.sequence_hash_ids_key = "sequence_hash_ids"
+    role.input_embs_key = "input_embs"
     role.audio_code_width = 16
     role._thinker_hidden_size = 2048
     role.server_args = SimpleNamespace(
@@ -983,12 +678,9 @@ def test_graph_parses_and_compiles():
         )
     }
     assert scopes[("thinker",)] == {
-        "thinker_history_info",
         "thinker_kv_cache",
-        "thinker_bridge_history",
     }
     assert scopes[("talker",)] == {
-        "talker_history_info",
         "talker_kv_cache",
     }
 
@@ -1005,12 +697,9 @@ def test_graph_parses_and_compiles():
         for gp in node.global_parameters
     }
     assert thinker_bindings == {
-        "history_info": "thinker_history_info",
         "kv_cache": "thinker_kv_cache",
-        "bridge_history": "thinker_bridge_history",
     }
     assert talker_bindings == {
-        "history_info": "talker_history_info",
         "kv_cache": "talker_kv_cache",
     }
     assert set(thinker_bindings.values()).isdisjoint(talker_bindings.values())
@@ -1021,49 +710,56 @@ def test_host_history_registration_uses_the_qualified_mr_size():
     resource = yaml.safe_load((root / "resource.yaml").read_text(encoding="utf-8"))
     memory = resource["resources"]["resource_groups"][0]["memory_manager"]
 
-    assert memory["hbm_capacity_gb"] == [4, 4]
-    assert memory["transfer_engine_chunk_size_limit_gb"] == 4
+    assert "hbm_capacity_gb" not in memory
+    assert "transfer_engine_chunk_size_limit_gb" not in memory
+    assert memory["native_device_tmp_gb"] == 4
+    assert memory["cpu_capacity_gb"] == 12
 
 
-def test_concurrent_kv_offload_timeouts_cover_transfer_completion():
+def test_kv_capacity_wait_keeps_physical_transfer_deadline():
     root = Path(__file__).parents[1]
     config = yaml.safe_load((root / "config.yaml").read_text(encoding="utf-8"))
     resource = yaml.safe_load((root / "resource.yaml").read_text(encoding="utf-8"))
-    offload_timeout = resource["resources"]["resource_groups"][0][
-        "memory_manager"
-    ]["offload_timeout_s"]
+    memory = resource["resources"]["resource_groups"][0]["memory_manager"]
 
-    assert offload_timeout == 30
+    assert "offload_timeout_s" not in memory
     for role in ("thinker", "talker"):
-        allocation_timeout = config[role]["backend_params"][
-            "kv_allocation_timeout"
-        ]
-        assert allocation_timeout == 60
-        assert allocation_timeout > offload_timeout
+        assert "kv_allocation_timeout" not in config[role]["backend_params"]
 
 
-def test_llm_cache_capacity_matches_declared_concurrency_and_context():
+def test_llm_cache_capacity_is_profiled_with_separate_context_limits():
     root = Path(__file__).parents[1]
     config = yaml.safe_load((root / "config.yaml").read_text(encoding="utf-8"))
 
     for role in ("thinker", "talker"):
         backend = config[role]["backend_params"]
-        # max_running_requests is a scheduler concurrency ceiling, not a
-        # reservation of one full context per request. Capacity admission is
-        # elastic and queues requests when their actual combined pages fill
-        # max_total_tokens.
-        assert backend["max_total_tokens"] >= backend["context_length"]
-    # Thinker retains N=64 benchmark session mappings until the external
-    # per-case deployment reset; its pool cannot be sized only to active=16.
-    assert config["thinker"]["backend_params"]["max_total_tokens"] == 262144
+        assert backend["mem_fraction_static"] == (0.85 if role == "thinker" else 0.70)
+    assert config["thinker"]["backend_params"]["tensor_parallel_size"] == 1
+    assert "max_total_tokens" not in config["thinker"]["backend_params"]
     assert config["thinker"]["backend_params"]["context_length"] == 65536
-    assert config["talker"]["backend_params"]["max_total_tokens"] == 524288
+    assert "max_total_tokens" not in config["talker"]["backend_params"]
     assert config["thinker"]["backend_params"]["disable_radix_cache"] is True
     assert config["thinker"]["backend_params"]["chunked_prefill_size"] == 16384
     assert "interface_execution" not in config["thinker"]
     assert "disable_radix_cache" not in config["talker"]["backend_params"]
     assert "live_generation_input" not in config["thinker"]["backend_params"]
     assert "live_generation_input" not in config["talker"]["backend_params"]
+
+
+def test_resource_layout_keeps_talker_and_audio_encoder_together():
+    from omni_flow.deploy.launch.config import _compute_group_layout
+
+    root = Path(__file__).parents[1]
+    resource = yaml.safe_load((root / "resource.yaml").read_text(encoding="utf-8"))
+    group = resource["resources"]["resource_groups"][0]
+    for role in group["roles"]:
+        role["resource"].setdefault("accelerator", 0)
+        role["resource"].setdefault("nodes", 1)
+        role["resource"].setdefault("layer", 0)
+    layout = _compute_group_layout(group)
+    assert layout["role_slices"]["thinker"] == [[0]]
+    assert layout["role_slices"]["talker"] == [[1]]
+    assert layout["role_slices"]["audio_encoder"] == [[1]]
 
 
 def test_vision_split_declares_large_outputs_on_the_encoder_device():
@@ -1110,6 +806,7 @@ def test_video_prepare_uses_shared_bounded_preprocessor(tmp_path):
             return {
                 "pixel_values_videos": torch.zeros(4, 3),
                 "video_grid_thw": torch.tensor([[1, 2, 2]]),
+                "video_second_per_grid": [0.5],
             }
 
     class VideoPreprocessor:
@@ -1140,6 +837,7 @@ def test_video_prepare_uses_shared_bounded_preprocessor(tmp_path):
     assert "max_frames" not in calls[0]
     assert prepared.modality == "video"
     assert prepared.grid.tolist() == [[1, 2, 2]]
+    assert prepared.second_per_grid_ts.tolist() == [0.5]
 
 
 def test_video_prepare_preserves_explicit_request_sampling_options(
@@ -1157,6 +855,7 @@ def test_video_prepare_preserves_explicit_request_sampling_options(
             return {
                 "pixel_values_videos": torch.zeros(4, 3),
                 "video_grid_thw": torch.tensor([[1, 2, 2]]),
+                "video_second_per_grid": [2.0],
             }
 
     hook = object.__new__(Qwen3OmniVisionEncoderHook)
@@ -1184,3 +883,156 @@ def test_video_prepare_preserves_explicit_request_sampling_options(
     assert seen_options == [{"fps": 1.0, "max_frames": 16}]
     assert "fps" not in calls[0]
     assert "max_frames" not in calls[0]
+
+
+@pytest.mark.parametrize("timing_key", ["video_second_per_grid", "second_per_grid_ts"])
+@pytest.mark.parametrize("payload, sampling", [
+    ("video", {"nframes": 4}),
+    ({"url": "video", "nframes": 4}, {}),
+    ({"video_url": {"url": "video", "num_frames": 4}}, {}),
+])
+def test_video_prepare_preserves_fixed_frame_count_and_timing(timing_key, payload, sampling):
+    seen = []
+
+    class Preprocessor:
+        def process(self, processor, payload, options):
+            assert payload == "video"
+            seen.append(options)
+            return {"pixel_values_videos": torch.zeros(4, 3),
+                    "video_grid_thw": torch.tensor([[2, 2, 2]]),
+                    timing_key: [3.0]}
+
+    hook = object.__new__(Qwen3OmniVisionEncoderHook)
+    hook.processor = None
+    hook.video_preprocessor = Preprocessor()
+    hook.config = {"video_fps": 2.0, "video_max_frames": 20}
+    prepared = hook.prepare(payload, {"modality": "video", **sampling})
+    assert seen == [{"nframes": 4}]
+    assert prepared.second_per_grid_ts.tolist() == [3.0]
+
+
+@pytest.mark.parametrize("timing", [None, [], [0.0], [float("nan")], [1.0, 2.0]])
+def test_video_prepare_rejects_missing_or_invalid_timing(timing):
+    class Preprocessor:
+        def process(self, processor, payload, options):
+            return {"pixel_values_videos": torch.zeros(4, 3),
+                    "video_grid_thw": torch.tensor([[2, 2, 2]]),
+                    "video_second_per_grid": timing}
+
+    hook = object.__new__(Qwen3OmniVisionEncoderHook)
+    hook.processor = None
+    hook.video_preprocessor = Preprocessor()
+    hook.config = {}
+    with pytest.raises(ValueError, match="temporal grid spacing"):
+        hook.prepare("video", {"modality": "video"})
+
+
+# Prefix selection and message-boundary cases moved to native/lib.rs
+# migrated_python_prefix_and_boundary_cases; real MM/wire coverage lives in
+# test_native_sequence_generate.test_native_prompt_talker_cursor_and_prefix.
+
+
+
+
+
+
+def test_native_thinker_startup_binds_capture_and_prompt_contract(monkeypatch):
+    role = object.__new__(Qwen3OmniThinkerRole)
+    role.config = {}
+    role.model_config = {"talker_config": {"accept_hidden_layer": 17}}
+    captured = []
+    monkeypatch.setattr(LlmBackend, "_install_native_generate", lambda self: captured.append(dict(self.config)))
+    role._install_native_generate()
+    assert captured[0]["scheduler_options"]["return_hidden_states"] == "all"
+    assert captured[0]["auxiliary_output_controls"] == {"hidden_states": "audio_enabled"}
+    export = captured[0]["prefill_input_export"]
+    assert export["enabled_control"] == "audio_enabled"
+    assert export["context_field"] == "thinker_prompt_context"
+    assert export["content"]["output"] == "accept-hidden/layer=17/bf16/mrope-v1"
+    LlmBackend._validate_native_generate_contract(role)
+    assert "_generate_with_inputs" not in vars(Qwen3OmniThinkerRole)
+    assert "_augment_generation_frame" not in vars(Qwen3OmniThinkerRole)
+    assert "_build_join_aux_inputs" not in vars(Qwen3OmniThinkerRole)
+    import omni_qwen3_omni_input_native
+    expected_resources = object()
+    role.memory_manager = SimpleNamespace(_resources=SimpleNamespace(export_output_service=lambda: expected_resources))
+    role._talker_bridge_chunk_tokens = 8
+    role._talker_bridge_streaming_enabled = True
+    def bind(chunk, streaming, resources):
+        assert (chunk, streaming) == (8, True)
+        assert resources is expected_resources
+        return "native-capsule"
+    monkeypatch.setattr(omni_qwen3_omni_input_native, "thinker_service", bind)
+    assert role._native_business_hook() == "native-capsule"
+
+
+def test_native_thinker_user_header_does_not_load_a_backend_tokenizer():
+    role = object.__new__(Qwen3OmniThinkerRole)
+    role.model_config = {"im_start_token_id": 151644, "user_token_id": 872}
+    role._get_tokenizer = lambda: pytest.fail("backend must not tokenize the user header")
+    assert role._native_user_header() == [151644, 872]
+    for invalid in (None, True, -1, "872"):
+        role.model_config["user_token_id"] = invalid
+        with pytest.raises(ValueError, match="user_token_id"):
+            role._native_user_header()
+
+
+def test_native_talker_startup_binds_business_and_metadata_contract(monkeypatch):
+    import omni_qwen3_omni_input_native
+    role = object.__new__(Qwen3OmniTalkerRole)
+    role.config = {}
+    role.root_config = SimpleNamespace(im_start_token_id=100, im_end_token_id=101,
+        user_token_id=2, system_token_id=3, assistant_token_id=4,
+        tts_pad_token_id=20, tts_bos_token_id=21)
+    role.thinker_config = SimpleNamespace(audio_token_id=10, image_token_id=11, video_token_id=12)
+    role.talker_config = SimpleNamespace(codec_nothink_id=30, codec_think_bos_id=31,
+        codec_think_eos_id=32, codec_pad_id=33, codec_bos_id=34, codec_eos_token_id=35,
+        speaker_id={"Ethan": 40}, text_config=SimpleNamespace(hidden_size=3))
+    role._thinker_hidden_size = 2
+    role.audio_code_width = 16
+    role._incremental_text_start_tokens = 8
+    role._incremental_text_enabled = True
+    role.codec_chunk_frames = 25
+    role.initial_codec_chunk_frames = 5
+    resource = object()
+    inputs = object()
+    role.memory_manager = SimpleNamespace(_resources=SimpleNamespace(
+        export_output_service=lambda: resource, export_input_service=lambda: inputs))
+    def bind(config, resources, input_service):
+        config = json.loads(config)
+        assert resources is resource
+        assert input_service is inputs
+        assert config["tokens"]["modalities"] == [10, 11, 12]
+        assert config["tokens"]["codec_eos"] == 35
+        assert config["speakers"] == {"ethan": 40}
+        assert (config["thinker_width"], config["talker_width"], config["code_width"]) == (2, 3, 16)
+        assert (config["minimum_text"], config["chunk"], config["initial_chunk"]) == (8, 25, 5)
+        return "business-capsule"
+    monkeypatch.setattr(omni_qwen3_omni_input_native, "talker_service", bind)
+    assert role._native_business_hook() == "business-capsule"
+    assert role._native_prompt_hook() is None
+    LlmBackend._validate_native_generate_contract(role)
+    assert "_generate_with_inputs" not in vars(Qwen3OmniTalkerRole)
+    assert "cancel_generate" not in vars(Qwen3OmniTalkerRole)
+
+
+def test_thinker_declares_checkpoint_eos_before_sglang_metadata():
+    role = object.__new__(Qwen3OmniThinkerRole)
+    role.model_config = {"im_end_token_id": 151645}
+    for explicit in (None, 7, [7, 9]):
+        overrides = {"architectures": ["model"]}
+        if explicit is not None:
+            overrides["eos_token_id"] = explicit
+        role.server_args = SimpleNamespace(json_model_override_args=json.dumps(overrides))
+        role._configure_server_args_before_model_metadata()
+        actual = json.loads(role.server_args.json_model_override_args)
+        assert actual["eos_token_id"] == (151645 if explicit is None else explicit)
+        assert actual["architectures"] == ["model"]
+
+
+def test_thinker_talker_business_uses_native_generate_contract():
+    from omni_flow.examples.qwen3_omni.role_impl.thinker import Qwen3OmniThinkerRole
+    role = object.__new__(Qwen3OmniThinkerRole)
+    role.config = {"session_hold": True}
+    role._validate_native_generate_contract()
+    assert "_native_business_hook" in vars(Qwen3OmniThinkerRole)

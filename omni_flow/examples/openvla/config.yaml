@@ -1,4 +1,6 @@
 llm:
+  max_running_requests: auto
+  forward_input_device: auto
   backend_params:
     model_path: ${OMNI_FLOW_MODEL_ROOT}
     assets_path: ${OMNI_FLOW_OPENVLA_ASSETS}
@@ -10,23 +12,31 @@ llm:
     base_gpu_id: 0
     dtype: bfloat16
     skip_tokenizer_init: true
-    attention_backend: triton
+    attention_backend: fa3
+    sampling_backend: flashinfer
+    stream_interval: 1
     chunked_prefill_size: -1
-    page_size: 64
-    max_total_tokens: 4096
-    max_running_requests: 8
+    page_size: 128
+    disable_radix_cache: true
+    use_sglang_radix_cache: true
+    max_running_requests: 32
     mem_fraction_static: 0.55
-    disable_cuda_graph: true
+    disable_cuda_graph: false
+    cuda_graph_max_bs: 32
     request_cache_config:
+      request_cache_sparse_input_names: [input_embs]
       request_cache_name_dtype_dim: []
       request_cache_input_names: []
       request_cache_output_names: []
       request_cache_server_output_names: []
-      request_cache_feedback_names: []
 
 vision_encoder:
+  max_running_requests: auto
+  prepare_workers: 16
+  prepare_intraop_threads: 1
+  prepare_capacity: 64
   dynamic_batching:
-    encode: {max_batch_size: 8, max_wait_ms: 5, max_concurrent_batches: 1}
+    encode: {max_batch_size: 16, max_wait_ms: 2.0, max_inflight_batches: 2, dispatch_immediately_when_idle: true}
   backend_params:
     hook_class: omni_flow.examples.openvla.role_impl.vision_encoder.OpenVLAVisionEncoderHook
     model_path: ${OMNI_FLOW_MODEL_ROOT}
@@ -36,8 +46,9 @@ vision_encoder:
     enable_cuda_graph: false
 
 action_decoder:
+  max_running_requests: auto
   dynamic_batching:
-    decode: {max_batch_size: 16, max_wait_ms: 5, max_concurrent_batches: 1}
+    decode: {max_batch_size: 32, max_wait_ms: 0, max_concurrent_batches: 2, dispatch_immediately_when_idle: true}
   backend_params:
     model_path: ${OMNI_FLOW_MODEL_ROOT}
     action_decoder_hook_class: omni_flow.examples.openvla.role_impl.action_decoder.OpenVLAActionDecoderHook
@@ -45,4 +56,4 @@ action_decoder:
     device: cpu
 
 entry:
-  max_running_requests: 8
+  max_running_requests: 32

@@ -875,6 +875,32 @@ def test_command_stress_report_scales_per_request_media_cardinality(tmp_path):
         _measured_media_request_count(case_dir)
 
 
+def test_tts_benchmark_report_scales_per_request_media_cardinality(tmp_path):
+    case_dir = tmp_path / "case"
+    report_path = case_dir / "outputs/performance.json"
+    report_path.parent.mkdir(parents=True)
+    report_path.write_text(
+        json.dumps(
+            {
+                "tool": "omni_flow_tts_benchmark",
+                "requests": 128,
+                "count": 128,
+                "success_count": 128,
+                "measured_failure_count": 0,
+                "passed": True,
+                "measurement_policy": {
+                    "warmup_excluded_from_samples": True,
+                    "warmup_excluded_from_wall_time": True,
+                    "measured_request_count": 128,
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    assert _measured_media_request_count(case_dir) == 128
+
+
 def test_accuracy_command_stress_scales_per_request_media_cardinality(tmp_path):
     manifest = _manifest(modality="image", expected_output_count=1)
     context = RunContext("accuracy-stress", tmp_path, manifest.name, "local", "smoke")
@@ -904,3 +930,241 @@ def test_accuracy_command_stress_scales_per_request_media_cardinality(tmp_path):
     )["images"]
     assert len(images) == 3
     assert all("warmup-" not in item["source_path"] for item in images)
+
+
+def test_command_conditioning_attaches_only_matching_request_input(tmp_path):
+    case = tmp_path / "case"
+    records = []
+    for index in range(2):
+        request = case / "outputs" / f"request-{index:06d}"
+        (request / "inputs").mkdir(parents=True)
+        (request / "inputs/source.png").write_bytes(bytes([index]))
+        (request / "conditioning.txt").write_text("inputs/source.png\n")
+        records.append({"source_path": str((request / "generated.mp4").relative_to(tmp_path))})
+    enriched = _attach_generated_sample_metadata(case, tmp_path, records)
+    for index, record in enumerate(enriched):
+        evidence = record["conditioning_media"][0]
+        assert (case / evidence["path"]).read_bytes() == bytes([index])
+        assert evidence["size_bytes"] == 1
+    (case / "outputs/request-000000/conditioning.txt").write_text("../outside.png")
+    with pytest.raises(ValueError, match="request-relative"):
+        _attach_generated_sample_metadata(case, tmp_path, records)
+
+
+def test_command_conditioning_rejects_dangling_declaration(tmp_path):
+    request = tmp_path / "case/outputs/request-000000"
+    request.mkdir(parents=True)
+    (request / "conditioning.txt").symlink_to("missing.txt")
+    records = [{"source_path": "case/outputs/request-000000/generated.mp4"}]
+    with pytest.raises(ValueError, match="declaration must not be a symlink"):
+        _attach_generated_sample_metadata(tmp_path / "case", tmp_path, records)
+
+
+def test_command_inline_media_uses_case_owned_client_directory(tmp_path, monkeypatch):
+    import base64
+    import io
+    from omni_flow.utils.client.openai import iter_native_frames
+
+    class InlineMediaExecutor(Executor):
+        def run(self, command, *, node, env=None, **kwargs):
+            expected = Path(env['OMNI_CI_OUTPUT_DIR']) / 'client_media'
+            assert Path(env['OMNI_FLOW_RESPONSE_MEDIA_DIR']) == expected
+            buffer = io.BytesIO()
+            Image.fromarray(np.arange(256, dtype=np.uint8).reshape(16, 16)).save(buffer, format='PNG')
+            url = 'data:image/png;base64,' + base64.b64encode(buffer.getvalue()).decode()
+            wire = [('data: ' + json.dumps({'choices': [{'delta': {'content': [
+                {'type': 'image_url', 'image_url': {'url': url}}
+            ]}}]})).encode(), b'data: [DONE]']
+            with monkeypatch.context() as scoped:
+                scoped.setenv('OMNI_FLOW_RESPONSE_MEDIA_DIR', str(expected))
+                stdout = b''.join(iter_native_frames(wire)).decode()
+            return CommandResult(command, node.id, 0, 0.0, 1.0, stdout, '')
+
+    runner, instance = _runner(tmp_path, generate=False)
+    runner.executor = InlineMediaExecutor()
+    result = runner._run_instance(
+        instance, {'server': NodeBinding('server', 'localhost')},
+        runtime_env={'OMNI_FLOW_RESPONSE_MEDIA_DIR': str(tmp_path / 'stale-outside')},
+    )
+    assert result['verdict'] == 'passed', result
+    case_dir = runner.store.case_dir('media-suite', 'media-case', 1)
+    assert (case_dir / 'outputs/images/image-000.png').is_file()
+    assert not (tmp_path / 'stale-outside').exists()
+
+
+@pytest.mark.parametrize("measured_batch", [False, True])
+def test_pairwise_wrapper_requires_actual_measured_batch(tmp_path, measured_batch):
+    payload = _manifest(
+        command="python wrapped_benchmark.py" if measured_batch else "generate",
+        expected_output_count=1,
+    ).model_dump()
+    payload["suites"][0]["runs"][0]["assertions"]["evaluators"] = [{
+        "id": "historical_ab", "kind": "vision_pairwise_judge",
+        "baseline_manifest": "baseline/artifacts.json", "pairwise_sample_count": 3,
+        "prompt_profile": "qwen_vl_pairwise_v1", "all_media": True,
+    }]
+    manifest = Manifest.model_validate(payload)
+    context = RunContext("pairwise-wrapper", tmp_path, manifest.name, "local", "smoke")
+    runner = SuiteRunner(
+        manifest, context,
+        executor=AccuracyStressMediaExecutor() if measured_batch else MediaCommandExecutor(generate=False),
+        defer_model_judges=True,
+    )
+    instance = build_execution_plan(manifest, "smoke").suites[0].run_instances[0]
+    if not measured_batch:
+        # A command that generates an image still must not satisfy batch provenance.
+        runner.executor = MediaCommandExecutor(generate=True)
+    result = runner._run_instance(instance, {"server": NodeBinding("server", "localhost")})
+    assert result["verdict"] == ("passed" if measured_batch else "failed")
+    if not measured_batch:
+        assert "complete command-stress measured report" in json.dumps(result)
+
+
+def test_collapse_declared_media_aliases_short_circuits_without_scanning_json(
+    tmp_path, monkeypatch
+):
+    from omni_flow.ci.runner_helpers import _collapse_declared_media_aliases
+
+    outputs = tmp_path / "outputs" / "native"
+    outputs.mkdir(parents=True)
+    (outputs / "big.json").write_text('{"source_media": "a", "output_media": "b"}')
+
+    def fail_rglob(self, pattern):
+        raise AssertionError(f"unexpected rglob({pattern!r}) on {self}")
+
+    monkeypatch.setattr(Path, "rglob", fail_rglob)
+    assert _collapse_declared_media_aliases(tmp_path, []) == []
+    single = tmp_path / "only.png"
+    assert _collapse_declared_media_aliases(tmp_path, [single]) == [single]
+
+
+def test_non_media_command_skips_media_snapshot_walk(tmp_path, monkeypatch):
+    import omni_flow.ci.runner as ci_runner
+
+    manifest = Manifest.model_validate(
+        {
+            "schema_version": "1.0",
+            "name": "text-only-model",
+            "profiles": {
+                "quick": {
+                    "concurrency": 1,
+                    "text_requests": 1,
+                    "audio_requests": 1,
+                    "image_requests": 1,
+                    "video_requests": 1,
+                    "diffusion_steps": 1,
+                    "image_height": 64,
+                    "image_width": 64,
+                    "video_height": 64,
+                    "video_width": 64,
+                    "video_frames": 1,
+                },
+                "release": {
+                    "concurrency": 1,
+                    "text_requests": 1,
+                    "audio_requests": 1,
+                    "image_requests": 1,
+                    "video_requests": 1,
+                    "diffusion_steps": 1,
+                    "image_height": 64,
+                    "image_width": 64,
+                    "video_height": 64,
+                    "video_width": 64,
+                    "video_frames": 1,
+                },
+            },
+            "deployments": {
+                "local": {
+                    "nodes": [
+                        {
+                            "id": "server",
+                            "start": "true",
+                            "stop": "true",
+                            "ready": "true",
+                        }
+                    ]
+                }
+            },
+            "suites": [
+                {
+                    "id": "text-suite",
+                    "trigger": "pr",
+                    "level": "smoke",
+                    "deployment": "local",
+                    "runs": [
+                        {
+                            "id": "text-case",
+                            "command": "echo ok",
+                            "output_modalities": ["text"],
+                            "assertions": {"text_nonempty": True},
+                        }
+                    ],
+                }
+            ],
+        }
+    )
+
+    class TextExecutor:
+        def run(self, command, *, node, env=None, timeout_s=None):
+            return CommandResult(
+                command=command,
+                node_id=node.id,
+                returncode=0,
+                stdout="ok\n",
+                stderr="",
+                duration_ms=1.0,
+                started_at=0.0,
+            )
+
+    def fail_snapshot(roots):
+        raise AssertionError(f"unexpected snapshot_media({roots!r})")
+
+    monkeypatch.setattr(ci_runner, "snapshot_media", fail_snapshot)
+    context = RunContext("text-only", tmp_path, manifest.name, "local", "smoke")
+    runner = SuiteRunner(manifest, context, executor=TextExecutor())
+    instance = build_execution_plan(manifest, "smoke").suites[0].run_instances[0]
+    result = runner._run_instance(instance, {"server": NodeBinding("server", "localhost")})
+    assert result["verdict"] == "passed", result
+    case_dir = runner.store.case_dir("text-suite", "text-case", 1)
+    source = json.loads((case_dir / "response/media-sources.json").read_text())
+    assert source["before"] == []
+    assert source["after"] == []
+    assert source["selected"] == []
+
+
+def test_generated_media_batch_and_find_case_artifacts_prune_bulk_dirs(
+    tmp_path: Path, monkeypatch
+) -> None:
+    import os
+    from omni_flow.ci.artifacts import find_case_artifacts
+    from omni_flow.ci.client_report import _generated_media_batch
+
+    case_dir = tmp_path / "cases/demo/local/perf/s/r/iteration-001/case"
+    metrics_dir = case_dir / "metrics"
+    native_dir = case_dir / "outputs/prefill_c32/native"
+    measured_dir = native_dir / "measured-000001"
+    metrics_dir.mkdir(parents=True)
+    measured_dir.mkdir(parents=True)
+    deferred = metrics_dir / "deferred-evaluations.json"
+    deferred.write_text('{"status":"pending"}\n')
+    (native_dir / ".native-plan-owner").write_text("owned\n")
+    (measured_dir / "summary.json").write_text("{}\n")
+
+    visited: list[str] = []
+    real_walk = os.walk
+
+    def tracked_walk(top, *args, **kwargs):
+        for dirpath, dirnames, filenames in real_walk(top, *args, **kwargs):
+            visited.append(dirpath)
+            yield dirpath, dirnames, filenames
+
+    monkeypatch.setattr(os, "walk", tracked_walk)
+    assert find_case_artifacts(tmp_path / "cases", "metrics/deferred-evaluations.json") == [
+        deferred
+    ]
+    assert not any("/outputs" in item for item in visited)
+
+    visited.clear()
+    assert _generated_media_batch(case_dir) is None
+    assert str(native_dir) not in visited
+    assert str(measured_dir) not in visited

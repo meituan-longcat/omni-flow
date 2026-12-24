@@ -1,0 +1,364 @@
+{
+  "accuracy": {
+    "complete": true,
+    "kind": "absolute_and_judge_scores",
+    "scores": [
+      {
+        "artifact": "models/qwen3_tts/qwen3_tts-local-33cff4f47e/qwen3-tts-release-chinese-20260901-r2.qwen3_tts-local-33cff4f47e/cases/qwen3_tts/local/perf/tts_perf/synthesis_latency/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 1,
+        "blocking": true,
+        "error": null,
+        "kind": "asr_pairwise_judge",
+        "metric": "perf_asr_pairwise",
+        "model": "qwen3_tts",
+        "passed": true,
+        "run_id": "synthesis_latency",
+        "run_instance_id": "tts_perf.synthesis_latency.001",
+        "score": 0.53125,
+        "source": "evaluator",
+        "stage_id": "model.qwen3_tts.tts_perf.4865e88c8a",
+        "suite": "tts_perf",
+        "threshold": null
+      },
+      {
+        "artifact": "models/qwen3_tts/qwen3_tts-local-33cff4f47e/qwen3-tts-release-chinese-20260901-r2.qwen3_tts-local-33cff4f47e/cases/qwen3_tts/local/perf/tts_roundtrip_quality/chinese_roundtrip/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 2,
+        "blocking": true,
+        "error": null,
+        "kind": "asr_judge",
+        "metric": "asr_roundtrip",
+        "model": "qwen3_tts",
+        "passed": true,
+        "run_id": "chinese_roundtrip",
+        "run_instance_id": "tts_roundtrip_quality.chinese_roundtrip.001",
+        "score": 1.0,
+        "source": "evaluator",
+        "stage_id": "model.qwen3_tts.tts_roundtrip_quality.b83cf13d44",
+        "suite": "tts_roundtrip_quality",
+        "threshold": null
+      },
+      {
+        "artifact": "models/qwen3_tts/qwen3_tts-local-33cff4f47e/qwen3-tts-release-chinese-20260901-r2.qwen3_tts-local-33cff4f47e/cases/qwen3_tts/local/perf/tts_smoke/custom_voice/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 3,
+        "blocking": true,
+        "error": null,
+        "kind": "asr_judge",
+        "metric": "smoke_asr_roundtrip",
+        "model": "qwen3_tts",
+        "passed": true,
+        "run_id": "custom_voice",
+        "run_instance_id": "tts_smoke.custom_voice.001",
+        "score": 1.0,
+        "source": "evaluator",
+        "stage_id": "model.qwen3_tts.tts_smoke.560e0481c1",
+        "suite": "tts_smoke",
+        "threshold": null
+      }
+    ]
+  },
+  "audio_ab_accuracy": {
+    "applicable": true,
+    "asr_reference_revision": "7278e1e70fe206f11671096ffdd38061171dd6e5",
+    "candidate_loss_rate": 0.0,
+    "client_concurrency": 8,
+    "complete": true,
+    "decision_counts": {
+      "baseline": 0,
+      "candidate": 0,
+      "equal": 16,
+      "inconsistent": 0
+    },
+    "distinct_prompt_count": 16,
+    "engine_active_limit": 32,
+    "generation_requests": 16,
+    "manifest": {
+      "path": "omni_flow/examples/qwen3_tts/ci/baselines/pairwise/tts_perf/baseline/artifacts.json",
+      "sha256": "7457d34eb5c715031a86bd54159c8127a0afb4c49ac9612dac1e37d2d5821bf5",
+      "size_bytes": 15646
+    },
+    "order_consistency_rate": 1.0,
+    "position_bias": 0.0,
+    "self_compare": {
+      "path": "omni_flow/examples/qwen3_tts/ci/baselines/pairwise/tts_perf/baseline/self_compare.json",
+      "sha256": "bc8a62927508a121c7c254cc37660656dad65ce7134b95d7b7ed0d5f99cca9e3",
+      "size_bytes": 66400
+    }
+  },
+  "completeness": {
+    "benchmark_count": 3,
+    "performance_metric_count": 6,
+    "quality_score_count": 3,
+    "unexecuted_benchmark_count": 0
+  },
+  "hardware": {
+    "accelerator_count": 1,
+    "accelerator_model": "H20",
+    "platform": "gpu",
+    "topology": "local"
+  },
+  "kind": "complete_current_model_baseline",
+  "model": "qwen3_tts",
+  "model_revision": "sha256:17a07f527a1c25ea30b4e023a184482a23d3e279d697b1dc81b1bde498d29cf9",
+  "performance": {
+    "complete": true,
+    "kind": "all_aggregate_metrics",
+    "metrics": [
+      {
+        "artifact": "models/qwen3_tts/qwen3_tts-local-33cff4f47e/qwen3-tts-release-chinese-20260901-r2.qwen3_tts-local-33cff4f47e/aggregate/tts_perf/performance.json",
+        "baseline_key": "qwen3_tts--gpu--local--performance--tts_perf--synthesis_latency",
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "audio_duration_s",
+        "model": "qwen3_tts",
+        "regressed": false,
+        "run_id": "synthesis_latency",
+        "stage_id": "model.qwen3_tts.tts_perf.4865e88c8a",
+        "statistics": {
+          "count": 16,
+          "max": 26.08,
+          "mean": 24.11,
+          "min": 21.76,
+          "p50": 24.4,
+          "p95": 26.08,
+          "p99": 26.08,
+          "total": 385.76,
+          "unit": "s"
+        },
+        "suite": "tts_perf"
+      },
+      {
+        "artifact": "models/qwen3_tts/qwen3_tts-local-33cff4f47e/qwen3-tts-release-chinese-20260901-r2.qwen3_tts-local-33cff4f47e/aggregate/tts_perf/performance.json",
+        "baseline_key": "qwen3_tts--gpu--local--performance--tts_perf--synthesis_latency",
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "audio_rtf",
+        "model": "qwen3_tts",
+        "regressed": false,
+        "run_id": "synthesis_latency",
+        "stage_id": "model.qwen3_tts.tts_perf.4865e88c8a",
+        "statistics": {
+          "count": 16,
+          "max": 0.3418208365757943,
+          "mean": 0.26316778465743634,
+          "min": 0.19320381532718495,
+          "p50": 0.23571408065313781,
+          "p95": 0.3415519961105781,
+          "p99": 0.34176706848275107,
+          "total": 4.2106845545189815,
+          "unit": "x"
+        },
+        "suite": "tts_perf"
+      },
+      {
+        "artifact": "models/qwen3_tts/qwen3_tts-local-33cff4f47e/qwen3-tts-release-chinese-20260901-r2.qwen3_tts-local-33cff4f47e/aggregate/tts_perf/performance.json",
+        "baseline_key": "qwen3_tts--gpu--local--performance--tts_perf--synthesis_latency",
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "e2e_ms",
+        "model": "qwen3_tts",
+        "regressed": false,
+        "run_id": "synthesis_latency",
+        "stage_id": "model.qwen3_tts.tts_perf.4865e88c8a",
+        "statistics": {
+          "count": 16,
+          "max": 8134.986761957407,
+          "mean": 6321.635106345639,
+          "min": 4435.959599912167,
+          "p50": 5646.484864875674,
+          "p95": 7946.695107966661,
+          "p99": 8097.328431159258,
+          "total": 101146.16170153022,
+          "unit": "ms"
+        },
+        "suite": "tts_perf"
+      },
+      {
+        "artifact": "models/qwen3_tts/qwen3_tts-local-33cff4f47e/qwen3-tts-release-chinese-20260901-r2.qwen3_tts-local-33cff4f47e/aggregate/tts_perf/performance.json",
+        "baseline_key": "qwen3_tts--gpu--local--performance--tts_perf--synthesis_latency",
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "request_duration_ms",
+        "model": "qwen3_tts",
+        "regressed": false,
+        "run_id": "synthesis_latency",
+        "stage_id": "model.qwen3_tts.tts_perf.4865e88c8a",
+        "statistics": {
+          "count": 16,
+          "max": 9028.224054723978,
+          "mean": 7732.386345975101,
+          "min": 5973.699908703566,
+          "p50": 7725.989645346999,
+          "p95": 9026.84501092881,
+          "p99": 9027.948245964944
+        },
+        "suite": "tts_perf"
+      },
+      {
+        "artifact": "models/qwen3_tts/qwen3_tts-local-33cff4f47e/qwen3-tts-release-chinese-20260901-r2.qwen3_tts-local-33cff4f47e/aggregate/tts_perf/performance.json",
+        "baseline_key": "qwen3_tts--gpu--local--performance--tts_perf--synthesis_latency",
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "request_throughput_rps",
+        "model": "qwen3_tts",
+        "regressed": false,
+        "run_id": "synthesis_latency",
+        "stage_id": "model.qwen3_tts.tts_perf.4865e88c8a",
+        "statistics": {
+          "count": 1,
+          "max": 0.9536940682198047,
+          "mean": 0.9536940682198047,
+          "min": 0.9536940682198047,
+          "p50": 0.9536940682198047,
+          "p95": 0.9536940682198047,
+          "p99": 0.9536940682198047,
+          "value": 0.9536940682198047
+        },
+        "suite": "tts_perf"
+      },
+      {
+        "artifact": "models/qwen3_tts/qwen3_tts-local-33cff4f47e/qwen3-tts-release-chinese-20260901-r2.qwen3_tts-local-33cff4f47e/aggregate/tts_perf/performance.json",
+        "baseline_key": "qwen3_tts--gpu--local--performance--tts_perf--synthesis_latency",
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "ttfa_ms",
+        "model": "qwen3_tts",
+        "regressed": false,
+        "run_id": "synthesis_latency",
+        "stage_id": "model.qwen3_tts.tts_perf.4865e88c8a",
+        "statistics": {
+          "count": 16,
+          "max": 1828.9282247424126,
+          "mean": 980.6673172861338,
+          "min": 597.8371016681194,
+          "p50": 667.9606512188911,
+          "p95": 1746.1976138874888,
+          "p99": 1812.3821025714278,
+          "total": 15690.67707657814,
+          "unit": "ms"
+        },
+        "suite": "tts_perf"
+      }
+    ],
+    "source": "examples_summary"
+  },
+  "promotion_eligible": false,
+  "promotion_note": "Complete current reference captured from a dirty reviewed worktree; a clean protected run must promote it before blocking master CI.",
+  "schema_version": "1.0",
+  "source": {
+    "accuracy": {
+      "examples_summary": {
+        "path": "artifacts/ci/qwen3-tts-release-chinese-20260901-r2/examples-summary.json",
+        "sha256": "d8d71b5158d2ba498f5716a2d2055eb5d2364ca7b1aac7850473aa3dc3326df4",
+        "size_bytes": 69778
+      },
+      "git_sha": "93f80b487cd5534d508d6331f21e344b89fec43e",
+      "pipeline_verdict": "passed",
+      "run_id": "qwen3-tts-release-chinese-20260901-r2",
+      "summary": {
+        "path": "artifacts/ci/qwen3-tts-release-chinese-20260901-r2/summary.json",
+        "sha256": "0f3806233fbd8744fb7ebd2e23f452ca9d2f0f946a7524b282929761ee896e58",
+        "size_bytes": 1420284
+      }
+    },
+    "audio_ab": {
+      "examples_summary": {
+        "path": "artifacts/ci/qwen3-tts-release-chinese-20260901-r2/examples-summary.json",
+        "sha256": "d8d71b5158d2ba498f5716a2d2055eb5d2364ca7b1aac7850473aa3dc3326df4",
+        "size_bytes": 69778
+      },
+      "git_sha": "93f80b487cd5534d508d6331f21e344b89fec43e",
+      "pipeline_verdict": "passed",
+      "run_id": "qwen3-tts-release-chinese-20260901-r2",
+      "summary": {
+        "path": "artifacts/ci/qwen3-tts-release-chinese-20260901-r2/summary.json",
+        "sha256": "0f3806233fbd8744fb7ebd2e23f452ca9d2f0f946a7524b282929761ee896e58",
+        "size_bytes": 1420284
+      }
+    },
+    "performance": {
+      "examples_summary": {
+        "path": "artifacts/ci/qwen3-tts-release-chinese-20260901-r2/examples-summary.json",
+        "sha256": "d8d71b5158d2ba498f5716a2d2055eb5d2364ca7b1aac7850473aa3dc3326df4",
+        "size_bytes": 69778
+      },
+      "git_sha": "93f80b487cd5534d508d6331f21e344b89fec43e",
+      "pipeline_verdict": "passed",
+      "run_id": "qwen3-tts-release-chinese-20260901-r2",
+      "summary": {
+        "path": "artifacts/ci/qwen3-tts-release-chinese-20260901-r2/summary.json",
+        "sha256": "0f3806233fbd8744fb7ebd2e23f452ca9d2f0f946a7524b282929761ee896e58",
+        "size_bytes": 1420284
+      }
+    },
+    "phased": true
+  },
+  "status": "provisional_dirty_reference",
+  "workloads": [
+    {
+      "artifact": "models/qwen3_tts/qwen3_tts-local-33cff4f47e/qwen3-tts-release-chinese-20260901-r2.qwen3_tts-local-33cff4f47e/cases/qwen3_tts/local/perf/tts_perf/synthesis_latency/iteration-001/case/case.json",
+      "case_type": "performance",
+      "dataset": null,
+      "duration_ms": 37546.44823074341,
+      "execution_order": 1,
+      "iteration": 1,
+      "level": "perf",
+      "model": "qwen3_tts",
+      "run_id": "synthesis_latency",
+      "run_instance_id": "tts_perf.synthesis_latency.001",
+      "stage_attempt_order": 1,
+      "stage_id": "model.qwen3_tts.tts_perf.4865e88c8a",
+      "suite": "tts_perf",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/qwen3_tts/qwen3_tts-local-33cff4f47e/qwen3-tts-release-chinese-20260901-r2.qwen3_tts-local-33cff4f47e/cases/qwen3_tts/local/perf/tts_roundtrip_quality/chinese_roundtrip/iteration-001/case/case.json",
+      "case_type": "accuracy",
+      "dataset": null,
+      "duration_ms": 18910.359859466553,
+      "execution_order": 2,
+      "iteration": 1,
+      "level": "perf",
+      "model": "qwen3_tts",
+      "run_id": "chinese_roundtrip",
+      "run_instance_id": "tts_roundtrip_quality.chinese_roundtrip.001",
+      "stage_attempt_order": 2,
+      "stage_id": "model.qwen3_tts.tts_roundtrip_quality.b83cf13d44",
+      "suite": "tts_roundtrip_quality",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/qwen3_tts/qwen3_tts-local-33cff4f47e/qwen3-tts-release-chinese-20260901-r2.qwen3_tts-local-33cff4f47e/cases/qwen3_tts/local/perf/tts_smoke/custom_voice/iteration-001/case/case.json",
+      "case_type": "functional",
+      "dataset": null,
+      "duration_ms": 11523.84877204895,
+      "execution_order": 3,
+      "iteration": 1,
+      "level": "perf",
+      "model": "qwen3_tts",
+      "run_id": "custom_voice",
+      "run_instance_id": "tts_smoke.custom_voice.001",
+      "stage_attempt_order": 3,
+      "stage_id": "model.qwen3_tts.tts_smoke.560e0481c1",
+      "suite": "tts_smoke",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    }
+  ]
+}

@@ -1,0 +1,188 @@
+{
+  "baseline_key": "deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu--quick--performance--remote_pd_p1d2--pd_stress",
+  "dimensions": {
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "pd-local-prefill",
+        "node": "orchestrator",
+        "platform": "gpu",
+        "runtime_version": null
+      },
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": null,
+        "device": "NVIDIA H20-3e",
+        "driver_version": null,
+        "dtype": null,
+        "machine_id": "pd-remote-decode",
+        "node": "remote_decode",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "deepseek_v2_llm_only",
+    "model_ready_identity": {
+      "/mnt/hdfs/zw04mlnn01/checkpoint/llm_platform/model/DeepSeek-V2-Lite/config.json": {
+        "sha256": "f346286b0f1c8b044252fd54cb4fa78b9fab6472a6e8bebb9edfe03d414ea03d",
+        "size_bytes": 1522
+      }
+    },
+    "model_revision": "f346286b0f1c8b044252fd54cb4fa78b9fab6472a6e8bebb9edfe03d414ea03d",
+    "platform": "gpu",
+    "run_ids": [
+      "pd_stress"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "distributed",
+    "suite": "remote_pd_p1d2",
+    "topology": "remote_pd_2node_4gpu",
+    "variant": "remote_pd_2node_4gpu_p1d2",
+    "workload_profile": "quick"
+  },
+  "git_sha": "93f80b487cd5534d508d6331f21e344b89fec43e-dirty-content-hash",
+  "kind": "performance",
+  "metadata": {
+    "hardware": [
+      {
+        "attributes": {
+          "accelerator_count": "2",
+          "accelerator_model": "NVIDIA H20-3e",
+          "accelerator_type": "gpu",
+          "cuda_version": "12.4",
+          "data_ip": "10.245.0.98",
+          "device_ids": "0,1",
+          "driver_version": "550.127.08",
+          "machine_id": "pd-local-prefill",
+          "pd": "supported",
+          "pd_role": "prefill",
+          "pool": "remote-pd-exclusive"
+        },
+        "host": "127.0.0.1",
+        "node": "orchestrator"
+      },
+      {
+        "attributes": {
+          "accelerator_count": "2",
+          "accelerator_model": "NVIDIA H20-3e",
+          "accelerator_type": "gpu",
+          "data_ip": "33.29.17.152",
+          "device_ids": "0,1",
+          "machine_id": "pd-remote-decode",
+          "pd_role": "decode",
+          "pool": "remote-pd-exclusive",
+          "ssh_options": "-o StrictHostKeyChecking=yes -o UserKnownHostsFile=/home/hadoop-friday-llm/.ssh/omni_flow_ci_known_hosts -o IdentityFile=/home/hadoop-friday-llm/.ssh/id_rsa -o IdentitiesOnly=yes",
+          "ssh_user": "hadoop-friday-llm"
+        },
+        "host": "33.29.17.152",
+        "node": "remote_decode"
+      }
+    ],
+    "run_id": "pd_stress",
+    "run_instance_ids": [
+      "remote_pd_p1d2.pd_stress.001"
+    ]
+  },
+  "metric_policies": {},
+  "metrics": {
+    "e2e_ms": {
+      "avg": 1139.4438799470663,
+      "count": 8,
+      "max": 1644.0429538488388,
+      "min": 571.1606070399284,
+      "p50": 1078.8420364260674,
+      "p95": 1596.2248742580414,
+      "p99": 1634.4793379306793
+    },
+    "output_throughput_tokens_s": {
+      "count": 1,
+      "max": 196.08230208698586,
+      "mean": 196.08230208698586,
+      "min": 196.08230208698586,
+      "p50": 196.08230208698586,
+      "p95": 196.08230208698586,
+      "p99": 196.08230208698586,
+      "value": 196.08230208698586
+    },
+    "output_tokens": {
+      "count": 1,
+      "max": 512.0,
+      "mean": 512.0,
+      "min": 512.0,
+      "p50": 512.0,
+      "p95": 512.0,
+      "p99": 512.0,
+      "value": 512.0
+    },
+    "request_duration_ms": {
+      "count": 1,
+      "max": 24784.039735794067,
+      "mean": 24784.039735794067,
+      "min": 24784.039735794067,
+      "p50": 24784.039735794067,
+      "p95": 24784.039735794067,
+      "p99": 24784.039735794067,
+      "value": 24784.039735794067
+    },
+    "request_throughput_rps": {
+      "count": 1,
+      "max": 3.063785970109154,
+      "mean": 3.063785970109154,
+      "min": 3.063785970109154,
+      "p50": 3.063785970109154,
+      "p95": 3.063785970109154,
+      "p99": 3.063785970109154,
+      "value": 3.063785970109154
+    },
+    "tpot_missing_requests": {
+      "count": 1,
+      "max": 0.0,
+      "mean": 0.0,
+      "min": 0.0,
+      "p50": 0.0,
+      "p95": 0.0,
+      "p99": 0.0,
+      "value": 0.0
+    },
+    "tpot_ms": {
+      "avg": 14.301087367274459,
+      "count": 8,
+      "max": 20.52224250066848,
+      "min": 6.905982655192179,
+      "p50": 12.982621966373353,
+      "p95": 19.938559422180766,
+      "p99": 20.405505884970935
+    },
+    "tpot_observed_requests": {
+      "count": 1,
+      "max": 8.0,
+      "mean": 8.0,
+      "min": 8.0,
+      "p50": 8.0,
+      "p95": 8.0,
+      "p99": 8.0,
+      "value": 8.0
+    },
+    "ttft_ms": {
+      "avg": 222.64224290847778,
+      "count": 8,
+      "max": 329.39912378787994,
+      "min": 106.84037953615189,
+      "p50": 205.66978678107262,
+      "p95": 329.09528464078903,
+      "p99": 329.33835595846176
+    }
+  },
+  "schema_version": "2.0"
+}

@@ -195,19 +195,35 @@ def compare(
     comparison_space = (
         "normalized" if comparison_normalization is not None else "raw"
     )
-    if not isinstance(baseline_samples, list) or len(baseline_samples) != len(
-        candidate_results
-    ):
+    if not isinstance(baseline_samples, list) or not baseline_samples:
         raise ActionABError("baseline and candidate sample counts differ")
+    has_sustained = any(
+        item.get("template_request_id") is not None or item.get("pass_index") is not None
+        for item in candidate_results
+    )
+    if not has_sustained and len(baseline_samples) != len(candidate_results):
+        raise ActionABError("baseline and candidate sample counts differ")
+    if has_sustained and len(candidate_results) < len(baseline_samples):
+        raise ActionABError("sustained candidate has fewer results than baseline samples")
+    baseline_by_id = {str(ref.get("sample_id")): ref for ref in baseline_samples}
     comparisons = []
-    for result, reference in zip(candidate_results, baseline_samples):
+    by_pass: dict[int, list[bool]] = {}
+    by_template: dict[str, list[bool]] = {}
+    for result in candidate_results:
         sample_id = str(result["request_id"])
-        if str(reference.get("sample_id")) != sample_id:
+        pass_index = int(result.get("pass_index") or 0)
+        template_id = str(
+            result["template_request_id"]
+            if result.get("template_request_id") is not None
+            else result["request_id"]
+        )
+        reference = baseline_by_id.get(template_id)
+        if reference is None or (not has_sustained and str(reference.get("sample_id")) != sample_id):
             raise ActionABError("baseline sample IDs are not aligned")
         request_dir = Path(result["request_dir"])
         prompt = (request_dir / "prompt.txt").read_text(encoding="utf-8").strip()
         if reference.get("prompt") != prompt:
-            raise ActionABError(f"prompt changed for sample {sample_id}")
+            raise ActionABError(f"prompt changed for sample {sample_id} (template {template_id})")
         candidate_payload = json.loads(
             _candidate_path(request_dir, candidate_file).read_text(encoding="utf-8")
         )
@@ -229,9 +245,16 @@ def compare(
             expected_for_comparison, actual_for_comparison
         )
         passed = cosine >= minimum_cosine and mae <= maximum_mae
+        by_pass.setdefault(pass_index, []).append(passed)
+        by_template.setdefault(template_id, []).append(passed)
         comparisons.append(
             {
                 "sample_id": sample_id,
+                **(
+                    {"template_sample_id": template_id, "pass_index": pass_index}
+                    if has_sustained
+                    else {}
+                ),
                 "prompt": prompt,
                 "shape": [len(actual), len(actual[0])],
                 "comparison_space": comparison_space,
@@ -243,8 +266,23 @@ def compare(
                 "passed": passed,
             }
         )
-    score = sum(item["passed"] for item in comparisons) / len(comparisons)
-    return {
+    raw_sample_score = sum(item["passed"] for item in comparisons) / len(comparisons)
+    if has_sustained:
+        missing_templates = [
+            tpl_id for tpl_id in sorted(baseline_by_id) if tpl_id not in by_template
+        ]
+        if missing_templates:
+            raise ActionABError(
+                f"sustained candidate missing baseline templates: {missing_templates}"
+            )
+        template_pass_rates = {
+            tpl_id: sum(by_template[tpl_id]) / len(by_template[tpl_id])
+            for tpl_id in sorted(baseline_by_id)
+        }
+        score = sum(template_pass_rates.values()) / len(template_pass_rates)
+    else:
+        score = raw_sample_score
+    output = {
         "schema_version": "1.0",
         "kind": "action_tensor_ab",
         "passed": score >= minimum_pass_ratio,
@@ -257,6 +295,31 @@ def compare(
         "comparison_space": comparison_space,
         "comparisons": comparisons,
     }
+    if has_sustained:
+        expected_per_pass = len(baseline_samples)
+        pass_scores = {
+            p: sum(vals) / len(vals) for p, vals in sorted(by_pass.items()) if vals
+        }
+        complete_pass_scores = {
+            pass_idx: sum(vals) / len(vals)
+            for pass_idx, vals in sorted(by_pass.items())
+            if len(vals) == expected_per_pass
+        }
+        scoring_passes = complete_pass_scores or pass_scores
+        output["concurrent_correctness"] = {
+            "template_sample_count": len(baseline_samples),
+            "pass_count": len(pass_scores),
+            "complete_pass_count": len(complete_pass_scores),
+            "first_pass_score": pass_scores.get(0),
+            "min_pass_score": min(scoring_passes.values()) if scoring_passes else None,
+            "final_pass_score": scoring_passes[max(scoring_passes)] if scoring_passes else None,
+            "overall_score": score,
+            "raw_sample_score": raw_sample_score,
+            "template_pass_rates": template_pass_rates,
+            "min_cosine": min(item["cosine_similarity"] for item in comparisons),
+            "max_mae": max(item["mae"] for item in comparisons),
+        }
+    return output
 
 
 def main() -> int:

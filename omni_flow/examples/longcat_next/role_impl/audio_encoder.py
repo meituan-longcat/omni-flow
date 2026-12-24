@@ -25,7 +25,7 @@ from omni_flow.compute_flow.utils.modeling import (
     load_parameter_part,
     load_safetensor_state_dict,
 )
-from omni_flow.data_flow.media_blob import is_media_uri, materialize_media_file
+from omni_flow.data_flow.client.media import materialize_media_file
 from omni_flow.utils.logging import getLogger
 
 logger = getLogger(__name__)
@@ -93,6 +93,7 @@ def _load_audio_tokenizer(model, checkpoint: str) -> None:
 class LongcatNextAudioEncoderHook(AudioEncoderHook):
     """Longcat audio tokenizer/embedder; actor mechanics stay in compute_flow."""
 
+    media_payload_type = "bytes"
     model_family = "longcat_next"
 
     def __init__(self, *args, **kwargs) -> None:
@@ -118,7 +119,7 @@ class LongcatNextAudioEncoderHook(AudioEncoderHook):
             config_path = self.model_path
         hf_config = OmniConfig.from_pretrained(config_path)
         self.hf_config = hf_config
-        tp_context = TensorParallelContext.from_torch_distributed()
+        tp_context = self.model_parallel_context
         attention_backend = str(self.config.get("attention_backend", "sdpa"))
 
         def prepare(model):
@@ -217,7 +218,7 @@ class LongcatNextAudioEncoderHook(AudioEncoderHook):
             preprocess_audio_from_path,
         )
 
-        if is_media_uri(payload):
+        if isinstance(payload, (bytes, bytearray, memoryview)):
             with materialize_media_file(payload) as path:
                 features, encoder_lengths, bridge_lengths = preprocess_audio_from_path(
                     path, self.audio_processor, self.hf_config

@@ -122,3 +122,48 @@ class ActionDecoderBaseTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_request_io_uses_async_mm_and_keeps_compute_on_its_executor():
+    import asyncio
+    import threading
+    from omni_flow.compute_flow.utils.compute_executor import ComputeExecutor
+
+    events = []
+    loop_thread = threading.get_ident()
+
+    class Memory:
+        def get_real_tensor(self, *args, **kwargs):
+            raise AssertionError("synchronous MM read")
+
+        def wrap_output_for_return(self, *args, **kwargs):
+            raise AssertionError("synchronous MM publication")
+
+        async def get_real_tensor_async(self, value, **kwargs):
+            events.append(("read", threading.get_ident()))
+            await asyncio.sleep(0)
+            return value
+
+        async def wrap_output_for_return_async(self, value):
+            events.append(("wrap", threading.get_ident()))
+            await asyncio.sleep(0)
+            return value
+
+    def normalize(meta, value):
+        events.append(("compute", threading.get_ident()))
+        return None
+
+    role = ActionDecoderRole.__new__(ActionDecoderRole)
+    role.memory_manager = Memory()
+    role.flatten_inputs = True
+    role.hook = SimpleNamespace(normalize_request=normalize)
+    executor = ComputeExecutor(1)
+    try:
+        role._forward_executor = executor
+        result = asyncio.run(role._decode_dynamic_batch({"row": (object(), {})}))
+    finally:
+        asyncio.run(executor.close())
+    assert result == {"row": {}}
+    assert [name for name, _ in events] == ["read", "compute"]
+    assert events[0][1] == loop_thread
+    assert events[1][1] != loop_thread

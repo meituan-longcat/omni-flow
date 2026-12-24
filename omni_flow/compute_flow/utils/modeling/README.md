@@ -1,53 +1,69 @@
-# Model definition foundation
+# Shared model definition and execution adapters
 
-This package is the shared, backend-neutral foundation for encoder and decoder
-model definitions. It deliberately does not replace the optimized SGLang LLM
-runtime.
+Diffusion, encoder and decoder reuse model definitions through `backend.py`:
+model construction, deployment-owned parallel binding, and numerical forward.
+Shared numerical layers use SGLang. Selecting the LLM engine does not change
+encoder, decoder or diffusion numerical definitions. Each
+engine retains its own model registry, attention implementation, runner and
+scheduler. Unknown backends or unsupported operations fail explicitly.
+
+For serving LLMs, selecting an engine selects its native model implementation.
+The shared Compute Flow boundary covers requests, outputs, weight ownership,
+resource declarations and completion/cancellation. Engine adapters translate
+their actual KV and attention-state layouts into the shared native resource
+contracts; the two engines need not have identical tensor layouts or model
+outside the current migration acceptance scope.
 
 ## Boundaries
 
-- `parallel.py` describes a TP rank and provides split/all-reduce/all-gather
-  through `torch.distributed`. The process group selects NCCL, HCCL or Gloo;
-  model code is device independent.
-- `layers.py` provides inference-oriented column/row parallel linear and vocab
-  embedding/LM-head modules. Their forward API returns a tensor, unlike SGLang's
-  quantization-aware tuple API.
-- `attention.py` defines one packed QKV contract and selectable `sdpa`,
-  `triton`, and `flashinfer` implementations. Explicit unavailable backends
-  fail fast; `auto` prefers Triton, then FlashInfer, then SDPA.
-- `weights.py` maps full checkpoint tensors to local shards, including packed
-  QKV or gate/up partitions. Architecture-specific renames and transforms stay
-  in each model implementation.
-- `checkpoint.py` selects component namespaces from standalone or Hugging Face
-  sharded safetensors checkpoints. Indexed loading opens only shards containing
-  the requested encoder/decoder component.
-- `loader.py` is the model lifecycle entry point. `shared_weights=None` follows
-  `OMNI_FLOW_SHARED_WEIGHT`; an explicit boolean overrides it. The enabled path
-  uses the existing global-parameter owner/follower implementation in
-  `shared_weight_v2`.
-- `sglang.py` is the only optional SGLang bridge and imports SGLang lazily.
+- `sglang.py` provides shared model construction with explicit
+  construction, shared weights and outputs; it does not replace these layers.
+- `layers.py` adapts parameter construction and SGLang numerical kernels to
+  tensor-returning APIs. Explicit TP collectives preserve packed QKV order and
+  add row-linear bias after reduction; TP=1 preserves the fused bias epilogue.
+  Parameter names stay `weight`/`bias`, without a nested implementation prefix.
+- `parallel.py` binds a deployment-owned torch process group, including an
+  SGLang coordinator's device group. Standalone towers do not require the SRT
+  global TP singleton. Group creation, request fanout and cancellation belong
+  to the deployment/runtime, not the model definition.
+- `loader.py` binds the model's final parallel layout **before** local loading
+  or shared-weight owner/follower construction. MM remains the sole authority
+  for weight storage and lifetime. No post-bind structural conversion occurs.
+- `attention.py` preserves packed attention numerical/layout contracts and
+  existing kernel choices; special RMS epsilon/cast variants remain numerical
+  adapters. Standard tensor operations and convolution implementations are not
+  a separately maintained basic-layer backend.
+- `weights.py` and `checkpoint.py` retain checkpoint mapping, packed shard
+  extraction, selective loading and the existing shared-weight identities.
 
-Use the generic layers for modality towers, projections and codecs where plain
-PyTorch TP is sufficient. Keep SGLang layers for LLM attention, fused MoE,
-quantization and other runtime-coupled kernels. This separation makes it
-possible to replace the serving backend without rewriting encoder/decoder
-models.
+## Encoder/decoder group adaptation
 
-## Current model ownership
+A component can pass `tp_group=group` to `initialize_model_loader`, or use an
+explicit `ModelParallelBinding`. Both torch ProcessGroup and SGLang
+GroupCoordinator handles are accepted. Hook configuration may select an already
+initialized group explicitly:
 
-- LLM/AR/talker structures live under each example's `role_impl/modeling/`
-  (for example HunyuanImage-3, Qwen3-Omni, Whisper and Longcat Next). They use
-  SGLang layers where fused attention, quantization or MoE requires the serving
-  runtime.
-- Standalone modality structures stay with their example: Qwen3-VL's ViT is in
-  `examples/qwen3_vl/role_impl/qwen3_vl_vision.py`; HunyuanImage-3 vision/VAE
-  modules are in its `role_impl/`; Longcat Next encoder/decoder modules are in
-  its example package; audio towers and codecs follow the same rule.
-- Common actor behavior belongs to `compute_flow/encoder/` and
-  `compute_flow/decoder/`; these directories must not own checkpoint-specific
-  architecture or preprocessing.
-- Longcat Lion remains intentionally unchanged because its composite TP worker
-  and packed transport contract do not match the common hook lifecycle.
+```yaml
+model_parallel:
+  group: world  # or sglang when the deployment owns an SRT TP group
+  size: 2
+```
+
+Without a binding the default is TP=1, even when an unrelated WORLD exists.
+Requested size and actual membership are validated at startup. The adapter does
+not automatically create missing workers or broadcast independent requests:
+all participating ranks must receive the same physical batch in collective
+order through their deployment. Different encoder/decoder groups stay separate.
+
+Model definitions use public components without specifying rank or strategy.
+Hooks retain modality-specific preparation, forward and output splitting. Shared
+component forward boundaries call the actual override through `model_forward`,
+including graph callbacks. Pure numerical calls stay on the existing compute
+owner; this abstraction adds no IO, scheduler or resource-lifetime authority.
+
+Additional SP/CFG/EP/DP handles require a concrete lowering rule and are currently
+rejected by the generic model binding. This is not a claim of completed
+multi-strategy support or whole-repository async migration.
 
 ## Load contract
 
@@ -56,7 +72,8 @@ around `load_weights`. Construct and load them through `load_model`:
 
 ```python
 model = load_model(
-    build_model=lambda: MyEncoder(context=tp_context),
+    build_model=lambda: MyEncoder(),
+    parallel_binding=resolve_parallel_binding(tp_group=deployment_tp_group),
     load_weights=lambda model: model.load_weights(checkpoint_items),
     weight_root=model_path,
     target_device=device,
@@ -96,7 +113,7 @@ HunyuanImage-3's VAE decoder and LongCat Next's image/audio decoder components
 also use the managed lifecycle and selective checkpoint API. LongCat Next's
 image/audio generation heads use the generic TP context, parallel projections,
 packed attention and shard-aware loader; their SGLang integration is limited to
-adapting the runtime process group in `modeling.sglang`.
+adapting the runtime process group in `compute_flow/utils/modeling/sglang.py`.
 
 Fish Speech S2-Pro and Qwen3-TTS define decoder-only codec models in their
 example packages. Fish selects only DAC quantizer/decoder parameters from its
@@ -106,3 +123,17 @@ tokenizer safetensors instead of loading the unused tokenizer encoder.
 FlashInfer workspaces are shared per device and execution stream, not allocated
 per transformer layer. This keeps CUDA-graph streams isolated without paying a
 128 MiB workspace cost for every attention block.
+
+## Framework isolation inside utils
+
+Public callers use `layers`, `attention`, `mot`, and the model-construction
+contract in this package. SGLang dependency resolution, TP partition lowering
+and packed-prefill kernel ABI are local to `sglang.py`; the concrete dual-route
+implementation is in `sglang_mot.py`, behind the public `mot` interface.
+There is no runtime dependency from shared modeling to `compute_flow.llm`.
+LLM backends may consume these utilities, not the reverse.
+
+The existing layer adapters preserve public class paths, weight names, explicit
+parallel groups and numerical semantics. Selecting `OMNI_FLOW_LLM_ENGINE` never
+changes these shared numerical layers. This isolates framework upgrade changes;
+it does not claim an alternative numerical implementation is already available.

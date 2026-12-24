@@ -13,8 +13,8 @@ from omni_flow.examples.minicpmo_4_5.role_impl.sampling import (
     apply_top_k_top_p,
     max_audio_tokens,
 )
-from omni_flow.compute_flow.utils.gen_page_ids import (
-    HISTORY_INPUT_HASH_IDS_KEY,
+from omni_flow.data_flow.client.sequence.identity import (
+    SEQUENCE_INPUT_HASH_IDS_KEY,
 )
 
 
@@ -153,7 +153,7 @@ def test_sample_keeps_next_token_owned_and_publishes_token_hash():
         outputs["audio_codes"].untyped_storage().data_ptr()
         != sampled.untyped_storage().data_ptr()
     )
-    feedback_hash = outputs[HISTORY_INPUT_HASH_IDS_KEY]
+    feedback_hash = outputs[SEQUENCE_INPUT_HASH_IDS_KEY]
     assert feedback_hash.dtype == torch.int32
     assert feedback_hash.shape == (2, 1)
     assert feedback_hash.tolist() == [[1], [model.codec_eos_id]]

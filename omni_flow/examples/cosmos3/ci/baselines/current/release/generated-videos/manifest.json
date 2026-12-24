@@ -1,0 +1,95 @@
+{
+  "benchmark_count": 40,
+  "comparison_eligible": true,
+  "kind": "cosmos3_generated_video_baseline",
+  "model": "cosmos3",
+  "model_revision": "9eff1178c4e6dcbed1e27c8113109a6cd6d3706e",
+  "pipeline_verdict": "passed",
+  "run_id": "cosmos3-release-20260902-r4-mixedres",
+  "schema_version": "1.0",
+  "status": "provisional_dirty_reference",
+  "video_count": 8,
+  "videos": [
+    {
+      "benchmark_order": 11,
+      "path": "files/011-diffusion_v2_edge_multitask_perf-edge_heterogeneous_forward_c4-000.mp4",
+      "run_id": "edge_heterogeneous_forward_c4",
+      "sequence": 0,
+      "size_bytes": 21797,
+      "source": "artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-2d2a7807a2/cosmos3-release-20260902-r4-mixedres.cosmos3-2d2a7807a2/cases/cosmos3/edge_generator/perf/diffusion_v2_edge_multitask_perf/edge_heterogeneous_forward_c4/iteration-001/case/outputs/video/video-000.mp4",
+      "stage_id": "model.cosmos3.diffusion_v2_edge_multitask_perf.2d2a7807a2",
+      "suite": "diffusion_v2_edge_multitask_perf"
+    },
+    {
+      "benchmark_order": 14,
+      "path": "files/014-diffusion_v2_nano_multitask_perf-nano_heterogeneous_forward_c4-000.mp4",
+      "run_id": "nano_heterogeneous_forward_c4",
+      "sequence": 0,
+      "size_bytes": 99303,
+      "source": "artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_generator-916dc9aeee/cases/cosmos3/nano_generator/perf/diffusion_v2_nano_multitask_perf/nano_heterogeneous_forward_c4/iteration-001/case/outputs/video/video-000.mp4",
+      "stage_id": "model.cosmos3.diffusion_v2_nano_multitask_perf.eb25fab8ab",
+      "suite": "diffusion_v2_nano_multitask_perf"
+    },
+    {
+      "benchmark_order": 15,
+      "path": "files/015-nano_generator_perf-text_to_video_720p-000.mp4",
+      "run_id": "text_to_video_720p",
+      "sequence": 0,
+      "size_bytes": 452801,
+      "source": "artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-nano_generator-916dc9aeee/cosmos3-release-20260902-r4-mixedres.cosmos3-nano_generator-916dc9aeee/cases/cosmos3/nano_generator/perf/nano_generator_perf/text_to_video_720p/iteration-001/case/outputs/video/video-000.mp4",
+      "stage_id": "model.cosmos3.nano_generator_perf.a57734abaa",
+      "suite": "nano_generator_perf"
+    },
+    {
+      "benchmark_order": 17,
+      "path": "files/017-diffusion_v2_official_i2v_ab-official_i2v_c4_distinct-000.mp4",
+      "run_id": "official_i2v_c4_distinct",
+      "sequence": 0,
+      "size_bytes": 1649719,
+      "source": "artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-edge_local-7f93d48ac3/cosmos3-release-20260902-r4-mixedres.cosmos3-edge_local-7f93d48ac3/cases/cosmos3/edge_local/quality/diffusion_v2_official_i2v_ab/official_i2v_c4_distinct/iteration-001/case/outputs/video/video-000.mp4",
+      "stage_id": "model.cosmos3.diffusion_v2_official_i2v_ab.3e4a7e1aaa",
+      "suite": "diffusion_v2_official_i2v_ab"
+    },
+    {
+      "benchmark_order": 17,
+      "path": "files/017-diffusion_v2_official_i2v_ab-official_i2v_c4_distinct-001.mp4",
+      "run_id": "official_i2v_c4_distinct",
+      "sequence": 1,
+      "size_bytes": 339092,
+      "source": "artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-edge_local-7f93d48ac3/cosmos3-release-20260902-r4-mixedres.cosmos3-edge_local-7f93d48ac3/cases/cosmos3/edge_local/quality/diffusion_v2_official_i2v_ab/official_i2v_c4_distinct/iteration-001/case/outputs/video/video-001.mp4",
+      "stage_id": "model.cosmos3.diffusion_v2_official_i2v_ab.3e4a7e1aaa",
+      "suite": "diffusion_v2_official_i2v_ab"
+    },
+    {
+      "benchmark_order": 17,
+      "path": "files/017-diffusion_v2_official_i2v_ab-official_i2v_c4_distinct-002.mp4",
+      "run_id": "official_i2v_c4_distinct",
+      "sequence": 2,
+      "size_bytes": 1840431,
+      "source": "artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-edge_local-7f93d48ac3/cosmos3-release-20260902-r4-mixedres.cosmos3-edge_local-7f93d48ac3/cases/cosmos3/edge_local/quality/diffusion_v2_official_i2v_ab/official_i2v_c4_distinct/iteration-001/case/outputs/video/video-002.mp4",
+      "stage_id": "model.cosmos3.diffusion_v2_official_i2v_ab.3e4a7e1aaa",
+      "suite": "diffusion_v2_official_i2v_ab"
+    },
+    {
+      "benchmark_order": 17,
+      "path": "files/017-diffusion_v2_official_i2v_ab-official_i2v_c4_distinct-003.mp4",
+      "run_id": "official_i2v_c4_distinct",
+      "sequence": 3,
+      "size_bytes": 807963,
+      "source": "artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-edge_local-7f93d48ac3/cosmos3-release-20260902-r4-mixedres.cosmos3-edge_local-7f93d48ac3/cases/cosmos3/edge_local/quality/diffusion_v2_official_i2v_ab/official_i2v_c4_distinct/iteration-001/case/outputs/video/video-003.mp4",
+      "stage_id": "model.cosmos3.diffusion_v2_official_i2v_ab.3e4a7e1aaa",
+      "suite": "diffusion_v2_official_i2v_ab"
+    },
+    {
+      "benchmark_order": 25,
+      "path": "files/025-edge_contract-text_to_video-000.mp4",
+      "run_id": "text_to_video",
+      "sequence": 0,
+      "size_bytes": 53318,
+      "source": "artifacts/ci/cosmos3-release-20260902-r4-mixedres/models/cosmos3/cosmos3-edge_local-7f93d48ac3/cosmos3-release-20260902-r4-mixedres.cosmos3-edge_local-7f93d48ac3/cases/cosmos3/edge_local/quality/edge_contract/text_to_video/iteration-001/case/outputs/video/video-000.mp4",
+      "stage_id": "model.cosmos3.edge_contract.33313f4987",
+      "suite": "edge_contract"
+    }
+  ],
+  "workload_profile": "release"
+}

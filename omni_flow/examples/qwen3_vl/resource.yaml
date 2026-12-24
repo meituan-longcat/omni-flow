@@ -5,10 +5,12 @@ resources:
       accelerator_kind: GPU
       memory_manager:
         # Large vision embeddings stay on the accelerator across graph edges.
-        hbm_capacity_gb: [8]
+        # High-resolution multi-image inputs retain their embedding bundles
+        # through the dense join. Budget its overlapping input/output storage
+        # plus contiguous-allocation headroom; this is separate from KV.
+        native_device_tmp_gb: 8
         # Register the contiguous 8 GiB pool as two 4 GiB Mooncake regions.
         # Some H20/RDMA combinations reject a single 8 GiB MR with ret=-202.
-        transfer_engine_chunk_size_limit_gb: 4
         cpu_capacity_gb: 8
         # This pipeline does not need a CPU-resident global-parameter tier.
         global_params_cpu_radio: 0.0

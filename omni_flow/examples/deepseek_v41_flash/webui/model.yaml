@@ -1,0 +1,14 @@
+id: deepseek-v4.1-flash
+label: DeepSeek-V4.1-Flash (EPD)
+family: deepseek-v4.1
+family_label: DeepSeek V4.1
+task: multimodal_chat
+task_label: Multimodal Chat
+mode: epd
+mode_label: EPD Disaggregated
+input_modalities: [text, image]
+output_modalities: [text]
+capabilities:
+  streaming: true
+  reasoning: true
+  tool_calls: true

@@ -2,7 +2,7 @@
 
 This example is the sole owner of MiniMax-H3-specific code. The generic
 contracts, scheduler, Program compiler, GlobalParameter/page-KV integration
-and execution ABI remain under `omni_flow/compute_flow/diffusion_v2`; that
+and execution ABI remain under `omni_flow/compute_flow/diffusion`; that
 package contains no H3 model, checkpoint or pipeline implementation.
 
 `graph_generate.py` follows the same boundary as the BAGEL graph:
@@ -81,8 +81,8 @@ omni_flow/examples/minimax_h3_pipeline/request.py \
   --prompt "A red panda plays a tiny piano."
 ```
 
-The client uses OmniFlow's native NDJSON endpoint, `POST /request`, and wraps
-the model input in the `generate_video` graph envelope. Use `--output-path` to
+The client uses the OpenAI Chat Completions endpoint and carries task-specific
+model input through extension fields for the `generate_video` graph. Use `--output-path` to
 give an integration run a stable artifact name.
 
 For FL2VA, pass one first-frame image or a first/last pair. The target geometry
@@ -356,7 +356,7 @@ non-streaming request, so callers must use this explicit control operation.
 Run the tests against the local checkpoint:
 
 ```bash
-OMNI_FLOW_H3_MODEL_PATH=/path/to/MiniMax-H3 \
+OMNI_FLOW_H3_MODEL_PATH=/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/MiniMaxAI/MiniMax-H3 \
 python3 -m pytest -q omni_flow/examples/minimax_h3_pipeline/tests/test_adapter.py
 ```
 

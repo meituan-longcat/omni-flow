@@ -1,0 +1,176 @@
+{
+  "baseline_key": "bagel_pipeline--gpu--local--performance--mixed_batch--selected_suites--image_understanding_quality",
+  "dimensions": {
+    "batch_parallel_runs": 2,
+    "batch_scope": [
+      "selected_suites",
+      "image_understanding_quality"
+    ],
+    "batch_suites": [
+      "image_understanding_quality"
+    ],
+    "batch_workload": [
+      {
+        "declared_samples": 12,
+        "iteration": 1,
+        "run": "mmmu_scored_subset",
+        "suite": "image_understanding_quality"
+      },
+      {
+        "declared_samples": 12,
+        "iteration": 1,
+        "run": "realworldqa_scored_subset",
+        "suite": "image_understanding_quality"
+      }
+    ],
+    "datasets": {
+      "mmmu": {
+        "checksum": null,
+        "content_files": {},
+        "limit": 64,
+        "receipt": ".omni-flow-source-receipt.json",
+        "revision": "98e6ac0cb9b7b2cd2c991b85a50762edc4aedc68",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/benchmark/MMMU"
+      },
+      "realworldqa": {
+        "checksum": null,
+        "content_files": {},
+        "limit": 100,
+        "receipt": ".omni-flow-source-receipt.json",
+        "revision": "17e7f75e092e47169732462ea3cdfebe911105dd",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/benchmark/RealWorldQA"
+      }
+    },
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.9",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "bagel_pipeline",
+    "model_revision": "unconfigured",
+    "platform": "gpu",
+    "run_ids": [
+      "all_benchmarks"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 8,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "mixed_batch",
+    "timing_identity": {
+      "realworldqa_scored_subset": "rust-client-send-to-drain-v1"
+    },
+    "topology": "local",
+    "variant": "local",
+    "workload_profile": "release"
+  },
+  "git_sha": "c80d16e2",
+  "kind": "performance",
+  "metadata": {
+    "materialized_from_passed_ci_result": true,
+    "reason": "refresh stale timing_identity baseline from latest passed release CI run",
+    "source_aggregate": "artifacts/ci/examples-20261207T043608Z-553239-5a6139d9/models/bagel_pipeline/bagel_pipeline-122eeef86f/examples-20261207T043608Z-553239-5a6139d9.bagel_pipeline-122eeef86f/aggregate/mixed_batch/local.json",
+    "source_aggregate_sha256": "556a0071bfad4cc6747412621acba195df3ebaed1de928b2fd13196950d33252",
+    "source_git_sha": "c80d16e2",
+    "source_run_id": "examples-20261207T043608Z-553239-5a6139d9",
+    "source_summary": "artifacts/ci/examples-20261207T043608Z-553239-5a6139d9/summary.json",
+    "source_summary_sha256": "55b879e6b97ca92242a5447b75aaf8f2856f46f8941a310e64918298670714e4"
+  },
+  "metric_policies": {
+    "mixed_batch_duration_ms": {
+      "direction": "lower",
+      "required": true,
+      "statistic": "p50"
+    },
+    "mixed_batch_output_throughput_tokens_s": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "value"
+    },
+    "mixed_batch_throughput_requests_s": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "p50"
+    },
+    "success_rate": {
+      "direction": "neutral",
+      "minimum": 1.0,
+      "required": true,
+      "statistic": "value"
+    }
+  },
+  "metrics": {
+    "mixed_batch_duration_ms": {
+      "count": 1,
+      "max": 12316.021539270878,
+      "mean": 12316.021539270878,
+      "min": 12316.021539270878,
+      "p50": 12316.021539270878,
+      "p95": 12316.021539270878,
+      "p99": 12316.021539270878,
+      "value": 12316.021539270878
+    },
+    "mixed_batch_output_throughput_tokens_s": {
+      "count": 1,
+      "max": 4.30333771591777,
+      "mean": 4.30333771591777,
+      "min": 4.30333771591777,
+      "p50": 4.30333771591777,
+      "p95": 4.30333771591777,
+      "p99": 4.30333771591777,
+      "value": 4.30333771591777
+    },
+    "mixed_batch_output_token_requests": {
+      "count": 1,
+      "max": 24.0,
+      "mean": 24.0,
+      "min": 24.0,
+      "p50": 24.0,
+      "p95": 24.0,
+      "p99": 24.0,
+      "value": 24.0
+    },
+    "mixed_batch_output_tokens": {
+      "count": 1,
+      "max": 53.0,
+      "mean": 53.0,
+      "min": 53.0,
+      "p50": 53.0,
+      "p95": 53.0,
+      "p99": 53.0,
+      "value": 53.0
+    },
+    "mixed_batch_throughput_requests_s": {
+      "count": 1,
+      "max": 1.9486812298495564,
+      "mean": 1.9486812298495564,
+      "min": 1.9486812298495564,
+      "p50": 1.9486812298495564,
+      "p95": 1.9486812298495564,
+      "p99": 1.9486812298495564,
+      "value": 1.9486812298495564
+    },
+    "success_rate": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    }
+  },
+  "schema_version": "2.0"
+}

@@ -13,18 +13,14 @@ resources:
 
       memory_manager:
         global_params_model_path: ${OMNI_FLOW_MODEL_ROOT}
-        hbm_capacity_gb: [4]         # 每张卡 HBM 容量（GB），与旧 start_memory_manager.sh 一致
         cpu_capacity_gb: 4           # 与旧 --cpu-capacity-gb 4 一致
         global_params_cpu_radio: 2   # 与旧 --global-params-cpu-radio 2 一致
         global_params_ssd_radio: 0.0
-        # decode_group 跑在 worker 机。运行时由 replace_yaml_with_envs 展开
-        # ${OMNI_FLOW_IB_DEVICE}，两机 NIC 不同时各自 export 覆盖。
-        disaggregation_ib_device: ${OMNI_FLOW_IB_DEVICE}
 
       roles:
         # LLM 角色：对应旧 start_one_role.sh
         - name: llm
-          role_class: omni_flow.compute_flow.llm.sglang_backend.SglangBackend
+          role_class: omni_flow.compute_flow.llm.llm_backend.LlmBackend
           resource:
             replicas: 1
             accelerator: 1
@@ -44,17 +40,13 @@ resources:
 
       memory_manager:
         global_params_model_path: ${OMNI_FLOW_MODEL_ROOT}
-        hbm_capacity_gb: [4]
         cpu_capacity_gb: 4
         global_params_cpu_radio: 2
         global_params_ssd_radio: 0.0
-        # prefill_group 跑在 head 机。运行时由 replace_yaml_with_envs 展开
-        # ${OMNI_FLOW_IB_DEVICE}，两机 NIC 不同时各自 export 覆盖。
-        disaggregation_ib_device: ${OMNI_FLOW_IB_DEVICE}
 
       roles:
         - name: llm_prefill
-          role_class: omni_flow.compute_flow.llm.sglang_backend.SglangBackend
+          role_class: omni_flow.compute_flow.llm.llm_backend.LlmBackend
           resource:
             replicas: 1
             accelerator: 1

@@ -6,10 +6,10 @@ PROJECT_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
 cd "${PROJECT_ROOT}"
 source omni_flow/deploy/create_env.sh
 
-: "${OMNI_FLOW_MODEL_ROOT:?set the local OpenVLA checkpoint directory}"
-export OMNI_FLOW_MODEL_ROOT
+export OMNI_FLOW_MODEL_ROOT="${OMNI_FLOW_MODEL_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/openvla/openvla-7b}"
 export OMNI_FLOW_OPENVLA_ASSETS="${OMNI_FLOW_OPENVLA_ASSETS:-${OMNI_FLOW_MODEL_ROOT}}"
 export OMNI_FLOW_OPENVLA_SGLANG_CONFIG="${OMNI_FLOW_OPENVLA_SGLANG_CONFIG:-${SCRIPT_DIR}/sglang_config.json}"
+: "${OMNI_FLOW_MODEL_ROOT:?set the local OpenVLA checkpoint directory}"
 test -f "${OMNI_FLOW_MODEL_ROOT}/model.safetensors.index.json" || {
   echo "missing OpenVLA checkpoint index: ${OMNI_FLOW_MODEL_ROOT}/model.safetensors.index.json" >&2
   exit 1

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -14,8 +13,10 @@ from omni_flow.compute_flow.decoder.action_decoder import (
     ActionDecoderHook,
     ActionDecoderOutput,
     ActionDecoderRequest,
+    parse_optional_json_mapping as _mapping,
     register_action_decoder_hook,
     transform_action_tensor,
+    unwrap_singleton as _unwrap,
 )
 from omni_flow.compute_flow.utils.modeling import (
     load_module_from_torch_checkpoint,
@@ -23,23 +24,6 @@ from omni_flow.compute_flow.utils.modeling import (
 )
 
 from .action_head_oft import L1RegressionActionHead
-
-
-def _unwrap(value: Any) -> Any:
-    while isinstance(value, list) and len(value) == 1:
-        value = value[0]
-    return value
-
-
-def _mapping(value: Any, *, name: str) -> dict[str, Any]:
-    value = _unwrap(value)
-    if value is None:
-        return {}
-    if isinstance(value, str):
-        value = json.loads(value)
-    if not isinstance(value, Mapping):
-        raise TypeError(f"{name} must be a JSON object")
-    return dict(value)
 
 
 def _find_action_head(root: str, explicit: Any) -> Path:

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import shlex
 import sys
@@ -14,7 +15,7 @@ from omni_flow.ci.log_analysis import (
     LogRule,
     analyze_logs,
 )
-from omni_flow.ci.manifest import Manifest, PerformanceSpec
+from omni_flow.ci.manifest import Manifest, PerformanceSpec, LogAnalysisSpec
 from omni_flow.ci.runner import SuiteRunner, _background_ownership, _owned_log_candidate
 
 
@@ -431,9 +432,18 @@ def test_deployment_scans_conventional_run_owned_service_log(tmp_path):
     report = suite["log_analysis"][0]
     assert report["passed"] is False
     assert any(
-        match["rule"] == "python_traceback" and match["file"] == "service.log"
+        match["rule"] == "python_traceback" and match["file"].endswith("/service.log")
         for match in report["matches"]
     )
+    retained = report["retained_logs"][0]
+    snapshot = tmp_path / "service-log" / retained["path"]
+    original = tmp_path / "service-log" / "service.log"
+    assert retained["source"] == "service.log"
+    assert snapshot != original
+    # A later deployment uses shell redirection to truncate the same path.
+    original.write_text("next deployment ready\n", encoding="utf-8")
+    assert snapshot.read_text(encoding="utf-8") == "Traceback (most recent call last):\n"
+    assert hashlib.sha256(snapshot.read_bytes()).hexdigest() == retained["sha256"]
 
 
 def test_deployment_log_gate_snapshots_before_expected_cleanup_noise(tmp_path):
@@ -476,92 +486,113 @@ def test_deployment_scans_manifest_configured_owned_log_directory(tmp_path):
     )
 
 
-def test_command_stress_child_logs_are_run_owned_and_blocking(tmp_path):
-    manifest = _runner_manifest()
-    run = manifest.suites[0].runs[0]
-    tool = (
-        Path(__file__).resolve().parents[2]
-        / "omni_flow/examples/benchmark/command_stress.py"
-    )
-    child = "import sys; print('FATAL: child-only failure', file=sys.stderr)"
-    run.command = (
-        f"{shlex.quote(sys.executable)} {shlex.quote(str(tool))} "
-        "--requests 1 --concurrency 1 --warmup 1 "
-        '--output "$OMNI_CI_OUTPUT_DIR/performance.json" -- '
-        f"{shlex.quote(sys.executable)} -c {shlex.quote(child)}"
-    )
-    run.case_type = "performance"
-    run.performance = PerformanceSpec.model_validate(
-        {
-            "result_path": "${OMNI_CI_OUTPUT_DIR}/performance.json",
-            "field_map": {
-                "request_throughput_rps": "request_throughput_rps",
-                "request_duration_ms": "request_duration_ms",
-            },
-            "warmup": {"minimum_successes": 1},
-            "missing_baseline": "record",
-            "blocking": True,
-        }
-    )
-    context = RunContext("stress-log", tmp_path, manifest.name, "local", "smoke")
-
-    summary = SuiteRunner(manifest, context).run("smoke", suite_ids=["smoke"])
-
-    run_summary = summary["suites"][0]["runs"][0]
-    assert run_summary["verdict"] == "failed"
-    report_path = tmp_path / "stress-log" / run_summary["log_analysis"]["report_path"]
-    report = json.loads(report_path.read_text(encoding="utf-8"))
-    assert any(
-        match["rule"] == "fatal" and ".requests/" in match["file"]
-        for match in report["matches"]
-    )
+@pytest.fixture
+def native_log_endpoint():
+    import io
+    import threading
+    import wave
+    from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+    calls=[]
+    memory=io.BytesIO()
+    pcm=b"\0\0"*160+b"FATAL: media payload"
+    if len(pcm)%2: pcm+=b"\0"
+    with wave.open(memory,"wb") as output:
+        output.setparams((1,2,16000,0,"NONE","none"));output.writeframes(pcm)
+    audio=memory.getvalue()
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version="HTTP/1.1"
+        def log_message(self,*args): pass
+        def do_POST(self):
+            calls.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            self.send_response(200);self.send_header("Content-Length",str(len(audio)));self.end_headers()
+            try: self.wfile.write(audio);self.wfile.flush()
+            except (BrokenPipeError,ConnectionResetError): pass
+    server=ThreadingHTTPServer(("127.0.0.1",0),Handler)
+    server.daemon_threads=True
+    thread=threading.Thread(target=server.serve_forever);thread.start()
+    try: yield server.server_port,calls
+    finally: server.shutdown();server.server_close();thread.join(5)
 
 
-def test_command_stress_media_artifacts_are_not_scanned_as_logs(tmp_path):
-    manifest = _runner_manifest()
-    run = manifest.suites[0].runs[0]
-    tool = (
-        Path(__file__).resolve().parents[2]
-        / "omni_flow/examples/benchmark/command_stress.py"
-    )
-    child = (
-        "import os, pathlib; "
-        "pathlib.Path(os.environ['OMNI_STRESS_REQUEST_DIR'], 'reply.wav')"
-        ".write_bytes(b'RIFF\\x00\\x00FATAL: media payload')"
-    )
-    run.command = (
-        f"{shlex.quote(sys.executable)} {shlex.quote(str(tool))} "
-        "--requests 1 --concurrency 1 --warmup 1 "
-        "--minimum-file-bytes 1 "
-        "--require-file '{request_dir}/reply.wav' "
-        '--output "$OMNI_CI_OUTPUT_DIR/performance.json" -- '
-        f"{shlex.quote(sys.executable)} -c {shlex.quote(child)}"
-    )
-    run.case_type = "performance"
-    run.performance = PerformanceSpec.model_validate(
-        {
-            "result_path": "${OMNI_CI_OUTPUT_DIR}/performance.json",
-            "field_map": {
-                "request_throughput_rps": "request_throughput_rps",
-                "request_duration_ms": "request_duration_ms",
-            },
-            "warmup": {"minimum_successes": 1},
-            "missing_baseline": "record",
-            "blocking": True,
-        }
-    )
-    context = RunContext("stress-media", tmp_path, manifest.name, "local", "smoke")
+def _native_log_manifest(tmp_path,port,*,fatal=False):
+    from omni_flow.utils.client import batch as native_client
+    manifest=_runner_manifest()
+    run=manifest.suites[0].runs[0]
+    config=tmp_path/"speech-input.json"
+    config.write_text('{"payload_defaults":{"model":"cpu-wire-fixture"}}')
+    options=dict(request_config=str(config),argv=["python","offline-input-description.py","hello",
+        "{request_dir}/reply.wav","{request_dir}/metrics.json"])
+    run.command=(f"OMNI_FLOW_TTS_PORT={port} OMNI_FLOW_TTS_STREAM=0 {shlex.quote(sys.executable)} "
+        "-m omni_flow.ci.benchmark.native_benchmark "
+        "--prepare omni_flow.ci.benchmark.tts.native:prepare_cli "
+        f"--client-options {shlex.quote(json.dumps(options))} --requests 1 --concurrency 1 --warmup 1 "
+        '--output "$OMNI_CI_OUTPUT_DIR/performance.json"')
+    if fatal:
+        # The measured native request succeeds. A separate Rust owner emits a
+        # startup diagnostic only into the run-owned native child log. Keeping
+        # its exit out of the case status proves that the log gate blocks it.
+        prepare=("import json,pathlib,sys; p=pathlib.Path(sys.argv[1]); "
+            "v=json.loads(p.with_name('plan.json').read_text()); "
+            "v.pop('_private_headers',None); "
+            "[item.update(headers={}) for phase in ('warmup','requests') for item in v.get(phase,[])]; "
+            "v[' FATAL: native child-only failure']=True; p.write_text(json.dumps(v))")
+        run.command+=(f" && {shlex.quote(sys.executable)} -c {shlex.quote(prepare)} "
+            '"$OMNI_CI_OUTPUT_DIR/performance.native/diagnostic-plan.json"'
+            f" && ({shlex.quote(native_client.executable())} --plan "
+            '"$OMNI_CI_OUTPUT_DIR/performance.native/diagnostic-plan.json" --output '
+            '"$OMNI_CI_OUTPUT_DIR/performance.native/diagnostic-events.json" >> '
+            '"$OMNI_CI_OUTPUT_DIR/performance.native/native.log" 2>&1 || true)')
+    run.case_type="performance"
+    run.performance=PerformanceSpec.model_validate(dict(result_path="${OMNI_CI_OUTPUT_DIR}/performance.json",
+        field_map={"request_throughput_rps":"request_throughput_rps","request_duration_ms":"request_duration_ms"},
+        timing_identity=native_client.TIMING_IDENTITY,warmup={"minimum_successes":1},
+        missing_baseline="record",blocking=True))
+    return manifest
 
-    summary = SuiteRunner(manifest, context).run("smoke", suite_ids=["smoke"])
 
-    run_summary = summary["suites"][0]["runs"][0]
-    assert run_summary["verdict"] == "passed"
-    assert run_summary["log_analysis"]["passed"] is True
-    request_artifacts = list(
-        (tmp_path / "stress-media").glob("**/performance.requests/run-*/*/reply.wav")
-    )
-    assert len(request_artifacts) == 2
-    assert all(b"FATAL" in artifact.read_bytes() for artifact in request_artifacts)
+def test_command_stress_child_logs_are_run_owned_and_blocking(tmp_path,native_log_endpoint):
+    port,calls=native_log_endpoint
+    manifest=_native_log_manifest(tmp_path,port,fatal=True)
+    context=RunContext("stress-log",tmp_path,manifest.name,"local","smoke")
+    summary=SuiteRunner(manifest,context).run("smoke",suite_ids=["smoke"])
+    run_summary=summary["suites"][0]["runs"][0]
+    assert len(calls)==2  # Real native warmup and measured HTTP requests.
+    assert run_summary["verdict"]=="failed"
+    report_path=tmp_path/"stress-log"/run_summary["log_analysis"]["report_path"]
+    report=json.loads(report_path.read_text())
+    assert any(match["rule"]=="fatal" and match["file"].endswith("performance.native/native.log")
+        for match in report["matches"])
+    native_log=next((tmp_path/"stress-log").glob("**/performance.native/native.log"))
+    assert "unknown field" in native_log.read_text() and "FATAL" in native_log.read_text()
+    assert (native_log.parent/".native-plan-owner").is_file()
+
+
+def test_command_stress_media_artifacts_are_not_scanned_as_logs(tmp_path,native_log_endpoint):
+    port,calls=native_log_endpoint
+    manifest=_native_log_manifest(tmp_path,port)
+    context=RunContext("stress-media",tmp_path,manifest.name,"local","smoke")
+    summary=SuiteRunner(manifest,context).run("smoke",suite_ids=["smoke"])
+    run_summary=summary["suites"][0]["runs"][0]
+    assert run_summary["verdict"]=="passed",run_summary
+    assert run_summary["log_analysis"]["passed"] is True and len(calls)==2
+    artifacts=list((tmp_path/"stress-media").glob("**/performance.native/*-*/reply.wav"))
+    assert len(artifacts)==2 and all(b"FATAL" in artifact.read_bytes() for artifact in artifacts)
+
+
+def test_native_child_log_symlink_is_rejected_after_real_owner_run(tmp_path,native_log_endpoint):
+    port,_=native_log_endpoint
+    manifest=_native_log_manifest(tmp_path,port)
+    context=RunContext("native-log-symlink",tmp_path,manifest.name,"local","smoke")
+    runner=SuiteRunner(manifest,context)
+    summary=runner.run("smoke",suite_ids=["smoke"])
+    assert summary["suites"][0]["runs"][0]["verdict"]=="passed"
+    run_root=tmp_path/"native-log-symlink"
+    native_log=next(run_root.glob("**/performance.native/native.log"))
+    outside=tmp_path/"outside.log";outside.write_text("FATAL: outside ownership\n")
+    native_log.unlink();native_log.symlink_to(outside)
+    case_dir=next(run_root.glob("cases/**/case.json")).parent
+    with pytest.raises(LogPathError,match="symlinked log input"):
+        runner._analyze_case_logs(case_dir,attempt=2,spec=LogAnalysisSpec())
 
 
 def test_suite_log_ignore_override_applies_to_case_and_deployment(tmp_path):
@@ -602,3 +633,87 @@ def test_runner_accepts_only_exact_run_owned_background_log_namespace(tmp_path):
     }
     assert _background_ownership(result, "owned-run")["log_path"] == str(owned)
     assert _background_ownership(result, "other-run") is None
+
+
+def test_shared_startup_failure_retains_logs_before_following_deployment(tmp_path, monkeypatch):
+    from omni_flow.ci.lifecycle import DeploymentLifecycle
+    from omni_flow.ci.planner import build_execution_plan
+
+    manifest = _runner_manifest()
+    runner = SuiteRunner(manifest, RunContext('startup-logs', tmp_path, manifest.name, 'local', 'smoke'))
+    plan = build_execution_plan(manifest, 'smoke').suites[0]
+    content = 'FATAL: original startup failed\n'
+
+    def start(lifecycle):
+        lifecycle.store.atomic_write_text(lifecycle.store.run_root/'service.log', content)
+        raise TimeoutError('original readiness timeout')
+
+    monkeypatch.setattr(DeploymentLifecycle, 'start', start)
+    results = runner._run_shared_deployment([plan, plan], fail_fast=False)
+    failed = results[0]
+    assert failed['verdict'] == 'failed'
+    assert failed['failure'].startswith('original readiness timeout')
+    assert 'blocking log signatures' in failed['failure']
+    assert results[1]['verdict'] == 'not_run'
+    report = failed['log_analysis'][0]
+    retained = runner.store.run_root / report['retained_logs'][0]['path']
+    (runner.store.run_root/'service.log').write_text('replacement deployment\n')
+    assert retained.read_text() == content
+    assert report['summary']['match_count'] == 1
+    assert (runner.store.run_root/report['report_path']).is_file()
+
+
+def test_shared_startup_log_analysis_failure_preserves_original_exception(tmp_path, monkeypatch):
+    from omni_flow.ci.lifecycle import DeploymentLifecycle
+    from omni_flow.ci.planner import build_execution_plan
+
+    manifest = _runner_manifest()
+    runner = SuiteRunner(manifest, RunContext('startup-analyzer', tmp_path, manifest.name, 'local', 'smoke'))
+    plan = build_execution_plan(manifest, 'smoke').suites[0]
+
+    def start(lifecycle):
+        raise TimeoutError('primary readiness failure')
+
+    def analyze(*args, **kwargs):
+        raise OSError('secondary analyzer failure')
+
+    monkeypatch.setattr(DeploymentLifecycle, 'start', start)
+    monkeypatch.setattr(runner, '_analyze_deployment_logs', analyze)
+    result = runner._run_shared_deployment([plan], fail_fast=False)[0]
+    assert result['failure'].startswith('primary readiness failure; ')
+    assert 'secondary analyzer failure' in result['failure']
+    assert result['verdict'] == 'failed'
+
+
+def test_case_log_analysis_prunes_subdirs_under_native_plan_owner(tmp_path, monkeypatch):
+    import os
+
+    manifest = _runner_manifest()
+    runner = SuiteRunner(
+        manifest, RunContext("native-prune", tmp_path, manifest.name, "local", "smoke")
+    )
+    case_dir = runner.store.case_dir("smoke", "case", 1)
+    native_dir = case_dir / "outputs" / "prefill" / "native"
+    measured = native_dir / "measured-000001"
+    measured.mkdir(parents=True)
+    (native_dir / ".native-plan-owner").write_text("owned\n")
+    (native_dir / "native.log").write_text("clean native client log\n")
+    (measured / "payload.json").write_text("{}\n")
+
+    visited: list[str] = []
+    real_walk = os.walk
+
+    def tracked_walk(top, *args, **kwargs):
+        for dirpath, dirnames, filenames in real_walk(top, *args, **kwargs):
+            visited.append(dirpath)
+            yield dirpath, dirnames, filenames
+
+    monkeypatch.setattr(os, "walk", tracked_walk)
+    report = runner._analyze_case_logs(case_dir, attempt=1, spec=LogAnalysisSpec())
+    assert report["passed"] is True
+    assert str(native_dir) not in visited
+    assert str(measured) not in visited
+    attempt_report = json.loads(
+        (case_dir / "metrics" / "log-analysis-attempt-001.json").read_text()
+    )
+    assert any(item["path"].endswith("native/native.log") for item in attempt_report["files"])

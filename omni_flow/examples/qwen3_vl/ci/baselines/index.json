@@ -1,0 +1,113 @@
+{
+  "active": [
+    {
+      "git_sha": "8cff73bec",
+      "key": "qwen3_vl--gpu--local--accuracy--benchmark_performance",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/qwen3_vl--gpu--local--accuracy--benchmark_performance.json",
+      "sha256": "696bc50bb150191c1e74646878922e75c441febce7c2e41a7a8ec27274303d24"
+    },
+    {
+      "git_sha": "edd2eb7fcfb793d714cce30774445a3e8457cb24",
+      "key": "qwen3_vl--gpu--local--accuracy--fixture_quality",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/qwen3_vl--gpu--local--accuracy--fixture_quality.json",
+      "sha256": "c43795e4b82cb85efe17d254c163ce00e6dbfcd0a3be0a708afea60acee60031"
+    },
+    {
+      "git_sha": "93f80b487cd5534d508d6331f21e344b89fec43e",
+      "key": "qwen3_vl--gpu--local--quick--accuracy--benchmark_performance",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/qwen3_vl--gpu--local--quick--accuracy--benchmark_performance.json",
+      "sha256": "1fb3bc3bfc003d9307083087a4f94aa5b036ea220c5ff8cb6ec3f893a356cdf8"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "qwen3_vl--gpu--local--performance--benchmark_performance--gsm8k_c4",
+      "kind": "performance",
+      "path": "promoted/performance/qwen3_vl--gpu--local--performance--benchmark_performance--gsm8k_c4.json",
+      "sha256": "3b2055d9e2c85fb14c582d400e7da59a1943e415f7370d3a2ffb34ba27282e07"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "qwen3_vl--gpu--local--performance--benchmark_performance--mmlu_pro_c4",
+      "kind": "performance",
+      "path": "promoted/performance/qwen3_vl--gpu--local--performance--benchmark_performance--mmlu_pro_c4.json",
+      "sha256": "75fd08444a4fac44117dc64a73d8193066d4a2906b432dbcf4c3dd3c2d7e431c"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "qwen3_vl--gpu--local--performance--benchmark_performance--mmmu_c4",
+      "kind": "performance",
+      "path": "promoted/performance/qwen3_vl--gpu--local--performance--benchmark_performance--mmmu_c4.json",
+      "sha256": "13cce6329449813846330ae0a6fc92788d0116b76c7df9fab0d4831f25f18f46"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "qwen3_vl--gpu--local--performance--benchmark_performance--realworldqa_c4",
+      "kind": "performance",
+      "path": "promoted/performance/qwen3_vl--gpu--local--performance--benchmark_performance--realworldqa_c4.json",
+      "sha256": "b1ddfa73ffcc36db97b301ed11663b0acd5a6f75c747e83b6c546c4fc7d169aa"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "qwen3_vl--gpu--local--performance--benchmark_performance--videomme_c4",
+      "kind": "performance",
+      "path": "promoted/performance/qwen3_vl--gpu--local--performance--benchmark_performance--videomme_c4.json",
+      "sha256": "f16b164f3a67c286cccf0c8908cdf099ec1d2adf7ad35067fce2a4824395e94d"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "qwen3_vl--gpu--local--performance--mixed_batch--all_benchmarks",
+      "kind": "performance",
+      "path": "promoted/performance/qwen3_vl--gpu--local--performance--mixed_batch--all_benchmarks.json",
+      "sha256": "cd50b6bb8f0a1acc8ccd3556acd7bfee9cf873dfc42944ac95a78b985e9428f0"
+    },
+    {
+      "git_sha": "93f80b487cd5534d508d6331f21e344b89fec43e",
+      "key": "qwen3_vl--gpu--local--quick--performance--benchmark_performance--gsm8k_c4",
+      "kind": "performance",
+      "path": "promoted/performance/qwen3_vl--gpu--local--quick--performance--benchmark_performance--gsm8k_c4.json",
+      "sha256": "7cba8bd6e6bf86eb12a914672373695fe43bda478de27ab5f7310fdd58d708b4"
+    },
+    {
+      "git_sha": "93f80b487cd5534d508d6331f21e344b89fec43e",
+      "key": "qwen3_vl--gpu--local--quick--performance--benchmark_performance--mmlu_pro_c4",
+      "kind": "performance",
+      "path": "promoted/performance/qwen3_vl--gpu--local--quick--performance--benchmark_performance--mmlu_pro_c4.json",
+      "sha256": "47ba155095a9530da6b4b65f5a30303b5f0f0c7f58a851cef9248ce43d6b86a2"
+    },
+    {
+      "git_sha": "93f80b487cd5534d508d6331f21e344b89fec43e",
+      "key": "qwen3_vl--gpu--local--quick--performance--benchmark_performance--mmmu_c4",
+      "kind": "performance",
+      "path": "promoted/performance/qwen3_vl--gpu--local--quick--performance--benchmark_performance--mmmu_c4.json",
+      "sha256": "9d38e941b9e63086a9a4cb2d3a130037f7c705997219869e75719dd565e2a626"
+    },
+    {
+      "git_sha": "93f80b487cd5534d508d6331f21e344b89fec43e",
+      "key": "qwen3_vl--gpu--local--quick--performance--benchmark_performance--realworldqa_c4",
+      "kind": "performance",
+      "path": "promoted/performance/qwen3_vl--gpu--local--quick--performance--benchmark_performance--realworldqa_c4.json",
+      "sha256": "cf5487aaac646e01953f62225f92e5c520141a76fe32b50c7e2a8101e7ad5fac"
+    },
+    {
+      "git_sha": "93f80b487cd5534d508d6331f21e344b89fec43e",
+      "key": "qwen3_vl--gpu--local--quick--performance--benchmark_performance--videomme_c4",
+      "kind": "performance",
+      "path": "promoted/performance/qwen3_vl--gpu--local--quick--performance--benchmark_performance--videomme_c4.json",
+      "sha256": "5ae84c786bdaf354e5b3c6c92a332e42b2a57d59a7a53e1abb66fa1360764a0b"
+    },
+    {
+      "git_sha": "93f80b487cd5534d508d6331f21e344b89fec43e",
+      "key": "qwen3_vl--gpu--local--quick--performance--mixed_batch--all_benchmarks",
+      "kind": "performance",
+      "path": "promoted/performance/qwen3_vl--gpu--local--quick--performance--mixed_batch--all_benchmarks.json",
+      "sha256": "01b7fba2af95ecd480a49c1ff36192f83ccaac94622492126f15c10985b98212"
+    }
+  ],
+  "example": "qwen3_vl",
+  "planned": [],
+  "provisional": [],
+  "schema_version": "1.0"
+}

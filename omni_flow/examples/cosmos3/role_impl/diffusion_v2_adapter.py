@@ -9,12 +9,15 @@ from typing import Any
 
 import torch
 
-from omni_flow.compute_flow.diffusion_v2.migration import (
+from omni_flow.compute_flow.diffusion.migration import (
     MigrationWave,
     ModelMigrationSpec,
     PrefixStrategy,
     build_migration_config,
     build_migration_program,
+)
+from omni_flow.compute_flow.diffusion.runtime.request_utils import (
+    as_json_mapping,
 )
 
 
@@ -67,13 +70,7 @@ def combine_cosmos3_guidance(
 
 
 def _params(value: Any) -> dict[str, Any]:
-    if isinstance(value, str):
-        value = json.loads(value)
-    if value is None:
-        return {}
-    if not isinstance(value, Mapping):
-        raise ValueError("Cosmos3 diffusion_params must be an object")
-    return dict(value)
+    return as_json_mapping(value, field_name="Cosmos3 diffusion_params")
 
 
 def build_cosmos3_program():

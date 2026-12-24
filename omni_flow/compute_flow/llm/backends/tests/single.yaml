@@ -1,0 +1,51 @@
+backend_params:
+  model_path: ${OMNIFLOW_MODEL_ROOT}
+  json_model_override_args:
+    omni_architectures: ${OMNIFLOW_ARCHITECTURES}
+    onmi_extra_info:
+      num_multi_ids: 4
+      audio_head_num: 4
+      audio_vocab_size: 8224
+      audio_embed_pt: ${OMNIFLOW_MODEL_ROOT}/audio/audio_embeddings.pt
+      hf_path: ${OMNIFLOW_MODEL_ROOT}
+      audio_id_offset: 32
+      audio_rep_penalty_window: 30
+      text_rep_penalty_window: 30
+      audio_repetition_penalty: 1.1
+      audio_output_layer_pt: ${OMNIFLOW_MODEL_ROOT}/audio/audio_output_layers.pt
+      has_proj: False
+  nnodes: 1
+  nprocs_per_node: 1
+  dp_size: 1
+  ep_size: 1
+  attn_tp_size: 1
+  dense_parallel_strategy: tp
+  moe_parallel_strategy: ep
+  trust_remote_code:
+  port: 8818
+  chunked_prefill_size: 512
+  mem_fraction_static: 0.75
+  host: 0.0.0.0
+  schedule_conservativeness: 5
+  max_running_requests: 4
+  context_length: 4096
+  log_level: info
+  page_size: 64
+  attention_backend: flashinfer
+  decode_log_interval: 50
+  watchdog_timeout: 9999999
+  disable_overlap_schedule:
+  disable_prefill_graph:
+  # disable_cuda_graph:
+  cuda_graph_max_bs: 4
+  load_balance_method: round_robin
+  request_cache_config:
+    request_cache_name_dtype_dim:
+      [
+        "sequence_input_ids,int32,1",
+        "input_embs,bfloat16,${OMNIFLOW_MODEL_HIDDEN_SIZE}",
+        "audio_tokens,int64,4",
+      ]
+    request_cache_input_names: ["sequence_input_ids", "input_embs"]
+    request_cache_output_names: ["audio_tokens", "sequence_input_ids", "input_embs"]
+    request_cache_server_output_names: ["audio_tokens"]

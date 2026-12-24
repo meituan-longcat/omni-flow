@@ -1,0 +1,467 @@
+{
+  "active": [
+    {
+      "git_sha": "93f80b487cd5534d508d6331f21e344b89fec43e-dirty-content-hash",
+      "key": "deepseek_v2_llm_only--gpu--local_1p1d--accuracy--local_pd_concurrency",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/deepseek_v2_llm_only--gpu--local_1p1d--accuracy--local_pd_concurrency.json",
+      "sha256": "20afce220a3cd188a264079204c601249cf5fa836ec616f4e436f4b884472115"
+    },
+    {
+      "git_sha": "93f80b487cd5534d508d6331f21e344b89fec43e-dirty-content-hash",
+      "key": "deepseek_v2_llm_only--gpu--local_1p1d--quick--accuracy--local_pd_concurrency",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/deepseek_v2_llm_only--gpu--local_1p1d--quick--accuracy--local_pd_concurrency.json",
+      "sha256": "d0d6a44e3ad7ef4fca0e0ed28e47ddc867eeb330a79a5cbbef33903d7090aaae"
+    },
+    {
+      "git_sha": "66f930f57c6df2b0e2d4ce050003fdc0a6478e76",
+      "key": "deepseek_v2_llm_only--gpu--local_single--accuracy--deterministic_accuracy",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/deepseek_v2_llm_only--gpu--local_single--accuracy--deterministic_accuracy.json",
+      "sha256": "bb8f360affee2a3b835508241233f088396d34679b76ff2a98fb584b31cf781c"
+    },
+    {
+      "git_sha": "93f80b487cd5534d508d6331f21e344b89fec43e-dirty-content-hash",
+      "key": "deepseek_v2_llm_only--gpu--local_single--quick--accuracy--deterministic_accuracy",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/deepseek_v2_llm_only--gpu--local_single--quick--accuracy--deterministic_accuracy.json",
+      "sha256": "e926bd9b49f2986e934a4f43a48703be2af045bfc0b0f5460de5e38ac287f796"
+    },
+    {
+      "git_sha": "93f80b487cd5534d508d6331f21e344b89fec43e-dirty-content-hash",
+      "key": "deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu--accuracy--remote_pd_p1d1",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu--accuracy--remote_pd_p1d1.json",
+      "sha256": "916f139fea18fb4127996f695892202cbe99124c4bba372f24eb8474f3877596"
+    },
+    {
+      "git_sha": "93f80b487cd5534d508d6331f21e344b89fec43e-dirty-content-hash",
+      "key": "deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu--accuracy--remote_pd_p1d2",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu--accuracy--remote_pd_p1d2.json",
+      "sha256": "9ec015a4f2520e427401f3de5ea6603bf85d467b8fd0625657b8772fb7d108a1"
+    },
+    {
+      "git_sha": "93f80b487cd5534d508d6331f21e344b89fec43e-dirty-content-hash",
+      "key": "deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu--accuracy--remote_pd_p2d1",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu--accuracy--remote_pd_p2d1.json",
+      "sha256": "ce4333ebb526112aa1a522ef40d300b68068721d516dd27cea0b66d58de04f22"
+    },
+    {
+      "git_sha": "93f80b487cd5534d508d6331f21e344b89fec43e-dirty-content-hash",
+      "key": "deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu--quick--accuracy--remote_pd_p1d1",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu--quick--accuracy--remote_pd_p1d1.json",
+      "sha256": "3a834ee4e3cea968e1cc2041dc3361507c8c7e8da90a57e27b39fb7be8b37652"
+    },
+    {
+      "git_sha": "93f80b487cd5534d508d6331f21e344b89fec43e-dirty-content-hash",
+      "key": "deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu--quick--accuracy--remote_pd_p1d2",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu--quick--accuracy--remote_pd_p1d2.json",
+      "sha256": "e193d09713f8199256ad168a89039ce5b963f5052c2a15588465fbe3cc343eaf"
+    },
+    {
+      "git_sha": "93f80b487cd5534d508d6331f21e344b89fec43e-dirty-content-hash",
+      "key": "deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu--quick--accuracy--remote_pd_p2d1",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu--quick--accuracy--remote_pd_p2d1.json",
+      "sha256": "a82644b55b1a7f350d50582639d1693c0c4e02180a04bd99ff53e18642204f44"
+    },
+    {
+      "git_sha": "4807a1184a648228008104e7020a85b76bdbc941",
+      "key": "deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu_cp2_to_dpa2--accuracy--remote_pd_cp2_to_dpa2",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu_cp2_to_dpa2--accuracy--remote_pd_cp2_to_dpa2.json",
+      "sha256": "e4cbf2dc1ced9985a0d138c0bfc44938d15a05bb29c4570e373881b4fc67bbbe"
+    },
+    {
+      "git_sha": "4807a1184a648228008104e7020a85b76bdbc941",
+      "key": "deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu_dpa2_to_cp2--accuracy--remote_pd_dpa2_to_cp2",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu_dpa2_to_cp2--accuracy--remote_pd_dpa2_to_cp2.json",
+      "sha256": "c0f1ca34c1df8eb084ea150bbfbae0badb6ce94b9a8cafe887362c39f1cf53f8"
+    },
+    {
+      "git_sha": "facf68133bb3f308e9c20ffb851736f8fdf0588e",
+      "key": "deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu_p2dpa2_x2--accuracy--remote_pd_p2dpa2_x2",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu_p2dpa2_x2--accuracy--remote_pd_p2dpa2_x2.json",
+      "sha256": "72957431c3ac54ac6dbe20abfb003d34baade68f8ddb6729e8bc553d3eba948a"
+    },
+    {
+      "git_sha": "c80d16e2",
+      "key": "deepseek_v2_llm_only--gpu--local_1p1d--performance--local_pd_concurrency--pd_load",
+      "kind": "performance",
+      "path": "promoted/performance/deepseek_v2_llm_only--gpu--local_1p1d--performance--local_pd_concurrency--pd_load.json",
+      "sha256": "28a340ba809f6ba28ddb16810b41e74935dff67afe46f98046d8c4b773a5700c"
+    },
+    {
+      "git_sha": "c80d16e2",
+      "key": "deepseek_v2_llm_only--gpu--local_1p1d--performance--mixed_batch--all_benchmarks",
+      "kind": "performance",
+      "path": "promoted/performance/deepseek_v2_llm_only--gpu--local_1p1d--performance--mixed_batch--all_benchmarks.json",
+      "sha256": "01ac5709de83688e22a4f23773bfb6223ac257435f06b62518cb2e17997d9985"
+    },
+    {
+      "git_sha": "d1afed87c1dd23dfe1e8b46ea7bce5e92c9747f6",
+      "key": "deepseek_v2_llm_only--gpu--local_1p1d--performance--mixed_batch--all_suites",
+      "kind": "performance",
+      "path": "promoted/performance/deepseek_v2_llm_only--gpu--local_1p1d--performance--mixed_batch--all_suites.json",
+      "sha256": "a506ed620f740e186702df31209a9bfea788b3112be4ba4907c0f24adf4b9475"
+    },
+    {
+      "git_sha": "93f80b487cd5534d508d6331f21e344b89fec43e-dirty-content-hash",
+      "key": "deepseek_v2_llm_only--gpu--local_1p1d--quick--performance--local_pd_concurrency--pd_load",
+      "kind": "performance",
+      "path": "promoted/performance/deepseek_v2_llm_only--gpu--local_1p1d--quick--performance--local_pd_concurrency--pd_load.json",
+      "sha256": "b9a6314ec1318e2fee582c1ebdbd6c60f4ef2e101da5f21263e08f7c88397529"
+    },
+    {
+      "git_sha": "93f80b487cd5534d508d6331f21e344b89fec43e-dirty-content-hash",
+      "key": "deepseek_v2_llm_only--gpu--local_1p1d--quick--performance--mixed_batch--all_benchmarks",
+      "kind": "performance",
+      "path": "promoted/performance/deepseek_v2_llm_only--gpu--local_1p1d--quick--performance--mixed_batch--all_benchmarks.json",
+      "sha256": "0ab38f83c10dab4955ba1a969f956a06826e7f521037a37eb650e31cf325fb94"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "deepseek_v2_llm_only--gpu--local_single--performance--deterministic_accuracy--gsm8k_rule_accuracy",
+      "kind": "performance",
+      "path": "promoted/performance/deepseek_v2_llm_only--gpu--local_single--performance--deterministic_accuracy--gsm8k_rule_accuracy.json",
+      "sha256": "e93d85f311c34e12630805dd86f0349ce00c10212668f84acb1a288619344dba"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "deepseek_v2_llm_only--gpu--local_single--performance--deterministic_accuracy--mmlu_pro_accuracy",
+      "kind": "performance",
+      "path": "promoted/performance/deepseek_v2_llm_only--gpu--local_single--performance--deterministic_accuracy--mmlu_pro_accuracy.json",
+      "sha256": "3f50d88b8f7fe0ffee82cb0d970bf9ec64948ccf63808e73e67ef085a3456ce6"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "deepseek_v2_llm_only--gpu--local_single--performance--deterministic_accuracy--non_pd_load",
+      "kind": "performance",
+      "path": "promoted/performance/deepseek_v2_llm_only--gpu--local_single--performance--deterministic_accuracy--non_pd_load.json",
+      "sha256": "c3257d667bce7f19145026d8aa2dc96ed9d0c5a55f478e13f24cbff06250024b"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "deepseek_v2_llm_only--gpu--local_single--performance--mixed_batch--all_benchmarks",
+      "kind": "performance",
+      "path": "promoted/performance/deepseek_v2_llm_only--gpu--local_single--performance--mixed_batch--all_benchmarks.json",
+      "sha256": "7de181b27b4f42e524a7ef21a32066cc80478098a85ca4979b550b7a2dc53279"
+    },
+    {
+      "git_sha": "66f930f57c6df2b0e2d4ce050003fdc0a6478e76",
+      "key": "deepseek_v2_llm_only--gpu--local_single--performance--mixed_batch--all_suites",
+      "kind": "performance",
+      "path": "promoted/performance/deepseek_v2_llm_only--gpu--local_single--performance--mixed_batch--all_suites.json",
+      "sha256": "a327faf4faf3aa6306bf089a442efe7c5282ccebcdbef57c51d13876d84400a8"
+    },
+    {
+      "git_sha": "93f80b487cd5534d508d6331f21e344b89fec43e-dirty-content-hash",
+      "key": "deepseek_v2_llm_only--gpu--local_single--quick--performance--deterministic_accuracy--non_pd_load",
+      "kind": "performance",
+      "path": "promoted/performance/deepseek_v2_llm_only--gpu--local_single--quick--performance--deterministic_accuracy--non_pd_load.json",
+      "sha256": "5d47931b5cdab476117fa4d8c0937369196e1bbd122e2b45f3c552055898cb19"
+    },
+    {
+      "git_sha": "93f80b487cd5534d508d6331f21e344b89fec43e-dirty-content-hash",
+      "key": "deepseek_v2_llm_only--gpu--local_single--quick--performance--mixed_batch--all_benchmarks",
+      "kind": "performance",
+      "path": "promoted/performance/deepseek_v2_llm_only--gpu--local_single--quick--performance--mixed_batch--all_benchmarks.json",
+      "sha256": "614bad5e0bd44603f7bd4f05f3f2fcf140f00ca8bf5798e297da3aa92728f6eb"
+    },
+    {
+      "git_sha": "facf68133bb3f308e9c20ffb851736f8fdf0588e",
+      "key": "deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu--performance--mixed_batch--all_benchmarks",
+      "kind": "performance",
+      "path": "promoted/performance/deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu--performance--mixed_batch--all_benchmarks.json",
+      "sha256": "4cf57bf1f7dcb4f99be2705f16f492ac37f261540edeb78f321c4ec39c657025"
+    },
+    {
+      "git_sha": "facf68133bb3f308e9c20ffb851736f8fdf0588e",
+      "key": "deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu--performance--remote_pd_p1d1--pd_stress",
+      "kind": "performance",
+      "path": "promoted/performance/deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu--performance--remote_pd_p1d1--pd_stress.json",
+      "sha256": "4897a2704b10432aede6d571df04488cef5bdcea8ffde4e782635de63e04c840"
+    },
+    {
+      "git_sha": "facf68133bb3f308e9c20ffb851736f8fdf0588e",
+      "key": "deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu--performance--remote_pd_p1d2--pd_stress",
+      "kind": "performance",
+      "path": "promoted/performance/deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu--performance--remote_pd_p1d2--pd_stress.json",
+      "sha256": "4ccbb356ca2472e5882f2acfa25c95bf6652f8c65c5a1137ddff4409327d8ed5"
+    },
+    {
+      "git_sha": "facf68133bb3f308e9c20ffb851736f8fdf0588e",
+      "key": "deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu--performance--remote_pd_p2d1--pd_stress",
+      "kind": "performance",
+      "path": "promoted/performance/deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu--performance--remote_pd_p2d1--pd_stress.json",
+      "sha256": "a2b0f44d2cca4a80362753fec867ab0826c94fdbae63eb81adb8cc0ac2ce3534"
+    },
+    {
+      "git_sha": "93f80b487cd5534d508d6331f21e344b89fec43e-dirty-content-hash",
+      "key": "deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu--quick--performance--mixed_batch--all_benchmarks",
+      "kind": "performance",
+      "path": "promoted/performance/deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu--quick--performance--mixed_batch--all_benchmarks.json",
+      "sha256": "d2291eb21511e86a0a78cad6cfdacc473ee6a17c18ed7b5e9052b13f7ee50531"
+    },
+    {
+      "git_sha": "93f80b487cd5534d508d6331f21e344b89fec43e-dirty-content-hash",
+      "key": "deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu--quick--performance--remote_pd_p1d1--pd_stress",
+      "kind": "performance",
+      "path": "promoted/performance/deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu--quick--performance--remote_pd_p1d1--pd_stress.json",
+      "sha256": "149f285c9550f529f60f72ff18160b8c6e123a8cacf5f86259a2982ecf29869a"
+    },
+    {
+      "git_sha": "93f80b487cd5534d508d6331f21e344b89fec43e-dirty-content-hash",
+      "key": "deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu--quick--performance--remote_pd_p1d2--pd_stress",
+      "kind": "performance",
+      "path": "promoted/performance/deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu--quick--performance--remote_pd_p1d2--pd_stress.json",
+      "sha256": "3117b1414e954e0f0b5cda7921bfa2c397f565ef01b0fa4e54988ed4e916ee40"
+    },
+    {
+      "git_sha": "93f80b487cd5534d508d6331f21e344b89fec43e-dirty-content-hash",
+      "key": "deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu--quick--performance--remote_pd_p2d1--pd_stress",
+      "kind": "performance",
+      "path": "promoted/performance/deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu--quick--performance--remote_pd_p2d1--pd_stress.json",
+      "sha256": "2fc7b628bd7e12416886b3afa1dbda3ffdd6ba6d041cf26e75868f625ad49c29"
+    },
+    {
+      "git_sha": "facf68133bb3f308e9c20ffb851736f8fdf0588e",
+      "key": "deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu_cp2_to_dpa2--performance--mixed_batch--all_benchmarks",
+      "kind": "performance",
+      "path": "promoted/performance/deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu_cp2_to_dpa2--performance--mixed_batch--all_benchmarks.json",
+      "sha256": "568397c897002368f52af0b329492c51f5a56169cedd5615a2e9c2aede6aa413"
+    },
+    {
+      "git_sha": "facf68133bb3f308e9c20ffb851736f8fdf0588e",
+      "key": "deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu_cp2_to_dpa2--performance--remote_pd_cp2_to_dpa2--pd_stress",
+      "kind": "performance",
+      "path": "promoted/performance/deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu_cp2_to_dpa2--performance--remote_pd_cp2_to_dpa2--pd_stress.json",
+      "sha256": "8e863daf58aff80bf4c83bce41b2a7b10c66b6762861bc06a45613ff2134ed10"
+    },
+    {
+      "git_sha": "facf68133bb3f308e9c20ffb851736f8fdf0588e",
+      "key": "deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu_dpa2_to_cp2--performance--mixed_batch--all_benchmarks",
+      "kind": "performance",
+      "path": "promoted/performance/deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu_dpa2_to_cp2--performance--mixed_batch--all_benchmarks.json",
+      "sha256": "9aac0fe22622c909f8017ec1d8b97c7e3c0528cdcdb40123761c74ce4026d7af"
+    },
+    {
+      "git_sha": "facf68133bb3f308e9c20ffb851736f8fdf0588e",
+      "key": "deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu_dpa2_to_cp2--performance--remote_pd_dpa2_to_cp2--pd_stress",
+      "kind": "performance",
+      "path": "promoted/performance/deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu_dpa2_to_cp2--performance--remote_pd_dpa2_to_cp2--pd_stress.json",
+      "sha256": "ca04f0dcf99f27eb85eb9d1647c94775e81535a7053a0cb08f01a8a73a554ae1"
+    },
+    {
+      "git_sha": "facf68133bb3f308e9c20ffb851736f8fdf0588e",
+      "key": "deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu_p1d2--performance--mixed_batch--all_benchmarks",
+      "kind": "performance",
+      "path": "promoted/performance/deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu_p1d2--performance--mixed_batch--all_benchmarks.json",
+      "sha256": "50998e5074ec2747fc54c3290f862775166a90d0d1fa69ae791f170db82e40c8"
+    },
+    {
+      "git_sha": "93f80b487cd5534d508d6331f21e344b89fec43e-dirty-content-hash",
+      "key": "deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu_p1d2--quick--performance--mixed_batch--all_benchmarks",
+      "kind": "performance",
+      "path": "promoted/performance/deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu_p1d2--quick--performance--mixed_batch--all_benchmarks.json",
+      "sha256": "18fc3e6d158e5675c1e6b485cc34c39ff81894905d365b03945d2e2415a8ffdc"
+    },
+    {
+      "git_sha": "facf68133bb3f308e9c20ffb851736f8fdf0588e",
+      "key": "deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu_p2d1--performance--mixed_batch--all_benchmarks",
+      "kind": "performance",
+      "path": "promoted/performance/deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu_p2d1--performance--mixed_batch--all_benchmarks.json",
+      "sha256": "150a1ac6adb9700b69462b2b5ae44cac8be7cca69dd18a4682c76a70f2fd9548"
+    },
+    {
+      "git_sha": "93f80b487cd5534d508d6331f21e344b89fec43e-dirty-content-hash",
+      "key": "deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu_p2d1--quick--performance--mixed_batch--all_benchmarks",
+      "kind": "performance",
+      "path": "promoted/performance/deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu_p2d1--quick--performance--mixed_batch--all_benchmarks.json",
+      "sha256": "5cfe945ae5c6decf9c6ce3b7bc507c6b441c78e1f78507b1ae5daaa48eb3ba6e"
+    },
+    {
+      "git_sha": "facf68133bb3f308e9c20ffb851736f8fdf0588e",
+      "key": "deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu_p2dpa2_x2--performance--mixed_batch--all_benchmarks",
+      "kind": "performance",
+      "path": "promoted/performance/deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu_p2dpa2_x2--performance--mixed_batch--all_benchmarks.json",
+      "sha256": "f9b558175285116d6e7ee94fe34d3baab94ae19318fd4a548869bdfc42df54fe"
+    },
+    {
+      "git_sha": "facf68133bb3f308e9c20ffb851736f8fdf0588e",
+      "key": "deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu_p2dpa2_x2--performance--remote_pd_p2dpa2_x2--pd_stress",
+      "kind": "performance",
+      "path": "promoted/performance/deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu_p2dpa2_x2--performance--remote_pd_p2dpa2_x2--pd_stress.json",
+      "sha256": "da6871870424e40e32fe064f8e29b21c7f4002b861523ac450d76b90b36b27e5"
+    }
+  ],
+  "example": "deepseek_v2_llm_only",
+  "planned": [],
+  "provisional": [
+    {
+      "artifact_root": "artifacts/ci/baseline-fill-20260819-deepseek-1",
+      "dirty_or_unverified_source": {
+        "code": "dirty_worktree_candidate",
+        "detail": "The real model run passed with an exact model revision, but the repository worktree was dirty. This immutable capture is provisional evidence only and cannot seed active/promoted baselines until reproduced from the same clean source SHA."
+      },
+      "files": {
+        "aggregate": {
+          "path": "models/deepseek_v2_llm_only/deepseek_v2_llm_only-c00ea1641f/baseline-fill-20260819-deepseek-1.deepseek_v2_llm_only-c00ea1641f/aggregate/local_pd_concurrency/performance.json",
+          "sha256": "e1dbeb860aa1e6c8f03d93fd2a08cc604180dcd03f248b54e711abb4159878a2"
+        },
+        "evaluation": {
+          "path": "models/deepseek_v2_llm_only/deepseek_v2_llm_only-c00ea1641f/baseline-fill-20260819-deepseek-1.deepseek_v2_llm_only-c00ea1641f/aggregate/local_pd_concurrency/regression.json",
+          "sha256": "b43b4923e778828d5bf74ceefab960d81c7e474551f09ddc7e1104024a634f5f"
+        },
+        "summary": {
+          "path": "summary.json",
+          "sha256": "25f0799831df4abddf304cba27b0c84c2932516a8f7fdd101ba2e49a84642891"
+        }
+      },
+      "kind": "performance",
+      "run_id": "baseline-fill-20260819-deepseek-1",
+      "source_git_sha": "de082ee3c80939ed0f881fa53efdc20f586b0ea0",
+      "suite": "local_pd_concurrency"
+    },
+    {
+      "artifact_root": "artifacts/ci/deepseek-chat-fullchain2-20260820",
+      "concurrency": 8,
+      "dirty_or_unverified_source": {
+        "code": "dirty_worktree_cross_topology_candidate",
+        "detail": "The 100-sample GSM8K run completed, but the source worktree was dirty and the bootstrap-only exact cross-topology consistency gate failed. Preserve the score and raw predictions as provisional evidence; do not promote it until a clean-source rerun establishes the topology-specific baseline."
+      },
+      "files": {
+        "aggregate": {
+          "path": "models/deepseek_v2_llm_only/deepseek_v2_llm_only-30e0263805/deepseek-chat-fullchain2-20260820.deepseek_v2_llm_only-30e0263805/aggregate/deterministic_accuracy/accuracy.json",
+          "sha256": "6af64f77cafa082e60b9e44fc3ab6228921b5ce4fbd89a6e1e42c824dbb0a0ec"
+        },
+        "evaluation": {
+          "path": "models/deepseek_v2_llm_only/deepseek_v2_llm_only-30e0263805/deepseek-chat-fullchain2-20260820.deepseek_v2_llm_only-30e0263805/cases/deepseek_v2_llm_only/local_single/quality/deterministic_accuracy/gsm8k_rule_accuracy/iteration-001/case/metrics/evaluations.json",
+          "sha256": "d219ff2dd1b2c5db55954b20b99a15eaa89e582e964f2fbc96c39cc4b288ff9c"
+        },
+        "summary": {
+          "path": "summary.json",
+          "sha256": "309573a85f94052bf525cd1c0da3fb274b24e066cc58cd22f8fa38ad74e2cc7f"
+        }
+      },
+      "kind": "accuracy",
+      "observed_accuracy": 0.69,
+      "raw_predictions": {
+        "path": "models/deepseek_v2_llm_only/deepseek_v2_llm_only-30e0263805/deepseek-chat-fullchain2-20260820.deepseek_v2_llm_only-30e0263805/cases/deepseek_v2_llm_only/local_single/quality/deterministic_accuracy/gsm8k_rule_accuracy/iteration-001/case/outputs/gsm8k.jsonl",
+        "sha256": "241ff70117686e626018db83551e5e0d652608c4f44648a85fe28eeebf5df5a7"
+      },
+      "run_id": "deepseek-chat-fullchain2-20260820",
+      "sample_count": 100,
+      "score_protocol": "deterministic_rule_v1",
+      "source_git_sha": "83db70a29891ed4f5b1703a1857bb0b6299506cb",
+      "suite": "deterministic_accuracy"
+    },
+    {
+      "artifact_root": "artifacts/ci/deepseek-chat-fullchain2-20260820",
+      "concurrency": 8,
+      "dirty_or_unverified_source": {
+        "code": "dirty_worktree_cross_topology_candidate",
+        "detail": "The 100-sample GSM8K run completed, but the source worktree was dirty and the bootstrap-only exact cross-topology consistency gate failed. Preserve the score and raw predictions as provisional evidence; do not promote it until a clean-source rerun establishes the topology-specific baseline."
+      },
+      "files": {
+        "aggregate": {
+          "path": "models/deepseek_v2_llm_only/deepseek_v2_llm_only-c00ea1641f/deepseek-chat-fullchain2-20260820.deepseek_v2_llm_only-c00ea1641f/aggregate/local_pd_concurrency/accuracy.json",
+          "sha256": "2af9d60b5d3989decd29b9bb8c5b5f4d47f19c12423c0aef8bb299587826e368"
+        },
+        "evaluation": {
+          "path": "models/deepseek_v2_llm_only/deepseek_v2_llm_only-c00ea1641f/deepseek-chat-fullchain2-20260820.deepseek_v2_llm_only-c00ea1641f/cases/deepseek_v2_llm_only/local_1p1d/perf/local_pd_concurrency/gsm8k_rule_accuracy/iteration-001/case/metrics/evaluations.json",
+          "sha256": "c278129175dbad81048a0b0a23655c06acff6a11addff7ae2f8f096d46716653"
+        },
+        "summary": {
+          "path": "summary.json",
+          "sha256": "309573a85f94052bf525cd1c0da3fb274b24e066cc58cd22f8fa38ad74e2cc7f"
+        }
+      },
+      "kind": "accuracy",
+      "observed_accuracy": 0.74,
+      "raw_predictions": {
+        "path": "models/deepseek_v2_llm_only/deepseek_v2_llm_only-c00ea1641f/deepseek-chat-fullchain2-20260820.deepseek_v2_llm_only-c00ea1641f/cases/deepseek_v2_llm_only/local_1p1d/perf/local_pd_concurrency/gsm8k_rule_accuracy/iteration-001/case/outputs/gsm8k.jsonl",
+        "sha256": "ac2ea37ae3644bda34fffd60f8dd823a4ce42570f8d5ada747375cecd8cfbd7e"
+      },
+      "run_id": "deepseek-chat-fullchain2-20260820",
+      "sample_count": 100,
+      "score_protocol": "deterministic_rule_v1",
+      "source_git_sha": "83db70a29891ed4f5b1703a1857bb0b6299506cb",
+      "suite": "local_pd_concurrency"
+    },
+    {
+      "artifact_root": "artifacts/ci/deepseek-chat-p1d1a-20260820",
+      "concurrency": 8,
+      "dirty_or_unverified_source": {
+        "code": "dirty_worktree_cross_topology_candidate",
+        "detail": "The 100-sample GSM8K run completed, but the source worktree was dirty and the bootstrap-only exact cross-topology consistency gate failed. Preserve the score and raw predictions as provisional evidence; do not promote it until a clean-source rerun establishes the topology-specific baseline."
+      },
+      "files": {
+        "aggregate": {
+          "path": "models/deepseek_v2_llm_only/deepseek_v2_llm_only-0368ab4086/deepseek-chat-p1d1a-20260820.deepseek_v2_llm_only-0368ab4086/aggregate/remote_pd_p1d1/accuracy.json",
+          "sha256": "58f2845a7dbc48864c4b101a490aa12b7bd1e4b6e6b3fa94661e4f85f474778e"
+        },
+        "evaluation": {
+          "path": "models/deepseek_v2_llm_only/deepseek_v2_llm_only-0368ab4086/deepseek-chat-p1d1a-20260820.deepseek_v2_llm_only-0368ab4086/cases/deepseek_v2_llm_only/remote_pd_2node_4gpu/perf/remote_pd_p1d1/gsm8k_rule_accuracy/iteration-001/case/metrics/evaluations.json",
+          "sha256": "05fcbed0d3794daea0ba97f0fcf14df9a7c201119da9d48175d10341e73ce920"
+        },
+        "summary": {
+          "path": "summary.json",
+          "sha256": "8434224c6102a4e7709d2cacc6dc85c91cfe23a227325c2b3871ca115d010add"
+        }
+      },
+      "kind": "accuracy",
+      "observed_accuracy": 0.71,
+      "raw_predictions": {
+        "path": "models/deepseek_v2_llm_only/deepseek_v2_llm_only-0368ab4086/deepseek-chat-p1d1a-20260820.deepseek_v2_llm_only-0368ab4086/cases/deepseek_v2_llm_only/remote_pd_2node_4gpu/perf/remote_pd_p1d1/gsm8k_rule_accuracy/iteration-001/case/outputs/gsm8k.jsonl",
+        "sha256": "7af20dc027c5617f0b2d57857eeb2688caefa8c2b1f9697ac0dbfdc0f0f7d9ee"
+      },
+      "run_id": "deepseek-chat-p1d1a-20260820",
+      "sample_count": 100,
+      "score_protocol": "deterministic_rule_v1",
+      "source_git_sha": "83db70a29891ed4f5b1703a1857bb0b6299506cb",
+      "suite": "remote_pd_p1d1"
+    },
+    {
+      "artifact_root": "artifacts/ci/deepseek-chat-p1d2d-20260820",
+      "concurrency": 8,
+      "dirty_or_unverified_source": {
+        "code": "dirty_worktree_cross_topology_candidate",
+        "detail": "The 100-sample GSM8K run completed, but the source worktree was dirty and the bootstrap-only exact cross-topology consistency gate failed. Preserve the score and raw predictions as provisional evidence; do not promote it until a clean-source rerun establishes the topology-specific baseline."
+      },
+      "files": {
+        "aggregate": {
+          "path": "models/deepseek_v2_llm_only/deepseek_v2_llm_only-02287d34a9/deepseek-chat-p1d2d-20260820.deepseek_v2_llm_only-02287d34a9/aggregate/remote_pd_p1d2/accuracy.json",
+          "sha256": "0ce57080ca74549d683f87610c5f4fc1997e9f561f426b9e6e6fb9eecd6aa3d9"
+        },
+        "evaluation": {
+          "path": "models/deepseek_v2_llm_only/deepseek_v2_llm_only-02287d34a9/deepseek-chat-p1d2d-20260820.deepseek_v2_llm_only-02287d34a9/cases/deepseek_v2_llm_only/remote_pd_2node_4gpu/perf/remote_pd_p1d2/gsm8k_rule_accuracy/iteration-001/case/metrics/evaluations.json",
+          "sha256": "fc219deea0051ef9faf08d4937ccf55e6c93097fbc756d7acf5b55006be76862"
+        },
+        "summary": {
+          "path": "summary.json",
+          "sha256": "2e6f8ddaa4a4db7abbc1387d21aea8cf3af8a765e7b7d65d5e71a9cd14c28d40"
+        }
+      },
+      "kind": "accuracy",
+      "observed_accuracy": 0.72,
+      "raw_predictions": {
+        "path": "models/deepseek_v2_llm_only/deepseek_v2_llm_only-02287d34a9/deepseek-chat-p1d2d-20260820.deepseek_v2_llm_only-02287d34a9/cases/deepseek_v2_llm_only/remote_pd_2node_4gpu/perf/remote_pd_p1d2/gsm8k_rule_accuracy/iteration-001/case/outputs/gsm8k.jsonl",
+        "sha256": "c28f2988a100577b743ea8f5e50fa288f7746a51767fc3587e00611b135e56d9"
+      },
+      "run_id": "deepseek-chat-p1d2d-20260820",
+      "sample_count": 100,
+      "score_protocol": "deterministic_rule_v1",
+      "source_git_sha": "83db70a29891ed4f5b1703a1857bb0b6299506cb",
+      "suite": "remote_pd_p1d2"
+    }
+  ],
+  "schema_version": "1.0"
+}

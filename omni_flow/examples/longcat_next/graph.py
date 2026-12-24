@@ -5,10 +5,10 @@
     entry.send_request(input_request)
         │
         ▼
-    llm.parse_request → vision_encoder.encode / audio_encoder.encode
+    entry.parse_request → vision_encoder.encode / audio_encoder.encode
         │
         ▼
-    llm.join_input
+    llm.generate
         │
         ▼
     llm.generate
@@ -54,16 +54,9 @@ generate yield 字段约定（参考 config_sglang.yaml request_cache_config）�
   - audio_tokens：gen_audio=True 时为全量 tensor，否则为 None
 """
 
-from omni_flow.control_flow.graph.graph_define import (
-    Role, Graph,
-    Placeholder,
-    GlobalParameters,
-    BatchingStrategy,
-    SessionLoadBalance,
-)
+from omni_flow.control_flow.sdk.graph import KeyedLoadBalance, Role, Graph, Placeholder, GlobalParameters, BatchingStrategy, SessionLoadBalance
 
-history_info = GlobalParameters()
-kv_cache = GlobalParameters(recomputable=True)
+kv_cache = GlobalParameters()
 
 # launch_order：
 #   0 - vision_encoder / audio_encoder / image_decoder / audio_decoder
@@ -92,14 +85,36 @@ input_request = Placeholder()
 #   - audio 帧：audio（音频 payload）+ hash_id（音频内容 hash，供 KV 前缀匹配）
 # 所有帧共享：request_step / max_new_tokens / sampling_params / input_extra_infos
 # join mode 同时产出模态在原 template 中的 offset/source length。
-hash_id, pad_token_id, request_step, image, audio, \
-    modality_offset, modality_source_length, full_text_ids, modality_count, \
-    image_count, audio_count, max_new_tokens, sampling_params, \
-    input_extra_infos = llm.parse_request(
+(
+    hash_id,
+    pad_token_id,
+    request_step,
+    image,
+    audio,
+    modality_offset,
+    modality_source_length,
+    full_text_ids,
+    modality_count,
+    image_count,
+    audio_count,
+    max_new_tokens,
+    sampling_params,
+    input_extra_infos,
+) = entry.parse_request(
     inputs_or=[
         [input_request],
     ],
-    config={"join_mode": True},
+    config={
+        "join_mode": True,
+        "request_parser": {
+            "implementation": "longcat_next.parse_request",
+            "class": (
+                "omni_flow.examples.longcat_next.role_impl."
+                "sglang_backend_next_request.NextRequestParser"
+            ),
+            "source_role": "llm",
+        },
+    },
 )
 
 # ── vision_encoder：image 帧 → image_emb ────────────────────────────────────
@@ -107,7 +122,8 @@ hash_id, pad_token_id, request_step, image, audio, \
 # 返回视觉嵌入 image_emb。
 # 纯文本请求时 image 字段不在场，本路径不被触发。
 image_emb = vision_encoder.encode(
-    inputs=[image],
+    load_balance=KeyedLoadBalance(input_key_name="hash_id"),
+    inputs=[image, hash_id],
     batching_strategy=BatchingStrategy.DynamicBatching,
 )
 
@@ -116,67 +132,36 @@ image_emb = vision_encoder.encode(
 # 返回音频嵌入 audio_emb。
 # 纯文本请求时 audio 字段不在场，本路径不被触发。
 audio_emb = audio_encoder.encode(
-    inputs=[audio],
+    load_balance=KeyedLoadBalance(input_key_name="hash_id"),
+    inputs=[audio, hash_id],
     batching_strategy=BatchingStrategy.DynamicBatching,
 )
 
-# ── embedding_lookup：text_ids → text_emb ──────────────────────────────────────
-# ── merge_input：四路 OR-group，各帧独立触发 ─────────────────────────────────
-# 四条路对应四种帧类型，字段凑齐即触发：
-#   step  帧：[request_step]                     → 控制 history 边界
-#   text  帧：[text_ids, text_emb]               → text_ids 自身充当 KV key
-#   image 帧：[hash_id, pad_token_id, image_emb] → pad_token_id 来自 parse_request
-#   audio 帧：[hash_id, pad_token_id, audio_emb] → pad_token_id 来自 parse_request
-# 最终汇总 yield 一帧 {prefill_len}，供 generate 统一消费。
-(
-    joined_input_ids, joined_hash_ids, joined_emb, joined_modality_mask,
-    prefill_len, only_prefill, need_decode,
-    joined_max_new_tokens, joined_sampling_params, joined_input_extra_infos,
-) = llm.join_input(
+
+output_text, output_tokens, step, mm_infos, image_tokens, audio_tokens, replay_token = llm.generate(
+    global_parameters=[kv_cache],
+    load_balance=SessionLoadBalance(),
     inputs_or=[
         [image_emb, modality_offset, modality_source_length, pad_token_id, hash_id],
         [audio_emb, modality_offset, modality_source_length, pad_token_id, hash_id],
-        [full_text_ids, modality_count, image_count, audio_count,
-         request_step, max_new_tokens, sampling_params, input_extra_infos],
+        [
+            full_text_ids,
+            modality_count,
+            image_count,
+            audio_count,
+            request_step,
+            max_new_tokens,
+            sampling_params,
+            input_extra_infos,
+        ],
     ],
     activate_by_count={
         "image_emb": image_count,
         "audio_emb": audio_count,
         "full_text_ids": 1,
     },
-    global_parameters=[history_info],
-    load_balance=SessionLoadBalance(),
     passthrough_keys={"sampling_params": {}, "input_extra_infos": {}},
-    output_name_map={
-        "max_new_tokens": "joined_max_new_tokens",
-        "sampling_params": "joined_sampling_params",
-        "input_extra_infos": "joined_input_extra_infos",
-    },
-)
-
-# ── generate：消费 merge_input 汇总长度，统一产出 token/finish 帧 ─────────────
-# 输入来自 parse_request 的直出字段：max_new_tokens / sampling_params /
-# input_extra_infos；prefill_len 由 merge_input 统一汇总。
-# yield 字段：
-#   token 帧：output_text / output_tokens / step
-#   finish 帧（最末一帧）：finish / step / mm_infos / image_tokens / audio_tokens
-#     - mm_infos 由 SglangBackendNext.generate 附加到 finish 帧（JSON str）
-#     - image_tokens：gen_image=True 时为全量 tensor，否则为 None
-#     - audio_tokens：gen_audio=True 时为全量 tensor，否则为 None
-#     两个 decoder 各取对应字段，互不干扰
-output_text, output_tokens, step, mm_infos, image_tokens, audio_tokens = llm.generate(
-    inputs_or=[
-        [prefill_len, only_prefill, joined_input_extra_infos],
-        [prefill_len, joined_max_new_tokens, joined_sampling_params,
-         joined_input_extra_infos],
-    ],
-    input_name_map={
-        "joined_max_new_tokens": "max_new_tokens",
-        "joined_sampling_params": "sampling_params",
-        "joined_input_extra_infos": "input_extra_infos",
-    },
-    global_parameters=[history_info, kv_cache],
-    load_balance=SessionLoadBalance(),
+    config={"assemble_input": True},
 )
 
 # ── image_decoder.decode：单路 or-group ──────────────────────────────────
@@ -213,7 +198,10 @@ audio_file = audio_decoder.decode(
 entry._graph_call(
     name="send_request",
     inputs=[input_request],
-    wait_outputs=[output_text, output_tokens, step],
+    wait_outputs_or=[
+        [output_text, output_tokens, step],
+        [replay_token],
+    ],
     finish_flags_or=[
         [image_file],
         [audio_file],

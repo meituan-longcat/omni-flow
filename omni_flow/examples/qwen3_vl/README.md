@@ -5,6 +5,9 @@ SGLang language actor. Image and video patches are packed across concurrent
 requests, so one batch issues one ViT forward. The vision actor returns the
 main embeddings, deepstack embeddings, and `grid_thw`; `join_input` builds the
 dense deepstack and 3D mRoPE axes consumed by the text-only Qwen3-VL model.
+Video results also carry the processor's exact timestamped token sequence and
+its source context span. The shared native assembler keeps those text rows
+separate from sparse visual/deepstack rows, preserving per-frame boundaries.
 
 The vision actor uses the local PyTorch Qwen3-VL ViT implementation and streams
 only `model.visual.*` tensors from the checkpoint; it does not import or
@@ -32,8 +35,11 @@ OMNI_FLOW_MODEL_ROOT=/models/Qwen3-VL-8B-Instruct \
 `start.sh` derives the language hidden size and deepstack width from the
 checkpoint config. They can also be supplied explicitly with
 `OMNI_FLOW_MODEL_HIDDEN_SIZE` and `OMNI_FLOW_QWEN3_VL_DEEPSTACK_SIZE`.
-The graph accepts OpenAI message content containing either `image_url` or
-`video_url` items and serves streaming NDJSON on port 8181 by default.
+The service exposes `POST /v1/chat/completions` on port 8181 and accepts the
+standard OpenAI multimodal `messages` shape with `image_url` or `video_url`
+content. Set `stream: true` for OpenAI SSE; the non-streaming response is a
+standard `chat.completion` object. The internal graph envelope is not a public
+API.
 
 Send an image URL:
 
@@ -50,7 +56,9 @@ URIs automatically:
 python3 omni_flow/examples/qwen3_vl/request.py --image ./demo.jpg
 ```
 
-Use `--raw` to print each NDJSON event instead of concatenated output text.
+Use `--stream` for SSE streaming and `--raw` to print the raw OpenAI response.
+The endpoint can also be called by an OpenAI-compatible SDK with base URL
+`http://127.0.0.1:8181/v1` and model ID `qwen3-vl`.
 
 After the service is ready, run the end-to-end smoke request:
 
@@ -81,5 +89,16 @@ OMNI_BACKEND_URL=http://127.0.0.1:8181 \
 ```
 
 Open port 7860, select **Qwen3-VL / Understanding / Vision Chat**, attach an
-image, and send a prompt. The Web UI translates the native graph NDJSON stream
-to OpenAI-compatible SSE without buffering the generated text.
+image or video, and send a prompt. The Web UI forwards the same OpenAI Chat
+Completions contract used by external clients.
+
+### Serving backend
+
+fails at startup. Historical failures have not been reclassified as passes.
+
+Reference architecture and license: the official
+[model card](https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct) and
+[Qwen3-VL repository](https://github.com/QwenLM/Qwen3-VL) describe interleaved
+mRoPE and Deepstack; the target checkpoint is Apache-2.0 licensed. The existing
+repository implementation remains the vision runtime; Transformers is used
+only as a numerical test reference, not as the production language backend.

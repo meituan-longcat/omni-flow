@@ -1,0 +1,36 @@
+llm:
+  sequence_checkpoint_stride: 64
+  max_running_requests: auto
+  preprocess:
+    threads: 4
+    template_mode: rust
+  backend_params:
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    tokenizer_path: ${OMNI_FLOW_MODEL_ROOT}/tokenizer-compat
+    tensor_parallel_size: 2
+    nnodes: 1
+    dp_size: 1
+    ep_size: 1
+    dtype: bfloat16
+    trust_remote_code: true
+    ple_offload_embedding: true
+    ple_offload_backend: pinned
+    context_length: 4096
+    max_running_requests: 4
+    max_total_tokens: 8192
+    max_mamba_cache_size: 16
+    moe_runner_backend: triton
+    page_size: 64
+    attention_backend: triton
+    speculative_algorithm: EAGLE
+    speculative_num_steps: 2
+    speculative_eagle_topk: 1
+    speculative_num_draft_tokens: 3
+    disable_piecewise_cuda_graph: true
+    cuda_graph_max_bs: 4
+entry:
+  max_running_requests: 4
+  preprocess:
+    processes: 0
+    threads: 4
+    template_mode: rust

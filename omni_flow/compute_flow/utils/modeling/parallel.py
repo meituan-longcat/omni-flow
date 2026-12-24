@@ -24,6 +24,8 @@ class TensorParallelContext:
     process_group: Optional[Any] = None
 
     def __post_init__(self) -> None:
+        if type(self.world_size) is not int or type(self.rank) is not int:
+            raise ValueError("TP world_size and rank must be integers")
         if self.world_size < 1:
             raise ValueError("world_size must be positive")
         if not 0 <= self.rank < self.world_size:
@@ -73,12 +75,20 @@ class TensorParallelContext:
         dist.all_gather(parts, tensor.contiguous(), group=self.process_group)
         return torch.cat(parts, dim=dim)
 
+    def validate_binding(self) -> None:
+        """Validate explicit groups at startup, including a TP=1 subgroup."""
+        if self.enabled or self.process_group is not None:
+            self._require_distributed()
+
     def _require_distributed(self) -> None:
         if not dist.is_available() or not dist.is_initialized():
             raise RuntimeError(
                 "tensor-parallel communication requires an initialized "
                 "torch.distributed process group"
             )
+        if (dist.get_world_size(self.process_group) != self.world_size
+                or dist.get_rank(self.process_group) != self.rank):
+            raise ValueError("model TP binding differs from the actual process group")
 
 
 __all__ = ["TensorParallelContext"]

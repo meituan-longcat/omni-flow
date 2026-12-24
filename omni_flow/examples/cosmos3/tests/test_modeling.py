@@ -1,7 +1,7 @@
 import pytest
 import torch
 
-from omni_flow.compute_flow.llm.modeling.modeling_mot import (
+from omni_flow.compute_flow.utils.modeling.mot import (
     ContinuousMRotaryEmbedding,
     FP32RMSNorm,
 )

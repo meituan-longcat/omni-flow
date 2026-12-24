@@ -3,6 +3,7 @@
 from __future__ import annotations
 import base64
 import math
+import os
 import shutil
 import wave
 from dataclasses import dataclass
@@ -471,28 +472,51 @@ def _is_relative_to(path: Path, root: Path) -> bool:
     return True
 
 
+_EXCLUDED_FIXTURE_DIRS = frozenset({
+    "input",
+    "inputs",
+    "fixture",
+    "fixtures",
+    "asset",
+    "assets",
+})
+
+
 def _files(
     roots: list[Path],
     suffixes: set[str],
     *,
     exclude_input_fixtures: bool = True,
 ):
-    found = []
+    found: list[Path] = []
     for root in roots:
-        if (
-            root.is_file()
-            and root.suffix.lower() in suffixes
-            and (not exclude_input_fixtures or not _is_input_fixture(root))
-        ):
-            found.append(root)
-        elif root.is_dir():
-            found.extend(
-                path
-                for path in root.rglob("*")
-                if path.is_file()
-                and path.suffix.lower() in suffixes
-                and (not exclude_input_fixtures or not _is_input_fixture(path))
-            )
+        if root.is_file():
+            if root.suffix.lower() in suffixes and (
+                not exclude_input_fixtures or not _is_input_fixture(root)
+            ):
+                found.append(root)
+            continue
+        if not root.is_dir():
+            continue
+        if exclude_input_fixtures and _is_input_fixture(root):
+            continue
+        for dirpath, dirnames, filenames in os.walk(root):
+            if exclude_input_fixtures:
+                dirnames[:] = [
+                    name
+                    for name in dirnames
+                    if name.casefold() not in _EXCLUDED_FIXTURE_DIRS
+                    and not name.casefold().startswith("warmup-")
+                ]
+            for filename in filenames:
+                _, ext = os.path.splitext(filename)
+                if ext.lower() not in suffixes:
+                    continue
+                candidate = Path(dirpath) / filename
+                if candidate.is_file() and (
+                    not exclude_input_fixtures or not _is_input_fixture(candidate)
+                ):
+                    found.append(candidate)
     return sorted(set(found))
 
 
@@ -522,7 +546,7 @@ def _source_metadata(store: ArtifactStore, source: Path) -> dict[str, str]:
         return {"phase": "external"}
     phase = (
         "measured"
-        if any(part.casefold().startswith("request-") for part in Path(relative).parts)
+        if any(part.casefold().startswith(("request-", "measured-")) for part in Path(relative).parts)
         else "direct"
     )
     return {"source_path": relative, "phase": phase}

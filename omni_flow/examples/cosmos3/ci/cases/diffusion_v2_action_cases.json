@@ -1,0 +1,9 @@
+{
+  "schema_version": "1.0",
+  "cases": [
+    {"id": "image-policy-road", "mode": "policy", "media": "assets/example_i2v_input.jpg", "prompt": "Move the end effector toward the nearest visible target."},
+    {"id": "image-policy-scene", "mode": "policy", "media": "assets/example_reasoning_input.png", "prompt": "Approach the central object and prepare to grasp it."},
+    {"id": "video-policy", "mode": "policy", "media": "assets/example_action_id_av_0_input.mp4", "prompt": "Continue the demonstrated manipulation motion smoothly."},
+    {"id": "inverse-dynamics", "mode": "inverse_dynamics", "media": "assets/example_action_id_av_1_input.mp4", "prompt": "Infer the action sequence that caused this observed transition.", "edge_only": true}
+  ]
+}

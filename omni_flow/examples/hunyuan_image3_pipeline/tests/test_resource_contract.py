@@ -73,20 +73,24 @@ def test_validated_hunyuan_performance_profile_is_the_default():
     assert config["diffusion"]["llm_backbone_params"][
         "cfg_physical_batching"
     ] is True
-    assert config["llm"]["backend_params"]["max_total_tokens"] == 262_144
-    assert config["diffusion"]["llm_backbone_params"][
-        "max_total_tokens"
-    ] == 262_144
+    assert "max_total_tokens" not in config["llm"]["backend_params"]
+    assert "max_total_tokens" not in config["diffusion"]["llm_backbone_params"]
     assert config["diffusion"]["llm_backbone_params"][
         "max_running_requests"
-    ] == 8
+    ] == 16
     assert (
         "orchestrator_max_inflight_requests"
         not in config["diffusion"]["llm_backbone_params"]
     )
-    assert config["llm"]["backend_params"]["max_running_requests"] == 8
-    assert config["llm"]["backend_params"]["kv_allocation_timeout"] == 300
-    assert config["entry"]["max_running_requests"] == 8
+    assert config["llm"]["backend_params"]["max_running_requests"] == 16
+    assert "kv_allocation_timeout" not in config["llm"]["backend_params"]
+    assert config["llm"]["backend_params"]["enable_deterministic_inference"] is True
+    assert config["entry"]["max_running_requests"] == 16
+
+    encoder = config["vae_encoder"]
+    assert encoder["dynamic_batching"]["encode"]["max_batch_size"] == 1
+    assert encoder["backend_params"]["vae_enable_tiling"] is False
+    assert encoder["backend_params"]["release_cuda_cache_after_encode"] is True
 
     decoder = config["vae"]
     assert decoder["dynamic_batching"]["decode"]["max_batch_size"] == 1
@@ -102,9 +106,9 @@ def test_validated_hunyuan_performance_profile_is_the_default():
     memory_manager = resource["resources"]["resource_groups"][0][
         "memory_manager"
     ]
-    assert memory_manager["hbm_capacity_gb"] == [10, 10]
-    assert memory_manager["offload_timeout_s"] == 300
-    assert memory_manager["upload_timeout_s"] == 300
+    assert "hbm_capacity_gb" not in memory_manager
+    assert "offload_timeout_s" not in memory_manager
+    assert "upload_timeout_s" not in memory_manager
 
 
 def test_ci_run_producers_fit_the_shared_request_capacity():
@@ -121,7 +125,7 @@ def test_ci_run_producers_fit_the_shared_request_capacity():
 
     assert producer_count == 8
     assert sender_count == 8
-    assert service_capacity == 8
+    assert service_capacity == 16
     assert sender_count <= service_capacity
 
 

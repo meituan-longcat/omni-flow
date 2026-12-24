@@ -14,6 +14,8 @@ import os
 from pathlib import Path
 from typing import Any, Mapping
 
+from .artifacts import find_case_artifacts
+
 
 SCHEMA_VERSION = "1.0"
 REPORT_JSON = "examples-summary.json"
@@ -515,8 +517,8 @@ def render_examples_markdown(
             "",
             f"{subheading} Performance metrics",
             "",
-            "| Benchmarks | Model | Suite | Run | Metric | Statistics | Regressed |",
-            "|---|---|---|---|---|---|---|",
+            "| Benchmarks | Model | Suite | Run | Metric | Statistics | Regressed | Comparison |",
+            "|---|---|---|---|---|---|---|---|",
         ]
     )
     for item in report.get("performance_metrics", []):
@@ -525,10 +527,12 @@ def render_examples_markdown(
             f"{_markdown(item.get('model'))} | {_markdown(item.get('suite'))} | "
             f"{_markdown(item.get('run_id'))} | {_markdown(item.get('metric'))} | "
             f"{_markdown(_compact_json(item.get('statistics')))} | "
-            f"{_markdown(item.get('regressed'))} |"
+            f"{_markdown(item.get('regressed'))} | "
+            f"{_markdown(item.get('comparison_status'))} "
+            f"{_markdown(item.get('comparison_error') or '')} |"
         )
     if not report.get("performance_metrics"):
-        lines.append("| - | - | - | - | none | - | - |")
+        lines.append("| - | - | - | - | none | - | - | - |")
 
     if report.get("errors"):
         lines.extend(["", f"{subheading} Report errors", ""])
@@ -589,7 +593,9 @@ def render_examples_terminal(report: Mapping[str, Any]) -> str:
             f"benchmarks={_terminal(item.get('benchmark_orders'))} "
             f"model={_terminal(item.get('model'))} suite={_terminal(item.get('suite'))} "
             f"run={_terminal(item.get('run_id'))} metric={_terminal(item.get('metric'))} "
-            f"statistics={_terminal(item.get('statistics'))}"
+            f"statistics={_terminal(item.get('statistics'))} "
+            f"comparison_status={_terminal(item.get('comparison_status'))} "
+            f"comparison_error={_terminal(item.get('comparison_error'))}"
         )
     for error in report.get("errors", []):
         lines.append(f"[pipeline][examples][report-error] {_terminal(error)}")
@@ -798,11 +804,11 @@ def _collect_quality_scores(
     )
     passing = benchmark.get("verdict") in {"passed", "flaky"}
     for source_name, filename, collection_key, expected in sources:
-        paths = sorted(case_root.glob(f"**/metrics/{filename}.json"))
+        paths = find_case_artifacts(case_root, f"metrics/{filename}.json")
         if expected and not paths:
             if source_name == "evaluator":
-                deferred_paths = sorted(
-                    case_root.glob("**/metrics/deferred-evaluations.json")
+                deferred_paths = find_case_artifacts(
+                    case_root, "metrics/deferred-evaluations.json"
                 )
                 if deferred_paths:
                     for deferred_path in deferred_paths:
@@ -929,7 +935,8 @@ def _collect_performance_metrics(
                 run_id = str(run.get("run_id") or "")
                 if run_id and run_id not in performance_run_ids:
                     performance_run_ids.append(run_id)
-        if not performance_run_ids:
+        mixed = suite_summary.get("mixed_batch_performance")
+        if not performance_run_ids and not isinstance(mixed, Mapping):
             continue
 
         regression = suite_summary.get("performance_regression")
@@ -941,8 +948,16 @@ def _collect_performance_metrics(
         elif isinstance(regression, Mapping):
             results = [regression]
         by_run = {str(item.get("run_id") or ""): item for item in results}
-        for run_id in performance_run_ids:
-            result = by_run.get(run_id)
+        measurements = [(run_id, by_run.get(run_id), False)
+                        for run_id in performance_run_ids]
+        if isinstance(mixed, Mapping):
+            if mixed.get("aggregate"):
+                measurements.append(("mixed_batch", mixed, True))
+            else:
+                warnings.append(
+                    f"mixed performance benchmark {stage['stage_id']}/{suite_id} "
+                    "has no aggregate artifact reference")
+        for run_id, result, mixed_scope in measurements:
             if result is None:
                 message = (
                     f"performance benchmark {stage['stage_id']}/{suite_id}/{run_id} "
@@ -953,6 +968,10 @@ def _collect_performance_metrics(
                 else:
                     warnings.append(message)
                 continue
+            if result.get("comparison_failed") and model_summary.get("verdict") == "passed":
+                errors.append(
+                    f"passed model {stage['stage_id']} has a failed performance "
+                    f"comparison for {suite_id}/{run_id}")
             aggregate_value = result.get("aggregate")
             aggregate_path = _owned_relative_path(
                 model_root,
@@ -975,12 +994,26 @@ def _collect_performance_metrics(
             if not isinstance(metrics, Mapping) or not metrics:
                 errors.append(f"performance aggregate {aggregate_path} has no metrics")
                 continue
+            members = None
+            if mixed_scope:
+                raw_members = aggregate.get("run_instances")
+                if not isinstance(raw_members, list) or not raw_members or any(
+                    not isinstance(item, Mapping)
+                    or not isinstance(item.get("suite_id"), str)
+                    or not isinstance(item.get("run_instance_id"), str)
+                    for item in raw_members
+                ):
+                    message = f"mixed performance aggregate {aggregate_path} has no exact run membership"
+                    (errors if model_summary.get("verdict") == "passed" else warnings).append(message)
+                    continue
+                members = {(item["suite_id"], item["run_instance_id"]) for item in raw_members}
             benchmark_orders = [
                 item["execution_order"]
                 for item in executed
                 if item.get("stage_id") == stage["stage_id"]
-                and item.get("suite") == suite_id
-                and item.get("run_id") == run_id
+                and ((item.get("suite"), item.get("run_instance_id")) in members
+                     if members is not None else
+                     item.get("suite") == suite_id and item.get("run_id") == run_id)
             ]
             if not benchmark_orders and model_summary.get("verdict") == "passed":
                 errors.append(
@@ -1005,6 +1038,9 @@ def _collect_performance_metrics(
                         "run_id": run_id,
                         "metric": str(name),
                         "statistics": statistics,
+                        "scope": "mixed_batch" if mixed_scope else "run",
+                        "comparison_status": result.get("status", "compared"),
+                        "comparison_error": result.get("error"),
                         "regressed": bool(result.get("regressed", False)),
                         "blocking_regressed": bool(
                             result.get(

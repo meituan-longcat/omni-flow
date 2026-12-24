@@ -20,7 +20,7 @@ discover example manifests
   -> validate coverage and profile invariants
   -> preflight selected resources
   -> start one owned deployment
-  -> accuracy request batches (quick/release)
+  -> accuracy request batches (release)
   -> quality evaluation + performance extraction from the same batch
   -> baseline gate and report
   -> owned-resource cleanup
@@ -28,22 +28,10 @@ discover example manifests
 
 基础 Python/shell 测试作为独立的 CPU-only `tests` 流程运行，不隐式启动模型。
 
-## Quick 与 release
+## Release workload
 
-release 和 quick 的任务集合必须完全一致。二者使用相同的 manifest、suite、run、
-部署、断言和评价器；profile 不参与 discovery 或 selection。
-
-quick 仅允许缩小 release 的 workload 参数：
-
-- request/sample 数；
-- 并发；
-- diffusion steps；
-- 图片/视频分辨率；
-- 视频帧数。
-
-每个 example 显式声明 `profiles.quick` 和 `profiles.release`。schema 对每个字段执行
-`quick <= release` 校验，特殊的原生分辨率、固定 pairwise 样本或最低生成步数继续
-放在所属 run 旁边。
+公开 CI 入口只接受 `release`，按 example 声明的完整请求量和生成参数运行。
+历史 manifest 中的 quick 预算仍做兼容性校验，但不能通过公开 CI 入口执行。
 
 ## 精度与性能
 
@@ -53,7 +41,7 @@ latency、throughput、TTFT、TPOT 或媒体生成耗时的 client，应在同�
 
 只有无法共享精度请求的真实 load/stress 场景才保留独立性能 run。functional run
 负责协议、可解码性、输出非空、生命周期、并发、取消恢复和清理等基础能力，不能
-被报告成精度通过，也不进入 quick/release；需要时用 suite selector 单独运行。
+被报告成精度通过，也不进入默认评测任务集合；需要时用 suite selector 单独运行。
 
 所有 performance contract 必须有独立 warmup，且 warmup 不进入样本或 wall-time
 统计。diffusion 的 warmup 可以降低 steps，但正式精度与性能测量必须继续使用同一
@@ -84,7 +72,11 @@ example 参数重复维护。
 ## 入口
 
 ```bash
-bash omni_flow/ci/run_ci.sh quick
 bash omni_flow/ci/run_ci.sh release
 bash omni_flow/ci/run_ci.sh tests
+bash omni_flow/ci/run_ci.sh device --backend npu --artifact-dir /absolute/new/artifact-dir --soak
 ```
+
+设备门禁只选择后端、产物目录和压测时长；具体设备测试仍由 Data Flow
+原生门禁拥有。CUDA/NPU 共用 `--soak` 的 3-Tier、RDMA、Layerwise 与
+低容量/超时 chaos 契约，example 的模型与部署声明不进入该入口。

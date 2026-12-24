@@ -1,0 +1,655 @@
+schema_version: '1.0'
+name: qwen3_tts
+profiles:
+  quick:
+    concurrency: 4
+    text_requests: 8
+    audio_requests: 8
+    image_requests: 6
+    video_requests: 4
+    diffusion_steps: 8
+    image_height: 1024
+    image_width: 1024
+    video_height: 256
+    video_width: 448
+    video_frames: 61
+  release:
+    concurrency: 8
+    text_requests: 24
+    audio_requests: 16
+    image_requests: 12
+    video_requests: 4
+    diffusion_steps: 20
+    image_height: 1024
+    image_width: 1024
+    video_height: 480
+    video_width: 832
+    video_frames: 121
+runtime:
+  log_analysis:
+    # Transformers 5 prints this upstream documentation defect at import.
+    # Actual decoder execution and all other ERROR/traceback lines remain gated.
+    ignore_patterns:
+      - '\[ERROR\] `cache_position` is part of Qwen3TTSTokenizerV2DecoderTransformerModel\.forward''s signature, but not documented\. Make sure to add it to the docstring of the function in [^\r\n]*/qwen_tts/core/tokenizer_12hz/modeling_qwen3_tts_tokenizer_v2\.py\.$'
+  model_revision: "${QWEN3_TTS_CI_MODEL_REVISION:-unconfigured}"
+  model_ready_checks:
+  - ${OMNI_FLOW_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice}/config.json
+  evaluator_plugins:
+  - omni_flow.ci.tts_evaluators
+  setup: ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/tts/selection.py --verify omni_flow/ci/benchmark/selections/tts/seed_tts_eval_fixed128.json
+    --verify-receipt omni_flow/ci/benchmark/selections/tts/seed_tts_eval_fixed128.receipt.json && ${OMNI_CI_PYTHON:-python3}
+    omni_flow/ci/benchmark/tts/selection.py --verify omni_flow/ci/benchmark/selections/tts/fleurs_tts_fixed128.json
+    --verify-receipt omni_flow/ci/benchmark/selections/tts/fleurs_tts_fixed128.receipt.json
+datasets:
+  seed_tts_eval:
+    use_profile: seed_tts_eval
+    uri: ${OMNI_FLOW_BENCHMARK_DATA_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/benchmark}/Seed-TTS-Eval
+    limit: 128
+  fleurs_en_zh:
+    use_profile: fleurs_en_zh
+    uri: ${OMNI_FLOW_BENCHMARK_DATA_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/benchmark}/FLEURS-en-zh
+    limit: 128
+deployments:
+  local:
+    ready_timeout_s: 1200
+    identity_files:
+    - omni_flow/ci/benchmark/selections/tts/seed_tts_eval_fixed128.json
+    - omni_flow/ci/benchmark/selections/tts/seed_tts_eval_fixed128.receipt.json
+    - omni_flow/ci/benchmark/selections/tts/fleurs_tts_fixed128.json
+    - omni_flow/ci/benchmark/selections/tts/fleurs_tts_fixed128.receipt.json
+    nodes:
+    - id: service
+      role: tts
+      service_ports:
+      - 8182
+      start: LOG_FILE="$OMNI_CI_ARTIFACT_DIR/service.log" bash omni_flow/examples/qwen3_tts/start.sh --ray-address local
+      stop: 'true'
+      ready: curl --fail --silent http://127.0.0.1:8182/health >/dev/null
+      background: true
+      background_shutdown_signal: INT
+      env:
+        OMNI_FLOW_SKIP_STALE_CLEANUP: '1'
+      resources:
+        accelerator_type: gpu
+        accelerator_count: 1
+        shared_memory_gb: 6
+platforms:
+  gpu:
+    status: supported
+    deployments:
+    - local
+    config: omni_flow/examples/qwen3_tts/config.yaml
+    resource: omni_flow/examples/qwen3_tts/resource.yaml
+  npu:
+    status: planned
+    reason: Qwen3-TTS has no checked-in NPU codec and decoder resource profile.
+execution:
+  schedule: ordered
+  max_parallel_runs: 1
+  modality_weights: {image: 4, audio: 2, text: 2, video: 1, action: 1}
+  batch_performance:
+    baseline: omni_flow/examples/qwen3_tts/ci/baselines/promoted/performance/{baseline_key}.json
+    blocking: true
+    missing_baseline: record
+    max_duration_increase_ratio: 0.5
+    max_throughput_drop_ratio: 0.5
+    absolute_slack_ms: 5000
+coverage:
+  tasks:
+  - id: text_to_speech
+    support_status: supported
+    allow_accuracy_performance_run_reuse: true
+    input_signature:
+      modalities:
+      - text
+      cardinality:
+        text:
+          minimum: 1
+          maximum: 1
+      transport: raw
+    output_modalities:
+    - audio
+    output_cardinality:
+      audio: 1
+    audio_generation_profile: tts
+    required_metrics:
+    - request_throughput_rps
+    - request_duration_ms
+    - e2e_ms
+    - audio_rtf
+    - audio_duration_s
+    - audio_throughput_s_per_s
+    tiers:
+      accuracy:
+        status: planned
+        candidate_runs:
+        - tts_accuracy/seed_nonstream
+        - tts_accuracy/seed_stream
+        - tts_accuracy/fleurs_nonstream
+        - tts_accuracy/fleurs_stream
+        - tts_asr_pairwise/fixed16_ab_ba
+        - tts_roundtrip_quality/chinese_roundtrip
+        evidence: dataset
+        data_sources:
+        - dataset:seed_tts_eval
+        - dataset:fleurs_en_zh
+        - reference:workloads/qwen3-tts-roundtrip-v1
+        blocked_by: missing_judge
+        reason: ASR evaluation remains report-only until three clean runs calibrate blocking thresholds.
+      functional:
+        status: covered
+        runs:
+        - tts_smoke/nonstream_n4
+        - tts_smoke/stream_n4
+        - tts_smoke/custom_voice
+      performance:
+        status: covered
+        runs:
+        - tts_accuracy/seed_nonstream
+        - tts_accuracy/seed_stream
+        - tts_accuracy/fleurs_nonstream
+        - tts_accuracy/fleurs_stream
+        - tts_perf/synthesis_latency
+        evidence: dataset
+        data_sources:
+        - dataset:seed_tts_eval
+        - dataset:fleurs_en_zh
+        - reference:workloads/qwen3-tts-performance-v1
+  - id: voice_design
+    support_status: supported
+    input_signature:
+      modalities:
+      - text
+      cardinality:
+        text:
+          minimum: 2
+          maximum: 2
+      transport: raw
+    output_modalities:
+    - audio
+    output_cardinality:
+      audio: 1
+    audio_generation_profile: tts
+    tiers:
+      accuracy:
+        status: planned
+        blocked_by: missing_dataset
+        reason: No labeled instruction-to-voice dataset is wired.
+      functional:
+        status: planned
+        blocked_by: missing_request_case
+        reason: No compatible VoiceDesign CI request is wired.
+      performance:
+        status: planned
+        blocked_by: missing_request_case
+        reason: No VoiceDesign workload is wired.
+  - id: base_voice_clone
+    support_status: supported
+    input_signature:
+      modalities:
+      - text
+      - audio
+      cardinality:
+        text:
+          minimum: 2
+          maximum: 2
+        audio:
+          minimum: 1
+          maximum: 1
+      transport: raw
+    output_modalities:
+    - audio
+    output_cardinality:
+      audio: 1
+    audio_generation_profile: voice_clone
+    tiers:
+      accuracy:
+        status: planned
+        blocked_by: missing_request_case
+        reason: CustomVoice does not consume Seed-TTS reference audio, so speaker similarity is not claimed.
+      functional:
+        status: planned
+        blocked_by: missing_request_case
+        reason: No compatible Base request is wired.
+      performance:
+        status: planned
+        blocked_by: missing_request_case
+        reason: No voice-clone workload is wired.
+suites:
+- id: tts_smoke
+  trigger: pr
+  level: smoke
+  deployment: local
+  runs:
+  - id: nonstream_n4
+    command: ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.ci.benchmark.tts.native:prepare_cli --prepare-options '{"request_config":"omni_flow/examples/qwen3_tts/ci/cases/speech_client.json"}' --requests 4 --concurrency 1 --warmup
+      0 --command-timeout-s 900 --output "$OMNI_CI_OUTPUT_DIR/smoke.json" --require-stdout --require-file "{request_dir}/audio.wav"
+      --env OMNI_FLOW_TTS_SAMPLE_MANIFEST=omni_flow/ci/benchmark/selections/tts/seed_tts_eval_fixed128.json --env OMNI_FLOW_TTS_MODEL_REVISION=${QWEN3_TTS_CI_MODEL_REVISION:-unconfigured}
+      -- bash omni_flow/examples/qwen3_tts/request.sh selection-managed "{request_dir}/audio.wav" "{request_dir}/request.json"
+    input_modalities: &id001
+    - text
+    input_cardinality: &id002
+      text: 1
+    input_transport: raw
+    output_modalities: &id003
+    - audio
+    output_cardinality: &id004
+      audio: 1
+    case_type: functional
+    timeout_s: 3600
+    assertions: &id005
+      output_modalities:
+      - audio
+      audio_decodable: true
+      audio_min_duration_s: 0.1
+      evaluators:
+      - id: smoke_batch_asr
+        kind: asr_judge
+        metric: wer
+        asr_reference_mode: artifact
+        all_media: true
+        concurrency: 4
+        blocking: true
+        tolerance:
+          absolute_floor: ${QWEN3_TTS_CI_SMOKE_ASR_FLOOR:-0.60}
+  - id: stream_n4
+    command: ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.ci.benchmark.tts.native:prepare_cli --prepare-options '{"request_config":"omni_flow/examples/qwen3_tts/ci/cases/speech_client.json"}' --requests 4 --concurrency 1 --warmup
+      0 --command-timeout-s 900 --output "$OMNI_CI_OUTPUT_DIR/smoke.json" --require-stdout --require-file "{request_dir}/audio.wav"
+      --env OMNI_FLOW_TTS_SAMPLE_MANIFEST=omni_flow/ci/benchmark/selections/tts/seed_tts_eval_fixed128.json --env OMNI_FLOW_TTS_STREAM=1
+      --env OMNI_FLOW_TTS_STREAM_FORMAT=audio --env OMNI_FLOW_TTS_MODEL_REVISION=${QWEN3_TTS_CI_MODEL_REVISION:-unconfigured} -- bash omni_flow/examples/qwen3_tts/request.sh
+      selection-managed "{request_dir}/audio.wav" "{request_dir}/request.json"
+    input_modalities: *id001
+    input_cardinality: *id002
+    input_transport: raw
+    output_modalities: *id003
+    output_cardinality: *id004
+    case_type: functional
+    timeout_s: 3600
+    assertions: *id005
+  - id: custom_voice
+    command: OMNI_FLOW_TTS_SEED=42 OMNI_FLOW_TTS_LANGUAGE=Chinese bash omni_flow/examples/qwen3_tts/request.sh "你好，欢迎使用 OmniFlow
+      语音合成服务。" "$OMNI_CI_OUTPUT_DIR/qwen3.wav" "$OMNI_CI_OUTPUT_DIR/request.json"
+    input_modalities:
+    - text
+    input_cardinality:
+      text: 1
+    input_transport: raw
+    output_modalities:
+    - audio
+    output_cardinality:
+      audio: 1
+    case_type: functional
+    timeout_s: 900
+    assertions:
+      output_modalities:
+      - audio
+      audio_decodable: true
+      audio_min_duration_s: 0.1
+      evaluators:
+      - id: smoke_asr_roundtrip
+        kind: asr_judge
+        metric: cer
+        reference: 你好，欢迎使用 OmniFlow 语音合成服务。
+        all_media: true
+        concurrency: 8
+        blocking: true
+        tolerance:
+          absolute_floor: ${QWEN3_TTS_CI_SMOKE_ASR_FLOOR:-0.60}
+- id: tts_accuracy
+  trigger: merge
+  level: quality
+  deployment: local
+  restart_policy: never
+  runs:
+  - id: seed_nonstream
+    dataset: seed_tts_eval
+    profile_quick_requests: 128
+    profile_quick_concurrency: 4
+    profile_preserve_release_workload: true
+    command: ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/tts/benchmark.py --selection omni_flow/ci/benchmark/selections/tts/seed_tts_eval_fixed128.json
+      --selection-receipt omni_flow/ci/benchmark/selections/tts/seed_tts_eval_fixed128.receipt.json --request-config omni_flow/examples/qwen3_tts/ci/cases/speech_client.json --model-revision "${QWEN3_TTS_CI_MODEL_REVISION:-unconfigured}" --requests 128 --concurrency
+      4 --warmup 8 --min-duration-s "${QWEN3_TTS_CI_MIN_DURATION_S:-180}" --output "$OMNI_CI_OUTPUT_DIR/performance.json"
+    input_modalities: &id006
+    - text
+    input_cardinality: &id007
+      text: 1
+    input_transport: raw
+    output_modalities: &id008
+    - audio
+    output_cardinality: &id009
+      audio: 1
+    output_evidence_metrics: &id018
+      audio: audio_duration_s
+    case_type: accuracy
+    timeout_s: 14400
+    required_environment: &id010 []
+    assertions: &id011
+      output_modalities:
+      - audio
+      audio_decodable: true
+      audio_min_duration_s: 0.1
+      evaluators:
+      - id: audio_integrity
+        kind: tts_audio_integrity
+        all_media: true
+        blocking: true
+        expected_sample_rate_hz: 24000
+        expected_channels: 1
+        min_duration_s: 0.1
+        max_duration_s: 120.0
+        max_silence_ratio: 0.995
+        max_clipping_ratio: 0.10
+      - id: qwen3_asr_intelligibility
+        kind: asr_judge
+        metric: bilingual_wer_cer
+        reference_mode: per_media
+        all_media: true
+        concurrency: 32
+        deferred: true
+        blocking: false
+    performance: &id017
+      timing_identity: rust-client-send-to-drain-v1
+      baseline: omni_flow/examples/qwen3_tts/ci/baselines/promoted/performance/{baseline_key}.json
+      blocking: true
+      missing_baseline: record
+      result_path: ${OMNI_CI_OUTPUT_DIR}/performance.json
+      warmup:
+        minimum_successes: 8
+      field_map:
+        request_throughput_rps: request_throughput_rps
+        request_duration_ms: request_duration_ms
+      metrics:
+        audio_throughput_s_per_s:
+          path: audio_throughput_s_per_s
+          direction: higher
+          minimum: 0.0
+          unit: audio_s/s
+        e2e_ms:
+          path: e2e_ms
+          direction: lower
+          percentiles:
+          - p50
+          - p95
+          - p99
+          minimum: 0.0
+          unit: ms
+        audio_rtf:
+          path: audio_rtf
+          direction: lower
+          percentiles:
+          - p50
+          - p95
+          - p99
+          minimum: 0.0
+          unit: x
+        audio_duration_s:
+          path: audio_duration_s
+          minimum: 0.1
+          unit: s
+        audio_chunks:
+          path: audio_chunks
+          minimum: 1.0
+          unit: chunks
+        inter_chunk_gap_ms:
+          path: inter_chunk_gap_ms
+          direction: lower
+          percentiles:
+          - p50
+          - p95
+          - p99
+          minimum: 0.0
+          unit: ms
+        inter_chunk_jitter_ms:
+          path: inter_chunk_jitter_ms
+          direction: lower
+          percentiles:
+          - p50
+          - p95
+          - p99
+          minimum: 0.0
+          unit: ms
+      max_regression_ratio: 0.5
+      max_throughput_drop_ratio: 0.5
+      max_p50_increase_ratio: 0.5
+      max_p95_increase_ratio: 0.5
+      max_p99_increase_ratio: 0.5
+  - id: seed_stream
+    dataset: seed_tts_eval
+    profile_quick_requests: 128
+    profile_quick_concurrency: 4
+    profile_preserve_release_workload: true
+    command: ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/tts/benchmark.py --selection omni_flow/ci/benchmark/selections/tts/seed_tts_eval_fixed128.json
+      --selection-receipt omni_flow/ci/benchmark/selections/tts/seed_tts_eval_fixed128.receipt.json --request-config omni_flow/examples/qwen3_tts/ci/cases/speech_client.json --model-revision "${QWEN3_TTS_CI_MODEL_REVISION:-unconfigured}" --requests 128 --concurrency
+      4 --warmup 8 --min-duration-s "${QWEN3_TTS_CI_MIN_DURATION_S:-180}" --streaming --output "$OMNI_CI_OUTPUT_DIR/performance.json"
+    input_modalities: *id006
+    input_cardinality: *id007
+    input_transport: raw
+    output_modalities: *id008
+    output_cardinality: *id009
+    output_evidence_metrics: *id018
+    case_type: accuracy
+    timeout_s: 14400
+    required_environment: *id010
+    assertions: *id011
+    performance: *id017
+  - id: fleurs_nonstream
+    dataset: fleurs_en_zh
+    profile_quick_requests: 128
+    profile_quick_concurrency: 4
+    profile_preserve_release_workload: true
+    command: ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/tts/benchmark.py --selection omni_flow/ci/benchmark/selections/tts/fleurs_tts_fixed128.json
+      --selection-receipt omni_flow/ci/benchmark/selections/tts/fleurs_tts_fixed128.receipt.json --request-config omni_flow/examples/qwen3_tts/ci/cases/speech_client.json
+      --model-revision "${QWEN3_TTS_CI_MODEL_REVISION:-unconfigured}" --requests 128 --concurrency 4 --warmup 8 --min-duration-s "${QWEN3_TTS_CI_MIN_DURATION_S:-180}" --output "$OMNI_CI_OUTPUT_DIR/performance.json"
+    input_modalities: *id006
+    input_cardinality: *id007
+    input_transport: raw
+    output_modalities: *id008
+    output_cardinality: *id009
+    output_evidence_metrics: *id018
+    case_type: accuracy
+    timeout_s: 14400
+    required_environment: *id010
+    assertions: *id011
+    performance: *id017
+  - id: fleurs_stream
+    dataset: fleurs_en_zh
+    profile_quick_requests: 128
+    profile_quick_concurrency: 4
+    profile_preserve_release_workload: true
+    command: ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/tts/benchmark.py --selection omni_flow/ci/benchmark/selections/tts/fleurs_tts_fixed128.json
+      --selection-receipt omni_flow/ci/benchmark/selections/tts/fleurs_tts_fixed128.receipt.json --request-config omni_flow/examples/qwen3_tts/ci/cases/speech_client.json
+      --model-revision "${QWEN3_TTS_CI_MODEL_REVISION:-unconfigured}" --requests 128 --concurrency 4 --warmup 8 --min-duration-s "${QWEN3_TTS_CI_MIN_DURATION_S:-180}" --streaming --output "$OMNI_CI_OUTPUT_DIR/performance.json"
+    input_modalities: *id006
+    input_cardinality: *id007
+    input_transport: raw
+    output_modalities: *id008
+    output_cardinality: *id009
+    output_evidence_metrics: *id018
+    case_type: accuracy
+    timeout_s: 14400
+    required_environment: *id010
+    assertions: *id011
+    performance: *id017
+- id: tts_asr_pairwise
+  trigger: merge
+  level: quality
+  deployment: local
+  runs:
+  - id: fixed16_ab_ba
+    command: ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.ci.benchmark.tts.native:prepare_cli --prepare-options '{"request_config":"omni_flow/examples/qwen3_tts/ci/cases/speech_client.json"}' --requests 16 --concurrency 4 --warmup
+      0 --command-timeout-s 900 --output "$OMNI_CI_OUTPUT_DIR/pairwise.json" --require-stdout --require-file "{request_dir}/audio.wav"
+      --env OMNI_FLOW_TTS_TEXT_CATALOG=omni_flow/examples/qwen3_tts/ci/cases/tts_prompts.txt --env OMNI_FLOW_TTS_STREAM=1
+      --env OMNI_FLOW_TTS_STREAM_FORMAT=audio --env OMNI_FLOW_TTS_SEED=42 --env OMNI_FLOW_TTS_SPLIT_GRANULARITY=none --env
+      OMNI_FLOW_TTS_MAX_SEGMENT_CHARS=0 -- bash omni_flow/examples/qwen3_tts/request.sh catalog-managed "{request_dir}/audio.wav"
+      "{request_dir}/request.json"
+    input_modalities:
+    - text
+    input_cardinality:
+      text: 1
+    input_transport: raw
+    output_modalities:
+    - audio
+    output_cardinality:
+      audio: 1
+    case_type: accuracy
+    timeout_s: 7200
+    required_environment: []
+    assertions:
+      output_modalities:
+      - audio
+      audio_decodable: true
+      evaluators:
+      - id: asr_pairwise
+        kind: asr_pairwise_judge
+        metric: cer
+        prompt_profile: qwen_asr_pairwise_v1
+        baseline_manifest: ${QWEN3_TTS_CI_AUDIO_AB_BASELINE:-omni_flow/examples/qwen3_tts/ci/baselines/pairwise/tts_perf/baseline/artifacts.json}
+        pairwise_sample_count: 16
+        all_media: true
+        concurrency: 16
+        deferred: true
+        blocking: false
+- id: tts_roundtrip_quality
+  trigger: nightly
+  level: quality
+  deployment: local
+  runs:
+  - id: chinese_roundtrip
+    command: ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.ci.benchmark.tts.native:prepare_cli --prepare-options '{"request_config":"omni_flow/examples/qwen3_tts/ci/cases/speech_client.json"}' --requests "${QWEN3_TTS_CI_ACCURACY_REQUESTS:-16}"
+      --concurrency 4 --warmup "${QWEN3_TTS_CI_ACCURACY_WARMUP:-2}" --command-timeout-s 900 --output "$OMNI_CI_OUTPUT_DIR/accuracy.json"
+      --require-stdout --require-file "{request_dir}/qwen3.wav" --require-file "{request_dir}/request.json" --env OMNI_FLOW_TTS_SEED=42
+      --env OMNI_FLOW_TTS_LANGUAGE=Chinese -- bash omni_flow/examples/qwen3_tts/request.sh "你好，欢迎使用 OmniFlow 语音合成服务。" "{request_dir}/qwen3.wav"
+      "{request_dir}/request.json"
+    input_modalities:
+    - text
+    input_cardinality:
+      text: 1
+    input_transport: raw
+    output_modalities:
+    - audio
+    output_cardinality:
+      audio: 1
+    case_type: accuracy
+    timeout_s: 900
+    assertions:
+      output_modalities:
+      - audio
+      audio_decodable: true
+      evaluators:
+      - id: asr_roundtrip
+        kind: asr_judge
+        metric: cer
+        reference: 你好，欢迎使用 OmniFlow 语音合成服务。
+        all_media: true
+        concurrency: 8
+        blocking: true
+        tolerance:
+          absolute_floor: ${QWEN3_TTS_CI_ACCURACY_FLOOR:-0.60}
+          max_absolute_drop_pp: ${QWEN3_TTS_CI_MAX_ACCURACY_DROP_PP:-2.0}
+          max_relative_regression: ${QWEN3_TTS_CI_MAX_ACCURACY_REGRESSION:-0.15}
+- id: tts_perf
+  trigger: nightly
+  level: perf
+  deployment: local
+  runs:
+  - id: synthesis_latency
+    # Preserve the declared N16 selection in quick mode. The historical
+    # promoted run used C8, so its raw command must be audited separately;
+    # matching N alone does not make the two runs comparable.
+    profile_quick_requests: 16
+    profile_quick_concurrency: 4
+    command: ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.ci.benchmark.tts.native:prepare_cli --prepare-options '{"request_config":"omni_flow/examples/qwen3_tts/ci/cases/speech_client.json"}' --requests "${QWEN3_TTS_CI_PERF_REQUESTS:-16}"
+      --concurrency 4 --warmup "${QWEN3_TTS_CI_PERF_WARMUP:-2}" --min-duration-s "${QWEN3_TTS_CI_MIN_DURATION_S:-180}" --command-timeout-s 900 --output "$OMNI_CI_OUTPUT_DIR/performance.json"
+      --require-stdout --require-file "{request_dir}/qwen3.wav" --metrics-file "{request_dir}/metrics.json" --metric ttfa_ms=metrics.ttfa_ms
+      --metric e2e_ms=metrics.e2e_ms --metric audio_rtf=metrics.audio_rtf --metric audio_duration_s=metrics.audio_duration_s
+      --env OMNI_FLOW_TTS_STREAM=1 --env OMNI_FLOW_TTS_SEED=42 --env OMNI_FLOW_TTS_LANGUAGE=Chinese --env OMNI_FLOW_TTS_MAX_NEW_TOKENS=512
+      --env OMNI_FLOW_TTS_TEXT_CATALOG=omni_flow/examples/qwen3_tts/ci/cases/tts_prompts.txt --env OMNI_FLOW_TTS_STREAM_FORMAT=audio
+      --env OMNI_FLOW_TTS_SPLIT_GRANULARITY=none --env OMNI_FLOW_TTS_MAX_SEGMENT_CHARS=0 -- bash omni_flow/examples/qwen3_tts/request.sh
+      "这是用于持续集成性能回归的固定语音。" "{request_dir}/qwen3.wav" "{request_dir}/metrics.json"
+    input_modalities:
+    - text
+    input_cardinality:
+      text: 1
+    input_transport: raw
+    output_modalities:
+    - audio
+    output_cardinality:
+      audio: 1
+    case_type: performance
+    timeout_s: 3600
+    assertions:
+      output_modalities:
+      - audio
+      audio_decodable: true
+      audio_min_duration_s: 0.1
+      evaluators:
+      - id: perf_synthesis_asr
+        kind: asr_judge
+        metric: cer
+        asr_reference_mode: artifact
+        all_media: true
+        concurrency: 16
+        blocking: true
+        tolerance:
+          absolute_floor: ${QWEN3_TTS_CI_ACCURACY_FLOOR:-0.60}
+    performance:
+      baseline: omni_flow/examples/qwen3_tts/ci/baselines/promoted/performance/{baseline_key}.json
+      timing_identity: rust-client-send-to-drain-v1
+      blocking: true
+      missing_baseline: record
+      result_path: ${OMNI_CI_OUTPUT_DIR}/performance.json
+      warmup:
+        minimum_successes: 2
+      field_map:
+        request_throughput_rps: request_throughput_rps
+        request_duration_ms: request_duration_ms
+      metrics:
+        ttfa_ms:
+          path: ttfa_ms
+          direction: lower
+          percentiles:
+          - p50
+          - p95
+          - p99
+          minimum: 0.0
+          maximum: ${QWEN3_TTS_CI_TTFA_MAX_MS:-600000}
+          max_regression_ratio: ${QWEN3_TTS_CI_TTFA_REGRESSION:-0.50}
+          absolute_slack: ${QWEN3_TTS_CI_TTFA_SLACK_MS:-100}
+          unit: ms
+        e2e_ms:
+          path: e2e_ms
+          direction: lower
+          percentiles:
+          - p50
+          - p95
+          - p99
+          minimum: 0.0
+          maximum: ${QWEN3_TTS_CI_E2E_MAX_MS:-1200000}
+          max_regression_ratio: ${QWEN3_TTS_CI_E2E_REGRESSION:-0.50}
+          absolute_slack: ${QWEN3_TTS_CI_E2E_SLACK_MS:-200}
+          unit: ms
+        audio_rtf:
+          path: audio_rtf
+          direction: lower
+          percentiles:
+          - p50
+          - p95
+          - p99
+          minimum: 0.0
+          maximum: ${QWEN3_TTS_CI_AUDIO_RTF_MAX:-10.0}
+          max_regression_ratio: ${QWEN3_TTS_CI_AUDIO_RTF_REGRESSION:-0.50}
+          absolute_slack: ${QWEN3_TTS_CI_AUDIO_RTF_SLACK:-0.05}
+          unit: x
+        audio_duration_s:
+          path: audio_duration_s
+          minimum: ${QWEN3_TTS_CI_AUDIO_DURATION_MIN_S:-0.1}
+          maximum: ${QWEN3_TTS_CI_AUDIO_DURATION_MAX_S:-1200}
+          unit: s
+      max_regression_ratio: ${QWEN3_TTS_CI_PERF_DEFAULT_REGRESSION:-0.50}
+      max_throughput_drop_ratio: ${QWEN3_TTS_CI_MAX_THROUGHPUT_DROP:-0.50}
+      max_p50_increase_ratio: ${QWEN3_TTS_CI_MAX_P50_INCREASE:-0.50}
+      max_p95_increase_ratio: ${QWEN3_TTS_CI_MAX_P95_INCREASE:-0.50}
+      max_p99_increase_ratio: ${QWEN3_TTS_CI_MAX_P99_INCREASE:-0.50}
+      absolute_slack:
+        request_duration_ms: 200.0
+        ttfa_ms: 100.0

@@ -12,56 +12,21 @@ Omni-flow CLI
   omni-flow shutdown
 """
 
+import signal
 import time
 import click
-from click.core import ParameterSource
-import ray
-from ray.scripts.scripts import start as ray_start
-from ray.scripts.scripts import stop as ray_stop
-from ray.scripts.scripts import status as ray_status
-
-from omni_flow.deploy.launch.launch import launch, initialize_ray, shutdown_launch_result
-from omni_flow.deploy.launch.config import (
-    DEFAULT_LOCAL_RAY_OBJECT_STORE_MEMORY_BYTES,
-)
 from omni_flow.deploy.launch.daemon import start_daemon, stop_daemon, get_daemon_status
+from omni_flow.deploy.launch.defaults import (
+    DEFAULT_RAY_WAIT_TIMEOUT_S,
+    DEFAULT_REDIS_DB,
+    DEFAULT_REDIS_HOST,
+    DEFAULT_REDIS_PORT,
+)
+from omni_flow.control_flow import native
 from omni_flow.utils import logging
 
 logging.setup_logging()
 logger = logging.getLogger('omni_flow.cli')
-
-
-# ---------------------------------------------------------------------------
-# Ray pass-through helpers
-# ---------------------------------------------------------------------------
-
-def _inject_ray_params(ray_cmd):
-    def decorator(cmd):
-        existing = {p.name for p in cmd.params}
-        for p in ray_cmd.params:
-            if p.name not in existing:
-                cmd.params.append(p)
-        return cmd
-    return decorator
-
-
-def _extract_ray_kwargs(ray_cmd, kwargs):
-    names = {p.name for p in ray_cmd.params}
-    return {k: v for k, v in kwargs.items() if k in names}
-
-
-def _ray_start_kwargs(ctx, kwargs):
-    """Apply the bounded local-Ray policy unless the operator overrides it."""
-
-    ray_kwargs = _extract_ray_kwargs(ray_start, kwargs)
-    if ctx.get_parameter_source("object_store_memory") in {
-        None,
-        ParameterSource.DEFAULT,
-    }:
-        ray_kwargs["object_store_memory"] = (
-            DEFAULT_LOCAL_RAY_OBJECT_STORE_MEMORY_BYTES
-        )
-    return ray_kwargs
 
 
 # ---------------------------------------------------------------------------
@@ -92,20 +57,45 @@ def cli(ctx, verbose, quiet):
 @click.option("--config-path",     default=None,   type=str,
               help="应用配置文件路径（config.yaml），内容按角色名切割后传入各 Role")
 @click.option("--resource-group",  default=None,   type=str, help="直接模式：指定资源组名称")
-@click.option("--redis-host",      default="127.0.0.1", type=str)
-@click.option("--redis-port",      default=6379,   type=int)
-@click.option("--redis-db",        default=0,      type=int)
+@click.option("--redis-mode", type=click.Choice(["remote", "resource", "local"]), default=None)
+@click.option("--redis-service", default=None, help="Application-wide Redis service shared by all resource groups")
+@click.option("--redis-sentinel", "redis_sentinels", multiple=True,
+              help="Sentinel host:port or URL (repeatable or comma-separated); port also inferred for local Sentinel")
+@click.option("--redis-bootstrap", is_flag=True, help="Explicitly create a NEW resource Redis service on the initial master")
+@click.option("--redis-max-memory", default=None, type=str,
+              help="Optional Redis maxmemory cap (e.g. '4gb', '512mib', or bytes) with startup safe-page budget check")
+@click.option("--redis-host",      default=DEFAULT_REDIS_HOST, type=str,
+              help="Redis host / initial master IP / comma-separated candidate cluster peer IPs (default 127.0.0.1)")
+@click.option("--redis-peers",     multiple=True, type=str,
+              help="Available cluster node IP list (repeatable or comma-separated) for auto-discovering the active Redis master")
+@click.option("--redis-port",      default=DEFAULT_REDIS_PORT,   type=int)
+@click.option("--redis-db",        default=DEFAULT_REDIS_DB,     type=int)
 @click.option("--redis-password",  default=None,   type=str)
+# Deprecated aliases kept hidden for backward compatibility with existing scripts.
+@click.option("--redis-master-ip", default=None, hidden=True)
+@click.option("--redis-sentinel-port", default=None, type=int, hidden=True)
+@click.option("--redis-state-dir", default=None, hidden=True)
 @click.option("--ray-address",     default=None,   type=str,
               help="Ray 集群 head 地址（如 '192.168.1.1:6380'）。"
                    "不指定则自动尝试连接已有集群，连接失败时启动单机模式")
-@click.option("--wait-timeout",    default=600,    type=int,
+@click.option("--wait-timeout",    default=DEFAULT_RAY_WAIT_TIMEOUT_S, type=int,
               help="自动模式等待 Ray 资源就绪的最大秒数（默认 600）")
+@click.option("--enable-resource-conversion", is_flag=True, default=False,
+              help="启用动态角色转换（注册 DeploymentInventory 并启动 ResourceConversionExecutor）")
+@click.option("--deployment-id",   default=None,   type=str,
+              help="部署作用域 ID（用于 ClusterScheduler / ResourceOperations）")
+@click.option("--model-version",   default=None,   type=str,
+              help="覆盖 resource.yaml 中的 resources.version.model_version（不变复用缓存，修改废弃旧缓存）")
+@click.option("--service-version", default=None,   type=int,
+              help="显式指定控制面 service_version（正整数；省略则由 Redis 自动单调递增分配）")
 @click.option("--daemon/--no-daemon", default=True, help="是否以 daemon 模式运行（默认 true）")
 @click.pass_context
 def serve(ctx, graph_config, resource_config, config_path, resource_group,
-          redis_host, redis_port, redis_db, redis_password,
-          ray_address, wait_timeout, daemon):
+          redis_host, redis_peers, redis_port, redis_db, redis_password,
+          ray_address, wait_timeout, daemon, redis_mode, redis_master_ip, redis_service,
+          redis_sentinels, redis_sentinel_port, redis_state_dir, redis_bootstrap,
+          redis_max_memory, enable_resource_conversion, deployment_id,
+          model_version, service_version):
     """启动 Omni-flow 应用。
 
     \b
@@ -133,6 +123,7 @@ def serve(ctx, graph_config, resource_config, config_path, resource_group,
       # 前台调试
       omni-flow serve --graph-config g.yaml --resource-config r.yaml --no-daemon
     """
+    native()
     # click multiple=True 给的是 tuple；下游 launch/Role 接受 list[str] 或 str。
     # 单值时剥成 str（语义干净，老调用方无差别）；多值时保留 list。
     graph_config_list = list(graph_config)
@@ -141,143 +132,69 @@ def serve(ctx, graph_config, resource_config, config_path, resource_group,
     logger.info(f"Resource: {resource_config}")
     logger.info(f"Mode:     {'direct (' + resource_group + ')' if resource_group else 'auto'}")
 
+    expanded_sentinels = [
+        item.strip()
+        for raw in redis_sentinels
+        for item in str(raw).split(",")
+        if item.strip()
+    ]
+    if redis_peers:
+        from omni_flow.utils.redis_management.deployment import parse_peer_hosts
+        peer_hosts = parse_peer_hosts(redis_peers)
+        if peer_hosts:
+            existing_hosts = parse_peer_hosts(redis_host)
+            merged_hosts = list(dict.fromkeys([
+                *peer_hosts,
+                *(h for h in existing_hosts if h not in ("127.0.0.1", "localhost", "::1")),
+            ]))
+            redis_host = ",".join(merged_hosts)
     extra_kwargs = dict(
         redis_host=redis_host, redis_port=redis_port,
         redis_db=redis_db, redis_password=redis_password,
+        redis_mode=redis_mode, redis_master_ip=redis_master_ip, redis_service=redis_service,
+        redis_sentinels=expanded_sentinels, redis_sentinel_port=redis_sentinel_port,
+        redis_state_dir=redis_state_dir, redis_bootstrap=redis_bootstrap,
+        redis_max_memory=redis_max_memory,
         resource_group_name=resource_group,
         ray_address=ray_address,
         app_config_path=config_path,
+        enable_resource_conversion=enable_resource_conversion,
+        deployment_id=deployment_id,
+        model_version=model_version,
+        service_version=service_version,
     )
 
     if daemon:
-        # daemon 模式：父进程不初始化 Ray，由子进程自己初始化，
-        # 避免父进程退出后 Ray 随之关闭导致子进程的 raylet 断联。
         pid = start_daemon(graph_config_arg, resource_config, extra_kwargs)
         logger.info(f"Daemon started (PID: {pid})")
         logger.info("Use 'omni-flow shutdown' to stop  |  'omni-flow status' to check")
     else:
-        # 前台模式：在本进程初始化 Ray，并等待资源就绪后启动。
-        _init_ray(ray_address, resource_config)
-        if resource_group is None:
-            _wait_for_resources(resource_config, wait_timeout)
+        from omni_flow.deploy.launch.launch import launch, shutdown_launch_result
+        from omni_flow.deploy.launch.log_relay import AsyncLogRelay
         logger.info("Starting in foreground (Ctrl+C to stop)...")
         result = None
-        try:
-            result = launch(graph_config_arg, resource_config, **extra_kwargs)
-            logger.info("Omni-flow is running!")
-            while True:
-                time.sleep(60)
-        except KeyboardInterrupt:
-            logger.info("Interrupted, shutting down...")
-        finally:
-            shutdown_launch_result(result)
 
+        def handle_termination(signum, frame):
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)
+            signal.signal(signal.SIGINT, signal.SIG_IGN)
+            raise KeyboardInterrupt
 
-def _init_ray(ray_address: str | None, resource_config: str | None = None) -> None:
-    """初始化 Ray 集群连接（前台模式）。
-
-    统一走 launch.initialize_ray：与 daemon 子进程共用同一入口，行为一致
-    （都包 ray_env_guard，都支持 resources.ray 里的 num_cpus / connect_existing）。
-    Ray 相关参数来自 resource_config 的 resources.ray 段（全默认值，用户无需配置）；
-    CLI --ray-address 优先级最高，覆盖 config.ray.address。
-    """
-    ray_cfg = {}
-    if resource_config:
-        from omni_flow.deploy.launch.config import parse_resource_config
-        # 配置无效时必须在产生 Ray 连接/本地集群等副作用前失败。
-        ray_cfg = parse_resource_config(resource_config).get(
-            'resources', {}).get('ray', {})
-
-    initialize_ray(ray_cfg, address_override=ray_address)
-
-
-def _required_resources(groups) -> dict:
-    """汇总全部 group 实例的加速卡与逐 bundle CPU 需求。"""
-    required: dict = {}
-    for g in groups:
-        layout = g.get('_layout', {})
-        kind_raw = g.get('accelerator_kind', 'GPU')
-        kind = kind_raw.value if hasattr(kind_raw, 'value') else str(kind_raw)
-        acc_per_node = layout.get('acc_per_node', 0)
-        num_nodes    = layout.get('num_nodes', 0)
-        instance_count = int(g.get('min_group_count', 1))
-        total = acc_per_node * num_nodes * instance_count
-        if total > 0:
-            required[kind] = required.get(kind, 0) + total
-        # 每个资源组实例都会创建独立 PG；CPU 按各 bundle 的精确需求求和。
-        cpu_per_bundle = layout.get('cpu_per_bundle')
-        if cpu_per_bundle is not None:
-            cpus_per_instance = sum(float(cpu) for cpu in cpu_per_bundle)
-        else:
-            cpus_per_instance = sum(layout['cpu_per_bundle'])
-        cpus = cpus_per_instance * instance_count
-        if cpus > 0:
-            required['CPU'] = required.get('CPU', 0) + cpus
-    return required
-
-
-def _wait_for_resources(resource_config: str, timeout: int) -> None:
-    """等待 Ray 集群拥有足够资源。"""
-    import ray
-    from omni_flow.deploy.launch.config import parse_resource_config
-
-    logger.info(f"Auto mode: waiting up to {timeout}s for Ray resources...")
-    raw = parse_resource_config(resource_config)
-    groups = raw.get('resources', {}).get('resource_groups', [])
-    required = _required_resources(groups)
-
-    if not required:
-        logger.info("No explicit resource requirements; proceeding immediately.")
-        return
-
-    logger.info(f"Required: {required}")
-    # Ray 应已由 _init_ray() 在 serve 入口初始化。若连接意外丢失，继续执行会
-    # 连接错误集群或启动不符合配置的本地 Ray，因此直接失败。
-    if not ray.is_initialized():
-        raise RuntimeError("Ray connection was lost before resource readiness check")
-
-    deadline = time.time() + timeout
-    while time.time() < deadline:
-        # readiness 应反映当前未被其它作业/PG 占用的资源，而非集群总容量。
-        available = {k: ray.available_resources().get(k, 0) for k in required}
-        if all(available.get(k, 0) >= v for k, v in required.items()):
-            logger.info(f"Resources ready: {available}")
-            return
-        logger.info(f"Waiting... available={available} need={required} "
-                    f"{int(deadline - time.time())}s left")
-        time.sleep(10)
-
-    raise TimeoutError(
-        f"Ray resources not ready after {timeout}s. Required: {required}."
-    )
-
-
-# ---------------------------------------------------------------------------
-# Ray cluster pass-through
-# ---------------------------------------------------------------------------
-
-@_inject_ray_params(ray_start)
-@cli.command(context_settings=dict(allow_extra_args=True))
-@click.pass_context
-def start(ctx, **kwargs):
-    """启动 Ray 集群节点；默认限制本节点的 Ray object store。"""
-    try:
-        ctx.invoke(ray_start, **_ray_start_kwargs(ctx, kwargs))
-        logger.info("Ray node started.")
-    except Exception as e:
-        logger.error(f"Failed to start Ray node: {e}")
-        raise
-
-
-@_inject_ray_params(ray_stop)
-@cli.command(context_settings=dict(allow_extra_args=True))
-@click.pass_context
-def stop(ctx, **kwargs):
-    """停止 Ray 集群（透传到 'ray stop'）。"""
-    try:
-        ctx.invoke(ray_stop, **_extract_ray_kwargs(ray_stop, kwargs))
-    except Exception as e:
-        logger.warning(f"Ray stop error (non-fatal): {e}")
+        previous_termination_handler = signal.signal(signal.SIGTERM, handle_termination)
+        previous_interrupt_handler = signal.signal(signal.SIGINT, handle_termination)
+        with AsyncLogRelay():
+            try:
+                result = launch(graph_config_arg, resource_config, **extra_kwargs)
+                logger.info("Omni-flow is running!")
+                while True:
+                    time.sleep(60)
+            except KeyboardInterrupt:
+                logger.info("Interrupted, shutting down...")
+            finally:
+                try:
+                    shutdown_launch_result(result)
+                finally:
+                    signal.signal(signal.SIGTERM, previous_termination_handler)
+                    signal.signal(signal.SIGINT, previous_interrupt_handler)
 
 
 # ---------------------------------------------------------------------------
@@ -285,9 +202,8 @@ def stop(ctx, **kwargs):
 # ---------------------------------------------------------------------------
 
 @cli.command()
-@click.pass_context
-def status(ctx):
-    """查看 daemon 和 Ray 集群状态。"""
+def status():
+    """查看 daemon 状态。"""
     logger.info("=" * 60)
     logger.info("Omni-flow Status")
     logger.info("=" * 60)
@@ -301,12 +217,6 @@ def status(ctx):
     else:
         logger.info("  Status : Not running")
 
-    logger.info("\n[Ray Cluster]")
-    try:
-        ctx.invoke(ray_status)
-    except Exception as e:
-        logger.warning(f"  Failed to get Ray status: {e}")
-
     logger.info("=" * 60)
 
 
@@ -319,6 +229,220 @@ def shutdown():
         logger.info(f"Stopped {n} daemon process(es).")
     else:
         logger.warning("No Omni-flow daemon found.")
+
+
+@cli.command("node-agent")
+@click.option("--redis-connection", default=None, help="Redis URL or Sentinel JSON config (optional if --redis-host is given).")
+@click.option("--redis-host", default=None, help="Any surviving cluster node IP (or comma-separated peer IP list); auto-discovers current Redis master & Sentinel topology.")
+@click.option("--redis-peers", multiple=True, type=str, help="Available cluster node IP list (repeatable or comma-separated) for auto-discovering the active Redis master.")
+@click.option("--redis-service", default=None, help="Optional Redis Sentinel service name.")
+@click.option("--redis-port", default=6379, type=int)
+@click.option("--redis-sentinel-port", default=26379, type=int)
+@click.option("--redis-password", default=None, type=str)
+@click.option("--redis-db", default=0, type=int)
+@click.option("--namespace", default="default", show_default=True, help="Cluster scheduler namespace.")
+@click.option("--node-id", default=None, help="Stable node identifier (defaults to hostname+suffix).")
+@click.option("--host-ip", default=None, help="Advertised host IP.")
+@click.option("--health-host", default="0.0.0.0", show_default=True, help="Node health HTTP bind host.")
+@click.option("--health-port", default=18080, type=int, show_default=True, help="Node health HTTP bind port (0 to disable).")
+@click.option("--heartbeat-ttl", default=15, type=int, show_default=True)
+@click.option("--lease-ttl-ms", default=10000, type=int, show_default=True)
+@click.option("--drain-timeout", default=25.0, type=float, show_default=True,
+              help="Graceful drain budget (seconds) on SIGTERM/SIGINT before fenced Role->MM teardown.")
+@click.option("--enable-leader-reconciler/--no-leader-reconciler", default=True, show_default=True,
+              help="Run HA ClusterReconciler automatically whenever this NodeAgent holds the Leader lease.")
+@click.option("--accelerator-kind", default=None, help="Override local accelerator kind (GPU/NPU/TPU).")
+@click.option("--accelerator-ids", default=None, help="Comma-separated local accelerator IDs (e.g. 0,1,2,3).")
+@click.option("--label", "label_items", multiple=True, help="Node label as KEY=VALUE (repeatable).")
+def node_agent(redis_connection, redis_host, redis_peers, redis_service, redis_port, redis_sentinel_port,
+               redis_password, redis_db, namespace, node_id, host_ip, health_host, health_port,
+               heartbeat_ttl, lease_ttl_ms, drain_timeout, enable_leader_reconciler,
+               accelerator_kind, accelerator_ids, label_items):
+    """启动无 Ray 依赖的本地 NodeAgent（参与 Redis 自动选主与本机进程托管）。"""
+    from omni_flow.deploy.launch.node_agent import NodeAgent
+    from omni_flow.deploy.launch.cluster_reconciler import (
+        ClusterReconciler,
+        make_registry_metrics_provider,
+    )
+    from omni_flow.deploy.launch.log_relay import AsyncLogRelay
+    from omni_flow.utils.redis_management.deployment import (
+        discover_cluster_from_peers,
+        parse_peer_hosts,
+    )
+
+    if not redis_connection:
+        candidate_peers = parse_peer_hosts([*(redis_peers or ()), redis_host])
+        if not candidate_peers:
+            raise click.UsageError("Either --redis-connection, --redis-host, or --redis-peers is required")
+        try:
+            discovered = discover_cluster_from_peers(
+                candidate_peers,
+                service=redis_service,
+                redis_port=redis_port,
+                sentinel_port=redis_sentinel_port,
+                password=redis_password,
+                db=redis_db,
+            )
+            redis_connection = discovered["connection"]
+        except Exception as exc:
+            raise click.ClickException(f"Failed to discover Redis cluster from {candidate_peers}: {exc}") from exc
+
+    labels = {}
+    for item in label_items:
+        if "=" not in item:
+            raise click.UsageError(f"Invalid --label {item!r}; expected KEY=VALUE")
+        key, value = item.split("=", 1)
+        key = key.strip()
+        if not key:
+            raise click.UsageError(f"Invalid --label {item!r}; key must be non-empty")
+        labels[key] = value.strip()
+    scheduler = native().ClusterScheduler(redis_connection, namespace)
+    parsed_accel_ids = None
+    if accelerator_ids is not None:
+        parsed_accel_ids = [
+            int(tok.strip()) for tok in str(accelerator_ids).split(",") if tok.strip().isdigit()
+        ]
+    agent = NodeAgent(
+        scheduler,
+        node_id=node_id,
+        host_ip=host_ip,
+        accelerator_kind=accelerator_kind.strip().upper() if accelerator_kind else None,
+        accelerator_ids=parsed_accel_ids,
+        labels=labels,
+        heartbeat_ttl_s=heartbeat_ttl,
+        lease_ttl_ms=lease_ttl_ms,
+        health_host=health_host,
+        health_port=health_port if health_port > 0 else None,
+        participate_leader_election=bool(enable_leader_reconciler),
+    )
+    if enable_leader_reconciler:
+        reconciler = ClusterReconciler(
+            scheduler,
+            leader_id=agent.node_id,
+            metrics_provider=make_registry_metrics_provider(
+                redis_connection,
+                local_ip=agent.host_ip,
+            ),
+            coordination_redis_url=redis_connection,
+            coordination_namespace=namespace,
+            version_registry=native().VersionRegistry(redis_connection, namespace),
+            acquire_leader=False,
+        )
+        agent.attach_reconciler(reconciler)
+    logger.info(
+        "Starting Ray-free NodeAgent node_id=%s ip=%s health=%s:%s accel=%s:%s labels=%s",
+        agent.node_id,
+        agent.host_ip,
+        health_host,
+        health_port,
+        agent.accelerator_kind,
+        agent.accelerator_ids,
+        labels,
+    )
+    with AsyncLogRelay():
+        agent.start()
+
+        def _handle_sig(_signum, _frame):
+            raise KeyboardInterrupt
+
+        signal.signal(signal.SIGTERM, _handle_sig)
+        signal.signal(signal.SIGINT, _handle_sig)
+        try:
+            while True:
+                time.sleep(1.0)
+        except KeyboardInterrupt:
+            try:
+                agent.graceful_drain(reason="sigterm", timeout_seconds=drain_timeout)
+            except Exception:
+                logger.warning("NodeAgent %s graceful_drain failed on shutdown", agent.node_id, exc_info=True)
+            agent.stop(timeout=15.0)
+            raise SystemExit(0)
+
+
+@cli.command("versions")
+@click.option("--redis-connection", default=None, type=str, help="完整 Redis / Sentinel 连接串（优先于 --redis-host）")
+@click.option("--redis-host", default=DEFAULT_REDIS_HOST)
+@click.option("--redis-port", default=DEFAULT_REDIS_PORT, type=int)
+@click.option("--redis-db", default=DEFAULT_REDIS_DB, type=int)
+@click.option("--redis-password", default=None, type=str)
+@click.option("--redis-service", default=None, type=str, help="Redis Sentinel 服务名")
+@click.option("--redis-sentinels", default=None, type=str, help="Redis Sentinel 节点列表（逗号分隔）")
+@click.option("--redis-sentinel-port", default=None, type=int, help="Redis Sentinel 端口")
+@click.option("--deployment-id", "--cluster-id", "cluster_id", default="default", type=str)
+@click.option("--action", type=click.Choice(["status", "drain", "retire", "purge", "reap"]), default="status")
+@click.option("--version", "target_version", default=None, type=int)
+@click.option("--stale-after-seconds", default=600, type=int)
+@click.option("--purge-orphaned-cache/--keep-cache", default=True)
+def versions_cmd(
+    redis_connection,
+    redis_host,
+    redis_port,
+    redis_db,
+    redis_password,
+    redis_service,
+    redis_sentinels,
+    redis_sentinel_port,
+    cluster_id,
+    action,
+    target_version,
+    stale_after_seconds,
+    purge_orphaned_cache,
+):
+    """查询或控制多版本滚动更新生命周期（status / drain / retire / purge / reap）。"""
+    import json as _json
+    from omni_flow.control_flow import native as cf_native
+    from omni_flow.deploy.launch.launch import _resolve_cluster_redis_url
+
+    sentinels = [s.strip() for s in (redis_sentinels or "").split(",") if s.strip()]
+    url = _resolve_cluster_redis_url(
+        redis_host=redis_host,
+        redis_port=int(redis_port),
+        redis_db=int(redis_db),
+        redis_password=redis_password,
+        redis_connection=redis_connection,
+        redis_service=redis_service,
+        redis_sentinels=sentinels,
+        redis_sentinel_port=redis_sentinel_port,
+    )
+    vreg = cf_native().VersionRegistry(url, cluster_id)
+    if action == "status":
+        payload = {
+            "cluster_id": cluster_id,
+            "latest_registered": vreg.latest_registered(),
+            "latest_ready": vreg.latest_ready(),
+            "versions": vreg.list_versions(),
+            "active_cache_fingerprints": vreg.active_cache_fingerprints(),
+        }
+    elif action == "reap":
+        sched = cf_native().ClusterScheduler(url, cluster_id)
+        allocs = sched.list_allocations() or {}
+        allocated_versions = sorted(
+            {
+                int(a["service_version"])
+                for a in allocs.values()
+                if a.get("service_version") is not None
+            }
+        )
+        payload = {
+            "cluster_id": cluster_id,
+            "stale_after_seconds": max(0, int(stale_after_seconds)),
+            "reaped": vreg.reap_stale_versions(
+                max(0, int(stale_after_seconds)),
+                10.0,
+                allocated_versions,
+                purge_orphaned_cache,
+            ),
+        }
+    else:
+        if target_version is None or target_version < 1:
+            raise click.UsageError("--version (>= 1) is required for drain/retire/purge")
+        if action == "drain":
+            payload = vreg.transition_version(target_version, "draining")
+        elif action == "retire":
+            payload = vreg.transition_version(target_version, "retired")
+        else:
+            payload = vreg.purge_retired_version(target_version, purge_orphaned_cache)
+    click.echo(_json.dumps(payload, indent=2, ensure_ascii=False))
 
 
 def main():

@@ -1,0 +1,36 @@
+{
+  "active": [
+    {
+      "git_sha": "a1cadf57a4f2cbe1612a852eddd4cf0b546057bc",
+      "key": "llm_only--npu--qwen3_8b_http_pd_1p1d_npu--accuracy--qwen3_8b_pd_smoke_npu",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/llm_only--npu--qwen3_8b_http_pd_1p1d_npu--accuracy--qwen3_8b_pd_smoke_npu.json",
+      "sha256": "f23a67e92496868f22bdfb0f1b27a1127061c0a7b417a2b7a2d216b2d7876c11"
+    },
+    {
+      "git_sha": "a1cadf57a4f2cbe1612a852eddd4cf0b546057bc",
+      "key": "llm_only--npu--qwen3_8b_http_single_npu--accuracy--qwen3_8b_smoke_npu",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/llm_only--npu--qwen3_8b_http_single_npu--accuracy--qwen3_8b_smoke_npu.json",
+      "sha256": "5bf39729fab551993eb689a061ed569f27964d6ca7f1411b433fe48b1ca7c3c7"
+    },
+    {
+      "git_sha": "a1cadf57a4f2cbe1612a852eddd4cf0b546057bc",
+      "key": "llm_only--npu--qwen3_8b_http_pd_1p1d_npu--performance--qwen3_8b_pd_smoke_npu--mmlu_pro_accuracy",
+      "kind": "performance",
+      "path": "promoted/performance/llm_only--npu--qwen3_8b_http_pd_1p1d_npu--performance--qwen3_8b_pd_smoke_npu--mmlu_pro_accuracy.json",
+      "sha256": "24d76b93ff3b64be7de67d8e8fcbab94f7423c4f4f513c41cee99cffd45fb242"
+    },
+    {
+      "git_sha": "a1cadf57a4f2cbe1612a852eddd4cf0b546057bc",
+      "key": "llm_only--npu--qwen3_8b_http_single_npu--performance--qwen3_8b_smoke_npu--mmlu_pro_accuracy",
+      "kind": "performance",
+      "path": "promoted/performance/llm_only--npu--qwen3_8b_http_single_npu--performance--qwen3_8b_smoke_npu--mmlu_pro_accuracy.json",
+      "sha256": "c0110529a067cea95bc8ab9d2512a08d110bb58684394e162049d292c8a85469"
+    }
+  ],
+  "example": "llm_only",
+  "planned": [],
+  "provisional": [],
+  "schema_version": "1.0"
+}

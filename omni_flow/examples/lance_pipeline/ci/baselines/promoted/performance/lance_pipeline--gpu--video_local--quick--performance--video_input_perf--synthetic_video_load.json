@@ -1,0 +1,147 @@
+{
+  "baseline_key": "lance_pipeline--gpu--video_local--quick--performance--video_input_perf--synthetic_video_load",
+  "dimensions": {
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "lance_pipeline",
+    "model_ready_identity": {
+      "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/bytedance-research/Lance/Lance_3B/llm_config.json": {
+        "sha256": "7ed3eed5be6924cc800e8a5e53fc405c1aab1aaf36bad65c33403b36c56827f5",
+        "size_bytes": 1373
+      },
+      "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/bytedance-research/Lance/Lance_3B_Video/llm_config.json": {
+        "sha256": "7ed3eed5be6924cc800e8a5e53fc405c1aab1aaf36bad65c33403b36c56827f5",
+        "size_bytes": 1373
+      },
+      "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/bytedance-research/Lance/Qwen2.5-VL-ViT/vit.safetensors": {
+        "sha256": "78714e560781576a00c030e60383db3c71698083d0c5d493dc628c10dc1a9094",
+        "size_bytes": 1337407560
+      },
+      "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/bytedance-research/Lance/Wan2.2_VAE.pth": {
+        "sha256": "20eb789667fa5e60e7516bf509512f6cb61f01b0aa0695eadaea930c13892b36",
+        "size_bytes": 2818839170
+      }
+    },
+    "model_revision": "7395315758865e6f56ab87ad06a88c7ac172f056",
+    "platform": "gpu",
+    "run_ids": [
+      "synthetic_video_load"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "video_input_perf",
+    "topology": "video_local",
+    "variant": "video_local",
+    "workload_profile": "quick"
+  },
+  "git_sha": "3d75a18a0bde1281ee055c1edab22900309be9c5-dirty-content-hash",
+  "kind": "performance",
+  "metadata": {
+    "hardware": [
+      {
+        "attributes": {
+          "accelerator_count": "2",
+          "accelerator_model": "NVIDIA H20-3e",
+          "accelerator_type": "gpu",
+          "cuda_version": "12.4",
+          "device_ids": "0,1",
+          "driver_version": "550.127.08",
+          "machine_id": "local-h20",
+          "pd": "supported",
+          "pool": "multimodal"
+        },
+        "host": "127.0.0.1",
+        "node": "service"
+      }
+    ],
+    "run_id": "synthetic_video_load",
+    "run_instance_ids": [
+      "video_input_perf.synthetic_video_load.001"
+    ],
+    "source_run_id": "quick-lance-video-4-20260902-r18.lance_pipeline-video_local-f1c9710156"
+  },
+  "metric_policies": {},
+  "metrics": {
+    "output_throughput_tokens_s": {
+      "count": 2,
+      "max": 30.573768317453005,
+      "mean": 26.172862413963756,
+      "min": 21.771956510474507,
+      "p50": 26.172862413963756,
+      "p95": 30.13367772710408,
+      "p99": 30.48575019938322,
+      "total": 52.34572482792751,
+      "unit": "tokens/s"
+    },
+    "output_tokens": {
+      "count": 2,
+      "max": 105.0,
+      "mean": 93.5,
+      "min": 82.0,
+      "p50": 93.5,
+      "p95": 103.85,
+      "p99": 104.77,
+      "total": 187.0,
+      "unit": "tokens"
+    },
+    "request_duration_ms": {
+      "count": 2,
+      "max": 11832.14171975851,
+      "mean": 11307.041285559535,
+      "min": 10781.94085136056,
+      "p50": 11307.041285559535,
+      "p95": 11779.631676338613,
+      "p99": 11821.639711074531
+    },
+    "request_throughput_rps": {
+      "count": 1,
+      "max": 0.16884679503013073,
+      "mean": 0.16884679503013073,
+      "min": 0.16884679503013073,
+      "p50": 0.16884679503013073,
+      "p95": 0.16884679503013073,
+      "p99": 0.16884679503013073,
+      "value": 0.16884679503013073
+    },
+    "tpot_ms": {
+      "count": 2,
+      "max": 45.93064475022716,
+      "mean": 39.31921093763583,
+      "min": 32.70777712504451,
+      "p50": 39.31921093763583,
+      "p95": 45.26950136896802,
+      "p99": 45.79841607397533,
+      "total": 78.63842187527166,
+      "unit": "ms/token"
+    },
+    "ttft_ms": {
+      "count": 2,
+      "max": 8369.161177426577,
+      "mean": 7686.4795461297035,
+      "min": 7003.79791483283,
+      "p50": 7686.4795461297035,
+      "p95": 8300.89301429689,
+      "p99": 8355.50754480064,
+      "total": 15372.959092259407,
+      "unit": "ms"
+    }
+  },
+  "schema_version": "2.0"
+}

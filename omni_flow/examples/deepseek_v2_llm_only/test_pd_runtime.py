@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 import os
+from omni_flow.ci.pd import readiness as service_readiness
+import shlex
 from pathlib import Path
 import subprocess
 import sys
@@ -9,6 +11,7 @@ import threading
 import time
 
 import pytest
+import yaml
 
 from omni_flow.examples.deepseek_v2_llm_only import (
     analyze_pd_logs as analyze_logs,
@@ -17,7 +20,6 @@ from omni_flow.examples.deepseek_v2_llm_only import (
     pd_mr_probe as mr_probe,
     pd_owned_processes as owned_processes,
     pd_preflight as preflight,
-    pd_service_readiness as service_readiness,
 )
 from omni_flow.examples.deepseek_v2_llm_only.pd_ray_owned_cleanup import (
     _owned_actor,
@@ -25,7 +27,84 @@ from omni_flow.examples.deepseek_v2_llm_only.pd_ray_owned_cleanup import (
 from omni_flow.deploy.launch.config import parse_resource_config
 
 
+@pytest.fixture
+def pd_native_endpoint():
+    import contextlib
+    import signal
+    import socket
+    from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+    from types import SimpleNamespace
+    state=SimpleNamespace(seen=[],lock=threading.Lock(),fail_at=None,block_at=None,log=None,
+        log_failure_at=None,partial=None,interrupt_at=None,pid=None,peer_closed=threading.Event())
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version='HTTP/1.1'
+        def log_message(self,*args):pass
+        def do_POST(self):
+            self.connection.setsockopt(socket.IPPROTO_TCP,socket.TCP_NODELAY,1)
+            value=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+            sid=value.get('metadata',{}).get('session_id','s0');index=int(sid.removeprefix('s')) if sid.startswith('s') and sid[1:].isdigit() else 0
+            with state.lock:state.seen.append(index)
+            if index==state.fail_at:
+                payload=b'injected owned HTTP failure';self.send_response(503)
+                self.send_header('Content-Length',str(len(payload)));self.end_headers();self.wfile.write(payload);return
+            blocked=index==state.block_at or (state.partial is not None and index==1)
+            payload=b'data: {"choices":[{"delta":{"content":"Beijing"}}],"usage":{"completion_tokens":1}}\n\n'
+            if not blocked:payload+=b'data: [DONE]\n\n'
+            self.send_response(200);self.send_header('Content-Type','text/event-stream')
+            self.send_header('Content-Length',str(len(payload)+(4096 if blocked else 0)));self.end_headers()
+            with contextlib.suppress(BrokenPipeError,ConnectionResetError):self.wfile.write(payload);self.wfile.flush()
+            if state.partial is not None:
+                with state.log.open('a') as stream:
+                    if index==0:stream.write(''.join(state.partial))
+                    if index==1:stream.write('\n')
+            if index==state.log_failure_at:
+                with state.log.open('a') as stream:stream.write('[ERROR] [MemoryManager] handle error boom\n')
+            if index==state.interrupt_at:os.kill(state.pid,signal.SIGINT)
+            if blocked:
+                self.connection.settimeout(2)
+                try:
+                    if self.connection.recv(1)==b'':state.peer_closed.set()
+                except ConnectionResetError:state.peer_closed.set()
+                self.close_connection=True
+    class Server(ThreadingHTTPServer):request_queue_size=128
+    server=Server(('127.0.0.1',0),Handler);server.daemon_threads=True
+    thread=threading.Thread(target=server.serve_forever);thread.start()
+    try:yield f'http://127.0.0.1:{server.server_port}/v1/chat/completions',state
+    finally:server.shutdown();server.server_close();thread.join(3)
+
+
+def _run_pd_native(tmp_path,url,count,*,concurrency=1,service_log=None,offset=0):
+    args=benchmark.parse_args(['--url',url,'--model','fixture','--requests',str(count),'--concurrency',str(concurrency),
+        '--output',str(tmp_path/'benchmark.json'),'--failure-drain-grace','.02','--service-log-poll-interval','.001'])
+    args.service_log=service_log;args.service_log_offset=offset
+    config=benchmark.BenchmarkConfig(url=url,model='fixture',request_count=count,concurrency=concurrency)
+    specs=[benchmark.RequestSpec(i,f's{i}','synthetic_text','x') for i in range(count)]
+    return benchmark.run_native_requests(specs,config,args)
+
+
 HERE = Path(__file__).resolve().parent
+
+
+@pytest.mark.parametrize("usage_mode", ["per_chunk", "terminal_only", "missing"])
+def test_pd_token_timing_counts_tokens_not_sse_chunks(usage_mode):
+    import base64
+    events=[]
+    for observed,total in [(10_000_000,2),(30_000_000,6),(50_000_000,10)]:
+        value={"choices":[{"delta":{"content":"x"}}]}
+        if usage_mode=="per_chunk":value["usage"]={"completion_tokens":total}
+        events.append(dict(observed_ns=observed,data_base64=base64.b64encode(json.dumps(value).encode()).decode()))
+    if usage_mode!="missing":events.append(dict(observed_ns=60_000_000,data_base64=base64.b64encode(b'{"choices":[],"usage":{"completion_tokens":10}}').decode()))
+    events.append(dict(observed_ns=60_000_000,data_base64=base64.b64encode(b'[DONE]').decode()))
+    row=dict(status=200,start_ns=0,drained_ns=60_000_000,terminal_ns=60_000_000,error=None,events=events)
+    spec=benchmark.RequestSpec(0,"test","synthetic_text","test")
+    result=benchmark.evaluate_request(spec,row)
+    assert result.ok and result.stream_token_events==3
+    assert result.output_tokens_approx==(0 if usage_mode=="missing" else 10)
+    assert result.output_tokens_available is (usage_mode!="missing")
+    assert result.ttft_ms==pytest.approx(10)
+    assert result.inter_chunk_ms==pytest.approx(20)
+    assert result.tpot_ms==pytest.approx(5 if usage_mode=="per_chunk" else 0)
+
 
 
 def test_run_script_resolves_repo_root_after_example_migration(tmp_path):
@@ -50,6 +129,10 @@ def test_run_script_owns_shared_redis_for_both_hosts():
     assert "get omni_flow_pd_owner" in text
     assert '"/proc/${REDIS_PID}/stat"' in text
     assert '--bind 127.0.0.1 "${RAY_HEAD_IP}"' in text
+    assert "--protected-mode yes" in text
+    assert '--requirepass "${REDIS_PASSWORD}"' in text
+    assert 'REDISCLI_AUTH="${REDIS_PASSWORD}"' in text
+    assert '--redis-password "${REDIS_PASSWORD}"' in text
     assert "--allow-existing-redis" in text
     assert "OMNI_FLOW_PD_ALLOW_EXISTING_REDIS=1" in text
     assert "refusing to stop Redis without exact run ownership" in text
@@ -86,6 +169,18 @@ def test_pd_ssh_uses_the_declared_identity_and_known_hosts(
     assert 'UserKnownHostsFile=${OMNI_FLOW_PD_SSH_KNOWN_HOSTS}' in script
 
 
+def test_pd_ssh_inherits_existing_configuration_without_explicit_known_hosts(monkeypatch):
+    captured = []
+    monkeypatch.delenv("OMNI_FLOW_PD_SSH_IDENTITY", raising=False)
+    monkeypatch.delenv("OMNI_FLOW_PD_SSH_KNOWN_HOSTS", raising=False)
+    monkeypatch.setattr(preflight, "_run", lambda command, timeout=20.0: captured.append(command) or "ok")
+    assert preflight._ssh("10.238.145.50", "hostname") == "ok"
+    assert captured == [["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "10.238.145.50", "hostname"]]
+    script = (HERE / "run_pd.sh").read_text(encoding="utf-8")
+    assert "StrictHostKeyChecking=no" not in script
+    assert "UserKnownHostsFile=/dev/null" not in script
+
+
 def test_run_state_preserves_topology_specific_configs_for_later_actions():
     text = (HERE / "run_pd.sh").read_text(encoding="utf-8")
     state_keys = text.split("write_state()", 1)[1].split("mv \"${tmp}\"", 1)[0]
@@ -99,7 +194,10 @@ def test_remote_ray_start_pins_the_explicit_python_before_create_env():
 
     pin = 'export OMNI_FLOW_PYTHON_BIN="${python_bin}"'
     source_env = 'source "${project_root}/omni_flow/deploy/create_env.sh"'
+    resolve_python = 'python_bin="$(command -v -- "${python_bin}" || true)"'
+    assert resolve_python in remote
     assert pin in remote
+    assert remote.index(resolve_python) < remote.index(pin)
     assert remote.index(pin) < remote.index(source_env)
 
 
@@ -109,6 +207,44 @@ def test_remote_ci_log_gate_scans_runtime_logs_not_source_snapshots():
     ).read_text(encoding="utf-8")
     assert "pd_2node/${OMNI_CI_PD_RUN_ID}/logs" in manifest
     assert "\n        - pd_2node\n" not in manifest
+
+
+def test_remote_ray_bootstrap_preserves_native_paths_as_literal_arguments(tmp_path):
+    text = (HERE / "run_pd.sh").read_text(encoding="utf-8")
+    function = text.split("start_decode_ray() {", 1)[1].split("\nREMOTE\n}", 1)[0]
+    remote = function.split("<<'REMOTE'\n", 1)[1].split("setsid env", 1)[0]
+    project = tmp_path / "shared repo"
+    env_file = project / "omni_flow/deploy/create_env.sh"
+    env_file.parent.mkdir(parents=True)
+    env_file.write_text('export PYTHONPATH="${OMNI_FLOW_V2_NATIVE_PYTHONPATH}"\nexport PYTHON="${OMNI_FLOW_PYTHON_BIN}"\n')
+    names = (
+        "OMNI_FLOW_DATA_FLOW_VERSION", "OMNI_FLOW_V2_DAEMON",
+        "OMNI_FLOW_V2_NATIVE_PYTHONPATH", "OMNI_FLOW_V2_TRANSFER_LIBRARY",
+        "LD_LIBRARY_PATH", "CC", "CXX", "NVCC_CCBIN", "CUDA_HOME",
+        "CPATH", "TRITON_PTXAS_PATH", "PYTHONPYCACHEPREFIX", "PYTHONDONTWRITEBYTECODE",
+        "RAY_AUTH_MODE", "RAY_AUTH_TOKEN_PATH", "SGLANG_ENABLE_TP_MEMORY_INBALANCE_CHECK",
+    )
+    values = ["v2", "/shared/daemon with spaces", "/shared/native", "/shared/sdk.so",
+              "/shared/lib:$(false):" + os.environ.get("LD_LIBRARY_PATH", ""),
+              "/shared/compiler bin/gcc", "/shared/compiler bin/g++",
+              "/shared/compiler bin/g++", "/usr/local/cuda-12.9",
+              "/shared/headers:$(false)", "/usr/local/cuda-12.9/bin/ptxas",
+              "/tmp/selected Python build cache $(false)", "1",
+              "disabled", "/shared/auth token path $(false)", "0"]
+    for name in names:
+        assert '${' + name + ':-' in function.split("<<'REMOTE'", 1)[0]
+    # Run the actual remote bootstrap up to (but excluding) Ray startup.
+    code = "import json,os; print(json.dumps({k:os.environ[k] for k in " + repr(names) + "}))"
+    probe = "\n" + shlex.quote(sys.executable) + " -c " + shlex.quote(code) + "\n"
+    args = [str(project)] + ["unused"] * 17 + [str(tmp_path / "overlay"), sys.executable] + values
+    assert "printf -v remote_command '%q ' env -u BASH_ENV bash -s --" in function
+    # Reproduce SSH's extra remote-shell parse; a dollar expression must stay
+    # literal and a spaced daemon path must remain a single argument.
+    wrapper = 'printf -v remote_command \'%q \' env -u BASH_ENV bash -s -- "$@"; bash -c "$remote_command"'
+    result = subprocess.run(["bash", "-c", wrapper, "bootstrap", *args],
+                            input=remote + probe, text=True, capture_output=True)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == dict(zip(names, values))
 
 
 def test_preflight_allows_supported_redis_client_version_drift():
@@ -155,8 +291,31 @@ def test_log_analysis_counts_every_topology_memory_manager_group():
 
     assert text.count("--expected-strict-groups") == 2
     assert text.count('"${OMNI_FLOW_PD_EXPECTED_STRICT_GROUPS}"') == 2
-    assert text.count("OMNI_FLOW_PD_EXPECTED_STRICT_GROUPS=2") == 3
+    # Every topology's exported count is exercised by the parameterized shell
+    # contract below; adding a topology must not depend on branch text counts.
+    groups = yaml.safe_load((HERE / "resource_pd.yaml").read_text())["resources"]["resource_groups"]
+    assert len(groups) == 2
+    assert all("offload_metadata_strict" not in group["memory_manager"] for group in groups)
     assert "OMNI_FLOW_PD_EXPECTED_STRICT_GROUPS=3" not in text
+
+
+def test_strict_configuration_does_not_accept_disabled_or_missing_ack(tmp_path):
+    text = (HERE / "resource_pd.yaml").read_text()
+    path = tmp_path / "resource.yaml"
+    path.write_text(text + "\noffload_metadata_strict: false\n")
+    assert not analyze_logs.inspect_strict_config(path, expected_groups=2)["ok"]
+
+
+def test_pd_log_scan_keeps_unicode_and_multiple_matches(tmp_path):
+    (tmp_path / "service.log").write_text(
+        "aSSertionError AssertionError\n"
+        "completion UNKNOWN\n"
+        "COMPletİon UNKNOWN\n",
+        encoding="utf-8",
+    )
+    result = analyze_logs.scan_logs(tmp_path)
+    assert result["fatal"]["assertion_error"]["count"] == 2
+    assert result["fatal"]["unknown_completion"]["count"] == 2
 
 
 def test_relocated_benchmark_paths_resolve_from_repository_root():
@@ -169,12 +328,25 @@ def test_relocated_benchmark_paths_resolve_from_repository_root():
     assert (repo_root / "omni_flow" / "deploy" / "create_env.sh").is_file()
 
 
+@pytest.mark.parametrize("script_name", ["start.sh", "start_pd_1node.sh"])
+def test_local_launchers_forward_ci_python_to_runtime(script_name):
+    text = (HERE / script_name).read_text(encoding="utf-8")
+
+    assert (
+        'OMNI_FLOW_PYTHON_BIN="${OMNI_FLOW_PYTHON_BIN:-${OMNI_CI_PYTHON:-}}"'
+        in text
+    )
+
+
 @pytest.mark.parametrize(
     ("name", "expected"),
     [
-        ("p1d1", (1, 2, 1, 2)),
-        ("p1d2", (1, 2, 2, 1)),
-        ("P2D1", (2, 1, 1, 2)),
+        ("p1d1", (1, 1, 1, 1)),
+        ("p1d2", (1, 1, 2, 1)),
+        ("P2D1", (2, 1, 1, 1)),
+        ("ptp1dtp2", (1, 1, 1, 2)),
+        ("ptp2dtp1", (1, 2, 1, 1)),
+        ("ptp2dtp2", (1, 2, 1, 2)),
     ],
 )
 def test_topology_mapping(name, expected):
@@ -185,12 +357,43 @@ def test_topology_mapping(name, expected):
         layout.decode_replicas,
         layout.decode_tp,
     ) == expected
-    assert layout.prefill_gpus == 2
-    assert layout.decode_gpus == 2
+    assert layout.prefill_gpus == expected[0] * expected[1]
+    assert layout.decode_gpus == expected[2] * expected[3]
+
+
+@pytest.mark.parametrize("name", ("p1d1", "p1d2", "p2d1", "ptp1dtp2", "ptp2dtp1", "ptp2dtp2"))
+def test_preflight_accepts_every_supported_topology(name):
+    assert preflight._valid_two_node_topology(preflight.topology(name))
+
+
+def test_preflight_rejects_zero_axes_or_oversubscribed_layouts():
+    assert not preflight._valid_two_node_topology(
+        preflight.TopologyLayout(1, 0, 1, 1)
+    )
+    assert not preflight._valid_two_node_topology(
+        preflight.TopologyLayout(3, 1, 1, 1)
+    )
+
+
+def test_pd_harness_legacy_service_replicas_remain_tp1():
+    for name, replicas in {'p1d1': (1, 1), 'p1d2': (1, 2), 'p2d1': (2, 1)}.items():
+        layout = preflight.topology(name)
+        assert (layout.prefill_replicas, layout.decode_replicas) == replicas
+        assert (layout.prefill_tp, layout.decode_tp) == (1, 1)
+
+
+def test_pd_harness_uses_repository_as_default_python_overlay():
+    text = (HERE / "run_pd.sh").read_text(encoding="utf-8")
+
+    assert (
+        'OMNI_FLOW_PD_PYTHON_OVERLAY="${OMNI_FLOW_PD_PYTHON_OVERLAY:-${PROJECT_ROOT}}"'
+        in text
+    )
+    assert "/tmp/omni_pd_py_overlay_" not in text
 
 
 def test_invalid_topology_is_rejected():
-    with pytest.raises(ValueError, match="p1d1, p1d2, or p2d1"):
+    with pytest.raises(ValueError, match="unsupported PD topology"):
         preflight.topology("p2d2")
 
 
@@ -243,18 +446,15 @@ def test_ipc_path_guard_cli_fails_before_accepting_long_namespace():
 
 def test_deepseek_resource_has_strict_host_specific_transport_contract():
     text = (HERE / "resource_pd.yaml").read_text()
-    assert text.count("offload_metadata_strict: true") == 2
-    assert "disaggregation_ib_device: ${PREFILL_IB}" in text
-    assert "disaggregation_ib_device: ${DECODE_IB}" in text
+    assert "offload_metadata_strict:" not in text
+    assert "disaggregation_ib_device:" not in text
     assert "disaggregation_gid_index: ${PREFILL_MC_GID_INDEX}" in text
     assert "disaggregation_gid_index: ${DECODE_MC_GID_INDEX}" in text
-    assert "accelerator: ${OMNI_FLOW_PREFILL_TP}" in text
-    assert "accelerator: ${OMNI_FLOW_DECODE_TP}" in text
+    assert "accelerator: ${OMNI_FLOW_PREFILL_ACCELERATORS}" in text
+    assert "accelerator: ${OMNI_FLOW_DECODE_ACCELERATORS}" in text
     assert "replicas: ${OMNI_FLOW_PREFILL_REPLICAS}" in text
     assert "replicas: ${OMNI_FLOW_DECODE_REPLICAS}" in text
-    assert text.count("remote_staging_buffer_mb: 256") == 2
-    assert text.count("remote_copy_batch_window_ms: 2") == 2
-    assert text.count("cpu_capacity_gb: 4") == 2
+    assert text.count("cpu_capacity_gb: ${OMNI_FLOW_PD_TMP_CPU_GB}") == 2
     assert text.count(
         "OMNI_FLOW_TRANSFER_DIAGNOSTICS: "
         "${OMNI_FLOW_TRANSFER_DIAGNOSTICS}"
@@ -264,21 +464,26 @@ def test_deepseek_resource_has_strict_host_specific_transport_contract():
 @pytest.mark.parametrize("resource_name", ["resource.yaml", "resource_1node.yaml"])
 def test_local_resources_use_model_appropriate_offload_sla(resource_name):
     text = (HERE / resource_name).read_text(encoding="utf-8")
-
-    # The global 10 ms fail-fast default is below DeepSeek's observed
-    # multi-page planning/copy-launch latency under the mixed CI workload.
-    # Keep the override example-local, just like the PD resource profile.
-    assert text.count("offload_timeout_s: 30") == 1
+    assert "offload_timeout_s:" not in text
 
 
 def test_p2d1_uses_one_prefill_mm_group_with_two_tp1_replicas(monkeypatch):
     values = {
+        "OMNI_FLOW_PD_TMP_CPU_GB": "4",
+        "OMNI_FLOW_PREFILL_NODES": "1",
+        "OMNI_FLOW_DECODE_NODES": "1",
+        "OMNI_FLOW_PREFILL_PLACEMENT": "SPREAD",
+        "OMNI_FLOW_DECODE_PLACEMENT": "PACK",
+        "OMNI_FLOW_PREFILL_NODE_SELECTOR": "prefill",
+        "OMNI_FLOW_DECODE_NODE_SELECTOR": "decode",
         "OMNI_FLOW_PD_DECODE_GROUP": "decode_run",
         "OMNI_FLOW_PD_PREFILL_GROUP": "prefill_run",
         "OMNI_FLOW_DECODE_TP": "2",
         "OMNI_FLOW_DECODE_REPLICAS": "1",
         "OMNI_FLOW_PREFILL_TP": "1",
         "OMNI_FLOW_PREFILL_REPLICAS": "2",
+        "OMNI_FLOW_PREFILL_ACCELERATORS": "1",
+        "OMNI_FLOW_DECODE_ACCELERATORS": "2",
         "OMNI_FLOW_GP_NAMESPACE": "namespace_run",
         "OMNI_FLOW_MODEL_ROOT": "/models/deepseek",
         "DECODE_IB": "mlx5_1",
@@ -286,6 +491,7 @@ def test_p2d1_uses_one_prefill_mm_group_with_two_tp1_replicas(monkeypatch):
         "PREFILL_IB": "mlx5_5",
         "PREFILL_MC_GID_INDEX": "7",
         "OMNI_FLOW_WATERMARK_ENABLED": "true",
+        "OMNI_FLOW_WATERMARK_MAX_SLOTS_PER_TASK": "8",
         "OMNI_FLOW_TRANSFER_DIAGNOSTICS": "1",
         "ENTRY_PORT": "8181",
     }
@@ -460,7 +666,7 @@ def test_full_footprint_probe_refuses_running_memory_manager(tmp_path):
         shm_root=tmp_path,
         available_bytes_fn=lambda _path: 1024,
         find_mm_fn=lambda *_args, **_kwargs: [
-            {"pid": 42, "command": "python -m omni_flow.data_flow.memory_manager"},
+            {"pid": 42, "command": "/usr/bin/omni-data-flow-v2 service.json"},
         ],
         factories=_fake_mr_factories({}),
     )
@@ -474,12 +680,12 @@ def test_memory_manager_proc_scan_excludes_self_and_matches_module(tmp_path):
     own = tmp_path / "100"
     own.mkdir()
     (own / "cmdline").write_bytes(
-        b"python\0-m\0omni_flow.data_flow.memory_manager\0"
+        b"/usr/bin/omni-data-flow-v2\0service.json\0"
     )
     other = tmp_path / "101"
     other.mkdir()
     (other / "cmdline").write_bytes(
-        b"python\0-m\0omni_flow.data_flow.memory_manager\0"
+        b"/usr/bin/omni-data-flow-v2\0service.json\0"
     )
     unrelated = tmp_path / "102"
     unrelated.mkdir()
@@ -488,7 +694,7 @@ def test_memory_manager_proc_scan_excludes_self_and_matches_module(tmp_path):
         tmp_path, self_pid=100,
     ) == [{
         "pid": 101,
-        "command": "python -m omni_flow.data_flow.memory_manager",
+        "command": "/usr/bin/omni-data-flow-v2 service.json",
     }]
 
 
@@ -559,7 +765,21 @@ def test_deepseek_config_binds_each_role_to_its_topology_tp():
     assert "tensor_parallel_size: ${OMNI_FLOW_DECODE_TP}" in text
     assert "tensor_parallel_size: ${OMNI_FLOW_PREFILL_TP}" in text
     assert "enabled: ${OMNI_FLOW_TIMELINE_ENABLED}" in text
-    assert "kv_allocation_timeout: 60" in text
+    assert "kv_allocation_timeout" not in text
+
+
+def test_deepseek_pd_exposes_watermark_batch_limit():
+    resource = (HERE / "resource_pd.yaml").read_text()
+    launcher = (HERE / "run_pd.sh").read_text()
+    assert resource.count(
+        "watermark_max_slots_per_task: "
+        "${OMNI_FLOW_WATERMARK_MAX_SLOTS_PER_TASK}"
+    ) == 2
+    assert (
+        'OMNI_FLOW_WATERMARK_MAX_SLOTS_PER_TASK="'
+        '${OMNI_FLOW_WATERMARK_MAX_SLOTS_PER_TASK:-8}"'
+    ) in launcher
+    assert "export OMNI_FLOW_WATERMARK_MAX_SLOTS_PER_TASK" in launcher
 
 
 def test_deepseek_graph_has_pd_barriers_and_late_kv_boundary_handoff():
@@ -568,7 +788,7 @@ def test_deepseek_graph_has_pd_barriers_and_late_kv_boundary_handoff():
     assert text.count("needs_kv_pool_barrier=True") == 2
     assert '"kv_prefix_len": "decode_kv_prefix_len"' in text
     assert '"decode_kv_prefix_len": "kv_prefix_len"' in text
-    assert 'GlobalParameters(equivalent="kv_cache", recomputable=True)' in text
+    assert 'GlobalParameters(equivalent="kv_cache")' in text
     launcher = (HERE / "run_pd.sh").read_text()
     assert 'GRAPH_CONFIG="${GRAPH_CONFIG:-${SCRIPT_DIR}/graph_pd_simple.py}"' in launcher
 
@@ -583,50 +803,86 @@ def test_mixed_workload_has_exactly_one_middle_correctness_request():
     assert "首都" in real[0].prompt
 
 
+def test_local_1p1d_profile_reuses_exact_local_prompt_for_every_request():
+    from omni_flow.examples.deepseek_v2_llm_only.benchmark_client import (
+        FULL_PROMPT,
+    )
+
+    config = benchmark.BenchmarkConfig(
+        request_count=9,
+        synthetic_repetitions=128,
+        workload_profile="local_1p1d",
+        max_new_tokens=128,
+    )
+    specs = benchmark.make_request_specs(config)
+
+    assert len(specs) == 9
+    assert not any(spec.is_real for spec in specs)
+    assert [spec.prompt for spec in specs] == [
+        benchmark.aligned_request_prompt(FULL_PROMPT, index)
+        for index in range(9)
+    ]
+    assert all(spec.kind == "synthetic_text" for spec in specs)
+
+
+def test_run_script_exposes_explicit_workload_profile():
+    text = (HERE / "run_pd.sh").read_text(encoding="utf-8")
+    assert '--workload-profile "${OMNI_FLOW_PD_WORKLOAD_PROFILE:-stress}"' in text
+    assert '--request-index-offset "${OMNI_FLOW_PD_REQUEST_INDEX_OFFSET:-0}"' in text
+
+
+def test_local_1p1d_profile_is_documented_as_performance_only():
+    text = (HERE / "benchmark_pd.py").read_text(encoding="utf-8")
+    assert 'config.workload_profile == "stress" else True' in text
+
+
+def test_local_and_remote_pd_performance_workloads_are_aligned():
+    manifest = yaml.safe_load((HERE / "ci" / "ci.yaml").read_text())
+    assert manifest["execution"]["max_parallel_runs"] == 1
+    suites = {suite["id"]: suite for suite in manifest["suites"]}
+    local = next(
+        workload for workload in suites["local_pd_concurrency"]["runs"]
+        if workload["id"] == "pd_load"
+    )["command"]
+    remote = next(
+        workload for workload in suites["remote_pd_p1d1"]["runs"]
+        if workload["id"] == "pd_stress"
+    )["command"]
+
+    assert "--unique-request-suffix" in local
+    assert 'DEEPSEEK_CI_PERF_REQUESTS:-512' in local
+    assert 'DEEPSEEK_CI_PERF_CONCURRENCY:-8' in local
+    assert 'DEEPSEEK_CI_PERF_MAX_NEW_TOKENS:-128' in local
+    assert 'DEEPSEEK_CI_PERF_REQUESTS:-512' in remote
+    assert 'DEEPSEEK_CI_PERF_CONCURRENCY:-8' in remote
+    assert 'DEEPSEEK_CI_PERF_MAX_NEW_TOKENS:-128' in remote
+    assert 'DEEPSEEK_CI_PERF_PREWARMUP:-8' in remote
+    assert 'DEEPSEEK_CI_PERF_WARMUP:-5' in remote
+    assert 'DEEPSEEK_CI_PERF_TIMEOUT:-600' in remote
+    assert "OMNI_FLOW_PD_WORKLOAD_PROFILE=local_1p1d" in remote
+
+
 def test_deepseek_correctness_probe_is_tolerant_but_not_vacuous():
     assert benchmark.validate_deepseek_answer("北京。") == (True, "北京。")
     assert benchmark.validate_deepseek_answer("上海")[0] is False
 
 
-def test_fail_fast_claiming_stops_before_unclaimed_tail():
-    specs = [
-        benchmark.RequestSpec(i, f"s{i}", "synthetic_text", "x")
-        for i in range(10)
-    ]
-
-    def runner(spec):
-        return benchmark.RequestResult(
-            spec.index,
-            spec.session_id,
-            spec.kind,
-            spec.index != 2,
-            error="boom" if spec.index == 2 else "",
-        )
-
-    outcome = benchmark.run_claim_workers(specs, 1, runner)
-    assert outcome.claimed_count == 3
-    assert [item.index for item in outcome.results] == [0, 1, 2]
-    assert outcome.first_failure_index == 2
+def test_fail_fast_claiming_stops_before_unclaimed_tail(tmp_path,pd_native_endpoint):
+    url,state=pd_native_endpoint;state.fail_at=2
+    outcome,native=_run_pd_native(tmp_path,url,10)
+    assert outcome.claimed_count==3 and [item.index for item in outcome.results]==[0,1,2]
+    assert outcome.first_failure_index==2 and not native['passed']
+    assert state.seen==[0,1,2] and native['not_started_request_count']==7
 
 
-def test_concurrent_claims_are_unique():
-    specs = [
-        benchmark.RequestSpec(i, f"s{i}", "synthetic_text", "x")
-        for i in range(100)
-    ]
-    seen: list[int] = []
-    lock = threading.Lock()
 
-    def runner(spec):
-        with lock:
-            seen.append(spec.index)
-        return benchmark.RequestResult(
-            spec.index, spec.session_id, spec.kind, True,
-        )
+def test_concurrent_claims_are_unique(tmp_path,pd_native_endpoint):
+    url,state=pd_native_endpoint
+    outcome,native=_run_pd_native(tmp_path,url,100,concurrency=16)
+    assert native['passed'] and outcome.claimed_count==100
+    assert sorted(state.seen)==list(range(100))
+    assert len(set(state.seen))==100
 
-    outcome = benchmark.run_claim_workers(specs, 16, runner)
-    assert outcome.claimed_count == 100
-    assert sorted(seen) == list(range(100))
 
 
 def test_runtime_log_gate_uses_real_level_and_definitive_failure_messages():
@@ -659,175 +915,67 @@ def test_runtime_log_gate_uses_real_level_and_definitive_failure_messages():
     assert generic_failure.kind == "service_error_level"
 
 
-def test_service_log_gate_is_offset_scoped_and_waits_for_complete_line(tmp_path):
-    service_log = tmp_path / "service.log"
-    old = "2026-08-16 [ERROR] old startup error\n"
-    service_log.write_text(old, encoding="utf-8")
-    gate = benchmark.ServiceLogGate(service_log, len(old.encode("utf-8")))
-    assert gate.poll() is None
-
-    ignored = "2026-08-16 [INFO] module - ERROR kv_cache None not find [1]\n"
-    with service_log.open("a", encoding="utf-8") as stream:
-        stream.write(ignored)
-        stream.write("2026-08-16 [ERROR] module - current failure")
-    assert gate.poll() is None
-    with service_log.open("a", encoding="utf-8") as stream:
-        stream.write("\n")
-    failure = gate.poll()
-    assert failure is not None
-    assert failure.kind == "service_error_level"
-    assert failure.byte_offset == len((old + ignored).encode("utf-8"))
+def test_service_log_gate_is_offset_scoped_and_waits_for_complete_line(tmp_path,pd_native_endpoint):
+    url,state=pd_native_endpoint
+    log=tmp_path/'service.log';old="2026-08-16 [ERROR] old startup error\n"
+    ignored="2026-08-16 [INFO] module - ERROR kv_cache None not find [1]\n"
+    partial="2026-08-16 [ERROR] module - current failure"
+    log.write_text(old);state.log=log;state.partial=(ignored,partial)
+    outcome,native=_run_pd_native(tmp_path,url,10,service_log=log,offset=len(old.encode()))
+    assert state.seen==[0,1] and [row.ok for row in outcome.results]==[True,False]
+    assert outcome.external_failure['kind']=='service_error_level'
+    assert outcome.external_failure['byte_offset']==len((old+ignored).encode())
+    assert not native['passed'] and outcome.stop_source=='service_log'
+    assert state.peer_closed.wait(1) and outcome.inflight_indexes==()
 
 
-def test_external_log_failure_bounds_drain_and_preserves_completed_results():
-    specs = [
-        benchmark.RequestSpec(i, f"s{i}", "synthetic_text", "x")
-        for i in range(10)
-    ]
-    blocked_started = threading.Event()
-    release = threading.Event()
 
-    def runner(spec):
-        if spec.index == 0:
-            return benchmark.RequestResult(
-                spec.index, spec.session_id, spec.kind, True,
-            )
-        blocked_started.set()
-        release.wait(timeout=1.0)
-        return benchmark.RequestResult(
-            spec.index, spec.session_id, spec.kind, True,
-        )
-
-    class Gate:
-        emitted = False
-
-        def poll(self):
-            assert blocked_started.wait(timeout=0.5)
-            if self.emitted:
-                return None
-            self.emitted = True
-            return benchmark.ServiceLogFailure(
-                "memory_manager_handle_error", "MM failed", 123,
-            )
-
-    checkpoints = []
-    started = time.monotonic()
-    outcome = benchmark.run_claim_workers(
-        specs,
-        1,
-        runner,
-        service_log_gate=Gate(),
-        failure_drain_grace_s=0.02,
-        poll_interval_s=0.005,
-        stop_callback=checkpoints.append,
-    )
-    elapsed = time.monotonic() - started
-    release.set()
-
-    assert elapsed < 0.5
-    assert outcome.claimed_count == 2
-    assert [result.index for result in outcome.results] == [0]
-    assert outcome.stop_source == "service_log"
-    assert outcome.external_failure["kind"] == "memory_manager_handle_error"
-    assert outcome.drain_timed_out is True
-    assert outcome.inflight_indexes == (1,)
-    assert len(checkpoints) == 1
-    assert [result.index for result in checkpoints[0].results] == [0]
+def test_external_log_failure_bounds_drain_and_preserves_completed_results(tmp_path,pd_native_endpoint):
+    url,state=pd_native_endpoint;state.log=tmp_path/'service.log';state.log.write_text('')
+    state.block_at=1;state.log_failure_at=1
+    started=time.monotonic();outcome,native=_run_pd_native(tmp_path,url,10,service_log=state.log)
+    assert time.monotonic()-started<2
+    assert outcome.claimed_count==2 and [row.index for row in outcome.results]==[0,1]
+    assert outcome.results[0].ok and not outcome.results[1].ok
+    assert outcome.stop_source=='service_log' and outcome.external_failure['kind']=='memory_manager_handle_error'
+    assert outcome.drain_timed_out and outcome.inflight_indexes==()
+    assert state.peer_closed.wait(1) and not native['passed']
 
 
-def test_keyboard_interrupt_uses_same_bounded_snapshot_path():
-    specs = [
-        benchmark.RequestSpec(i, f"s{i}", "synthetic_text", "x")
-        for i in range(4)
-    ]
-    blocked_started = threading.Event()
-    release = threading.Event()
 
-    def runner(spec):
-        if spec.index == 0:
-            return benchmark.RequestResult(
-                spec.index, spec.session_id, spec.kind, True,
-            )
-        blocked_started.set()
-        release.wait(timeout=1.0)
-        return benchmark.RequestResult(
-            spec.index, spec.session_id, spec.kind, True,
-        )
-
-    class InterruptGate:
-        interrupted = False
-
-        def poll(self):
-            assert blocked_started.wait(timeout=0.5)
-            if not self.interrupted:
-                self.interrupted = True
-                raise KeyboardInterrupt
-            return None
-
-    checkpoints = []
-    outcome = benchmark.run_claim_workers(
-        specs,
-        1,
-        runner,
-        service_log_gate=InterruptGate(),
-        failure_drain_grace_s=0.01,
-        poll_interval_s=0.001,
-        stop_callback=checkpoints.append,
-    )
-    release.set()
-
-    assert outcome.interrupted is True
-    assert outcome.stop_source == "keyboard_interrupt"
-    assert outcome.claimed_count == 2
-    assert [result.index for result in outcome.results] == [0]
-    assert outcome.inflight_indexes == (1,)
-    assert checkpoints[0].interrupted is True
+def test_keyboard_interrupt_uses_same_bounded_snapshot_path(tmp_path,pd_native_endpoint,monkeypatch):
+    import signal
+    from omni_flow.utils.client import batch as native_client
+    url,state=pd_native_endpoint;state.block_at=1;state.interrupt_at=1
+    original=native_client.subprocess.Popen
+    def launch(*args,**kwargs):
+        process=original(*args,**kwargs);state.pid=process.pid;return process
+    monkeypatch.setattr(native_client.subprocess,'Popen',launch)
+    outcome,native=_run_pd_native(tmp_path,url,4)
+    assert outcome.interrupted and native['interrupted'] and not native['passed']
+    assert outcome.stop_source=='keyboard_interrupt' and outcome.claimed_count==2
+    assert [row.index for row in outcome.results]==[0,1] and outcome.results[0].ok and not outcome.results[1].ok
+    assert outcome.inflight_indexes==() and state.peer_closed.wait(1)
 
 
-def test_main_persists_failure_artifacts_before_blocked_stream_drains(
-    tmp_path,
-    monkeypatch,
-):
-    service_log = tmp_path / "service.log"
-    service_log.write_text(
-        "2026-08-16 [ERROR] __main__ - [MemoryManager] handle error boom\n",
-        encoding="utf-8",
-    )
-    output = tmp_path / "benchmark.json"
-    diagnostic = tmp_path / "benchmark_failure.json"
-    release = threading.Event()
 
-    def blocked_request(spec, config):
-        del config
-        release.wait(timeout=1.0)
-        return benchmark.RequestResult(
-            spec.index, spec.session_id, spec.kind, True,
-        )
+def test_main_persists_failure_artifacts_after_native_stream_drain(tmp_path,pd_native_endpoint):
+    url,state=pd_native_endpoint;state.log=tmp_path/'service.log';state.log.write_text('')
+    state.block_at=0;state.log_failure_at=0
+    output=tmp_path/'benchmark.json';diagnostic=tmp_path/'failure.json'
+    rc=benchmark.main(['--url',url,'--model','fixture','--requests','3','--concurrency','1',
+        '--synthetic-repetitions','1','--service-log',str(state.log),'--service-log-offset','0',
+        '--failure-drain-grace','.02','--service-log-poll-interval','.001',
+        '--failure-diagnostic-output',str(diagnostic),'--output',str(output)])
+    assert rc==1 and state.peer_closed.wait(1)
+    artifact=json.loads(output.read_text());checkpoint=json.loads(diagnostic.read_text())
+    assert artifact['summary']['stop_source']=='service_log' and artifact['summary']['drain_timed_out']
+    assert artifact['failure_gate']['diagnostic_capture_boundary']=='after-native-io-drain'
+    assert artifact['summary']['inflight_indexes']==[] and len(artifact['results'])==1
+    assert not artifact['results'][0]['ok'] and artifact['native']['passed'] is False
+    assert checkpoint['stop_source']=='service_log' and checkpoint['external_failure']['kind']=='memory_manager_handle_error'
+    assert checkpoint['inflight_indexes']==[] and len(checkpoint['completed_results'])==1
 
-    monkeypatch.setattr(benchmark, "send_request", blocked_request)
-    rc = benchmark.main([
-        "--requests", "3",
-        "--concurrency", "1",
-        "--synthetic-repetitions", "1",
-        "--service-log", str(service_log),
-        "--service-log-offset", "0",
-        "--failure-drain-grace", "0.01",
-        "--service-log-poll-interval", "0.001",
-        "--failure-diagnostic-output", str(diagnostic),
-        "--output", str(output),
-    ])
-    release.set()
-
-    assert rc == 1
-    artifact = json.loads(output.read_text(encoding="utf-8"))
-    checkpoint = json.loads(diagnostic.read_text(encoding="utf-8"))
-    assert artifact["summary"]["stop_source"] == "service_log"
-    assert artifact["summary"]["drain_timed_out"] is True
-    assert artifact["results"] == []
-    assert checkpoint["stop_source"] == "service_log"
-    assert checkpoint["external_failure"]["kind"] == (
-        "memory_manager_handle_error"
-    )
 
 
 def test_run_script_passes_scoped_service_log_fail_fast_controls():
@@ -867,7 +1015,7 @@ def _strict_resource(path: Path) -> None:
     )
 
 
-def test_log_analyzer_requires_remote_copy_and_tp_permutation(tmp_path):
+def test_log_analyzer_does_not_accept_planning_as_physical_remote_copy(tmp_path):
     resource = tmp_path / "resource.yaml"
     _strict_resource(resource)
     (tmp_path / "service.log").write_text(
@@ -882,9 +1030,37 @@ def test_log_analyzer_requires_remote_copy_and_tp_permutation(tmp_path):
         require_remote_copy=True,
         require_permute=True,
     )
-    assert report["ok"] is True
+    assert report["ok"] is False
     assert report["evidence"]["remote_copy"]["count"] > 0
+    assert report["evidence"]["physical_remote_copy"]["count"] == 0
     assert report["evidence"]["tp_sender_transform"]["count"] > 0
+
+    with (tmp_path / "service.log").open("a", encoding="utf-8") as stream:
+        stream.write(_transfer_diag())
+    completed = analyze_logs.analyze_logs(
+        tmp_path,
+        resource_config=resource,
+        require_remote_copy=True,
+        require_permute=True,
+    )
+    assert completed["ok"] is True
+    assert completed["evidence"]["physical_remote_copy"]["count"] == 1
+
+
+def test_log_analyzer_counts_native_rpc_and_preload_without_claiming_copy(tmp_path):
+    resource = tmp_path / "resource.yaml"
+    _strict_resource(resource)
+    (tmp_path / "service.log").write_text(
+        "[detail.mm.rpc] method=transfer operation=submit_preload queue_ms=0.01\n",
+        encoding="utf-8",
+    )
+    report = analyze_logs.analyze_logs(
+        tmp_path, resource_config=resource, require_remote_copy=True,
+    )
+    assert report["evidence"]["mm_rpc"]["count"] == 1
+    assert report["evidence"]["upload"]["count"] == 1
+    assert report["evidence"]["physical_remote_copy"]["count"] == 0
+    assert report["ok"] is False
 
 
 def _transfer_diag(**overrides):
@@ -893,11 +1069,36 @@ def _transfer_diag(**overrides):
         "operation": "remote_copy_to",
         "status": "success",
         "placement": "exact",
+        "pages": 2,
+        "bytes": 4096,
         "sender_permute_ms": 0.0,
         "receiver_permute_ms": 0.0,
     }
     record.update(overrides)
     return "[TRANSFER-DIAG] " + json.dumps(record, sort_keys=True) + "\n"
+
+
+def test_strict_remote_integrity_requires_verified_bytes_and_reference_layout(tmp_path):
+    resource = tmp_path / "resource.yaml"
+    _strict_resource(resource)
+    log = tmp_path / "service.log"
+    physical = _transfer_diag(placement="receiver_permute", integrity="blake3")
+    verified = ('[TRANSFER-DIAG] {"event":"omni_flow.remote_integrity",'
+                '"algorithm":"blake3","status":"success","spans":2,"bytes":4096}\n')
+    layout = ('[TRANSFER-DIAG] {"event":"omni_flow.layout_integrity",'
+              '"status":"success","pages":2}\n')
+
+    def accepted(contents):
+        log.write_text(contents, encoding="utf-8")
+        return analyze_logs.analyze_logs(
+            tmp_path, resource_config=resource, require_remote_integrity=True)["ok"]
+
+    assert not accepted(physical)
+    assert not accepted(physical + verified)
+    assert not accepted(physical + layout + verified.replace('"spans":2', '"spans":true'))
+    assert not accepted(physical + verified + layout + _transfer_diag())
+    assert accepted(physical + verified + layout)
+    assert not accepted(physical + verified + layout + "[ERROR] remote transfer integrity mismatch at source span 1\n")
 
 
 def test_log_analyzer_does_not_treat_zero_diagnostic_fields_as_permutation(
@@ -919,6 +1120,29 @@ def test_log_analyzer_does_not_treat_zero_diagnostic_fields_as_permutation(
 
     assert report["ok"] is False
     assert report["evidence"]["remote_copy"]["count"] > 0
+    assert report["evidence"]["tp_sender_transform"]["count"] == 0
+    assert report["evidence"]["tp_receiver_permute"]["count"] == 0
+
+
+def test_log_analyzer_rejects_failed_or_zero_extent_transfer_records(tmp_path):
+    resource = tmp_path / "resource.yaml"
+    _strict_resource(resource)
+    (tmp_path / "service.log").write_text(
+        _transfer_diag(status="failed", placement="receiver_permute")
+        + _transfer_diag(pages=0, placement="sender_permute")
+        + _transfer_diag(bytes=0)
+        + "[TRANSFER-DIAG] not-json remote_copy_to success\n",
+        encoding="utf-8",
+    )
+    report = analyze_logs.analyze_logs(
+        tmp_path,
+        resource_config=resource,
+        require_remote_copy=True,
+        require_permute=True,
+    )
+    assert report["ok"] is False
+    assert report["evidence"]["remote_copy"]["count"] == 0
+    assert report["evidence"]["physical_remote_copy"]["count"] == 0
     assert report["evidence"]["tp_sender_transform"]["count"] == 0
     assert report["evidence"]["tp_receiver_permute"]["count"] == 0
 
@@ -1049,9 +1273,9 @@ def test_benchmark_passes_same_service_window_to_analyzer():
     assert '--service-log-offset "${analysis_log_offset}"' in text
     assert "OMNI_FLOW_PD_ANALYSIS_LOG_OFFSET" in text
     assert "OMNI_FLOW_PD_REQUIRE_REMOTE_COPY_EVIDENCE" in text
-    assert "transfer_evidence_args=(--require-remote-copy)" in text
-    assert '"${OMNI_FLOW_PREFILL_TP}" != "${OMNI_FLOW_DECODE_TP}"' in text
-    assert "transfer_evidence_args+=(--require-permute)" in text
+    assert "transfer_evidence_args=(--require-remote-copy --require-layout-transfer" in text
+    assert '--source-ranks "$((OMNI_FLOW_PREFILL_PP * OMNI_FLOW_PREFILL_TP * OMNI_FLOW_PREFILL_REPLICAS))"' in text
+    assert "${LAYOUT_EVIDENCE_HELPER}" in text
 
 
 def test_log_analyzer_fails_closed_on_transfer_error(tmp_path):
@@ -1096,6 +1320,9 @@ def test_owned_process_marker_survives_ray_style_argv_rewrite():
             time.sleep(0.05)
         assert any(item["pid"] == process.pid for item in matches)
         assert marker not in owned_processes._cmdline(process.pid)
+        check = ["check", "--expected-pids", str(process.pid), "--marker"]
+        assert owned_processes.main([*check, marker]) == 0
+        assert owned_processes.main([*check, marker + "-other"]) == 1
 
         report = owned_processes.terminate_owned(
             marker, {process.pid}, grace_s=1.0
@@ -1103,10 +1330,63 @@ def test_owned_process_marker_survives_ray_style_argv_rewrite():
         process.wait(timeout=5)
         assert process.pid in report["terminated"]
         assert report["skipped"] == []
+        assert owned_processes.main([*check, marker]) == 1
     finally:
         if process.poll() is None:
             process.kill()
             process.wait(timeout=5)
+
+
+def test_ci_readiness_checks_the_owned_live_entry_without_runtime_bootstrap(tmp_path):
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    class HealthHandler(BaseHTTPRequestHandler):
+        status = 200
+
+        def do_GET(self):
+            self.send_response(self.status if self.path == "/health" else 404)
+            self.end_headers()
+
+    env = {
+        "PATH": os.defpath,
+        "OMNI_FLOW_PD_RUN_ROOT": str(tmp_path),
+        "OMNI_FLOW_PD_PYTHON_BIN": str(tmp_path / "missing-python"),
+    }
+    harness = Path(__file__).with_name("run_pd.sh")
+    owner = subprocess.Popen(["sleep", "120"], env={**env, "OMNI_FLOW_PD_SERVICE_MARKER": "test-owner-service"})
+    with HTTPServer(("127.0.0.1", 0), HealthHandler) as entry:
+        worker = threading.Thread(target=entry.serve_forever, daemon=True)
+        worker.start()
+        try:
+            state = {
+                "RUN_ID": "receipt", "RUN_STATUS": "running", "TOPOLOGY": "p1d2",
+                "RUN_TAG": "test-owner", "SERVICE_PID": owner.pid,
+                "ENTRY_HOST": "127.0.0.1", "ENTRY_PORT": entry.server_port,
+            }
+
+            def ready(topology="p1d2", run="receipt"):
+                (tmp_path / "active.env").write_text("".join(
+                    f"{k}={shlex.quote(str(v))}\n" for k, v in state.items()
+                ))
+                return subprocess.run(["bash", str(harness), "ready", topology, run], env=env,
+                                      capture_output=True, text=True, timeout=15)
+
+            assert ready().stdout.strip() == "run=receipt status=running topology=p1d2"
+            assert ready(run="other").returncode == 1
+            assert ready(topology="p2d1").returncode == 1
+            state["RUN_TAG"] = "different-owner"
+            assert ready().returncode == 1
+            state["RUN_TAG"] = "test-owner"
+            HealthHandler.status = 302
+            assert ready().returncode == 1
+            HealthHandler.status = 200
+            state["RUN_STATUS"] = "stopping"
+            assert ready().returncode == 1
+        finally:
+            entry.shutdown()
+            worker.join()
+            owner.terminate()
+            owner.wait(timeout=5)
 
 
 def test_service_log_gate_does_not_treat_early_entry_as_ready():
@@ -1198,6 +1478,49 @@ def test_role_status_validation_matches_canonical_route_contract():
     )[0] is False
 
 
+def test_role_status_probe_supplies_native_rpc_timeout(monkeypatch):
+    import zmq
+
+    sent = []
+
+    class Socket:
+        def setsockopt(self, *_args):
+            pass
+
+        def connect(self, _address):
+            pass
+
+        def send_multipart(self, parts):
+            sent.append(json.loads(parts[-1]))
+
+        def recv_multipart(self):
+            return [b"", b'{"status":"ready"}']
+
+        def close(self, **_kwargs):
+            pass
+
+    class Context:
+        def socket(self, _kind):
+            return socket
+
+        def term(self):
+            pass
+
+    class Poller:
+        def register(self, *_args):
+            pass
+
+        def poll(self, timeout):
+            assert timeout == 2500
+            return [(socket, zmq.POLLIN)]
+
+    socket = Socket()
+    monkeypatch.setattr(zmq, "Context", Context)
+    monkeypatch.setattr(zmq, "Poller", Poller)
+    assert service_readiness._query_zmq_status("127.0.0.1", 1234, 2.5) == {"status": "ready"}
+    assert sent[0]["__timeout_ms__"] == 2500.0
+
+
 def test_orchestrator_has_no_broad_cleanup_and_pins_production_defaults():
     text = (HERE / "run_pd.sh").read_text()
     lowered = text.lower()
@@ -1207,8 +1530,8 @@ def test_orchestrator_has_no_broad_cleanup_and_pins_production_defaults():
     ):
         assert forbidden not in lowered
     assert "hadoop-friday-llm@33.29.17.149" in text
-    assert 'PREFILL_IB="${PREFILL_IB:-mlx5_5}"' in text
-    assert 'DECODE_IB="${DECODE_IB:-mlx5_1}"' in text
+    assert 'PREFILL_IB="auto"' in text
+    assert 'DECODE_IB="auto"' in text
     assert 'BASE_REDIS_PORT="${REDIS_PORT:-17379}"' in text
     assert 'TOPOLOGY_PORT_STRIDE="${OMNI_FLOW_PD_TOPOLOGY_PORT_STRIDE:-300}"' in text
     assert "p1d1) multiplier=0" in text
@@ -1223,11 +1546,11 @@ def test_orchestrator_has_no_broad_cleanup_and_pins_production_defaults():
     assert "RUNTIME_ENV_AGENT_PORT METRICS_PORT MIN_WORKER_PORT MAX_WORKER_PORT" in text
     assert 'OMNI_FLOW_PD_USE_EXISTING_RAY="${OMNI_FLOW_PD_USE_EXISTING_RAY:-1}"' in text
     assert "--expected-pids" in text
-    assert 'SERVICE_READINESS_HELPER="${SCRIPT_DIR}/pd_service_readiness.py"' in text
-    assert '--expected-role "llm=${OMNI_FLOW_DECODE_REPLICAS}"' in text
-    assert '--expected-role "llm_prefill=${OMNI_FLOW_PREFILL_REPLICAS}"' in text
-    assert text.count('--expected-role "llm=${OMNI_FLOW_DECODE_REPLICAS}"') == 3
-    assert text.count('--expected-role "llm_prefill=${OMNI_FLOW_PREFILL_REPLICAS}"') == 3
+    assert 'SERVICE_READINESS_HELPER="${PD_CI_DIR}/readiness.py"' in text
+    assert '--expected-role "llm=$((OMNI_FLOW_DECODE_REPLICAS * OMNI_FLOW_DECODE_NODES))"' in text
+    assert '--expected-role "llm_prefill=$((OMNI_FLOW_PREFILL_REPLICAS * OMNI_FLOW_PREFILL_NODES))"' in text
+    assert text.count('--expected-role "llm=$((OMNI_FLOW_DECODE_REPLICAS * OMNI_FLOW_DECODE_NODES))"') == 3
+    assert text.count('--expected-role "llm_prefill=$((OMNI_FLOW_PREFILL_REPLICAS * OMNI_FLOW_PREFILL_NODES))"') == 3
     assert "actor startup failure detected" in text
     assert "socket.create_connection" not in text
     assert 'if [[ -e "${RUN_DIR}" ]]' in text
@@ -1298,3 +1621,122 @@ def test_shell_syntax():
         check=False,
     )
     assert completed.returncode == 0, completed.stderr
+
+
+def test_full_footprint_probe_uses_rust_registration_and_preserves_cleanup(tmp_path, monkeypatch):
+    invoked = []
+    def native_probe(host, device, capacity, chunk):
+        invoked.append((host, device, capacity, chunk))
+        return dict(success=True, registered_bytes=capacity, registered_chunks=capacity // chunk,
+                    allocated_chunks=capacity // chunk, registration_ms=[1.0] * (capacity // chunk),
+                    cleanup=dict(engine_closed=True, pool_cleaned=True))
+    monkeypatch.setattr(mr_probe, "_run_native_probe", native_probe)
+    result = mr_probe.run_full_footprint_probe(
+        role="decode", hostname="127.0.0.1", ib_device="mlx5_0",
+        capacity_bytes=8192, chunk_bytes=4096, margin_bytes=0,
+        probe_dir=tmp_path / f"{mr_probe.PROBE_DIR_PREFIX}native", shm_root=tmp_path,
+        available_bytes_fn=lambda root: 65536, find_mm_fn=lambda *args, **kwargs: [])
+    assert invoked == [("127.0.0.1", "mlx5_0", 8192, 4096)]
+    assert result["success"]
+    assert all(result["cleanup"][field] for field in
+               ("engine_closed", "pool_cleaned", "probe_dir_removed"))
+
+
+@pytest.mark.parametrize("name", preflight.SUPPORTED_TOPOLOGIES)
+def test_shell_topology_matches_preflight_resource_layout(name, monkeypatch):
+    import subprocess
+    monkeypatch.setenv("PYTHON", sys.executable)
+    text = (HERE / "run_pd.sh").read_text()
+    body = text.split("set_topology() {", 1)[1].split("\n}\n", 1)[0]
+    result = subprocess.run(["bash", "-c", "set_topology() {" + body +
+        '\n}\nset_topology "$1"\nprintf "%s %s %s %s %s %s %s" "$OMNI_FLOW_PREFILL_REPLICAS" "$OMNI_FLOW_PREFILL_TP" "$OMNI_FLOW_DECODE_REPLICAS" "$OMNI_FLOW_DECODE_TP" "$OMNI_FLOW_PD_EXPECTED_STRICT_GROUPS" "$OMNI_FLOW_PREFILL_PAGE_SIZE" "$OMNI_FLOW_DECODE_PAGE_SIZE"',
+        "test-topology", name], check=True, capture_output=True, text=True)
+    layout = preflight.topology(name)
+    assert tuple(map(int, result.stdout.split())) == (layout.prefill_replicas,
+        layout.prefill_tp, layout.decode_replicas, layout.decode_tp,
+        len([group for group in yaml.safe_load((HERE/'resource_pd.yaml').read_text())
+             ['resources']['resource_groups'] if group.get('memory_manager') is not None]),
+        128 // layout.decode_cp, 128 // layout.decode_cp)
+
+
+def test_native_transfer_preflight_hashes_actual_library(tmp_path, monkeypatch):
+    import hashlib
+    library = tmp_path / 'libtransfer_engine.so'
+    library.write_bytes(b'first-native-build')
+    monkeypatch.setenv('OMNI_FLOW_V2_TRANSFER_LIBRARY', str(library))
+    assert preflight._native_transfer_identity() == hashlib.sha256(library.read_bytes()).hexdigest()
+    previous = preflight._native_transfer_identity()
+    library.write_bytes(b'different-native-build')
+    assert preflight._native_transfer_identity() != previous
+    library.unlink()
+    with pytest.raises(FileNotFoundError):
+        preflight._native_transfer_identity()
+
+
+def test_native_transfer_preflight_rejects_different_builds():
+    local = {name: '1.0.0' for name in preflight.PACKAGE_NAMES}
+    local['redis'] = '6.0.0'
+    remote = dict(local, **{'native-transfer-sha256': 'different'})
+    ok, detail = preflight._package_versions_compatible(local, remote)
+    assert not ok
+    assert 'native-transfer-sha256' in detail['strict_mismatches']
+
+
+@pytest.mark.parametrize("ready_markers", ["", "Role 'llm': 1 actor(s) ready\nLaunch complete: 1 roles\nOmni-flow is running!\n"])
+def test_service_log_gate_rejects_scheduler_child_failure(ready_markers):
+    report = service_readiness.inspect_service_log(
+        ready_markers + "\x1b[36m(LlmBackend pid=3073463)\x1b[0m "
+        "[2026-10-18 00:05:21 TP1] Scheduler hit an exception: Traceback (most recent call last):\n"
+        "RuntimeError: The memory capacity is unbalanced.\n",
+        {"llm": 1},
+    )
+    assert report["ready"] is False
+    assert [row["kind"] for row in report["fatal"]] == ["engine_scheduler_failure"]
+
+
+def test_service_log_gate_rejects_engine_argparse_exit():
+    report = service_readiness.inspect_service_log(
+        "\x1b[36m(LlmBackend pid=3303520)\x1b[0m sglang serve: error: "
+        "argument --cp-strategy: invalid choice: 'null' (choose from 'zigzag', 'interleave')\n",
+        {'llm': 1, 'llm_prefill': 1},
+    )
+    assert report['ready'] is False
+    assert [row['kind'] for row in report['fatal']] == ['engine_argument_error']
+
+
+def test_python_overlay_matches_canonical_directory_not_sibling_prefix(tmp_path):
+    root = tmp_path / "source"
+    root.mkdir()
+    alias = tmp_path / "alias"
+    alias.symlink_to(root, target_is_directory=True)
+    assert preflight._contains_python_overlay([str(root)], str(root / ".." / "source"))
+    assert preflight._contains_python_overlay([str(alias / "sglang")], str(root))
+    assert not preflight._contains_python_overlay([str(tmp_path / "source-other")], str(root))
+    assert not preflight._contains_python_overlay([""], str(root))
+
+
+def test_main_preserves_native_timing_contract_through_warmup_merge(tmp_path, pd_native_endpoint):
+    from omni_flow.ci.benchmark.warmup_merge import merge
+    from omni_flow.ci.client_report import _validate_measured_client_report
+    from omni_flow.utils.client.batch import TIMING_IDENTITY
+
+    url, _ = pd_native_endpoint
+    warmup_output = tmp_path / "warmup.json"
+    measured_output = tmp_path / "benchmark.json"
+    assert benchmark.main([
+        "--url", url, "--model", "fixture", "--requests", "2", "--concurrency", "1",
+        "--workload-profile", "local_1p1d", "--output", str(warmup_output),
+    ]) == 0
+    assert benchmark.main([
+        "--url", url, "--model", "fixture", "--requests", "2", "--concurrency", "1",
+        "--workload-profile", "local_1p1d", "--output", str(measured_output),
+    ]) == 0
+    warmup_report = json.loads(warmup_output.read_text())
+    measured_report = json.loads(measured_output.read_text())
+    merged = merge(warmup_report, measured_report, success_path="summary.success_count",
+                   failure_path="summary.failure_count", minimum_successes=2)
+    assert merged["timing_identity"] == measured_report["native"]["timing_identity"] == TIMING_IDENTITY
+    assert merged["timing_boundaries"] == measured_report["native"]["timing_boundaries"]
+    assert _validate_measured_client_report(merged["native_client"]) == 2
+    assert merged["native_client"]["warmup"] == 2
+    assert merged["native_client"]["warmup_success_count"] == 2

@@ -6,12 +6,12 @@ from pathlib import Path
 import pytest
 import torch
 
-from omni_flow.compute_flow.diffusion_v2.identity import RequestGeneration
-from omni_flow.compute_flow.diffusion_v2.runtime.abort import (
+from omni_flow.compute_flow.diffusion.identity import RequestGeneration
+from omni_flow.compute_flow.diffusion.runtime.abort import (
     AbortReason,
     RequestAbortToken,
 )
-from omni_flow.control_flow.protocol.ids import RequestKey
+from omni_flow.control_flow.sdk.protocol import RequestKey
 from omni_flow.examples.minimax_h3_pipeline.role_impl.minimax_h3.layout import (
     H3ReferenceBlock,
     build_fl2va_layout,

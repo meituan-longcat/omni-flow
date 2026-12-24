@@ -1,0 +1,326 @@
+{
+  "accuracy": {
+    "complete": true,
+    "kind": "absolute_and_judge_scores",
+    "scores": [
+      {
+        "artifact": "models/whisper_asr/whisper_asr-0d544257f0/whisper-asr-fixed16c8-current-20260826.whisper_asr-0d544257f0/cases/whisper_asr/local/quality/asr_quality/librispeech_test_clean/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 2,
+        "blocking": true,
+        "error": null,
+        "kind": "direct_score",
+        "metric": "librispeech_wer_score",
+        "model": "whisper_asr",
+        "passed": true,
+        "run_id": "librispeech_test_clean",
+        "run_instance_id": "asr_quality.librispeech_test_clean.001",
+        "score": 0.9881656804733728,
+        "source": "evaluator",
+        "stage_id": "model.whisper_asr.asr_quality.0d544257f0",
+        "suite": "asr_quality",
+        "threshold": null
+      },
+      {
+        "artifact": "models/whisper_asr/whisper_asr-0d544257f0/whisper-asr-fixed16c8-current-20260826.whisper_asr-0d544257f0/cases/whisper_asr/local/quality/asr_quality/librispeech_test_clean/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 2,
+        "blocking": true,
+        "error": null,
+        "kind": "direct_score",
+        "metric": "librispeech_cer_score",
+        "model": "whisper_asr",
+        "passed": true,
+        "run_id": "librispeech_test_clean",
+        "run_instance_id": "asr_quality.librispeech_test_clean.001",
+        "score": 0.9956647398843931,
+        "source": "evaluator",
+        "stage_id": "model.whisper_asr.asr_quality.0d544257f0",
+        "suite": "asr_quality",
+        "threshold": null
+      },
+      {
+        "artifact": "models/whisper_asr/whisper_asr-0d544257f0/whisper-asr-fixed16c8-current-20260826.whisper_asr-0d544257f0/cases/whisper_asr/local/quality/asr_quality/fleurs_en_zh/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 3,
+        "blocking": true,
+        "error": null,
+        "kind": "direct_score",
+        "metric": "fleurs_wer_score",
+        "model": "whisper_asr",
+        "passed": true,
+        "run_id": "fleurs_en_zh",
+        "run_instance_id": "asr_quality.fleurs_en_zh.001",
+        "score": 0.9043893129770992,
+        "source": "evaluator",
+        "stage_id": "model.whisper_asr.asr_quality.0d544257f0",
+        "suite": "asr_quality",
+        "threshold": null
+      }
+    ]
+  },
+  "audio_ab_accuracy": {
+    "applicable": false,
+    "complete": true,
+    "reason": "model does not generate audio"
+  },
+  "completeness": {
+    "benchmark_count": 3,
+    "performance_metric_count": 6,
+    "quality_score_count": 3,
+    "unexecuted_benchmark_count": 0
+  },
+  "hardware": {
+    "accelerator_count": 1,
+    "accelerator_model": "NVIDIA H20-3e",
+    "platform": "gpu",
+    "topology": "local"
+  },
+  "kind": "complete_current_model_baseline",
+  "model": "whisper_asr",
+  "model_revision": "41f01f3fe87f28c78e2fbf8b568835947dd65ed9",
+  "performance": {
+    "complete": true,
+    "kind": "all_aggregate_metrics",
+    "metrics": [
+      {
+        "artifact": "models/whisper_asr/whisper_asr-88c4e561d2/whisper-asr-fixed16c8-current-20260826.whisper_asr-88c4e561d2/aggregate/asr_perf/performance.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "audio_rtf",
+        "model": "whisper_asr",
+        "regressed": false,
+        "run_id": "concurrent_audio",
+        "stage_id": "model.whisper_asr.asr_perf.88c4e561d2",
+        "statistics": {
+          "count": 16,
+          "max": 0.07064098724311449,
+          "mean": 0.04028479748182876,
+          "min": 0.02255671177849625,
+          "p50": 0.035568665374409066,
+          "p95": 0.06723289600626788,
+          "p99": 0.06995936899574516,
+          "total": 0.6445567597092602,
+          "unit": "ratio"
+        },
+        "suite": "asr_perf"
+      },
+      {
+        "artifact": "models/whisper_asr/whisper_asr-88c4e561d2/whisper-asr-fixed16c8-current-20260826.whisper_asr-88c4e561d2/aggregate/asr_perf/performance.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "output_tokens",
+        "model": "whisper_asr",
+        "regressed": false,
+        "run_id": "concurrent_audio",
+        "stage_id": "model.whisper_asr.asr_perf.88c4e561d2",
+        "statistics": {
+          "count": 16,
+          "max": 3.0,
+          "mean": 3.0,
+          "min": 3.0,
+          "p50": 3.0,
+          "p95": 3.0,
+          "p99": 3.0,
+          "total": 48.0,
+          "unit": "tokens"
+        },
+        "suite": "asr_perf"
+      },
+      {
+        "artifact": "models/whisper_asr/whisper_asr-88c4e561d2/whisper-asr-fixed16c8-current-20260826.whisper_asr-88c4e561d2/aggregate/asr_perf/performance.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "request_duration_ms",
+        "model": "whisper_asr",
+        "regressed": false,
+        "run_id": "concurrent_audio",
+        "stage_id": "model.whisper_asr.asr_perf.88c4e561d2",
+        "statistics": {
+          "count": 16,
+          "max": 1216.6507542133331,
+          "mean": 809.7279095090926,
+          "min": 565.6295716762543,
+          "p50": 765.9783996641636,
+          "p95": 1179.0401600301266,
+          "p99": 1209.1286353766918
+        },
+        "suite": "asr_perf"
+      },
+      {
+        "artifact": "models/whisper_asr/whisper_asr-88c4e561d2/whisper-asr-fixed16c8-current-20260826.whisper_asr-88c4e561d2/aggregate/asr_perf/performance.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "request_throughput_rps",
+        "model": "whisper_asr",
+        "regressed": false,
+        "run_id": "concurrent_audio",
+        "stage_id": "model.whisper_asr.asr_perf.88c4e561d2",
+        "statistics": {
+          "count": 1,
+          "max": 8.842898071389394,
+          "mean": 8.842898071389394,
+          "min": 8.842898071389394,
+          "p50": 8.842898071389394,
+          "p95": 8.842898071389394,
+          "p99": 8.842898071389394,
+          "value": 8.842898071389394
+        },
+        "suite": "asr_perf"
+      },
+      {
+        "artifact": "models/whisper_asr/whisper_asr-88c4e561d2/whisper-asr-fixed16c8-current-20260826.whisper_asr-88c4e561d2/aggregate/asr_perf/performance.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "tpot_ms",
+        "model": "whisper_asr",
+        "regressed": false,
+        "run_id": "concurrent_audio",
+        "stage_id": "model.whisper_asr.asr_perf.88c4e561d2",
+        "statistics": {
+          "count": 16,
+          "max": 26.243336498737335,
+          "mean": 14.343126211315393,
+          "min": 1.4010518789291382,
+          "p50": 13.67279700934887,
+          "p95": 23.87351542711258,
+          "p99": 25.769372284412384,
+          "total": 229.4900193810463,
+          "unit": "ms/token"
+        },
+        "suite": "asr_perf"
+      },
+      {
+        "artifact": "models/whisper_asr/whisper_asr-88c4e561d2/whisper-asr-fixed16c8-current-20260826.whisper_asr-88c4e561d2/aggregate/asr_perf/performance.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "ttft_ms",
+        "model": "whisper_asr",
+        "regressed": false,
+        "run_id": "concurrent_audio",
+        "stage_id": "model.whisper_asr.asr_perf.88c4e561d2",
+        "statistics": {
+          "count": 16,
+          "max": 732.2286441922188,
+          "mean": 383.53406777605414,
+          "min": 196.41026109457016,
+          "p50": 308.8339492678642,
+          "p95": 730.408251285553,
+          "p99": 731.8645656108856,
+          "total": 6136.545084416866,
+          "unit": "ms"
+        },
+        "suite": "asr_perf"
+      }
+    ],
+    "source": "examples_summary"
+  },
+  "promotion_eligible": false,
+  "promotion_note": "Complete current reference captured from a dirty reviewed worktree; a clean protected run must promote it before blocking master CI.",
+  "schema_version": "1.0",
+  "source": {
+    "accuracy": {
+      "examples_summary": {
+        "path": "artifacts/ci/whisper-asr-fixed16c8-current-20260826/examples-summary.json",
+        "sha256": "a4009c45131bea73e1e9495d93059631fac9c46f3b0eb799fa3e88251b43c6f2",
+        "size_bytes": 66042
+      },
+      "git_sha": "d62efb88332ca1f65037c410833d9082a71e9ce6",
+      "pipeline_verdict": "passed",
+      "run_id": "whisper-asr-fixed16c8-current-20260826",
+      "summary": {
+        "path": "artifacts/ci/whisper-asr-fixed16c8-current-20260826/summary.json",
+        "sha256": "a083b3eb3233be0f263ec585dadb680fdc964fe0219010209f32703256248f5f",
+        "size_bytes": 1213696
+      }
+    },
+    "performance": {
+      "examples_summary": {
+        "path": "artifacts/ci/whisper-asr-fixed16c8-current-20260826/examples-summary.json",
+        "sha256": "a4009c45131bea73e1e9495d93059631fac9c46f3b0eb799fa3e88251b43c6f2",
+        "size_bytes": 66042
+      },
+      "git_sha": "d62efb88332ca1f65037c410833d9082a71e9ce6",
+      "pipeline_verdict": "passed",
+      "run_id": "whisper-asr-fixed16c8-current-20260826",
+      "summary": {
+        "path": "artifacts/ci/whisper-asr-fixed16c8-current-20260826/summary.json",
+        "sha256": "a083b3eb3233be0f263ec585dadb680fdc964fe0219010209f32703256248f5f",
+        "size_bytes": 1213696
+      }
+    },
+    "phased": true
+  },
+  "status": "provisional_dirty_reference",
+  "workloads": [
+    {
+      "artifact": "models/whisper_asr/whisper_asr-88c4e561d2/whisper-asr-fixed16c8-current-20260826.whisper_asr-88c4e561d2/cases/whisper_asr/local/perf/asr_perf/concurrent_audio/iteration-001/case/case.json",
+      "case_type": "performance",
+      "dataset": null,
+      "duration_ms": 6640.274524688721,
+      "execution_order": 1,
+      "iteration": 1,
+      "level": "perf",
+      "model": "whisper_asr",
+      "run_id": "concurrent_audio",
+      "run_instance_id": "asr_perf.concurrent_audio.001",
+      "stage_attempt_order": 1,
+      "stage_id": "model.whisper_asr.asr_perf.88c4e561d2",
+      "suite": "asr_perf",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/whisper_asr/whisper_asr-0d544257f0/whisper-asr-fixed16c8-current-20260826.whisper_asr-0d544257f0/cases/whisper_asr/local/quality/asr_quality/librispeech_test_clean/iteration-001/case/case.json",
+      "case_type": "accuracy",
+      "dataset": "librispeech_asr",
+      "duration_ms": 5841.042280197144,
+      "execution_order": 2,
+      "iteration": 1,
+      "level": "quality",
+      "model": "whisper_asr",
+      "run_id": "librispeech_test_clean",
+      "run_instance_id": "asr_quality.librispeech_test_clean.001",
+      "stage_attempt_order": 2,
+      "stage_id": "model.whisper_asr.asr_quality.0d544257f0",
+      "suite": "asr_quality",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/whisper_asr/whisper_asr-0d544257f0/whisper-asr-fixed16c8-current-20260826.whisper_asr-0d544257f0/cases/whisper_asr/local/quality/asr_quality/fleurs_en_zh/iteration-001/case/case.json",
+      "case_type": "accuracy",
+      "dataset": "fleurs_en_zh",
+      "duration_ms": 16770.73645591736,
+      "execution_order": 3,
+      "iteration": 1,
+      "level": "quality",
+      "model": "whisper_asr",
+      "run_id": "fleurs_en_zh",
+      "run_instance_id": "asr_quality.fleurs_en_zh.001",
+      "stage_attempt_order": 2,
+      "stage_id": "model.whisper_asr.asr_quality.0d544257f0",
+      "suite": "asr_quality",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    }
+  ]
+}

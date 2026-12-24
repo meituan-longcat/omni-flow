@@ -1,0 +1,340 @@
+{
+  "action_values": {
+    "count": 4,
+    "max": 7.0,
+    "mean": 7.0,
+    "min": 7.0,
+    "p50": 7.0,
+    "p95": 7.0,
+    "p99": 7.0,
+    "total": 28.0
+  },
+  "artifacts_dir": "artifacts/ci/openvla-c4-deterministic-perf-20260826/models/openvla/openvla-bd613e149a/openvla-c4-deterministic-perf-20260826.openvla-bd613e149a/cases/openvla/vanilla_local/perf/heterogeneous_action_perf/bridge_c4/iteration-001/case/outputs/performance.requests/run-1787695001911684659-2216336",
+  "attempt_throughput_rps": 5.878464681918001,
+  "command": [
+    "python3",
+    "omni_flow/examples/benchmark/catalog_command.py",
+    "--prompt-catalog",
+    "omni_flow/examples/openvla/ci/cases/heterogeneous_tasks.txt",
+    "--",
+    "python3",
+    "omni_flow/examples/openvla/request.py",
+    "--image",
+    "artifacts/ci/openvla-c4-deterministic-perf-20260826/models/openvla/openvla-bd613e149a/openvla-c4-deterministic-perf-20260826.openvla-bd613e149a/cases/openvla/vanilla_local/perf/heterogeneous_action_perf/bridge_c4/iteration-001/case/outputs/inputs/image-{request_id}.png",
+    "--state",
+    "{request_id}",
+    "--task",
+    "{prompt}",
+    "--session-id",
+    "openvla-c4-{request_id}",
+    "--result-json",
+    "{request_dir}/actions.json"
+  ],
+  "concurrency": 4,
+  "contract_version": 1,
+  "count": 4,
+  "failure_count": 0,
+  "measured_failure_count": 0,
+  "measurement_policy": {
+    "measured_concurrency": 4,
+    "measured_request_count": 4,
+    "warmup_excluded_from_samples": true,
+    "warmup_excluded_from_wall_time": true
+  },
+  "metric_coverage": {
+    "action_values": {
+      "complete": true,
+      "expected_count": 4,
+      "missing_request_ids": [],
+      "observed_count": 4
+    }
+  },
+  "metric_coverage_errors": [],
+  "passed": true,
+  "protocol": "auto",
+  "request_duration_ms": {
+    "count": 4,
+    "max": 667.130472138524,
+    "mean": 641.4908203296363,
+    "min": 566.1547537893057,
+    "p50": 666.3390276953578,
+    "p95": 667.0574906282127,
+    "p99": 667.1158758364618
+  },
+  "request_throughput_rps": 5.878464681918001,
+  "requests": 4,
+  "results": [
+    {
+      "command": [
+        "python3",
+        "omni_flow/examples/benchmark/catalog_command.py",
+        "--prompt-catalog",
+        "omni_flow/examples/openvla/ci/cases/heterogeneous_tasks.txt",
+        "--",
+        "python3",
+        "omni_flow/examples/openvla/request.py",
+        "--image",
+        "artifacts/ci/openvla-c4-deterministic-perf-20260826/models/openvla/openvla-bd613e149a/openvla-c4-deterministic-perf-20260826.openvla-bd613e149a/cases/openvla/vanilla_local/perf/heterogeneous_action_perf/bridge_c4/iteration-001/case/outputs/inputs/image-0.png",
+        "--state",
+        "0",
+        "--task",
+        "{prompt}",
+        "--session-id",
+        "openvla-c4-0",
+        "--result-json",
+        "artifacts/ci/openvla-c4-deterministic-perf-20260826/models/openvla/openvla-bd613e149a/openvla-c4-deterministic-perf-20260826.openvla-bd613e149a/cases/openvla/vanilla_local/perf/heterogeneous_action_perf/bridge_c4/iteration-001/case/outputs/performance.requests/run-1787695001911684659-2216336/request-000000/actions.json"
+      ],
+      "duration_ms": 566.1547537893057,
+      "errors": [],
+      "metrics": {
+        "action_values": 7.0
+      },
+      "ok": true,
+      "phase": "measured",
+      "protocol_validation": {
+        "applicable": false,
+        "frame_count": 0,
+        "frames": [],
+        "mode": "auto",
+        "passed": true
+      },
+      "quality_expectations": [],
+      "request_dir": "artifacts/ci/openvla-c4-deterministic-perf-20260826/models/openvla/openvla-bd613e149a/openvla-c4-deterministic-perf-20260826.openvla-bd613e149a/cases/openvla/vanilla_local/perf/heterogeneous_action_perf/bridge_c4/iteration-001/case/outputs/performance.requests/run-1787695001911684659-2216336/request-000000",
+      "request_id": 0,
+      "required_files": [
+        {
+          "bytes": 711,
+          "exists": true,
+          "path": "artifacts/ci/openvla-c4-deterministic-perf-20260826/models/openvla/openvla-bd613e149a/openvla-c4-deterministic-perf-20260826.openvla-bd613e149a/cases/openvla/vanilla_local/perf/heterogeneous_action_perf/bridge_c4/iteration-001/case/outputs/performance.requests/run-1787695001911684659-2216336/request-000000/actions.json"
+        }
+      ],
+      "return_code": 0,
+      "stderr_bytes": 0,
+      "stdout_bytes": 470,
+      "timed_out": false
+    },
+    {
+      "command": [
+        "python3",
+        "omni_flow/examples/benchmark/catalog_command.py",
+        "--prompt-catalog",
+        "omni_flow/examples/openvla/ci/cases/heterogeneous_tasks.txt",
+        "--",
+        "python3",
+        "omni_flow/examples/openvla/request.py",
+        "--image",
+        "artifacts/ci/openvla-c4-deterministic-perf-20260826/models/openvla/openvla-bd613e149a/openvla-c4-deterministic-perf-20260826.openvla-bd613e149a/cases/openvla/vanilla_local/perf/heterogeneous_action_perf/bridge_c4/iteration-001/case/outputs/inputs/image-1.png",
+        "--state",
+        "1",
+        "--task",
+        "{prompt}",
+        "--session-id",
+        "openvla-c4-1",
+        "--result-json",
+        "artifacts/ci/openvla-c4-deterministic-perf-20260826/models/openvla/openvla-bd613e149a/openvla-c4-deterministic-perf-20260826.openvla-bd613e149a/cases/openvla/vanilla_local/perf/heterogeneous_action_perf/bridge_c4/iteration-001/case/outputs/performance.requests/run-1787695001911684659-2216336/request-000001/actions.json"
+      ],
+      "duration_ms": 667.130472138524,
+      "errors": [],
+      "metrics": {
+        "action_values": 7.0
+      },
+      "ok": true,
+      "phase": "measured",
+      "protocol_validation": {
+        "applicable": false,
+        "frame_count": 0,
+        "frames": [],
+        "mode": "auto",
+        "passed": true
+      },
+      "quality_expectations": [],
+      "request_dir": "artifacts/ci/openvla-c4-deterministic-perf-20260826/models/openvla/openvla-bd613e149a/openvla-c4-deterministic-perf-20260826.openvla-bd613e149a/cases/openvla/vanilla_local/perf/heterogeneous_action_perf/bridge_c4/iteration-001/case/outputs/performance.requests/run-1787695001911684659-2216336/request-000001",
+      "request_id": 1,
+      "required_files": [
+        {
+          "bytes": 713,
+          "exists": true,
+          "path": "artifacts/ci/openvla-c4-deterministic-perf-20260826/models/openvla/openvla-bd613e149a/openvla-c4-deterministic-perf-20260826.openvla-bd613e149a/cases/openvla/vanilla_local/perf/heterogeneous_action_perf/bridge_c4/iteration-001/case/outputs/performance.requests/run-1787695001911684659-2216336/request-000001/actions.json"
+        }
+      ],
+      "return_code": 0,
+      "stderr_bytes": 0,
+      "stdout_bytes": 472,
+      "timed_out": false
+    },
+    {
+      "command": [
+        "python3",
+        "omni_flow/examples/benchmark/catalog_command.py",
+        "--prompt-catalog",
+        "omni_flow/examples/openvla/ci/cases/heterogeneous_tasks.txt",
+        "--",
+        "python3",
+        "omni_flow/examples/openvla/request.py",
+        "--image",
+        "artifacts/ci/openvla-c4-deterministic-perf-20260826/models/openvla/openvla-bd613e149a/openvla-c4-deterministic-perf-20260826.openvla-bd613e149a/cases/openvla/vanilla_local/perf/heterogeneous_action_perf/bridge_c4/iteration-001/case/outputs/inputs/image-2.png",
+        "--state",
+        "2",
+        "--task",
+        "{prompt}",
+        "--session-id",
+        "openvla-c4-2",
+        "--result-json",
+        "artifacts/ci/openvla-c4-deterministic-perf-20260826/models/openvla/openvla-bd613e149a/openvla-c4-deterministic-perf-20260826.openvla-bd613e149a/cases/openvla/vanilla_local/perf/heterogeneous_action_perf/bridge_c4/iteration-001/case/outputs/performance.requests/run-1787695001911684659-2216336/request-000002/actions.json"
+      ],
+      "duration_ms": 666.6439287364483,
+      "errors": [],
+      "metrics": {
+        "action_values": 7.0
+      },
+      "ok": true,
+      "phase": "measured",
+      "protocol_validation": {
+        "applicable": false,
+        "frame_count": 0,
+        "frames": [],
+        "mode": "auto",
+        "passed": true
+      },
+      "quality_expectations": [],
+      "request_dir": "artifacts/ci/openvla-c4-deterministic-perf-20260826/models/openvla/openvla-bd613e149a/openvla-c4-deterministic-perf-20260826.openvla-bd613e149a/cases/openvla/vanilla_local/perf/heterogeneous_action_perf/bridge_c4/iteration-001/case/outputs/performance.requests/run-1787695001911684659-2216336/request-000002",
+      "request_id": 2,
+      "required_files": [
+        {
+          "bytes": 695,
+          "exists": true,
+          "path": "artifacts/ci/openvla-c4-deterministic-perf-20260826/models/openvla/openvla-bd613e149a/openvla-c4-deterministic-perf-20260826.openvla-bd613e149a/cases/openvla/vanilla_local/perf/heterogeneous_action_perf/bridge_c4/iteration-001/case/outputs/performance.requests/run-1787695001911684659-2216336/request-000002/actions.json"
+        }
+      ],
+      "return_code": 0,
+      "stderr_bytes": 0,
+      "stdout_bytes": 454,
+      "timed_out": false
+    },
+    {
+      "command": [
+        "python3",
+        "omni_flow/examples/benchmark/catalog_command.py",
+        "--prompt-catalog",
+        "omni_flow/examples/openvla/ci/cases/heterogeneous_tasks.txt",
+        "--",
+        "python3",
+        "omni_flow/examples/openvla/request.py",
+        "--image",
+        "artifacts/ci/openvla-c4-deterministic-perf-20260826/models/openvla/openvla-bd613e149a/openvla-c4-deterministic-perf-20260826.openvla-bd613e149a/cases/openvla/vanilla_local/perf/heterogeneous_action_perf/bridge_c4/iteration-001/case/outputs/inputs/image-3.png",
+        "--state",
+        "3",
+        "--task",
+        "{prompt}",
+        "--session-id",
+        "openvla-c4-3",
+        "--result-json",
+        "artifacts/ci/openvla-c4-deterministic-perf-20260826/models/openvla/openvla-bd613e149a/openvla-c4-deterministic-perf-20260826.openvla-bd613e149a/cases/openvla/vanilla_local/perf/heterogeneous_action_perf/bridge_c4/iteration-001/case/outputs/performance.requests/run-1787695001911684659-2216336/request-000003/actions.json"
+      ],
+      "duration_ms": 666.0341266542673,
+      "errors": [],
+      "metrics": {
+        "action_values": 7.0
+      },
+      "ok": true,
+      "phase": "measured",
+      "protocol_validation": {
+        "applicable": false,
+        "frame_count": 0,
+        "frames": [],
+        "mode": "auto",
+        "passed": true
+      },
+      "quality_expectations": [],
+      "request_dir": "artifacts/ci/openvla-c4-deterministic-perf-20260826/models/openvla/openvla-bd613e149a/openvla-c4-deterministic-perf-20260826.openvla-bd613e149a/cases/openvla/vanilla_local/perf/heterogeneous_action_perf/bridge_c4/iteration-001/case/outputs/performance.requests/run-1787695001911684659-2216336/request-000003",
+      "request_id": 3,
+      "required_files": [
+        {
+          "bytes": 712,
+          "exists": true,
+          "path": "artifacts/ci/openvla-c4-deterministic-perf-20260826/models/openvla/openvla-bd613e149a/openvla-c4-deterministic-perf-20260826.openvla-bd613e149a/cases/openvla/vanilla_local/perf/heterogeneous_action_perf/bridge_c4/iteration-001/case/outputs/performance.requests/run-1787695001911684659-2216336/request-000003/actions.json"
+        }
+      ],
+      "return_code": 0,
+      "stderr_bytes": 0,
+      "stdout_bytes": 471,
+      "timed_out": false
+    }
+  ],
+  "success_count": 4,
+  "success_rate": 1.0,
+  "successful_request_duration_ms": {
+    "count": 4,
+    "max": 667.130472138524,
+    "mean": 641.4908203296363,
+    "min": 566.1547537893057,
+    "p50": 666.3390276953578,
+    "p95": 667.0574906282127,
+    "p99": 667.1158758364618
+  },
+  "tool": "omni_flow_command_stress",
+  "wall_time_s": 0.6804497800767422,
+  "warmup": 1,
+  "warmup_duration_ms": {
+    "count": 1,
+    "max": 1917.802406474948,
+    "mean": 1917.802406474948,
+    "min": 1917.802406474948,
+    "p50": 1917.802406474948,
+    "p95": 1917.802406474948,
+    "p99": 1917.802406474948
+  },
+  "warmup_failure_count": 0,
+  "warmup_results": [
+    {
+      "command": [
+        "python3",
+        "omni_flow/examples/benchmark/catalog_command.py",
+        "--prompt-catalog",
+        "omni_flow/examples/openvla/ci/cases/heterogeneous_tasks.txt",
+        "--",
+        "python3",
+        "omni_flow/examples/openvla/request.py",
+        "--image",
+        "artifacts/ci/openvla-c4-deterministic-perf-20260826/models/openvla/openvla-bd613e149a/openvla-c4-deterministic-perf-20260826.openvla-bd613e149a/cases/openvla/vanilla_local/perf/heterogeneous_action_perf/bridge_c4/iteration-001/case/outputs/inputs/image-0.png",
+        "--state",
+        "0",
+        "--task",
+        "{prompt}",
+        "--session-id",
+        "openvla-c4-0",
+        "--result-json",
+        "artifacts/ci/openvla-c4-deterministic-perf-20260826/models/openvla/openvla-bd613e149a/openvla-c4-deterministic-perf-20260826.openvla-bd613e149a/cases/openvla/vanilla_local/perf/heterogeneous_action_perf/bridge_c4/iteration-001/case/outputs/performance.requests/run-1787695001911684659-2216336/warmup-000000/actions.json"
+      ],
+      "duration_ms": 1917.802406474948,
+      "errors": [],
+      "metrics": {
+        "action_values": 7.0
+      },
+      "ok": true,
+      "phase": "warmup",
+      "protocol_validation": {
+        "applicable": false,
+        "frame_count": 0,
+        "frames": [],
+        "mode": "auto",
+        "passed": true
+      },
+      "quality_expectations": [],
+      "request_dir": "artifacts/ci/openvla-c4-deterministic-perf-20260826/models/openvla/openvla-bd613e149a/openvla-c4-deterministic-perf-20260826.openvla-bd613e149a/cases/openvla/vanilla_local/perf/heterogeneous_action_perf/bridge_c4/iteration-001/case/outputs/performance.requests/run-1787695001911684659-2216336/warmup-000000",
+      "request_id": 0,
+      "required_files": [
+        {
+          "bytes": 711,
+          "exists": true,
+          "path": "artifacts/ci/openvla-c4-deterministic-perf-20260826/models/openvla/openvla-bd613e149a/openvla-c4-deterministic-perf-20260826.openvla-bd613e149a/cases/openvla/vanilla_local/perf/heterogeneous_action_perf/bridge_c4/iteration-001/case/outputs/performance.requests/run-1787695001911684659-2216336/warmup-000000/actions.json"
+        }
+      ],
+      "return_code": 0,
+      "stderr_bytes": 0,
+      "stdout_bytes": 470,
+      "timed_out": false
+    }
+  ],
+  "warmup_success_count": 1
+}

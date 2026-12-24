@@ -10,17 +10,7 @@ from typing import Any
 
 import torch
 
-from .policy import AUDIO_SILENCE_FRAME_CNT, ZERO_TEXT_TOKEN, wrap_with_system_tags
-
-
-def load_tokenizer(model_path: str):
-    import sentencepiece
-
-    path = Path(model_path) / "tokenizer_spm_32k_3.model"
-    if not path.is_file():
-        raise FileNotFoundError(f"PersonaPlex tokenizer not found: {path}")
-    processor = sentencepiece.SentencePieceProcessor(str(path))
-    return lambda text: [int(value) for value in processor.encode(text)]
+from .policy import AUDIO_SILENCE_FRAME_CNT, ZERO_TEXT_TOKEN
 
 
 def load_sentencepiece(model_path: str):
@@ -72,20 +62,52 @@ def has_voice_assets(model_path: str) -> bool:
     return (root / "voices").is_dir() or (root / "voices.tgz").is_file()
 
 
-def prefill_token_ids(
-    model_path: str, persona: str, prompt_token_ids: list[int] | None = None
-) -> list[int]:
-    tokens = (
-        [int(value) for value in prompt_token_ids]
-        if prompt_token_ids
-        else (
-            load_tokenizer(model_path)(wrap_with_system_tags(persona))
-            if persona.strip()
-            else []
-        )
-    )
+def voice_row_counts(model_path: str) -> dict[str, int]:
+    """Inspect bundled voice files once at startup to map voice -> row count."""
+    if not has_voice_assets(model_path):
+        return {}
+    root = Path(model_path)
+    counts: dict[str, int] = {}
+    voices_dir = root / "voices"
+    if voices_dir.is_dir():
+        for candidate in sorted(voices_dir.iterdir()):
+            if candidate.is_file():
+                counts[candidate.name] = int(voice_embeddings(model_path, candidate.name).shape[0])
+        if counts:
+            return counts
+    archive = root / "voices.tgz"
+    if archive.is_file():
+        with tarfile.open(archive, "r:gz") as tar:
+            for member in tar.getmembers():
+                if not member.isfile():
+                    continue
+                name = Path(member.name).name
+                if name and name not in counts:
+                    stream = tar.extractfile(member)
+                    if stream is None:
+                        continue
+                    value = torch.load(io.BytesIO(stream.read()), map_location="cpu", weights_only=True)
+                    if isinstance(value, dict) and isinstance(value.get("embeddings"), torch.Tensor):
+                        emb = value["embeddings"]
+                        if emb.numel() > 0 and emb.ndim >= 2:
+                            counts[name] = int(emb.reshape(-1, emb.shape[-1]).shape[0])
+    return counts
+
+
+def prefill_token_ids(prompt_token_ids: list[int]) -> list[int]:
+    """Consume the native prefill result, including an explicitly empty list.
+
+    System text and tokenization have already been prepared by the native
+    business hook. Model computation must never reload a tokenizer or infer
+    whether a missing/empty token list requires more request preparation.
+    """
+    if not isinstance(prompt_token_ids, list) or any(
+        type(value) is not int or not 0 <= value <= 0xffffffff
+        for value in prompt_token_ids
+    ):
+        raise ValueError("prefill requires prepared uint32 prompt_token_ids")
     silence = [ZERO_TEXT_TOKEN] * AUDIO_SILENCE_FRAME_CNT
-    return [*silence, *tokens, *silence]
+    return [*silence, *prompt_token_ids, *silence]
 
 
 def voice_embeddings(model_path: str, voice: str) -> torch.Tensor:
@@ -117,8 +139,7 @@ def conditioning_fingerprint(model_path: str, voice: str, persona: str) -> str:
 def prefill_placeholder_ids(
     model_path: str,
     voice: str,
-    persona: str,
-    prompt_token_ids: list[int] | None = None,
+    prompt_token_ids: list[int],
 ) -> list[int]:
     if not has_voice_assets(model_path):
         # Legacy Moshiko has a fixed trained voice and no conditioner. Its
@@ -126,23 +147,23 @@ def prefill_placeholder_ids(
         return [ZERO_TEXT_TOKEN]
     embeddings = optional_voice_embeddings(model_path, voice)
     count = 0 if embeddings is None else int(embeddings.shape[0])
-    token_count = len(prefill_token_ids(model_path, persona, prompt_token_ids))
+    token_count = len(prefill_token_ids(prompt_token_ids))
     # The real token/audio combination is represented by the dense embedding;
     # history IDs are homogeneous placeholders so join_input can replace the
     # complete source span atomically.
     # One extra live-seam position is processed before the first sample. Later
-    # graph calls get that seam from the preceding sample's feedback embedding.
+    # graph calls reconstruct that seam from the completed discrete history row.
     return [ZERO_TEXT_TOKEN] * (count + token_count + 1)
 
 
 __all__ = [
     "conditioning_fingerprint",
     "has_voice_assets",
-    "load_tokenizer",
     "load_sentencepiece",
     "load_voice_state",
     "prefill_placeholder_ids",
     "prefill_token_ids",
     "optional_voice_embeddings",
     "voice_embeddings",
+    "voice_row_counts",
 ]

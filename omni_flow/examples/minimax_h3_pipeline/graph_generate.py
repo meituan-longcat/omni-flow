@@ -6,11 +6,7 @@ model-specific ``PipelineStage`` is exposed to Compute Flow. Semantic chunks
 flow through the same decode/mux nodes as independent, ordered graph frames.
 """
 
-from omni_flow.control_flow.graph.graph_define import (
-    Placeholder,
-    Role,
-    SessionLoadBalance,
-)
+from omni_flow.control_flow.sdk.graph import KeyedLoadBalance, Placeholder, Role, SessionLoadBalance
 
 
 request_parser = Role(launch_order=0)
@@ -26,7 +22,8 @@ input_request = Placeholder()
     reference_plan,
     generation_params,
     output_contract,
-) = request_parser.parse_request(inputs_or=[[input_request]])
+    hash_id,
+) = request_parser.parse_request(inputs_or=[[input_request]], config={"join_mode": True})
 
 # Qwen and both VAEs fit together on one H20 and share one component owner.
 # This avoids three actor-local copies and loads each visual reference once.
@@ -39,13 +36,14 @@ input_request = Placeholder()
 ) = context.encode(
     inputs_or=[
         [
+            hash_id,
             prompt,
             reference_plan,
             generation_params,
             task_route,
         ]
     ],
-    load_balance=SessionLoadBalance(),
+    load_balance=KeyedLoadBalance(input_key_name="hash_id"),
 )
 
 (

@@ -28,11 +28,10 @@ YAML_CASES = {
           resource_groups:
             - name: decode_group
               memory_manager:
-                hbm_capacity_gb: [0,0]
                 cpu_capacity_gb: 8
               roles:
                 - name: llm
-                  role_class: omni_flow.compute_flow.llm.sglang_backend.SglangBackend
+                  role_class: omni_flow.compute_flow.llm.llm_backend.SglangBackend
                   resource: { replicas: 1, accelerator: 2 }
                 - name: entry
                   role_class: omni_flow.examples.hunyuan_image3.entry.Entry

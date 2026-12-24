@@ -13,7 +13,8 @@ from typing import Any, Protocol, Sequence
 import numpy as np
 import torch
 
-from omni_flow.compute_flow.diffusion_v2.runtime.abort import RequestAbortToken
+from omni_flow.compute_flow.diffusion.runtime.abort import RequestAbortToken
+from omni_flow.compute_flow.decoder.video_encoding import configure_canonical_h264
 
 from .runtime import (
     H3GenerateSpec,
@@ -168,6 +169,7 @@ def mux_h3_tensors(
         with av.open(str(temporary), mode="w") as container:
             try:
                 video_stream = container.add_stream("libx264", rate=fps)
+                configure_canonical_h264(video_stream)
             except av.AVError:
                 video_stream = container.add_stream("mpeg4", rate=fps)
             video_stream.width = int(video_u8.shape[3])

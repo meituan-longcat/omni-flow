@@ -1,0 +1,54 @@
+# Shared immutable dataset provenance profiles referenced by example ci.yaml files
+# via `use_profile: <name>`. Example manifests may override run-specific fields
+# such as `limit`, `split`, or `uri`, while inheriting pinned revision/checksums.
+schema_version: '1.0'
+profiles:
+  fleurs_en_zh:
+    uri: ${OMNI_FLOW_BENCHMARK_DATA_ROOT}/FLEURS-en-zh
+    format: directory
+    revision: 70bb2e84b976b7e960aa89f1c648e09c59f894dd
+    content_files:
+      data/en_us/test.tsv: sha256:74c046239374deeb60fa63f258f907388093a32bcaa3140965f70ef05c79f7ca
+      data/en_us/audio/test.tar.gz: sha256:d9c2e37b41aacd41bc283554a0a82b5476b36887049774ecb2819dcaaa55a356
+      data/cmn_hans_cn/test.tsv: sha256:5734461648f816181d7dab5fc79204b18c4b9bc2cd5138225b25c72d18385d21
+      data/cmn_hans_cn/audio/test.tar.gz: sha256:09d19ad18f5d7e91076880807e866cd16abd924c7052b55f71cdae91714fc166
+  librispeech_asr:
+    uri: ${OMNI_FLOW_BENCHMARK_DATA_ROOT}/LibriSpeech-ASR
+    format: parquet
+    revision: 71cacbfb7e2354c4226d01e70d77d5fca3d04ba1
+    content_files:
+      clean/test/0000.parquet: sha256:7113aa4c3cf963fb54697145719a7725f984c8836d1c494a554cbb9f1a017df0
+    split: test-clean
+  realworldqa:
+    uri: ${OMNI_FLOW_BENCHMARK_DATA_ROOT}/RealWorldQA
+    format: parquet
+    revision: 17e7f75e092e47169732462ea3cdfebe911105dd
+    content_files:
+      data/test-00000-of-00002.parquet: sha256:2cf29e308a34e0255f23520796fc04445a01b8baab18686f1a4b3c3943f695b2
+      data/test-00001-of-00002.parquet: sha256:dac5b9f7cfb947a4865ea3424abfbdb3449d09e0a0b911a787cdc930cefefdc0
+    split: test
+  seed_tts_eval:
+    uri: ${OMNI_FLOW_BENCHMARK_DATA_ROOT}/Seed-TTS-Eval
+    format: directory
+    revision: 752f4297f090c46bb1a55a1f7439e5944ddefe8d
+    content_files:
+      seedtts_testset.tar: sha256:65b49df7a5f4714042f9849fa216326f0d77dfe37496878b9b2240a0d2a2f4f9
+      README.md: sha256:358d7f01d2059239bb702f56e6438b05c0782176ca0ece96dc7b2fe05a491360
+  voicebench:
+    uri: ${OMNI_FLOW_BENCHMARK_DATA_ROOT}/VoiceBench
+    format: parquet
+    revision: b02edcef1330480be3a11bd6f7434ac32f05ad08
+    content_files:
+      mmsu/biology-00000-of-00001.parquet: sha256:6f6f251c8340ebe8cd11ce69189615d7395a38084d4156e12e89e43f64e7a2cf
+      mmsu/business-00000-of-00001.parquet: sha256:f3fa6ca3b2ebd0b87a0d60ffa57274368f3ec5cf659937a18c3c15b278085385
+      mmsu/chemistry-00000-of-00001.parquet: sha256:78d92fef73d8ec3423eb6a842f325f6ba92d329b712fdcbed28acb56fdfc1b50
+      mmsu/economics-00000-of-00001.parquet: sha256:622df7371aaa2dff22690c450e71f4ffb547a45f7c18df67d28c42e16dd6ab22
+      mmsu/engineering-00000-of-00001.parquet: sha256:69826fbd9e910222a6844bc89cf8bc9c1829f914d31c00c478614a3ea9f234a3
+      mmsu/health-00000-of-00001.parquet: sha256:9b528f0c9429ec00c747fd346fc5a53417382c43d75825e96f1749b5fb4915b7
+      mmsu/history-00000-of-00001.parquet: sha256:5bbd84158f2a33dd0702275b6d328b86c0bb6f14fc8a7c05fc7b16f2ac2a9477
+      mmsu/law-00000-of-00001.parquet: sha256:a1b8e19f5e1a26e098685b3bef54372d0c033ad07a16dc3cb04561e797398a9e
+      mmsu/other-00000-of-00001.parquet: sha256:5b64c54dcb6bf0922be142bdc1752e18f2ee11eb0792eb06c8e9a2c6d00511c7
+      mmsu/philosophy-00000-of-00001.parquet: sha256:45d344b5aa61e2f49d3d8c77dc927b850e4a46730037611987fe3f0813fc39df
+      mmsu/physics-00000-of-00001.parquet: sha256:fece02c74a5ec052123298e307485a50014b30b62b7a100cd70829c984fe475c
+      mmsu/psychology-00000-of-00001.parquet: sha256:3680e9b16bfcda8c7b1f2bd0e30e17d6229215635b51334b58d76e725f918c51
+    split: mmsu

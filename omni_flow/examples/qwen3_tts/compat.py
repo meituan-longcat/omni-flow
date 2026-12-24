@@ -11,10 +11,80 @@ from typing import Any, Callable
 import torch
 from packaging.version import Version
 
-from omni_flow.compute_flow.utils.spawn_compat import configure_spawn_sitecustomize
+from omni_flow.compute_flow.llm.tts.spawn_compat import configure_spawn_sitecustomize
 
 _APPLY_LOCK = threading.Lock()
 _PATCHED_FLAG = "_omni_flow_qwen_tts_compat_patched"
+_AUTO_DOCSTRING_PATCHED_FLAG = "_omni_flow_qwen_tts_auto_docstring_patched"
+
+
+def patch_tokenizer_decoder_mask_api(module: Any) -> None:
+    """Adapt the upstream codec's cache-free mask calls to Transformers 5.
+
+    The codec invokes its transformer on complete chunks without a KV cache;
+    its internally generated cache_position is consequently arange(chunk_len).
+    Transformers 5 derives that same offset from the empty cache. Do not apply
+    this adapter to cached generation or change Transformers' global helpers.
+    """
+    from functools import wraps
+
+    for name in ("create_causal_mask", "create_sliding_window_causal_mask"):
+        original = getattr(module, name)
+        if getattr(original, "_omni_flow_codec_mask_api", False):
+            continue
+        params = inspect.signature(original).parameters
+        if "input_embeds" in params:
+            continue
+        if "inputs_embeds" not in params:
+            raise RuntimeError(f"Unsupported tokenizer mask API: {name}")
+
+        def adapt(function, accepts_cache_position):
+            @wraps(function)
+            def call(*args, **kwargs):
+                if "input_embeds" in kwargs:
+                    if "inputs_embeds" in kwargs:
+                        raise TypeError("Both input_embeds and inputs_embeds supplied")
+                    kwargs["inputs_embeds"] = kwargs.pop("input_embeds")
+                if not accepts_cache_position and "cache_position" in kwargs:
+                    if kwargs.get("past_key_values") is not None:
+                        raise ValueError("Codec mask compatibility requires cache-free chunks")
+                    kwargs.pop("cache_position")
+                return function(*args, **kwargs)
+
+            call._omni_flow_codec_mask_api = True
+            return call
+
+        setattr(module, name, adapt(original, "cache_position" in params))
+
+
+def _patch_lenient_auto_docstring() -> None:
+    """Exempt only qwen-tts's incompatible tokenizer decoder docstring.
+
+    Newer Transformers auto-documentation rejects its cache_position argument.
+    All other targets, including their documentation errors, remain untouched.
+    """
+    from functools import wraps
+    import transformers.utils as transformers_utils
+
+    current = getattr(transformers_utils, "auto_docstring", None)
+    if current is None or getattr(current, _AUTO_DOCSTRING_PATCHED_FLAG, False):
+        return
+
+    @wraps(current)
+    def auto_docstring_compat(*args: Any, **kwargs: Any) -> Any:
+        if len(args) == 1 and not kwargs:
+            target = args[0]
+            if (
+                getattr(target, "__module__", "")
+                == "qwen_tts.core.tokenizer_12hz.modeling_qwen3_tts_tokenizer_v2"
+                and getattr(target, "__qualname__", "")
+                == "Qwen3TTSTokenizerV2DecoderTransformerModel.forward"
+            ):
+                return target
+        return current(*args, **kwargs)
+
+    setattr(auto_docstring_compat, _AUTO_DOCSTRING_PATCHED_FLAG, True)
+    transformers_utils.auto_docstring = auto_docstring_compat
 
 
 def configure_qwen_tts_spawn_compat() -> str:
@@ -53,6 +123,7 @@ def apply_qwen_tts_transformers_compatibility_patches() -> None:
     from transformers.utils import generic
 
     with _APPLY_LOCK:
+        _patch_lenient_auto_docstring()
         ROPE_INIT_FUNCTIONS.setdefault("default", _compute_default_rope_parameters)
 
         current = getattr(generic, "check_model_inputs", None)

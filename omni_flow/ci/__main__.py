@@ -11,6 +11,7 @@ from .context import RunContext
 from .manifest import load_manifest
 from .resources import load_resource_inventory
 from .runner import SuiteRunner, load_inventory
+from .workload_profile import CI_WORKLOAD_PROFILES, apply_workload_profile
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -30,6 +31,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--variant", default="default")
     parser.add_argument("--suite", action="append", dest="suites")
+    parser.add_argument("--workload-profile", choices=CI_WORKLOAD_PROFILES, default="release")
     parser.add_argument("--artifact-root", default="artifacts")
     parser.add_argument("--inventory")
     parser.add_argument("--resource-inventory")
@@ -49,7 +51,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.record_baselines and not args.baseline_root:
         parser.error("--record-baselines requires --baseline-root")
 
-    manifest = load_manifest(args.manifest)
+    manifest = apply_workload_profile(
+        load_manifest(args.manifest), args.workload_profile, suite_ids=args.suites,
+    )
     context = RunContext.from_environment(
         model=manifest.name, variant=args.variant, level=args.level
     )
@@ -74,6 +78,7 @@ def main(argv: list[str] | None = None) -> int:
         baseline_root=args.baseline_root,
         record_baselines=args.record_baselines,
         defer_model_judges=args.defer_judges,
+        workload_profile=args.workload_profile,
     ).run(args.level, trigger=args.trigger, dry_run=args.dry_run, suite_ids=args.suites)
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0 if summary["verdict"] in ("passed", "planned") else 1

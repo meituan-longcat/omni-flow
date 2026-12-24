@@ -127,9 +127,10 @@ def build_openvla_oft_bidirectional_mask(forward_batch, qo_indptr, bs, ctx):
 
     The official OFT Transformers fork disables Llama's causal mask for the
     complete multimodal sequence, not only for the 56 action placeholders.
-    The checkpoint was trained with that behavior.  Keep the compact marker
-    in RequestCache and materialize the backend mask only at execution time,
-    following the same Compute Flow hook used by Hunyuan's block attention.
+    The checkpoint was trained with that behavior.  Return O(1)
+    ``CompactAttentionMask(full_attention=True)`` so OmniExtendAttentionBackend
+    dispatches directly to FA3 non-causal varlen attention instead of
+    materializing an O(E^2) dense boolean matrix.
     """
 
     cache = getattr(forward_batch, "request_cache_input", None) or {}
@@ -141,17 +142,19 @@ def build_openvla_oft_bidirectional_mask(forward_batch, qo_indptr, bs, ctx):
             "OpenVLA-OFT bidirectional attention does not support "
             "deterministic extend"
         )
-    total_extend = int(qo_indptr[-1].item())
+    total_extend = int(getattr(forward_batch, "extend_num_tokens", None) or qo_indptr[-1].item())
     markers = markers.reshape(-1)
     if markers.numel() != total_extend or total_extend == 0:
         raise RuntimeError(
             "OpenVLA-OFT attention metadata/input length mismatch: "
             f"{markers.numel()} != {total_extend}"
         )
-    seq_lens = forward_batch.seq_lens[:bs].tolist()
-    extend_lens = forward_batch.extend_seq_lens[:bs].tolist()
-    parts: list[torch.Tensor] = []
-    lengths: list[int] = []
+    seq_lens = getattr(forward_batch, "seq_lens_cpu", None)
+    extend_lens = getattr(forward_batch, "extend_seq_lens_cpu", None)
+    if seq_lens is None:
+        seq_lens = forward_batch.seq_lens[:bs].tolist()
+    if extend_lens is None:
+        extend_lens = forward_batch.extend_seq_lens[:bs].tolist()
     for row in range(bs):
         extend_len = int(extend_lens[row])
         seq_len = int(seq_lens[row])
@@ -163,26 +166,12 @@ def build_openvla_oft_bidirectional_mask(forward_batch, qo_indptr, bs, ctx):
                 "OpenVLA-OFT requires a full prefill: "
                 f"row={row} extend={extend_len} sequence={seq_len}"
             )
-        parts.append(
-            torch.ones(
-                extend_len * seq_len, dtype=torch.bool, device=ctx.device
-            )
-        )
-        lengths.append(extend_len * seq_len)
-    mask = torch.cat(parts)
-    indptr = (
-        ctx.mask_indptr_buf
-        if ctx.mask_indptr_buf is not None
-        else torch.zeros(bs + 1, dtype=torch.int64, device=ctx.device)
-    )
-    indptr[0] = 0
-    indptr[1 : bs + 1] = torch.tensor(
-        lengths, dtype=torch.int64, device=ctx.device
-    ).cumsum(0)
-    return mask, indptr[: bs + 1]
+    from omni_flow.compute_flow.utils.attention_masks import CompactAttentionMask
+
+    return CompactAttentionMask(full_attention=True)
 
 
-from omni_flow.compute_flow.llm.request_cache import RequestCache as _RequestCache
+from omni_flow.compute_flow.llm.backends.sglang.request_cache import RequestCache as _RequestCache
 
 _RequestCache.register_extend_custom_mask_builder(
     "openvla_oft_bidirectional", build_openvla_oft_bidirectional_mask

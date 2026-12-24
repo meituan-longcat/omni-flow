@@ -1,0 +1,839 @@
+{
+  "accuracy": {
+    "complete": true,
+    "kind": "absolute_and_judge_scores",
+    "scores": [
+      {
+        "artifact": "models/minicpmo_4_5/minicpmo_4_5-local-d2b54c1084/examples-release-minicpmo-r3-20260901.minicpmo_4_5-local-d2b54c1084/cases/minicpmo_4_5/local/quality/audio_ab_quality/generated_reply_fixed16_c8_distinct/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 1,
+        "blocking": true,
+        "error": null,
+        "kind": "asr_pairwise_judge",
+        "metric": "generated_reply_asr_pairwise",
+        "model": "minicpmo_4_5",
+        "passed": true,
+        "run_id": "generated_reply_fixed16_c8_distinct",
+        "run_instance_id": "audio_ab_quality.generated_reply_fixed16_c8_distinct.001",
+        "score": 0.59375,
+        "source": "evaluator",
+        "stage_id": "model.minicpmo_4_5.audio_ab_quality.5b00e23267",
+        "suite": "audio_ab_quality",
+        "threshold": null
+      },
+      {
+        "artifact": "models/minicpmo_4_5/minicpmo_4_5-local-d2b54c1084/examples-release-minicpmo-r3-20260901.minicpmo_4_5-local-d2b54c1084/cases/minicpmo_4_5/local/quality/multimodal_perf/image_audio_text/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 2,
+        "blocking": true,
+        "error": null,
+        "kind": "asr_judge",
+        "metric": "image_audio_perf_asr_judge",
+        "model": "minicpmo_4_5",
+        "passed": true,
+        "run_id": "image_audio_text",
+        "run_instance_id": "multimodal_perf.image_audio_text.001",
+        "score": 1.0,
+        "source": "evaluator",
+        "stage_id": "model.minicpmo_4_5.multimodal_perf.8b9e023a0f",
+        "suite": "multimodal_perf",
+        "threshold": null
+      },
+      {
+        "artifact": "models/minicpmo_4_5/minicpmo_4_5-local-d2b54c1084/examples-release-minicpmo-r3-20260901.minicpmo_4_5-local-d2b54c1084/cases/minicpmo_4_5/local/quality/multimodal_perf/synthetic_video_load/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 3,
+        "blocking": true,
+        "error": null,
+        "kind": "asr_judge",
+        "metric": "video_perf_asr_judge",
+        "model": "minicpmo_4_5",
+        "passed": true,
+        "run_id": "synthetic_video_load",
+        "run_instance_id": "multimodal_perf.synthetic_video_load.001",
+        "score": 1.0,
+        "source": "evaluator",
+        "stage_id": "model.minicpmo_4_5.multimodal_perf.8b9e023a0f",
+        "suite": "multimodal_perf",
+        "threshold": null
+      },
+      {
+        "artifact": "models/minicpmo_4_5/minicpmo_4_5-local-d2b54c1084/examples-release-minicpmo-r3-20260901.minicpmo_4_5-local-d2b54c1084/cases/minicpmo_4_5/local/quality/multimodal_quality/beach_ground_truth/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 4,
+        "blocking": true,
+        "error": null,
+        "kind": "direct_score",
+        "metric": "beach_direct_score",
+        "model": "minicpmo_4_5",
+        "passed": true,
+        "run_id": "beach_ground_truth",
+        "run_instance_id": "multimodal_quality.beach_ground_truth.001",
+        "score": 1.0,
+        "source": "evaluator",
+        "stage_id": "model.minicpmo_4_5.multimodal_quality.d6d7b1fda4",
+        "suite": "multimodal_quality",
+        "threshold": null
+      },
+      {
+        "artifact": "models/minicpmo_4_5/minicpmo_4_5-local-d2b54c1084/examples-release-minicpmo-r3-20260901.minicpmo_4_5-local-d2b54c1084/cases/minicpmo_4_5/local/quality/multimodal_quality/mmmu_single_image/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 5,
+        "blocking": true,
+        "error": null,
+        "kind": "direct_score",
+        "metric": "mmmu_accuracy",
+        "model": "minicpmo_4_5",
+        "passed": true,
+        "run_id": "mmmu_single_image",
+        "run_instance_id": "multimodal_quality.mmmu_single_image.001",
+        "score": 0.75,
+        "source": "evaluator",
+        "stage_id": "model.minicpmo_4_5.multimodal_quality.d6d7b1fda4",
+        "suite": "multimodal_quality",
+        "threshold": null
+      },
+      {
+        "artifact": "models/minicpmo_4_5/minicpmo_4_5-local-d2b54c1084/examples-release-minicpmo-r3-20260901.minicpmo_4_5-local-d2b54c1084/cases/minicpmo_4_5/local/quality/multimodal_quality/voicebench_mmsu/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 6,
+        "blocking": true,
+        "error": null,
+        "kind": "direct_score",
+        "metric": "voicebench_mmsu_accuracy",
+        "model": "minicpmo_4_5",
+        "passed": true,
+        "run_id": "voicebench_mmsu",
+        "run_instance_id": "multimodal_quality.voicebench_mmsu.001",
+        "score": 0.4375,
+        "source": "evaluator",
+        "stage_id": "model.minicpmo_4_5.multimodal_quality.d6d7b1fda4",
+        "suite": "multimodal_quality",
+        "threshold": null
+      },
+      {
+        "artifact": "models/minicpmo_4_5/minicpmo_4_5-local-d2b54c1084/examples-release-minicpmo-r3-20260901.minicpmo_4_5-local-d2b54c1084/cases/minicpmo_4_5/local/quality/multimodal_quality/videomme_subset/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 7,
+        "blocking": true,
+        "error": null,
+        "kind": "direct_score",
+        "metric": "videomme_accuracy",
+        "model": "minicpmo_4_5",
+        "passed": true,
+        "run_id": "videomme_subset",
+        "run_instance_id": "multimodal_quality.videomme_subset.001",
+        "score": 0.75,
+        "source": "evaluator",
+        "stage_id": "model.minicpmo_4_5.multimodal_quality.d6d7b1fda4",
+        "suite": "multimodal_quality",
+        "threshold": null
+      },
+      {
+        "artifact": "models/minicpmo_4_5/minicpmo_4_5-local-d2b54c1084/examples-release-minicpmo-r3-20260901.minicpmo_4_5-local-d2b54c1084/cases/minicpmo_4_5/local/quality/multimodal_quality/image_audio_chain/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 8,
+        "blocking": true,
+        "error": null,
+        "kind": "asr_judge",
+        "metric": "image_audio_asr_judge",
+        "model": "minicpmo_4_5",
+        "passed": true,
+        "run_id": "image_audio_chain",
+        "run_instance_id": "multimodal_quality.image_audio_chain.001",
+        "score": 1.0,
+        "source": "evaluator",
+        "stage_id": "model.minicpmo_4_5.multimodal_quality.d6d7b1fda4",
+        "suite": "multimodal_quality",
+        "threshold": null
+      },
+      {
+        "artifact": "models/minicpmo_4_5/minicpmo_4_5-local-d2b54c1084/examples-release-minicpmo-r3-20260901.minicpmo_4_5-local-d2b54c1084/cases/minicpmo_4_5/local/quality/multimodal_quality/synthetic_video_reply/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 9,
+        "blocking": true,
+        "error": null,
+        "kind": "asr_judge",
+        "metric": "video_reply_asr_judge",
+        "model": "minicpmo_4_5",
+        "passed": true,
+        "run_id": "synthetic_video_reply",
+        "run_instance_id": "multimodal_quality.synthetic_video_reply.001",
+        "score": 1.0,
+        "source": "evaluator",
+        "stage_id": "model.minicpmo_4_5.multimodal_quality.d6d7b1fda4",
+        "suite": "multimodal_quality",
+        "threshold": null
+      }
+    ]
+  },
+  "audio_ab_accuracy": {
+    "applicable": true,
+    "asr_reference_revision": "7278e1e70fe206f11671096ffdd38061171dd6e5",
+    "candidate_loss_rate": 0.0,
+    "client_concurrency": 8,
+    "complete": true,
+    "decision_counts": {
+      "baseline": 0,
+      "candidate": 0,
+      "equal": 16,
+      "inconsistent": 0
+    },
+    "distinct_prompt_count": 16,
+    "engine_active_limit": 16,
+    "generation_requests": 16,
+    "manifest": {
+      "path": "omni_flow/examples/minicpmo_4_5/ci/baselines/pairwise/audio_generation/baseline/artifacts.json",
+      "sha256": "25818f7e17e94870a173fd9f92f7884edd1c06c031790510d826bce0b32f87f7",
+      "size_bytes": 7744
+    },
+    "order_consistency_rate": 1.0,
+    "position_bias": 0.0,
+    "self_compare": {
+      "path": "omni_flow/examples/minicpmo_4_5/ci/baselines/pairwise/audio_generation/baseline/self_compare.json",
+      "sha256": "70a5c5d947949cb656091b12fe400d5f269ff06b9139c2dd626b1769c1311536",
+      "size_bytes": 35541
+    }
+  },
+  "completeness": {
+    "benchmark_count": 10,
+    "performance_metric_count": 16,
+    "quality_score_count": 9,
+    "unexecuted_benchmark_count": 0
+  },
+  "hardware": {
+    "accelerator_count": 2,
+    "accelerator_model": "NVIDIA H20-3e",
+    "platform": "gpu",
+    "topology": "local"
+  },
+  "kind": "complete_current_model_baseline",
+  "model": "minicpmo_4_5",
+  "model_revision": "1f7613b0ea4d1ac5615650936f5a7bedaf8cff65",
+  "performance": {
+    "complete": true,
+    "kind": "all_aggregate_metrics",
+    "metrics": [
+      {
+        "artifact": "models/minicpmo_4_5/minicpmo_4_5-local-d2b54c1084/examples-release-minicpmo-r3-20260901.minicpmo_4_5-local-d2b54c1084/aggregate/multimodal_perf/performance/image_audio_text.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          2
+        ],
+        "blocking_regressed": false,
+        "metric": "audio_duration_s",
+        "model": "minicpmo_4_5",
+        "regressed": false,
+        "run_id": "image_audio_text",
+        "stage_id": "model.minicpmo_4_5.multimodal_perf.8b9e023a0f",
+        "statistics": {
+          "count": 16,
+          "max": 10.12,
+          "mean": 9.07,
+          "min": 8.28,
+          "p50": 9.2,
+          "p95": 9.67,
+          "p99": 10.03,
+          "total": 145.12,
+          "unit": "s"
+        },
+        "suite": "multimodal_perf"
+      },
+      {
+        "artifact": "models/minicpmo_4_5/minicpmo_4_5-local-d2b54c1084/examples-release-minicpmo-r3-20260901.minicpmo_4_5-local-d2b54c1084/aggregate/multimodal_perf/performance/image_audio_text.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          2
+        ],
+        "blocking_regressed": false,
+        "metric": "audio_frames",
+        "model": "minicpmo_4_5",
+        "regressed": false,
+        "run_id": "image_audio_text",
+        "stage_id": "model.minicpmo_4_5.multimodal_perf.8b9e023a0f",
+        "statistics": {
+          "count": 16,
+          "max": 242880.0,
+          "mean": 217680.0,
+          "min": 198720.0,
+          "p50": 220800.0,
+          "p95": 232080.0,
+          "p99": 240720.0,
+          "total": 3482880.0,
+          "unit": "frames"
+        },
+        "suite": "multimodal_perf"
+      },
+      {
+        "artifact": "models/minicpmo_4_5/minicpmo_4_5-local-d2b54c1084/examples-release-minicpmo-r3-20260901.minicpmo_4_5-local-d2b54c1084/aggregate/multimodal_perf/performance/image_audio_text.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          2
+        ],
+        "blocking_regressed": false,
+        "metric": "output_throughput_tokens_s",
+        "model": "minicpmo_4_5",
+        "regressed": false,
+        "run_id": "image_audio_text",
+        "stage_id": "model.minicpmo_4_5.multimodal_perf.8b9e023a0f",
+        "statistics": {
+          "count": 16,
+          "max": 109.16659260274524,
+          "mean": 20.8876758728255,
+          "min": 5.002987615740168,
+          "p50": 8.355501876204867,
+          "p95": 103.36846412352347,
+          "p99": 108.00696690690089,
+          "total": 334.202813965208,
+          "unit": "tokens/s"
+        },
+        "suite": "multimodal_perf"
+      },
+      {
+        "artifact": "models/minicpmo_4_5/minicpmo_4_5-local-d2b54c1084/examples-release-minicpmo-r3-20260901.minicpmo_4_5-local-d2b54c1084/aggregate/multimodal_perf/performance/image_audio_text.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          2
+        ],
+        "blocking_regressed": false,
+        "metric": "output_tokens",
+        "model": "minicpmo_4_5",
+        "regressed": false,
+        "run_id": "image_audio_text",
+        "stage_id": "model.minicpmo_4_5.multimodal_perf.8b9e023a0f",
+        "statistics": {
+          "count": 16,
+          "max": 40.0,
+          "mean": 40.0,
+          "min": 40.0,
+          "p50": 40.0,
+          "p95": 40.0,
+          "p99": 40.0,
+          "total": 640.0,
+          "unit": "tokens"
+        },
+        "suite": "multimodal_perf"
+      },
+      {
+        "artifact": "models/minicpmo_4_5/minicpmo_4_5-local-d2b54c1084/examples-release-minicpmo-r3-20260901.minicpmo_4_5-local-d2b54c1084/aggregate/multimodal_perf/performance/image_audio_text.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          2
+        ],
+        "blocking_regressed": false,
+        "metric": "request_duration_ms",
+        "model": "minicpmo_4_5",
+        "regressed": false,
+        "run_id": "image_audio_text",
+        "stage_id": "model.minicpmo_4_5.multimodal_perf.8b9e023a0f",
+        "statistics": {
+          "count": 16,
+          "max": 23303.879261016846,
+          "mean": 18620.073709171265,
+          "min": 13488.039135932922,
+          "p50": 19095.535714179277,
+          "p95": 23189.079200848937,
+          "p99": 23280.919248983264
+        },
+        "suite": "multimodal_perf"
+      },
+      {
+        "artifact": "models/minicpmo_4_5/minicpmo_4_5-local-d2b54c1084/examples-release-minicpmo-r3-20260901.minicpmo_4_5-local-d2b54c1084/aggregate/multimodal_perf/performance/image_audio_text.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          2
+        ],
+        "blocking_regressed": false,
+        "metric": "request_throughput_rps",
+        "model": "minicpmo_4_5",
+        "regressed": false,
+        "run_id": "image_audio_text",
+        "stage_id": "model.minicpmo_4_5.multimodal_perf.8b9e023a0f",
+        "statistics": {
+          "count": 1,
+          "max": 0.3818773390703043,
+          "mean": 0.3818773390703043,
+          "min": 0.3818773390703043,
+          "p50": 0.3818773390703043,
+          "p95": 0.3818773390703043,
+          "p99": 0.3818773390703043,
+          "value": 0.3818773390703043
+        },
+        "suite": "multimodal_perf"
+      },
+      {
+        "artifact": "models/minicpmo_4_5/minicpmo_4_5-local-d2b54c1084/examples-release-minicpmo-r3-20260901.minicpmo_4_5-local-d2b54c1084/aggregate/multimodal_perf/performance/image_audio_text.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          2
+        ],
+        "blocking_regressed": false,
+        "metric": "tpot_ms",
+        "model": "minicpmo_4_5",
+        "regressed": false,
+        "run_id": "image_audio_text",
+        "stage_id": "model.minicpmo_4_5.multimodal_perf.8b9e023a0f",
+        "statistics": {
+          "count": 16,
+          "max": 199.88056673453406,
+          "mean": 125.53824417484113,
+          "min": 9.160311558307745,
+          "p50": 137.97123042436746,
+          "p95": 198.93033974445785,
+          "p99": 199.6905213365188,
+          "total": 2008.611906797458,
+          "unit": "ms/token"
+        },
+        "suite": "multimodal_perf"
+      },
+      {
+        "artifact": "models/minicpmo_4_5/minicpmo_4_5-local-d2b54c1084/examples-release-minicpmo-r3-20260901.minicpmo_4_5-local-d2b54c1084/aggregate/multimodal_perf/performance/image_audio_text.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          2
+        ],
+        "blocking_regressed": false,
+        "metric": "ttft_ms",
+        "model": "minicpmo_4_5",
+        "regressed": false,
+        "run_id": "image_audio_text",
+        "stage_id": "model.minicpmo_4_5.multimodal_perf.8b9e023a0f",
+        "statistics": {
+          "count": 16,
+          "max": 1395.5723717808723,
+          "mean": 872.3816992715001,
+          "min": 312.5119209289551,
+          "p50": 811.0624328255653,
+          "p95": 1280.6098144501448,
+          "p99": 1372.5798603147268,
+          "total": 13958.107188344002,
+          "unit": "ms"
+        },
+        "suite": "multimodal_perf"
+      },
+      {
+        "artifact": "models/minicpmo_4_5/minicpmo_4_5-local-d2b54c1084/examples-release-minicpmo-r3-20260901.minicpmo_4_5-local-d2b54c1084/aggregate/multimodal_perf/performance/synthetic_video_load.json",
+        "baseline_key": "minicpmo_4_5--gpu--local--performance--multimodal_perf--synthetic_video_load",
+        "benchmark_orders": [
+          3
+        ],
+        "blocking_regressed": false,
+        "metric": "audio_duration_s",
+        "model": "minicpmo_4_5",
+        "regressed": false,
+        "run_id": "synthetic_video_load",
+        "stage_id": "model.minicpmo_4_5.multimodal_perf.8b9e023a0f",
+        "statistics": {
+          "count": 4,
+          "max": 4.56,
+          "mean": 4.28,
+          "min": 4.04,
+          "p50": 4.26,
+          "p95": 4.524,
+          "p99": 4.5527999999999995,
+          "total": 17.12,
+          "unit": "s"
+        },
+        "suite": "multimodal_perf"
+      },
+      {
+        "artifact": "models/minicpmo_4_5/minicpmo_4_5-local-d2b54c1084/examples-release-minicpmo-r3-20260901.minicpmo_4_5-local-d2b54c1084/aggregate/multimodal_perf/performance/synthetic_video_load.json",
+        "baseline_key": "minicpmo_4_5--gpu--local--performance--multimodal_perf--synthetic_video_load",
+        "benchmark_orders": [
+          3
+        ],
+        "blocking_regressed": false,
+        "metric": "audio_frames",
+        "model": "minicpmo_4_5",
+        "regressed": false,
+        "run_id": "synthetic_video_load",
+        "stage_id": "model.minicpmo_4_5.multimodal_perf.8b9e023a0f",
+        "statistics": {
+          "count": 4,
+          "max": 109440.0,
+          "mean": 102720.0,
+          "min": 96960.0,
+          "p50": 102240.0,
+          "p95": 108576.0,
+          "p99": 109267.2,
+          "total": 410880.0,
+          "unit": "frames"
+        },
+        "suite": "multimodal_perf"
+      },
+      {
+        "artifact": "models/minicpmo_4_5/minicpmo_4_5-local-d2b54c1084/examples-release-minicpmo-r3-20260901.minicpmo_4_5-local-d2b54c1084/aggregate/multimodal_perf/performance/synthetic_video_load.json",
+        "baseline_key": "minicpmo_4_5--gpu--local--performance--multimodal_perf--synthetic_video_load",
+        "benchmark_orders": [
+          3
+        ],
+        "blocking_regressed": false,
+        "metric": "output_throughput_tokens_s",
+        "model": "minicpmo_4_5",
+        "regressed": false,
+        "run_id": "synthetic_video_load",
+        "stage_id": "model.minicpmo_4_5.multimodal_perf.8b9e023a0f",
+        "statistics": {
+          "count": 4,
+          "max": 14.238172054877323,
+          "mean": 11.971241116910061,
+          "min": 9.857277053524674,
+          "p50": 11.894757679619122,
+          "p95": 14.027797166002783,
+          "p99": 14.196097077102415,
+          "total": 47.884964467640245,
+          "unit": "tokens/s"
+        },
+        "suite": "multimodal_perf"
+      },
+      {
+        "artifact": "models/minicpmo_4_5/minicpmo_4_5-local-d2b54c1084/examples-release-minicpmo-r3-20260901.minicpmo_4_5-local-d2b54c1084/aggregate/multimodal_perf/performance/synthetic_video_load.json",
+        "baseline_key": "minicpmo_4_5--gpu--local--performance--multimodal_perf--synthetic_video_load",
+        "benchmark_orders": [
+          3
+        ],
+        "blocking_regressed": false,
+        "metric": "output_tokens",
+        "model": "minicpmo_4_5",
+        "regressed": false,
+        "run_id": "synthetic_video_load",
+        "stage_id": "model.minicpmo_4_5.multimodal_perf.8b9e023a0f",
+        "statistics": {
+          "count": 4,
+          "max": 17.0,
+          "mean": 17.0,
+          "min": 17.0,
+          "p50": 17.0,
+          "p95": 17.0,
+          "p99": 17.0,
+          "total": 68.0,
+          "unit": "tokens"
+        },
+        "suite": "multimodal_perf"
+      },
+      {
+        "artifact": "models/minicpmo_4_5/minicpmo_4_5-local-d2b54c1084/examples-release-minicpmo-r3-20260901.minicpmo_4_5-local-d2b54c1084/aggregate/multimodal_perf/performance/synthetic_video_load.json",
+        "baseline_key": "minicpmo_4_5--gpu--local--performance--multimodal_perf--synthetic_video_load",
+        "benchmark_orders": [
+          3
+        ],
+        "blocking_regressed": false,
+        "metric": "request_duration_ms",
+        "model": "minicpmo_4_5",
+        "regressed": false,
+        "run_id": "synthetic_video_load",
+        "stage_id": "model.minicpmo_4_5.multimodal_perf.8b9e023a0f",
+        "statistics": {
+          "count": 4,
+          "max": 3070.2463909983635,
+          "mean": 2957.315757870674,
+          "min": 2719.3115651607513,
+          "p50": 3019.852537661791,
+          "p95": 3062.6972500234842,
+          "p99": 3068.7365628033876
+        },
+        "suite": "multimodal_perf"
+      },
+      {
+        "artifact": "models/minicpmo_4_5/minicpmo_4_5-local-d2b54c1084/examples-release-minicpmo-r3-20260901.minicpmo_4_5-local-d2b54c1084/aggregate/multimodal_perf/performance/synthetic_video_load.json",
+        "baseline_key": "minicpmo_4_5--gpu--local--performance--multimodal_perf--synthetic_video_load",
+        "benchmark_orders": [
+          3
+        ],
+        "blocking_regressed": false,
+        "metric": "request_throughput_rps",
+        "model": "minicpmo_4_5",
+        "regressed": false,
+        "run_id": "synthetic_video_load",
+        "stage_id": "model.minicpmo_4_5.multimodal_perf.8b9e023a0f",
+        "statistics": {
+          "count": 1,
+          "max": 0.6536579232814491,
+          "mean": 0.6536579232814491,
+          "min": 0.6536579232814491,
+          "p50": 0.6536579232814491,
+          "p95": 0.6536579232814491,
+          "p99": 0.6536579232814491,
+          "value": 0.6536579232814491
+        },
+        "suite": "multimodal_perf"
+      },
+      {
+        "artifact": "models/minicpmo_4_5/minicpmo_4_5-local-d2b54c1084/examples-release-minicpmo-r3-20260901.minicpmo_4_5-local-d2b54c1084/aggregate/multimodal_perf/performance/synthetic_video_load.json",
+        "baseline_key": "minicpmo_4_5--gpu--local--performance--multimodal_perf--synthetic_video_load",
+        "benchmark_orders": [
+          3
+        ],
+        "blocking_regressed": false,
+        "metric": "tpot_ms",
+        "model": "minicpmo_4_5",
+        "regressed": false,
+        "run_id": "synthetic_video_load",
+        "stage_id": "model.minicpmo_4_5.multimodal_perf.8b9e023a0f",
+        "statistics": {
+          "count": 4,
+          "max": 101.44789423793554,
+          "mean": 85.22041735704988,
+          "min": 70.23373479023576,
+          "p50": 84.60002020001411,
+          "p95": 99.92453481536359,
+          "p99": 101.14322235342115,
+          "total": 340.88166942819953,
+          "unit": "ms/token"
+        },
+        "suite": "multimodal_perf"
+      },
+      {
+        "artifact": "models/minicpmo_4_5/minicpmo_4_5-local-d2b54c1084/examples-release-minicpmo-r3-20260901.minicpmo_4_5-local-d2b54c1084/aggregate/multimodal_perf/performance/synthetic_video_load.json",
+        "baseline_key": "minicpmo_4_5--gpu--local--performance--multimodal_perf--synthetic_video_load",
+        "benchmark_orders": [
+          3
+        ],
+        "blocking_regressed": false,
+        "metric": "ttft_ms",
+        "model": "minicpmo_4_5",
+        "regressed": false,
+        "run_id": "synthetic_video_load",
+        "stage_id": "model.minicpmo_4_5.multimodal_perf.8b9e023a0f",
+        "statistics": {
+          "count": 4,
+          "max": 563.8000294566154,
+          "mean": 461.61916851997375,
+          "min": 348.19113463163376,
+          "p50": 467.2427549958229,
+          "p95": 552.3799054324627,
+          "p99": 561.5160046517849,
+          "total": 1846.476674079895,
+          "unit": "ms"
+        },
+        "suite": "multimodal_perf"
+      }
+    ],
+    "source": "examples_summary"
+  },
+  "promotion_eligible": false,
+  "promotion_note": "Complete current reference captured from a dirty reviewed worktree; a clean protected run must promote it before blocking master CI.",
+  "schema_version": "1.0",
+  "source": {
+    "accuracy": {
+      "examples_summary": {
+        "path": "artifacts/ci/examples-release-minicpmo-r3-20260901/examples-summary.json",
+        "sha256": "418fff2e1bf71075d9171ebbd33ec9d8d9418802d9c66ea02d020787b4de89de",
+        "size_bytes": 88980
+      },
+      "git_sha": "9b9ea526b37ad763a7b0407db7e42d4245e51b76",
+      "pipeline_verdict": "passed",
+      "run_id": "examples-release-minicpmo-r3-20260901",
+      "summary": {
+        "path": "artifacts/ci/examples-release-minicpmo-r3-20260901/summary.json",
+        "sha256": "c44a6ed9fef1f922b256a74d6a22d27447645e1556a93181529b4681356fbbf3",
+        "size_bytes": 1559880
+      }
+    },
+    "audio_ab": {
+      "examples_summary": {
+        "path": "artifacts/ci/examples-release-minicpmo-r3-20260901/examples-summary.json",
+        "sha256": "418fff2e1bf71075d9171ebbd33ec9d8d9418802d9c66ea02d020787b4de89de",
+        "size_bytes": 88980
+      },
+      "git_sha": "9b9ea526b37ad763a7b0407db7e42d4245e51b76",
+      "pipeline_verdict": "passed",
+      "run_id": "examples-release-minicpmo-r3-20260901",
+      "summary": {
+        "path": "artifacts/ci/examples-release-minicpmo-r3-20260901/summary.json",
+        "sha256": "c44a6ed9fef1f922b256a74d6a22d27447645e1556a93181529b4681356fbbf3",
+        "size_bytes": 1559880
+      }
+    },
+    "performance": {
+      "examples_summary": {
+        "path": "artifacts/ci/examples-release-minicpmo-r3-20260901/examples-summary.json",
+        "sha256": "418fff2e1bf71075d9171ebbd33ec9d8d9418802d9c66ea02d020787b4de89de",
+        "size_bytes": 88980
+      },
+      "git_sha": "9b9ea526b37ad763a7b0407db7e42d4245e51b76",
+      "pipeline_verdict": "passed",
+      "run_id": "examples-release-minicpmo-r3-20260901",
+      "summary": {
+        "path": "artifacts/ci/examples-release-minicpmo-r3-20260901/summary.json",
+        "sha256": "c44a6ed9fef1f922b256a74d6a22d27447645e1556a93181529b4681356fbbf3",
+        "size_bytes": 1559880
+      }
+    },
+    "phased": true
+  },
+  "status": "provisional_dirty_reference",
+  "workloads": [
+    {
+      "artifact": "models/minicpmo_4_5/minicpmo_4_5-local-d2b54c1084/examples-release-minicpmo-r3-20260901.minicpmo_4_5-local-d2b54c1084/cases/minicpmo_4_5/local/quality/audio_ab_quality/generated_reply_fixed16_c8_distinct/iteration-001/case/case.json",
+      "case_type": "accuracy",
+      "dataset": null,
+      "duration_ms": 24535.29119491577,
+      "execution_order": 1,
+      "iteration": 1,
+      "level": "quality",
+      "model": "minicpmo_4_5",
+      "run_id": "generated_reply_fixed16_c8_distinct",
+      "run_instance_id": "audio_ab_quality.generated_reply_fixed16_c8_distinct.001",
+      "stage_attempt_order": 1,
+      "stage_id": "model.minicpmo_4_5.audio_ab_quality.5b00e23267",
+      "suite": "audio_ab_quality",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/minicpmo_4_5/minicpmo_4_5-local-d2b54c1084/examples-release-minicpmo-r3-20260901.minicpmo_4_5-local-d2b54c1084/cases/minicpmo_4_5/local/quality/multimodal_perf/image_audio_text/iteration-001/case/case.json",
+      "case_type": "performance",
+      "dataset": null,
+      "duration_ms": 85105.82280158997,
+      "execution_order": 2,
+      "iteration": 1,
+      "level": "quality",
+      "model": "minicpmo_4_5",
+      "run_id": "image_audio_text",
+      "run_instance_id": "multimodal_perf.image_audio_text.001",
+      "stage_attempt_order": 2,
+      "stage_id": "model.minicpmo_4_5.multimodal_perf.8b9e023a0f",
+      "suite": "multimodal_perf",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/minicpmo_4_5/minicpmo_4_5-local-d2b54c1084/examples-release-minicpmo-r3-20260901.minicpmo_4_5-local-d2b54c1084/cases/minicpmo_4_5/local/quality/multimodal_perf/synthetic_video_load/iteration-001/case/case.json",
+      "case_type": "performance",
+      "dataset": null,
+      "duration_ms": 14470.868110656738,
+      "execution_order": 3,
+      "iteration": 1,
+      "level": "quality",
+      "model": "minicpmo_4_5",
+      "run_id": "synthetic_video_load",
+      "run_instance_id": "multimodal_perf.synthetic_video_load.001",
+      "stage_attempt_order": 2,
+      "stage_id": "model.minicpmo_4_5.multimodal_perf.8b9e023a0f",
+      "suite": "multimodal_perf",
+      "synthetic": true,
+      "variant": "local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/minicpmo_4_5/minicpmo_4_5-local-d2b54c1084/examples-release-minicpmo-r3-20260901.minicpmo_4_5-local-d2b54c1084/cases/minicpmo_4_5/local/quality/multimodal_quality/beach_ground_truth/iteration-001/case/case.json",
+      "case_type": "accuracy",
+      "dataset": null,
+      "duration_ms": 11667.809009552002,
+      "execution_order": 4,
+      "iteration": 1,
+      "level": "quality",
+      "model": "minicpmo_4_5",
+      "run_id": "beach_ground_truth",
+      "run_instance_id": "multimodal_quality.beach_ground_truth.001",
+      "stage_attempt_order": 3,
+      "stage_id": "model.minicpmo_4_5.multimodal_quality.d6d7b1fda4",
+      "suite": "multimodal_quality",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/minicpmo_4_5/minicpmo_4_5-local-d2b54c1084/examples-release-minicpmo-r3-20260901.minicpmo_4_5-local-d2b54c1084/cases/minicpmo_4_5/local/quality/multimodal_quality/mmmu_single_image/iteration-001/case/case.json",
+      "case_type": "accuracy",
+      "dataset": "mmmu",
+      "duration_ms": 24234.872817993164,
+      "execution_order": 5,
+      "iteration": 1,
+      "level": "quality",
+      "model": "minicpmo_4_5",
+      "run_id": "mmmu_single_image",
+      "run_instance_id": "multimodal_quality.mmmu_single_image.001",
+      "stage_attempt_order": 3,
+      "stage_id": "model.minicpmo_4_5.multimodal_quality.d6d7b1fda4",
+      "suite": "multimodal_quality",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/minicpmo_4_5/minicpmo_4_5-local-d2b54c1084/examples-release-minicpmo-r3-20260901.minicpmo_4_5-local-d2b54c1084/cases/minicpmo_4_5/local/quality/multimodal_quality/voicebench_mmsu/iteration-001/case/case.json",
+      "case_type": "accuracy",
+      "dataset": "voicebench",
+      "duration_ms": 28663.695096969604,
+      "execution_order": 6,
+      "iteration": 1,
+      "level": "quality",
+      "model": "minicpmo_4_5",
+      "run_id": "voicebench_mmsu",
+      "run_instance_id": "multimodal_quality.voicebench_mmsu.001",
+      "stage_attempt_order": 3,
+      "stage_id": "model.minicpmo_4_5.multimodal_quality.d6d7b1fda4",
+      "suite": "multimodal_quality",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/minicpmo_4_5/minicpmo_4_5-local-d2b54c1084/examples-release-minicpmo-r3-20260901.minicpmo_4_5-local-d2b54c1084/cases/minicpmo_4_5/local/quality/multimodal_quality/videomme_subset/iteration-001/case/case.json",
+      "case_type": "accuracy",
+      "dataset": "videomme",
+      "duration_ms": 19296.228408813477,
+      "execution_order": 7,
+      "iteration": 1,
+      "level": "quality",
+      "model": "minicpmo_4_5",
+      "run_id": "videomme_subset",
+      "run_instance_id": "multimodal_quality.videomme_subset.001",
+      "stage_attempt_order": 3,
+      "stage_id": "model.minicpmo_4_5.multimodal_quality.d6d7b1fda4",
+      "suite": "multimodal_quality",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/minicpmo_4_5/minicpmo_4_5-local-d2b54c1084/examples-release-minicpmo-r3-20260901.minicpmo_4_5-local-d2b54c1084/cases/minicpmo_4_5/local/quality/multimodal_quality/image_audio_chain/iteration-001/case/case.json",
+      "case_type": "functional",
+      "dataset": null,
+      "duration_ms": 95407.03654289246,
+      "execution_order": 8,
+      "iteration": 1,
+      "level": "quality",
+      "model": "minicpmo_4_5",
+      "run_id": "image_audio_chain",
+      "run_instance_id": "multimodal_quality.image_audio_chain.001",
+      "stage_attempt_order": 3,
+      "stage_id": "model.minicpmo_4_5.multimodal_quality.d6d7b1fda4",
+      "suite": "multimodal_quality",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/minicpmo_4_5/minicpmo_4_5-local-d2b54c1084/examples-release-minicpmo-r3-20260901.minicpmo_4_5-local-d2b54c1084/cases/minicpmo_4_5/local/quality/multimodal_quality/synthetic_video_reply/iteration-001/case/case.json",
+      "case_type": "functional",
+      "dataset": null,
+      "duration_ms": 15546.18763923645,
+      "execution_order": 9,
+      "iteration": 1,
+      "level": "quality",
+      "model": "minicpmo_4_5",
+      "run_id": "synthetic_video_reply",
+      "run_instance_id": "multimodal_quality.synthetic_video_reply.001",
+      "stage_attempt_order": 3,
+      "stage_id": "model.minicpmo_4_5.multimodal_quality.d6d7b1fda4",
+      "suite": "multimodal_quality",
+      "synthetic": true,
+      "variant": "local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/minicpmo_4_5/minicpmo_4_5-local-d2b54c1084/examples-release-minicpmo-r3-20260901.minicpmo_4_5-local-d2b54c1084/cases/minicpmo_4_5/local/quality/realtime_cancel_stability/repeated_cancel_recovery/iteration-001/case/case.json",
+      "case_type": "functional",
+      "dataset": null,
+      "duration_ms": 68860.31794548035,
+      "execution_order": 10,
+      "iteration": 1,
+      "level": "quality",
+      "model": "minicpmo_4_5",
+      "run_id": "repeated_cancel_recovery",
+      "run_instance_id": "realtime_cancel_stability.repeated_cancel_recovery.001",
+      "stage_attempt_order": 4,
+      "stage_id": "model.minicpmo_4_5.realtime_cancel_stability.28feceb5c9",
+      "suite": "realtime_cancel_stability",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    }
+  ]
+}

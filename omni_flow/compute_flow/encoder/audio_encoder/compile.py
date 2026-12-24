@@ -5,7 +5,7 @@ model-owned tensor callables, one startup warmup, state reset, and eager
 fallback.  Modality-specific aliases keep hook APIs and diagnostics clear.
 """
 
-from omni_flow.compute_flow.decoder.compile import (
+from omni_flow.compute_flow.utils.torch_compile import (
     DecoderCompileConfig as AudioEncoderCompileConfig,
     DecoderCompileResult as AudioEncoderCompileResult,
     DecoderCompileRunner as AudioEncoderCompileRunner,

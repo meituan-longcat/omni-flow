@@ -1,8 +1,10 @@
 request_parser:
+  max_running_requests: auto
   backend_params:
     max_total_tokens: 70000
 
 context:
+  max_running_requests: auto
   backend_params:
     model_path: ${OMNI_FLOW_MODEL_ROOT}
     variant: ref2va
@@ -15,6 +17,7 @@ context:
     parallel_decode: true
 
 diffusion:
+  max_running_requests: auto
   backend_params:
     model_path: ${OMNI_FLOW_MODEL_ROOT}
     variant: ref2va
@@ -29,8 +32,9 @@ diffusion:
     batch_wait_ms: 2.0
 
 muxer:
+  max_running_requests: auto
   backend_params:
     output_dir: ${OMNI_FLOW_MOT_OUTPUT_DIR}
 
 entry:
-  max_running_requests: 2
+  max_running_requests: 16

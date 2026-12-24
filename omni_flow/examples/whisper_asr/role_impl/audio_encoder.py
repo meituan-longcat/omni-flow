@@ -1,6 +1,7 @@
 """Whisper large-v3 and large-v3-turbo batched encoder adapter."""
 
 from __future__ import annotations
+from omni_flow.compute_flow.utils.modeling.backend import tensor_parallel_context
 
 import json
 from pathlib import Path
@@ -107,7 +108,7 @@ def _load_whisper_encoder(
     del prefix
     encoder = ParallelWhisperEncoder(
         WhisperConfig.from_pretrained(model_path),
-        context=TensorParallelContext.from_torch_distributed(),
+        context=tensor_parallel_context(),
         device=device,
         dtype=dtype,
     )
@@ -117,6 +118,7 @@ def _load_whisper_encoder(
 
 @register_audio_encoder_hook("whisper", "whisper-large-v3", "whisper-large-v3-turbo")
 class WhisperAudioEncoderHook(AudioEncoderHook):
+    media_payload_type = "bytes"
     model_family = "whisper"
 
     def __init__(self, *args, **kwargs) -> None:
@@ -133,7 +135,7 @@ class WhisperAudioEncoderHook(AudioEncoderHook):
         )
         encoder_config = WhisperConfig.from_pretrained(self.model_path)
         attention_backend = str(self.config.get("attention_backend", "sdpa"))
-        tp_context = TensorParallelContext.from_torch_distributed()
+        tp_context = self.model_parallel_context
 
         def build_encoder() -> ParallelWhisperEncoder:
             return ParallelWhisperEncoder(

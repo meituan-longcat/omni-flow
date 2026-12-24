@@ -1,0 +1,1157 @@
+{
+  "accuracy": {
+    "complete": true,
+    "kind": "absolute_and_judge_scores",
+    "scores": [
+      {
+        "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/cases/qwen3_vl/local/perf/benchmark_performance/gsm8k_c4/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 1,
+        "blocking": true,
+        "error": null,
+        "kind": "direct_score",
+        "metric": "gsm8k_score",
+        "model": "qwen3_vl",
+        "passed": true,
+        "run_id": "gsm8k_c4",
+        "run_instance_id": "benchmark_performance.gsm8k_c4.001",
+        "score": 0.3333333333333333,
+        "source": "evaluator",
+        "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+        "suite": "benchmark_performance",
+        "threshold": null
+      },
+      {
+        "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/cases/qwen3_vl/local/perf/benchmark_performance/realworldqa_c4/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 2,
+        "blocking": true,
+        "error": null,
+        "kind": "direct_score",
+        "metric": "realworldqa_score",
+        "model": "qwen3_vl",
+        "passed": true,
+        "run_id": "realworldqa_c4",
+        "run_instance_id": "benchmark_performance.realworldqa_c4.001",
+        "score": 0.6875,
+        "source": "evaluator",
+        "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+        "suite": "benchmark_performance",
+        "threshold": null
+      },
+      {
+        "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/cases/qwen3_vl/local/perf/benchmark_performance/mmmu_c4/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 3,
+        "blocking": true,
+        "error": null,
+        "kind": "direct_score",
+        "metric": "mmmu_score",
+        "model": "qwen3_vl",
+        "passed": true,
+        "run_id": "mmmu_c4",
+        "run_instance_id": "benchmark_performance.mmmu_c4.001",
+        "score": 0.75,
+        "source": "evaluator",
+        "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+        "suite": "benchmark_performance",
+        "threshold": null
+      },
+      {
+        "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/cases/qwen3_vl/local/perf/benchmark_performance/videomme_c4/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 4,
+        "blocking": true,
+        "error": null,
+        "kind": "direct_score",
+        "metric": "videomme_score",
+        "model": "qwen3_vl",
+        "passed": true,
+        "run_id": "videomme_c4",
+        "run_instance_id": "benchmark_performance.videomme_c4.001",
+        "score": 0.25,
+        "source": "evaluator",
+        "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+        "suite": "benchmark_performance",
+        "threshold": null
+      },
+      {
+        "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/cases/qwen3_vl/local/perf/benchmark_performance/mmlu_pro_c4/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 5,
+        "blocking": true,
+        "error": null,
+        "kind": "direct_score",
+        "metric": "mmlu_pro_score",
+        "model": "qwen3_vl",
+        "passed": true,
+        "run_id": "mmlu_pro_c4",
+        "run_instance_id": "benchmark_performance.mmlu_pro_c4.001",
+        "score": 0.7083333333333334,
+        "source": "evaluator",
+        "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+        "suite": "benchmark_performance",
+        "threshold": null
+      },
+      {
+        "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/cases/qwen3_vl/local/perf/fixture_quality/beach_ground_truth/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 6,
+        "blocking": true,
+        "error": null,
+        "kind": "direct_score",
+        "metric": "beach_direct_score",
+        "model": "qwen3_vl",
+        "passed": true,
+        "run_id": "beach_ground_truth",
+        "run_instance_id": "fixture_quality.beach_ground_truth.001",
+        "score": 1.0,
+        "source": "evaluator",
+        "stage_id": "model.qwen3_vl.fixture_quality.e2772e7b20",
+        "suite": "fixture_quality",
+        "threshold": null
+      }
+    ]
+  },
+  "audio_ab_accuracy": {
+    "applicable": false,
+    "complete": true,
+    "reason": "model does not generate audio"
+  },
+  "completeness": {
+    "benchmark_count": 7,
+    "performance_metric_count": 35,
+    "quality_score_count": 6,
+    "unexecuted_benchmark_count": 0
+  },
+  "hardware": {
+    "accelerator_count": 1,
+    "accelerator_model": "NVIDIA H20-3e",
+    "platform": "gpu",
+    "topology": "local"
+  },
+  "kind": "complete_current_model_baseline",
+  "model": "qwen3_vl",
+  "model_revision": "0c351dd01ed87e9c1b53cbc748cba10e6187ff3b",
+  "performance": {
+    "complete": true,
+    "kind": "all_aggregate_metrics",
+    "metrics": [
+      {
+        "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/aggregate/benchmark_performance/performance/gsm8k_c4.json",
+        "baseline_key": "qwen3_vl--gpu--local--performance--benchmark_performance--gsm8k_c4",
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "output_throughput_tokens_s",
+        "model": "qwen3_vl",
+        "regressed": false,
+        "run_id": "gsm8k_c4",
+        "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+        "statistics": {
+          "count": 1,
+          "max": 38.860696142023926,
+          "mean": 38.860696142023926,
+          "min": 38.860696142023926,
+          "p50": 38.860696142023926,
+          "p95": 38.860696142023926,
+          "p99": 38.860696142023926,
+          "value": 38.860696142023926
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/aggregate/benchmark_performance/performance/gsm8k_c4.json",
+        "baseline_key": "qwen3_vl--gpu--local--performance--benchmark_performance--gsm8k_c4",
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "output_tokens",
+        "model": "qwen3_vl",
+        "regressed": false,
+        "run_id": "gsm8k_c4",
+        "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+        "statistics": {
+          "avg": 5.541666666666667,
+          "count": 24,
+          "max": 9.0,
+          "mean": 5.541666666666667,
+          "min": 4.0,
+          "p50": 5.5,
+          "p95": 7.849999999999998,
+          "p99": 8.77,
+          "unit": "tokens"
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/aggregate/benchmark_performance/performance/gsm8k_c4.json",
+        "baseline_key": "qwen3_vl--gpu--local--performance--benchmark_performance--gsm8k_c4",
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "request_duration_ms",
+        "model": "qwen3_vl",
+        "regressed": false,
+        "run_id": "gsm8k_c4",
+        "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+        "statistics": {
+          "avg": 559.9278333333333,
+          "count": 24,
+          "max": 1491.597,
+          "mean": 559.9278333333333,
+          "min": 147.384,
+          "p50": 320.02099999999996,
+          "p95": 1428.9302500000001,
+          "p99": 1477.3073299999999
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/aggregate/benchmark_performance/performance/gsm8k_c4.json",
+        "baseline_key": "qwen3_vl--gpu--local--performance--benchmark_performance--gsm8k_c4",
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "request_throughput_rps",
+        "model": "qwen3_vl",
+        "regressed": false,
+        "run_id": "gsm8k_c4",
+        "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+        "statistics": {
+          "count": 1,
+          "max": 7.012456446681009,
+          "mean": 7.012456446681009,
+          "min": 7.012456446681009,
+          "p50": 7.012456446681009,
+          "p95": 7.012456446681009,
+          "p99": 7.012456446681009,
+          "value": 7.012456446681009
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/aggregate/benchmark_performance/performance/gsm8k_c4.json",
+        "baseline_key": "qwen3_vl--gpu--local--performance--benchmark_performance--gsm8k_c4",
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "success_rate",
+        "model": "qwen3_vl",
+        "regressed": false,
+        "run_id": "gsm8k_c4",
+        "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+        "statistics": {
+          "count": 1,
+          "max": 1.0,
+          "mean": 1.0,
+          "min": 1.0,
+          "p50": 1.0,
+          "p95": 1.0,
+          "p99": 1.0,
+          "value": 1.0
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/aggregate/benchmark_performance/performance/gsm8k_c4.json",
+        "baseline_key": "qwen3_vl--gpu--local--performance--benchmark_performance--gsm8k_c4",
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "tpot_ms",
+        "model": "qwen3_vl",
+        "regressed": false,
+        "run_id": "gsm8k_c4",
+        "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+        "statistics": {
+          "avg": 44.79604166666667,
+          "count": 24,
+          "max": 182.857,
+          "mean": 44.79604166666667,
+          "min": 1.903,
+          "p50": 33.332,
+          "p95": 172.09409999999986,
+          "p99": 182.68289,
+          "unit": "ms/token"
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/aggregate/benchmark_performance/performance/gsm8k_c4.json",
+        "baseline_key": "qwen3_vl--gpu--local--performance--benchmark_performance--gsm8k_c4",
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "ttft_ms",
+        "model": "qwen3_vl",
+        "regressed": false,
+        "run_id": "gsm8k_c4",
+        "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+        "statistics": {
+          "avg": 366.1042916666667,
+          "count": 24,
+          "max": 1298.477,
+          "mean": 366.1042916666667,
+          "min": 86.109,
+          "p50": 213.46,
+          "p95": 1271.18495,
+          "p99": 1292.2414700000002,
+          "unit": "ms"
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/aggregate/benchmark_performance/performance/mmlu_pro_c4.json",
+        "baseline_key": "qwen3_vl--gpu--local--performance--benchmark_performance--mmlu_pro_c4",
+        "benchmark_orders": [
+          5
+        ],
+        "blocking_regressed": false,
+        "metric": "output_throughput_tokens_s",
+        "model": "qwen3_vl",
+        "regressed": false,
+        "run_id": "mmlu_pro_c4",
+        "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+        "statistics": {
+          "count": 1,
+          "max": 551.1156786919605,
+          "mean": 551.1156786919605,
+          "min": 551.1156786919605,
+          "p50": 551.1156786919605,
+          "p95": 551.1156786919605,
+          "p99": 551.1156786919605,
+          "value": 551.1156786919605
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/aggregate/benchmark_performance/performance/mmlu_pro_c4.json",
+        "baseline_key": "qwen3_vl--gpu--local--performance--benchmark_performance--mmlu_pro_c4",
+        "benchmark_orders": [
+          5
+        ],
+        "blocking_regressed": false,
+        "metric": "output_tokens",
+        "model": "qwen3_vl",
+        "regressed": false,
+        "run_id": "mmlu_pro_c4",
+        "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+        "statistics": {
+          "avg": 854.0833333333334,
+          "count": 24,
+          "max": 2048.0,
+          "mean": 854.0833333333334,
+          "min": 225.0,
+          "p50": 670.5,
+          "p95": 1909.8999999999999,
+          "p99": 2018.1,
+          "unit": "tokens"
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/aggregate/benchmark_performance/performance/mmlu_pro_c4.json",
+        "baseline_key": "qwen3_vl--gpu--local--performance--benchmark_performance--mmlu_pro_c4",
+        "benchmark_orders": [
+          5
+        ],
+        "blocking_regressed": false,
+        "metric": "request_duration_ms",
+        "model": "qwen3_vl",
+        "regressed": false,
+        "run_id": "mmlu_pro_c4",
+        "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+        "statistics": {
+          "avg": 5898.495041666666,
+          "count": 24,
+          "max": 14153.338,
+          "mean": 5898.495041666666,
+          "min": 1622.23,
+          "p50": 4611.4125,
+          "p95": 13288.1175,
+          "p99": 13971.94091
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/aggregate/benchmark_performance/performance/mmlu_pro_c4.json",
+        "baseline_key": "qwen3_vl--gpu--local--performance--benchmark_performance--mmlu_pro_c4",
+        "benchmark_orders": [
+          5
+        ],
+        "blocking_regressed": false,
+        "metric": "request_throughput_rps",
+        "model": "qwen3_vl",
+        "regressed": false,
+        "run_id": "mmlu_pro_c4",
+        "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+        "statistics": {
+          "count": 1,
+          "max": 0.6452715527664675,
+          "mean": 0.6452715527664675,
+          "min": 0.6452715527664675,
+          "p50": 0.6452715527664675,
+          "p95": 0.6452715527664675,
+          "p99": 0.6452715527664675,
+          "value": 0.6452715527664675
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/aggregate/benchmark_performance/performance/mmlu_pro_c4.json",
+        "baseline_key": "qwen3_vl--gpu--local--performance--benchmark_performance--mmlu_pro_c4",
+        "benchmark_orders": [
+          5
+        ],
+        "blocking_regressed": false,
+        "metric": "success_rate",
+        "model": "qwen3_vl",
+        "regressed": false,
+        "run_id": "mmlu_pro_c4",
+        "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+        "statistics": {
+          "count": 1,
+          "max": 1.0,
+          "mean": 1.0,
+          "min": 1.0,
+          "p50": 1.0,
+          "p95": 1.0,
+          "p99": 1.0,
+          "value": 1.0
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/aggregate/benchmark_performance/performance/mmlu_pro_c4.json",
+        "baseline_key": "qwen3_vl--gpu--local--performance--benchmark_performance--mmlu_pro_c4",
+        "benchmark_orders": [
+          5
+        ],
+        "blocking_regressed": false,
+        "metric": "tpot_ms",
+        "model": "qwen3_vl",
+        "regressed": false,
+        "run_id": "mmlu_pro_c4",
+        "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+        "statistics": {
+          "avg": 6.793583333333333,
+          "count": 24,
+          "max": 7.013,
+          "mean": 6.793583333333333,
+          "min": 6.357,
+          "p50": 6.8185,
+          "p95": 6.95885,
+          "p99": 7.00058,
+          "unit": "ms/token"
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/aggregate/benchmark_performance/performance/mmlu_pro_c4.json",
+        "baseline_key": "qwen3_vl--gpu--local--performance--benchmark_performance--mmlu_pro_c4",
+        "benchmark_orders": [
+          5
+        ],
+        "blocking_regressed": false,
+        "metric": "ttft_ms",
+        "model": "qwen3_vl",
+        "regressed": false,
+        "run_id": "mmlu_pro_c4",
+        "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+        "statistics": {
+          "avg": 77.32933333333334,
+          "count": 24,
+          "max": 146.801,
+          "mean": 77.32933333333334,
+          "min": 52.167,
+          "p50": 65.2425,
+          "p95": 145.29305,
+          "p99": 146.65541,
+          "unit": "ms"
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/aggregate/benchmark_performance/performance/realworldqa_c4.json",
+        "baseline_key": "qwen3_vl--gpu--local--performance--benchmark_performance--realworldqa_c4",
+        "benchmark_orders": [
+          2
+        ],
+        "blocking_regressed": false,
+        "metric": "output_throughput_tokens_s",
+        "model": "qwen3_vl",
+        "regressed": true,
+        "run_id": "realworldqa_c4",
+        "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+        "statistics": {
+          "count": 1,
+          "max": 5.216661202167388,
+          "mean": 5.216661202167388,
+          "min": 5.216661202167388,
+          "p50": 5.216661202167388,
+          "p95": 5.216661202167388,
+          "p99": 5.216661202167388,
+          "value": 5.216661202167388
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/aggregate/benchmark_performance/performance/realworldqa_c4.json",
+        "baseline_key": "qwen3_vl--gpu--local--performance--benchmark_performance--realworldqa_c4",
+        "benchmark_orders": [
+          2
+        ],
+        "blocking_regressed": false,
+        "metric": "output_tokens",
+        "model": "qwen3_vl",
+        "regressed": true,
+        "run_id": "realworldqa_c4",
+        "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+        "statistics": {
+          "avg": 2.0,
+          "count": 16,
+          "max": 2.0,
+          "mean": 2.0,
+          "min": 2.0,
+          "p50": 2.0,
+          "p95": 2.0,
+          "p99": 2.0,
+          "unit": "tokens"
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/aggregate/benchmark_performance/performance/realworldqa_c4.json",
+        "baseline_key": "qwen3_vl--gpu--local--performance--benchmark_performance--realworldqa_c4",
+        "benchmark_orders": [
+          2
+        ],
+        "blocking_regressed": false,
+        "metric": "request_duration_ms",
+        "model": "qwen3_vl",
+        "regressed": true,
+        "run_id": "realworldqa_c4",
+        "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+        "statistics": {
+          "avg": 1457.5416875,
+          "count": 16,
+          "max": 2327.86,
+          "mean": 1457.5416875,
+          "min": 616.573,
+          "p50": 1477.9875,
+          "p95": 2319.6002500000004,
+          "p99": 2326.20805
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/aggregate/benchmark_performance/performance/realworldqa_c4.json",
+        "baseline_key": "qwen3_vl--gpu--local--performance--benchmark_performance--realworldqa_c4",
+        "benchmark_orders": [
+          2
+        ],
+        "blocking_regressed": false,
+        "metric": "request_throughput_rps",
+        "model": "qwen3_vl",
+        "regressed": true,
+        "run_id": "realworldqa_c4",
+        "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+        "statistics": {
+          "count": 1,
+          "max": 2.608330601083694,
+          "mean": 2.608330601083694,
+          "min": 2.608330601083694,
+          "p50": 2.608330601083694,
+          "p95": 2.608330601083694,
+          "p99": 2.608330601083694,
+          "value": 2.608330601083694
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/aggregate/benchmark_performance/performance/realworldqa_c4.json",
+        "baseline_key": "qwen3_vl--gpu--local--performance--benchmark_performance--realworldqa_c4",
+        "benchmark_orders": [
+          2
+        ],
+        "blocking_regressed": false,
+        "metric": "success_rate",
+        "model": "qwen3_vl",
+        "regressed": true,
+        "run_id": "realworldqa_c4",
+        "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+        "statistics": {
+          "count": 1,
+          "max": 1.0,
+          "mean": 1.0,
+          "min": 1.0,
+          "p50": 1.0,
+          "p95": 1.0,
+          "p99": 1.0,
+          "value": 1.0
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/aggregate/benchmark_performance/performance/realworldqa_c4.json",
+        "baseline_key": "qwen3_vl--gpu--local--performance--benchmark_performance--realworldqa_c4",
+        "benchmark_orders": [
+          2
+        ],
+        "blocking_regressed": false,
+        "metric": "tpot_ms",
+        "model": "qwen3_vl",
+        "regressed": true,
+        "run_id": "realworldqa_c4",
+        "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+        "statistics": {
+          "avg": 224.87562499999999,
+          "count": 16,
+          "max": 604.961,
+          "mean": 224.87562499999999,
+          "min": 10.136,
+          "p50": 183.5405,
+          "p95": 603.47,
+          "p99": 604.6628,
+          "unit": "ms/token"
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/aggregate/benchmark_performance/performance/realworldqa_c4.json",
+        "baseline_key": "qwen3_vl--gpu--local--performance--benchmark_performance--realworldqa_c4",
+        "benchmark_orders": [
+          2
+        ],
+        "blocking_regressed": false,
+        "metric": "ttft_ms",
+        "model": "qwen3_vl",
+        "regressed": true,
+        "run_id": "realworldqa_c4",
+        "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+        "statistics": {
+          "avg": 1221.349125,
+          "count": 16,
+          "max": 1731.598,
+          "mean": 1221.349125,
+          "min": 457.061,
+          "p50": 1286.5225,
+          "p95": 1711.4515000000001,
+          "p99": 1727.5687,
+          "unit": "ms"
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/aggregate/benchmark_performance/performance/mmmu_c4.json",
+        "baseline_key": "qwen3_vl--gpu--local--performance--benchmark_performance--mmmu_c4",
+        "benchmark_orders": [
+          3
+        ],
+        "blocking_regressed": false,
+        "metric": "output_throughput_tokens_s",
+        "model": "qwen3_vl",
+        "regressed": true,
+        "run_id": "mmmu_c4",
+        "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+        "statistics": {
+          "count": 1,
+          "max": 6.05376205555923,
+          "mean": 6.05376205555923,
+          "min": 6.05376205555923,
+          "p50": 6.05376205555923,
+          "p95": 6.05376205555923,
+          "p99": 6.05376205555923,
+          "value": 6.05376205555923
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/aggregate/benchmark_performance/performance/mmmu_c4.json",
+        "baseline_key": "qwen3_vl--gpu--local--performance--benchmark_performance--mmmu_c4",
+        "benchmark_orders": [
+          3
+        ],
+        "blocking_regressed": false,
+        "metric": "output_tokens",
+        "model": "qwen3_vl",
+        "regressed": true,
+        "run_id": "mmmu_c4",
+        "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+        "statistics": {
+          "avg": 2.3125,
+          "count": 16,
+          "max": 5.0,
+          "mean": 2.3125,
+          "min": 2.0,
+          "p50": 2.0,
+          "p95": 4.25,
+          "p99": 4.85,
+          "unit": "tokens"
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/aggregate/benchmark_performance/performance/mmmu_c4.json",
+        "baseline_key": "qwen3_vl--gpu--local--performance--benchmark_performance--mmmu_c4",
+        "benchmark_orders": [
+          3
+        ],
+        "blocking_regressed": false,
+        "metric": "request_duration_ms",
+        "model": "qwen3_vl",
+        "regressed": true,
+        "run_id": "mmmu_c4",
+        "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+        "statistics": {
+          "avg": 1201.279125,
+          "count": 16,
+          "max": 2189.285,
+          "mean": 1201.279125,
+          "min": 597.129,
+          "p50": 1188.073,
+          "p95": 1832.22275,
+          "p99": 2117.8725499999996
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/aggregate/benchmark_performance/performance/mmmu_c4.json",
+        "baseline_key": "qwen3_vl--gpu--local--performance--benchmark_performance--mmmu_c4",
+        "benchmark_orders": [
+          3
+        ],
+        "blocking_regressed": false,
+        "metric": "request_throughput_rps",
+        "model": "qwen3_vl",
+        "regressed": true,
+        "run_id": "mmmu_c4",
+        "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+        "statistics": {
+          "count": 1,
+          "max": 2.61784305105264,
+          "mean": 2.61784305105264,
+          "min": 2.61784305105264,
+          "p50": 2.61784305105264,
+          "p95": 2.61784305105264,
+          "p99": 2.61784305105264,
+          "value": 2.61784305105264
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/aggregate/benchmark_performance/performance/mmmu_c4.json",
+        "baseline_key": "qwen3_vl--gpu--local--performance--benchmark_performance--mmmu_c4",
+        "benchmark_orders": [
+          3
+        ],
+        "blocking_regressed": false,
+        "metric": "success_rate",
+        "model": "qwen3_vl",
+        "regressed": true,
+        "run_id": "mmmu_c4",
+        "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+        "statistics": {
+          "count": 1,
+          "max": 1.0,
+          "mean": 1.0,
+          "min": 1.0,
+          "p50": 1.0,
+          "p95": 1.0,
+          "p99": 1.0,
+          "value": 1.0
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/aggregate/benchmark_performance/performance/mmmu_c4.json",
+        "baseline_key": "qwen3_vl--gpu--local--performance--benchmark_performance--mmmu_c4",
+        "benchmark_orders": [
+          3
+        ],
+        "blocking_regressed": false,
+        "metric": "tpot_ms",
+        "model": "qwen3_vl",
+        "regressed": true,
+        "run_id": "mmmu_c4",
+        "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+        "statistics": {
+          "avg": 258.66418749999997,
+          "count": 16,
+          "max": 844.194,
+          "mean": 258.66418749999997,
+          "min": 5.697,
+          "p50": 86.9825,
+          "p95": 830.41275,
+          "p99": 841.4377499999999,
+          "unit": "ms/token"
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/aggregate/benchmark_performance/performance/mmmu_c4.json",
+        "baseline_key": "qwen3_vl--gpu--local--performance--benchmark_performance--mmmu_c4",
+        "benchmark_orders": [
+          3
+        ],
+        "blocking_regressed": false,
+        "metric": "ttft_ms",
+        "model": "qwen3_vl",
+        "regressed": true,
+        "run_id": "mmmu_c4",
+        "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+        "statistics": {
+          "avg": 900.07575,
+          "count": 16,
+          "max": 1948.633,
+          "mean": 900.07575,
+          "min": 230.003,
+          "p50": 714.423,
+          "p95": 1676.167,
+          "p99": 1894.1398,
+          "unit": "ms"
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/aggregate/benchmark_performance/performance/videomme_c4.json",
+        "baseline_key": "qwen3_vl--gpu--local--performance--benchmark_performance--videomme_c4",
+        "benchmark_orders": [
+          4
+        ],
+        "blocking_regressed": false,
+        "metric": "output_throughput_tokens_s",
+        "model": "qwen3_vl",
+        "regressed": false,
+        "run_id": "videomme_c4",
+        "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+        "statistics": {
+          "count": 1,
+          "max": 0.8412178022452984,
+          "mean": 0.8412178022452984,
+          "min": 0.8412178022452984,
+          "p50": 0.8412178022452984,
+          "p95": 0.8412178022452984,
+          "p99": 0.8412178022452984,
+          "value": 0.8412178022452984
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/aggregate/benchmark_performance/performance/videomme_c4.json",
+        "baseline_key": "qwen3_vl--gpu--local--performance--benchmark_performance--videomme_c4",
+        "benchmark_orders": [
+          4
+        ],
+        "blocking_regressed": false,
+        "metric": "output_tokens",
+        "model": "qwen3_vl",
+        "regressed": false,
+        "run_id": "videomme_c4",
+        "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+        "statistics": {
+          "avg": 2.0,
+          "count": 4,
+          "max": 2.0,
+          "mean": 2.0,
+          "min": 2.0,
+          "p50": 2.0,
+          "p95": 2.0,
+          "p99": 2.0,
+          "unit": "tokens"
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/aggregate/benchmark_performance/performance/videomme_c4.json",
+        "baseline_key": "qwen3_vl--gpu--local--performance--benchmark_performance--videomme_c4",
+        "benchmark_orders": [
+          4
+        ],
+        "blocking_regressed": false,
+        "metric": "request_duration_ms",
+        "model": "qwen3_vl",
+        "regressed": false,
+        "run_id": "videomme_c4",
+        "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+        "statistics": {
+          "avg": 3752.874,
+          "count": 4,
+          "max": 5204.468,
+          "mean": 3752.874,
+          "min": 2187.482,
+          "p50": 3809.773,
+          "p95": 5016.010549999999,
+          "p99": 5166.77651
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/aggregate/benchmark_performance/performance/videomme_c4.json",
+        "baseline_key": "qwen3_vl--gpu--local--performance--benchmark_performance--videomme_c4",
+        "benchmark_orders": [
+          4
+        ],
+        "blocking_regressed": false,
+        "metric": "request_throughput_rps",
+        "model": "qwen3_vl",
+        "regressed": false,
+        "run_id": "videomme_c4",
+        "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+        "statistics": {
+          "count": 1,
+          "max": 0.4206089011226492,
+          "mean": 0.4206089011226492,
+          "min": 0.4206089011226492,
+          "p50": 0.4206089011226492,
+          "p95": 0.4206089011226492,
+          "p99": 0.4206089011226492,
+          "value": 0.4206089011226492
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/aggregate/benchmark_performance/performance/videomme_c4.json",
+        "baseline_key": "qwen3_vl--gpu--local--performance--benchmark_performance--videomme_c4",
+        "benchmark_orders": [
+          4
+        ],
+        "blocking_regressed": false,
+        "metric": "success_rate",
+        "model": "qwen3_vl",
+        "regressed": false,
+        "run_id": "videomme_c4",
+        "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+        "statistics": {
+          "count": 1,
+          "max": 1.0,
+          "mean": 1.0,
+          "min": 1.0,
+          "p50": 1.0,
+          "p95": 1.0,
+          "p99": 1.0,
+          "value": 1.0
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/aggregate/benchmark_performance/performance/videomme_c4.json",
+        "baseline_key": "qwen3_vl--gpu--local--performance--benchmark_performance--videomme_c4",
+        "benchmark_orders": [
+          4
+        ],
+        "blocking_regressed": false,
+        "metric": "tpot_ms",
+        "model": "qwen3_vl",
+        "regressed": false,
+        "run_id": "videomme_c4",
+        "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+        "statistics": {
+          "avg": 415.447,
+          "count": 4,
+          "max": 1648.736,
+          "mean": 415.447,
+          "min": 3.929,
+          "p50": 4.5615000000000006,
+          "p95": 1402.1745499999995,
+          "p99": 1599.4237099999998,
+          "unit": "ms/token"
+        },
+        "suite": "benchmark_performance"
+      },
+      {
+        "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/aggregate/benchmark_performance/performance/videomme_c4.json",
+        "baseline_key": "qwen3_vl--gpu--local--performance--benchmark_performance--videomme_c4",
+        "benchmark_orders": [
+          4
+        ],
+        "blocking_regressed": false,
+        "metric": "ttft_ms",
+        "model": "qwen3_vl",
+        "regressed": false,
+        "run_id": "videomme_c4",
+        "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+        "statistics": {
+          "avg": 3331.764,
+          "count": 4,
+          "max": 5196.643,
+          "mean": 3331.764,
+          "min": 2177.572,
+          "p50": 2976.4205,
+          "p95": 4966.16335,
+          "p99": 5150.54707,
+          "unit": "ms"
+        },
+        "suite": "benchmark_performance"
+      }
+    ],
+    "source": "examples_summary"
+  },
+  "promotion_eligible": false,
+  "promotion_note": "Complete current reference captured from a dirty reviewed worktree; a clean protected run must promote it before blocking master CI.",
+  "schema_version": "1.0",
+  "source": {
+    "accuracy": {
+      "examples_summary": {
+        "path": "artifacts/ci/examples-release-qwen3-vl-r4-20260901/examples-summary.json",
+        "sha256": "1ef19a010bea39d7d117263905a22b8693a6473cde0647ba2d8c50542deb4cae",
+        "size_bytes": 99366
+      },
+      "git_sha": "9b9ea526b37ad763a7b0407db7e42d4245e51b76",
+      "pipeline_verdict": "passed",
+      "run_id": "examples-release-qwen3-vl-r4-20260901",
+      "summary": {
+        "path": "artifacts/ci/examples-release-qwen3-vl-r4-20260901/summary.json",
+        "sha256": "af7d4c8701ee7a559a5a02b8360dc18570b0366a8832cbddb930563c6040fed2",
+        "size_bytes": 1504613
+      }
+    },
+    "performance": {
+      "examples_summary": {
+        "path": "artifacts/ci/examples-release-qwen3-vl-r4-20260901/examples-summary.json",
+        "sha256": "1ef19a010bea39d7d117263905a22b8693a6473cde0647ba2d8c50542deb4cae",
+        "size_bytes": 99366
+      },
+      "git_sha": "9b9ea526b37ad763a7b0407db7e42d4245e51b76",
+      "pipeline_verdict": "passed",
+      "run_id": "examples-release-qwen3-vl-r4-20260901",
+      "summary": {
+        "path": "artifacts/ci/examples-release-qwen3-vl-r4-20260901/summary.json",
+        "sha256": "af7d4c8701ee7a559a5a02b8360dc18570b0366a8832cbddb930563c6040fed2",
+        "size_bytes": 1504613
+      }
+    },
+    "phased": true
+  },
+  "status": "provisional_dirty_reference",
+  "workloads": [
+    {
+      "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/cases/qwen3_vl/local/perf/benchmark_performance/gsm8k_c4/iteration-001/case/case.json",
+      "case_type": "accuracy",
+      "dataset": "gsm8k",
+      "duration_ms": 11312.57438659668,
+      "execution_order": 1,
+      "iteration": 1,
+      "level": "perf",
+      "model": "qwen3_vl",
+      "run_id": "gsm8k_c4",
+      "run_instance_id": "benchmark_performance.gsm8k_c4.001",
+      "stage_attempt_order": 1,
+      "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+      "suite": "benchmark_performance",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/cases/qwen3_vl/local/perf/benchmark_performance/realworldqa_c4/iteration-001/case/case.json",
+      "case_type": "accuracy",
+      "dataset": "realworldqa",
+      "duration_ms": 16617.45262145996,
+      "execution_order": 2,
+      "iteration": 1,
+      "level": "perf",
+      "model": "qwen3_vl",
+      "run_id": "realworldqa_c4",
+      "run_instance_id": "benchmark_performance.realworldqa_c4.001",
+      "stage_attempt_order": 1,
+      "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+      "suite": "benchmark_performance",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/cases/qwen3_vl/local/perf/benchmark_performance/mmmu_c4/iteration-001/case/case.json",
+      "case_type": "accuracy",
+      "dataset": "mmmu",
+      "duration_ms": 16653.513431549072,
+      "execution_order": 3,
+      "iteration": 1,
+      "level": "perf",
+      "model": "qwen3_vl",
+      "run_id": "mmmu_c4",
+      "run_instance_id": "benchmark_performance.mmmu_c4.001",
+      "stage_attempt_order": 1,
+      "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+      "suite": "benchmark_performance",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/cases/qwen3_vl/local/perf/benchmark_performance/videomme_c4/iteration-001/case/case.json",
+      "case_type": "accuracy",
+      "dataset": "videomme",
+      "duration_ms": 20244.962692260742,
+      "execution_order": 4,
+      "iteration": 1,
+      "level": "perf",
+      "model": "qwen3_vl",
+      "run_id": "videomme_c4",
+      "run_instance_id": "benchmark_performance.videomme_c4.001",
+      "stage_attempt_order": 1,
+      "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+      "suite": "benchmark_performance",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/cases/qwen3_vl/local/perf/benchmark_performance/mmlu_pro_c4/iteration-001/case/case.json",
+      "case_type": "accuracy",
+      "dataset": "mmlu_pro",
+      "duration_ms": 74690.82546234131,
+      "execution_order": 5,
+      "iteration": 1,
+      "level": "perf",
+      "model": "qwen3_vl",
+      "run_id": "mmlu_pro_c4",
+      "run_instance_id": "benchmark_performance.mmlu_pro_c4.001",
+      "stage_attempt_order": 1,
+      "stage_id": "model.qwen3_vl.benchmark_performance.09aa9be74a",
+      "suite": "benchmark_performance",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/cases/qwen3_vl/local/perf/fixture_quality/beach_ground_truth/iteration-001/case/case.json",
+      "case_type": "accuracy",
+      "dataset": null,
+      "duration_ms": 14560.886144638062,
+      "execution_order": 6,
+      "iteration": 1,
+      "level": "perf",
+      "model": "qwen3_vl",
+      "run_id": "beach_ground_truth",
+      "run_instance_id": "fixture_quality.beach_ground_truth.001",
+      "stage_attempt_order": 2,
+      "stage_id": "model.qwen3_vl.fixture_quality.e2772e7b20",
+      "suite": "fixture_quality",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/qwen3_vl/qwen3_vl-local-48952bab99/examples-release-qwen3-vl-r4-20260901.qwen3_vl-local-48952bab99/cases/qwen3_vl/local/perf/fixture_quality/synthetic_video_motion/iteration-001/case/case.json",
+      "case_type": "functional",
+      "dataset": null,
+      "duration_ms": 3809.824228286743,
+      "execution_order": 7,
+      "iteration": 1,
+      "level": "perf",
+      "model": "qwen3_vl",
+      "run_id": "synthetic_video_motion",
+      "run_instance_id": "fixture_quality.synthetic_video_motion.001",
+      "stage_attempt_order": 2,
+      "stage_id": "model.qwen3_vl.fixture_quality.e2772e7b20",
+      "suite": "fixture_quality",
+      "synthetic": true,
+      "variant": "local",
+      "verdict": "passed"
+    }
+  ]
+}

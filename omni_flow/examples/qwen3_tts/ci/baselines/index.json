@@ -1,0 +1,151 @@
+{
+  "active": [
+    {
+      "git_sha": "d1afed87c1dd23dfe1e8b46ea7bce5e92c9747f6",
+      "key": "qwen3_tts--gpu--local--performance--mixed_batch--selected_suites--tts_perf--tts_roundtrip_quality",
+      "kind": "performance",
+      "path": "promoted/performance/qwen3_tts--gpu--local--performance--mixed_batch--selected_suites--tts_perf--tts_roundtrip_quality.json",
+      "sha256": "51fc37a36b4f0372c0da170177da88791f28c2ef6e2409afdbe9b68b394f610b"
+    },
+    {
+      "git_sha": "d1afed87c1dd23dfe1e8b46ea7bce5e92c9747f6",
+      "key": "qwen3_tts--gpu--local--performance--mixed_batch--selected_suites--tts_smoke",
+      "kind": "performance",
+      "path": "promoted/performance/qwen3_tts--gpu--local--performance--mixed_batch--selected_suites--tts_smoke.json",
+      "sha256": "9914deb63585243d6fde0870d10af6438ed135e42c90bb3ac0e3e3073b4cd084"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "qwen3_tts--gpu--local--performance--tts_accuracy--fleurs_nonstream",
+      "kind": "performance",
+      "path": "promoted/performance/qwen3_tts--gpu--local--performance--tts_accuracy--fleurs_nonstream.json",
+      "sha256": "f44f066efb71391d0fc2455ece5b089f4c4a0134e96a57472268f6a4bcc8df94"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "qwen3_tts--gpu--local--performance--tts_accuracy--fleurs_stream",
+      "kind": "performance",
+      "path": "promoted/performance/qwen3_tts--gpu--local--performance--tts_accuracy--fleurs_stream.json",
+      "sha256": "7ded52bc7ada3f25ed361af2f514a4625c59abc8fe3372fb96db597b93f710f7"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "qwen3_tts--gpu--local--performance--tts_accuracy--seed_nonstream",
+      "kind": "performance",
+      "path": "promoted/performance/qwen3_tts--gpu--local--performance--tts_accuracy--seed_nonstream.json",
+      "sha256": "c4b9b63017505ec68bc71314921753c959f7052481b47ed8c6accfd78d788627"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "qwen3_tts--gpu--local--performance--tts_accuracy--seed_stream",
+      "kind": "performance",
+      "path": "promoted/performance/qwen3_tts--gpu--local--performance--tts_accuracy--seed_stream.json",
+      "sha256": "a971944b3b19064707ad91adc903c55e7f62ce2972de88c935d96f11f6b27704"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "qwen3_tts--gpu--local--performance--tts_perf--synthesis_latency",
+      "kind": "performance",
+      "path": "promoted/performance/qwen3_tts--gpu--local--performance--tts_perf--synthesis_latency.json",
+      "sha256": "9c2c1e56a2b2161def3c76e647e674e50cc5a6e18777c6c0b2d4cce250f73bb3"
+    },
+    {
+      "git_sha": "17554d4f7",
+      "key": "qwen3_tts--gpu--local--performance--tts_performance--fleurs_nonstream",
+      "kind": "performance",
+      "path": "promoted/performance/qwen3_tts--gpu--local--performance--tts_performance--fleurs_nonstream.json",
+      "sha256": "0096a980cfeb8417f15c6fd810a50ab80cff03089be6927dc5ce00c7c9dc7a34"
+    },
+    {
+      "git_sha": "d0263e2b2",
+      "key": "qwen3_tts--gpu--local--performance--tts_performance--fleurs_stream",
+      "kind": "performance",
+      "path": "promoted/performance/qwen3_tts--gpu--local--performance--tts_performance--fleurs_stream.json",
+      "sha256": "2d0483421fda11ef1f76dcf434a93d1ace61f6cfc2e38baef7e24c1df29ac056"
+    },
+    {
+      "git_sha": "17554d4f7",
+      "key": "qwen3_tts--gpu--local--performance--tts_performance--seed_nonstream",
+      "kind": "performance",
+      "path": "promoted/performance/qwen3_tts--gpu--local--performance--tts_performance--seed_nonstream.json",
+      "sha256": "7caecb013cfc3c420369597fbe4af00c902a71850fa527b2fb5546f7dd012722"
+    },
+    {
+      "git_sha": "d0263e2b2",
+      "key": "qwen3_tts--gpu--local--performance--tts_performance--seed_stream",
+      "kind": "performance",
+      "path": "promoted/performance/qwen3_tts--gpu--local--performance--tts_performance--seed_stream.json",
+      "sha256": "c86173b66e4b86bfcd1311667940478259fe77038276c9bc74d00d48133dc8f0"
+    },
+    {
+      "git_sha": "93f80b487cd5534d508d6331f21e344b89fec43e",
+      "key": "qwen3_tts--gpu--local--quick--performance--tts_perf--synthesis_latency",
+      "kind": "performance",
+      "path": "promoted/performance/qwen3_tts--gpu--local--quick--performance--tts_perf--synthesis_latency.json",
+      "sha256": "8a772c32f242b200a5936135139be248f32a98b31bc01a0d21a5c6397f5c3a3a"
+    }
+  ],
+  "example": "qwen3_tts",
+  "planned": [
+    {
+      "activation_status": "blocked_on_clean_runs_and_manual_tail_review",
+      "kind": "accuracy",
+      "profile": "tts-v1-fixed128",
+      "reason": "Requires three clean fixed128 runs and tail review before activation; no baseline is claimed.",
+      "required_benchmarks": [
+        "seed-tts-eval-fixed128-v1",
+        "fleurs-tts-fixed128-v1"
+      ],
+      "required_clean_runs": 3,
+      "required_modes": [
+        "nonstream",
+        "stream"
+      ],
+      "suite": "tts_accuracy"
+    },
+    {
+      "activation_status": "blocked_on_clean_runs_and_manual_tail_review",
+      "kind": "performance",
+      "profile": "tts-v1-fixed128",
+      "reason": "Requires three clean fixed128 runs and tail review before activation; no baseline is claimed.",
+      "required_benchmarks": [
+        "seed-tts-eval-fixed128-v1",
+        "fleurs-tts-fixed128-v1"
+      ],
+      "required_clean_runs": 3,
+      "required_modes": [
+        "nonstream",
+        "stream"
+      ],
+      "suite": "tts_performance"
+    }
+  ],
+  "provisional": [
+    {
+      "artifact_root": "artifacts/ci/qtts-real-1",
+      "dirty_or_unverified_source": {
+        "code": "dirty_source",
+        "detail": "The run summary revision contains a -dirty- marker, so the artifact is retained only as provisional provenance and cannot seed active/promoted baselines."
+      },
+      "files": {
+        "aggregate": {
+          "path": "aggregate/tts_perf/performance.json",
+          "sha256": "efbb294c4a31102cb0fe4b968635cc9390e6ed92f7d64192040cb4ce562a2010"
+        },
+        "evaluation": {
+          "path": "aggregate/tts_perf/regression.json",
+          "sha256": "e2c0a43baa823021b386a9f5f64aacdd8907342b6460b967f00f467c02c74d03"
+        },
+        "summary": {
+          "path": "summary.json",
+          "sha256": "dc4890119ded7deee262abf5940bdae6d8b8f6828f2644b9a72b2e3595d4314e"
+        }
+      },
+      "kind": "performance",
+      "run_id": "qtts-real-1",
+      "source_git_sha": "eb74e606f7da5940381f069f8dfa756a307fbaed-dirty-051a55be78f3",
+      "suite": "tts_perf"
+    }
+  ],
+  "schema_version": "1.0"
+}

@@ -1,0 +1,122 @@
+{
+  "baseline_key": "bagel_pipeline--gpu--local--accuracy--image_understanding_quality",
+  "dimensions": {
+    "datasets": {
+      "mmmu": {
+        "checksum": null,
+        "content_files": {},
+        "limit": 64,
+        "receipt": ".omni-flow-source-receipt.json",
+        "revision": "98e6ac0cb9b7b2cd2c991b85a50762edc4aedc68",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/benchmark/MMMU"
+      },
+      "realworldqa": {
+        "checksum": null,
+        "content_files": {},
+        "limit": 100,
+        "receipt": ".omni-flow-source-receipt.json",
+        "revision": "17e7f75e092e47169732462ea3cdfebe911105dd",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/benchmark/RealWorldQA"
+      }
+    },
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "accuracy",
+    "model": "bagel_pipeline",
+    "model_revision": "5019f57d168e5816e8f3f701b17cc816bb7cf24b",
+    "platform": "gpu",
+    "run_ids": [
+      "mmmu_scored_subset",
+      "realworldqa_scored_subset"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "image_understanding_quality",
+    "topology": "local",
+    "variant": "local",
+    "workload_profile": "release"
+  },
+  "git_sha": "1071d9fdfa7d8b3690172485ef2ccb2ab701f7b5",
+  "kind": "accuracy",
+  "metadata": {
+    "effective_sample_counts": {
+      "mmmu": 12,
+      "realworldqa": 12
+    },
+    "git_sha_role": "import revision; execution used a dirty worktree",
+    "initialization": "user_authorized_current_measurements",
+    "protected_master_eligible": false,
+    "reason": "release_workload_alignment",
+    "source_files": {
+      "aggregate": {
+        "path": "artifacts/ci/incremental-inputs-part-b-rerun-20260912/finalized-accuracy-baselines/sources/bagel_pipeline--gpu--local--accuracy--image_understanding_quality/aggregate.json",
+        "sha256": "352e968909e9eb9faf476d437b38908dc9ebfe34ca3440809af8e7c6fed6e55d"
+      },
+      "current-summary-0": {
+        "path": "artifacts/ci/incremental-inputs-part-b-rerun-20260912/finalized-accuracy-baselines/sources/bagel_pipeline--gpu--local--accuracy--image_understanding_quality/current-summary-0.json",
+        "sha256": "717414e24177d9558a8016bbeec1ae077c2aa6d686ebb0e11b8a63390c69c2ea"
+      },
+      "current-summary-1": {
+        "path": "artifacts/ci/incremental-inputs-part-b-rerun-20260912/finalized-accuracy-baselines/sources/bagel_pipeline--gpu--local--accuracy--image_understanding_quality/current-summary-1.json",
+        "sha256": "326ec761db9d893a4f6d2b5a4c82a4ff490ecf08142dc5a5cbe338499642cae9"
+      },
+      "plan": {
+        "path": "artifacts/ci/incremental-inputs-part-b-rerun-20260912/finalized-accuracy-baselines/sources/bagel_pipeline--gpu--local--accuracy--image_understanding_quality/plan.json",
+        "sha256": "d17866a3c03af8b6a455ff82c87659141944ca933983bec42b041bae34b846ac"
+      },
+      "previous-baseline": {
+        "path": "artifacts/ci/incremental-inputs-part-b-rerun-20260912/finalized-accuracy-baselines/sources/bagel_pipeline--gpu--local--accuracy--image_understanding_quality/previous-baseline.json",
+        "sha256": "d8331a158b6bd0b551c50b42ba99619a29b8163afc9ba248503ea2f30a229608"
+      },
+      "previous-index": {
+        "path": "artifacts/ci/incremental-inputs-part-b-rerun-20260912/finalized-accuracy-baselines/sources/bagel_pipeline--gpu--local--accuracy--image_understanding_quality/previous-index.json",
+        "sha256": "09b1676c43461c7d0d9d68f9759266e0fc74a257a8ead460e6b26ff4fa0b61cc"
+      },
+      "summary": {
+        "path": "artifacts/ci/incremental-inputs-part-b-rerun-20260912/finalized-accuracy-baselines/sources/bagel_pipeline--gpu--local--accuracy--image_understanding_quality/summary.json",
+        "sha256": "27b1ba3ca898dc123a049a54c60d3e1e1a896aa96cf2cca74abc44ae78cc7c5b"
+      }
+    },
+    "source_git_sha": null,
+    "source_run_id": "part-b-release-aligned-20260913.bagel_pipeline-local-161973ad25",
+    "source_verdict": "passed"
+  },
+  "metric_policies": {
+    "mmmu_score": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "score"
+    },
+    "realworldqa_score": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "score"
+    }
+  },
+  "metrics": {
+    "mmmu_score": {
+      "count": 1,
+      "score": 0.5833333333333334
+    },
+    "realworldqa_score": {
+      "count": 1,
+      "score": 0.8333333333333334
+    }
+  },
+  "schema_version": "2.0"
+}

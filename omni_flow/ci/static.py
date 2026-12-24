@@ -8,8 +8,10 @@ GPU/model E2E shell bodies belong to the later resource-qualified model stage.
 from __future__ import annotations
 
 import argparse
+import ast
 import contextlib
 import fcntl
+import fnmatch
 import hashlib
 import json
 import os
@@ -26,6 +28,8 @@ import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
+
+from omni_flow.utils.redis_management.owned import discover_redis_server
 
 
 
@@ -558,7 +562,7 @@ def _terminate_pid(
         if expected is not None and not _same_process(expected):
             return {"pid": pid, "status": "identity_changed"}
         try:
-            signal.pidfd_send_signal(pidfd, signal.SIGTERM)
+            _send_pidfd_signal(pidfd, signal.SIGTERM)
         except ProcessLookupError:
             return {"pid": pid, "status": "already_exited"}
         deadline = time.monotonic() + 2.0
@@ -571,7 +575,7 @@ def _terminate_pid(
                 return {"pid": pid, "status": "terminated"}
             time.sleep(0.02)
         try:
-            signal.pidfd_send_signal(pidfd, signal.SIGKILL)
+            _send_pidfd_signal(pidfd, signal.SIGKILL)
         except ProcessLookupError:
             return {"pid": pid, "status": "terminated"}
         confirm_deadline = time.monotonic() + 1.0
@@ -588,12 +592,21 @@ def _terminate_pid(
 
 
 def _open_pidfd(pid: int) -> int | None:
-    if not hasattr(os, "pidfd_open") or not hasattr(signal, "pidfd_send_signal"):
-        return None
     try:
-        return os.pidfd_open(pid)
-    except OSError:
+        if hasattr(os, "pidfd_open") and hasattr(signal, "pidfd_send_signal"):
+            return os.pidfd_open(pid)
+        from omni_flow.control_flow import native
+        return native().native_process_open_pidfd(pid)
+    except (OSError, ImportError, AttributeError):
         return None
+
+
+def _send_pidfd_signal(pidfd: int, signum: int) -> None:
+    if hasattr(signal, "pidfd_send_signal"):
+        signal.pidfd_send_signal(pidfd, signum)
+    else:
+        from omni_flow.control_flow import native
+        native().native_process_send_signal(pidfd, signum)
 
 
 def _pid_running(pid: int) -> bool:
@@ -645,6 +658,7 @@ def repository_regular_files(root: Path) -> list[str]:
     )
     paths = result.stdout.decode("utf-8", errors="surrogateescape").split("\0")
     regular_files: list[str] = []
+    nested_repository_cache: dict[Path, bool] = {}
     for relative in filter(None, paths):
         path = Path(relative)
         if path.is_absolute() or ".." in path.parts:
@@ -658,7 +672,9 @@ def repository_regular_files(root: Path) -> list[str]:
             # A tracked deletion is part of the current worktree and must remain
             # absent from the snapshot.
             continue
-        if not stat.S_ISREG(mode) or _inside_nested_git_repository(root, source):
+        if not stat.S_ISREG(mode) or _inside_nested_git_repository(
+            root, source, nested_repository_cache
+        ):
             continue
         regular_files.append(relative)
     return sorted(regular_files)
@@ -677,6 +693,7 @@ def repository_submodule_files(root: Path) -> list[str]:
     files: list[str] = []
     for _, relative_root in _registered_submodule_entries(root):
         worktree = root / relative_root
+        nested_repository_cache: dict[Path, bool] = {}
         git_dir = _submodule_git_dir(worktree)
         listed = subprocess.run(
             [
@@ -710,7 +727,7 @@ def repository_submodule_files(root: Path) -> list[str]:
             except FileNotFoundError:
                 continue
             if not stat.S_ISREG(mode) or _inside_nested_git_repository(
-                worktree, source
+                worktree, source, nested_repository_cache
             ):
                 continue
             files.append(combined.as_posix())
@@ -844,10 +861,54 @@ def repository_source_files(root: Path) -> list[str]:
 
 
 def tracked_test_files(root: Path) -> list[str]:
-    return _test_files(repository_regular_files(root))
+    return _test_files(repository_regular_files(root), root=root)
 
 
-def _test_files(source_files: list[str]) -> list[str]:
+def _test_files(source_files: list[str], *, root: Path | None = None) -> list[str]:
+    # Explicit pytest file arguments bypass directory collect_ignore rules.
+    # Preserve literal repository declarations without importing conftest (and
+    # therefore without starting native runtimes in the discovery process).
+    root = (root or Path.cwd()).resolve()
+    ignored_paths: list[tuple[Path, Path]] = []
+    ignored_globs: list[tuple[Path, str]] = []
+    for relative in source_files:
+        if Path(relative).name != "conftest.py":
+            continue
+        conftest = root / relative
+        declarations_by_name: dict[str, list[str] | tuple[str, ...]] = {}
+        for statement in ast.parse(conftest.read_text()).body:
+            if not isinstance(statement, (ast.Assign, ast.AnnAssign)):
+                continue
+            targets = statement.targets if isinstance(statement, ast.Assign) else [statement.target]
+            names = {target.id for target in targets if isinstance(target, ast.Name)}
+            declarations = names & {"collect_ignore", "collect_ignore_glob"}
+            if not declarations:
+                continue
+            try:
+                values = ast.literal_eval(statement.value)
+            except (ValueError, TypeError) as error:
+                raise ValueError(f"static CI requires literal collection exclusions: {relative}") from error
+            if not isinstance(values, (list, tuple)) or any(not isinstance(value, str) for value in values):
+                raise ValueError(f"invalid collection exclusions in {relative}")
+            for name in declarations:
+                declarations_by_name[name] = values
+        scope = conftest.parent.resolve()
+        ignored_paths.extend((scope, (scope / value).resolve())
+                             for value in declarations_by_name.get("collect_ignore", ()))
+        ignored_globs.extend((scope, str(scope / value))
+                             for value in declarations_by_name.get("collect_ignore_glob", ()))
+
+    def excluded(path: str) -> bool:
+        # pytest exclusions govern Python collection, not shell syntax checks.
+        if Path(path).suffix != ".py":
+            return False
+        absolute = (root / path).resolve()
+        return any(absolute.is_relative_to(scope) and absolute.is_relative_to(ignored)
+                   for scope, ignored in ignored_paths) or any(
+            absolute.is_relative_to(scope) and fnmatch.fnmatchcase(str(absolute), pattern)
+            for scope, pattern in ignored_globs
+        )
+
     return sorted(
         path
         for path in source_files
@@ -856,6 +917,7 @@ def _test_files(source_files: list[str]) -> list[str]:
             Path(path).name.startswith("test")
             or re.search(r"_test\.(?:py|sh)$", Path(path).name)
         )
+        and not excluded(path)
     )
 
 
@@ -928,7 +990,7 @@ def main(argv: list[str] | None = None) -> int:
             )
         source_files = repository_regular_files(root)
         submodule_files = repository_submodule_files(root)
-        all_files = _test_files(source_files)
+        all_files = _test_files(source_files, root=root)
         selected = list(args.files or all_files)
         unknown = sorted(set(selected) - set(all_files))
         if unknown:
@@ -1228,11 +1290,16 @@ def _environment(
         environment.pop(name, None)
     pythonpath = [str(root / "sglang/python"), str(root)]
     if environment.get("PYTHONPATH"):
-        pythonpath.extend(
-            entry
-            for entry in environment["PYTHONPATH"].split(os.pathsep)
-            if entry and not _is_within_source_root(entry, source_root)
-        )
+        for entry in environment["PYTHONPATH"].split(os.pathsep):
+            if not entry:
+                continue
+            if _is_within_source_root(entry, source_root):
+                # Preserve source-package search roots, but only inside the
+                # isolated snapshot; never import the mutable original tree.
+                relative = Path(entry).resolve().relative_to(source_root.resolve())
+                entry = str(root / relative)
+            if entry not in pythonpath:
+                pythonpath.append(entry)
     environment.update(
         {
             "PYTHONPATH": os.pathsep.join(pythonpath),
@@ -1241,6 +1308,9 @@ def _environment(
             # create a nested temporary repository must be able to discover it.
             "GIT_CEILING_DIRECTORIES": str(root.parent),
             "OMNI_CI_REPO_ROOT": str(root),
+            "OMNI_FLOW_SOURCE_DIR": str(root),
+            "SGLANG_SOURCE_DIR": str(root / "sglang"),
+            "OMNI_FLOW_SGLANG_PYTHON_PATH": str(root / "sglang" / "python"),
             "PYTHONDONTWRITEBYTECODE": "1",
             "CUDA_VISIBLE_DEVICES": "",
             "ASCEND_RT_VISIBLE_DEVICES": "",
@@ -1256,8 +1326,6 @@ def _environment(
             # deterministic pyzmq implementation.  The dedicated Rust protocol
             # tests opt back in explicitly, so native coverage is preserved
             # without allowing extension shutdown to abort unrelated test files.
-            "__OMNI_FLOW_USE_RUST_ZMQ_IPC_CLIENT__": "0",
-            "__OMNI_FLOW_USE_RUST_ZMQ_IPC_SERVER__": "0",
         }
     )
     if ownership is not None:
@@ -1350,6 +1418,30 @@ def _snapshot_worktree(
             target = snapshot / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, target)
+        # --no-checkout leaves an empty index. Preserve the source's staged
+        # entries for copied files so git-based audits see the same tracked
+        # inputs, without staging untracked files or changing source metadata.
+        staged = subprocess.run(
+            ["git", "ls-files", "--stage", "-z"], cwd=root,
+            env=git_environment, capture_output=True, check=True,
+        ).stdout
+        copied = set(outer_files) | set(registered_files)
+        entries = []
+        for entry in staged.split(b"\0"):
+            if not entry:
+                continue
+            metadata, raw_path = entry.split(b"\t", 1)
+            relative = os.fsdecode(raw_path)
+            if relative in copied or (
+                metadata.startswith(b"160000 ")
+                and any(path.startswith(relative + "/") for path in registered_files)
+            ):
+                entries.append(entry)
+        subprocess.run(
+            ["git", "update-index", "-z", "--index-info"], cwd=snapshot,
+            env=git_environment, input=b"\0".join(entries) + (b"\0" if entries else b""),
+            capture_output=True, check=True,
+        )
         yield snapshot
     finally:
         if ownership is not None:
@@ -1358,15 +1450,30 @@ def _snapshot_worktree(
             shutil.rmtree(snapshot, ignore_errors=True)
 
 
-def _inside_nested_git_repository(root: Path, source: Path) -> bool:
+def _inside_nested_git_repository(
+    root: Path, source: Path, cache: dict[Path, bool] | None = None
+) -> bool:
+    if cache is None:
+        cache = {}
     parent = source.parent
+    visited: list[Path] = []
     while parent != root:
         if parent == parent.parent:
-            return False
+            result = False
+            break
+        if parent in cache:
+            result = cache[parent]
+            break
+        visited.append(parent)
         if (parent / ".git").exists():
-            return True
+            result = True
+            break
         parent = parent.parent
-    return False
+    else:
+        result = False
+    for directory in visited:
+        cache[directory] = result
+    return result
 
 
 def _submodule_git_dir(worktree: Path) -> Path:
@@ -1822,10 +1929,9 @@ def _file_sha256(path: Path) -> str:
 
 
 def _find_redis(explicit):
-    candidates = [explicit, os.getenv("REDIS_SERVER_BIN"), shutil.which("redis-server")]
-    for candidate in candidates:
-        if candidate and Path(candidate).is_file():
-            return str(candidate)
+    candidate = discover_redis_server(explicit)
+    if candidate:
+        return candidate
     raise RuntimeError("redis-server not found; set REDIS_SERVER_BIN or --redis-server")
 
 

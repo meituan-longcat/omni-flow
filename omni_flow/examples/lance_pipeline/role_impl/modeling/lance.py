@@ -19,23 +19,22 @@ from omni_flow.compute_flow.llm.modeling_base import (
     MULTIMODAL_FILL_MASK_KEY,
     MultimodalEmbeddingOverlayMixin,
 )
-from omni_flow.compute_flow.llm.modeling.modeling_mot import (
-    DualRouteModel,
-    MoTTimestepEmbedder,
-    map_dual_route_weight_name,
+from omni_flow.compute_flow.diffusion.backends.torch.cache_dit_state import TorchCacheDitRegistry
+from omni_flow.compute_flow.utils.modeling.mot import (
+    DualRouteModel, MoTTimestepEmbedder, map_dual_route_weight_name,
 )
-from omni_flow.compute_flow.utils.gen_page_ids import (
-    HISTORY_INPUT_EMBS_KEY,
-    HISTORY_INPUT_HASH_IDS_KEY,
+from omni_flow.data_flow.client.sequence.identity import (
+    SEQUENCE_INPUT_EMBS_KEY,
+    SEQUENCE_INPUT_HASH_IDS_KEY,
 )
-from sglang.srt.distributed import get_pp_group
+from sglang.srt.runtime_context import get_parallel
 from sglang.srt.layers.logits_processor import LogitsProcessor, LogitsProcessorOutput
 from sglang.srt.layers.quantization.base_config import QuantizationConfig
 from sglang.srt.layers.utils import get_layer_id
 from sglang.srt.layers.vocab_parallel_embedding import ParallelLMHead
 from sglang.srt.model_executor.forward_batch_info import ForwardBatch, PPProxyTensors
 from sglang.srt.model_loader.weight_utils import default_weight_loader
-from sglang.srt.utils import add_prefix
+from sglang.srt.layers.utils.common import add_prefix
 
 logger = logging.getLogger(__name__)
 
@@ -105,9 +104,9 @@ class LanceForCausalLM(MultimodalEmbeddingOverlayMixin, nn.Module):
         self._diffusion_enabled = (
             os.environ.get("OMNI_FLOW_DIFFUSION_USE_LLM_BACKBONE", "0") == "1"
         )
-        self.pp_group = get_pp_group()
+        self.pp_group = get_parallel().pp_group
         self.model = DualRouteModel(
-            config, quant_config, add_prefix("model", prefix)
+            config, quant_config, add_prefix("model", prefix), execution_cache=TorchCacheDitRegistry()
         )
         self.lm_head = ParallelLMHead(
             config.vocab_size,
@@ -165,15 +164,6 @@ class LanceForCausalLM(MultimodalEmbeddingOverlayMixin, nn.Module):
             if isinstance(tensor, torch.Tensor):
                 tensor.zero_()
 
-    def embedding_lookup(self, input_ids_list, device, kwargs) -> torch.Tensor:
-        del kwargs
-        flat: List[int] = []
-        for ids in input_ids_list:
-            flat.extend(int(value) for value in ids)
-        return self.model.embed_tokens(
-            torch.tensor(flat, device=device, dtype=torch.long)
-        )
-
     @staticmethod
     def _route_mask(input_ids, request_cache):
         value = request_cache.get(LANCE_ROUTE_MASK_KEY)
@@ -214,19 +204,22 @@ class LanceForCausalLM(MultimodalEmbeddingOverlayMixin, nn.Module):
         )
         route_mask = self._route_mask(input_ids, side_inputs)
         positions = self._positions(positions, input_ids, side_inputs)
-        native = (
-            self.model.embed_tokens(input_ids)
-            if input_embeds is None else input_embeds
-        )
-        external_mask = side_inputs.get(LANCE_EXTERNAL_EMBED_MASK_KEY)
-        if input_embeds is not None and isinstance(external_mask, torch.Tensor):
-            word = self.model.embed_tokens(input_ids)
-            mask = external_mask.reshape(-1).to(
-                device=word.device, dtype=torch.bool
+        if input_embeds is not None:
+            external_mask = side_inputs.get(LANCE_EXTERNAL_EMBED_MASK_KEY)
+            if isinstance(external_mask, torch.Tensor):
+                word = self.model.embed_tokens(input_ids)
+                mask = external_mask.reshape(-1).to(
+                    device=word.device, dtype=torch.bool
+                )
+                native = torch.where(mask[:, None], input_embeds, word)
+            else:
+                native = input_embeds
+        elif not self._diffusion_enabled:
+            native = self.resolve_prefill_embeddings(
+                input_ids, forward_batch, native_embed_fn=self.model.embed_tokens
             )
-            native = torch.where(mask[:, None], input_embeds, word)
-        if input_embeds is None and not self._diffusion_enabled:
-            native = self.merge_request_cache_embeddings(native, forward_batch)
+        else:
+            native = self.model.embed_tokens(input_ids)
 
         latents = side_inputs.get(LANCE_LATENTS_KEY)
         if (
@@ -273,8 +266,8 @@ class LanceForCausalLM(MultimodalEmbeddingOverlayMixin, nn.Module):
         sampled = sample_func(logits_output, forward_batch)
         ids = sampled[0] if isinstance(sampled, tuple) else sampled
         return ids, {
-            HISTORY_INPUT_HASH_IDS_KEY: ids,
-            HISTORY_INPUT_EMBS_KEY: self.model.embed_tokens(ids),
+            SEQUENCE_INPUT_HASH_IDS_KEY: ids,
+            SEQUENCE_INPUT_EMBS_KEY: self.model.embed_tokens(ids),
         }
 
     @staticmethod
@@ -362,7 +355,7 @@ def build_lance_custom_mask(forward_batch, qo_indptr, bs, ctx):
                 "Lance custom attention metadata length does not match extend"
             )
         return None, None
-    from omni_flow.compute_flow.utils.sglang_custom_mask import (
+    from omni_flow.compute_flow.utils.attention_masks import (
         CompactAttentionMask,
         compact_segments_are_full_attention,
     )
@@ -442,11 +435,14 @@ def fill_lance_input_buffer_decode(
     if length <= 0:
         return {}
     out = slice(buffer_offset, buffer_offset + length)
-    absolute = torch.arange(
-        history_offset, history_offset + length,
-        dtype=torch.long, device=buffers[LANCE_FORWARD_POSITIONS_KEY].device,
+    from omni_flow.compute_flow.llm.positions import write_position_rows_
+    write_position_rows_(
+        buffers[LANCE_FORWARD_POSITIONS_KEY],
+        (0, 0, 0),
+        start=int(history_offset),
+        row_offset=int(buffer_offset),
+        length=int(length),
     )
-    buffers[LANCE_FORWARD_POSITIONS_KEY][out] = absolute[:, None].expand(-1, 3)
     buffers[LANCE_MODALITY_CODES_KEY][out].zero_()
     buffers[LANCE_ATTENTION_BLOCK_IDS_KEY][out].fill_(-1)
     buffers[LANCE_NOISE_BLOCK_IDS_KEY][out].fill_(-1)
@@ -455,9 +451,7 @@ def fill_lance_input_buffer_decode(
 
 # Import/registration failure is fatal: silently falling back to causal mask
 # changes Lance's generated-noise semantics.
-from omni_flow.compute_flow.utils.sglang_custom_mask import (
-    register_sglang_custom_mask,
-)
+from omni_flow.compute_flow.utils.attention_masks import register_custom_mask as register_sglang_custom_mask
 
 register_sglang_custom_mask("lance_full_noise", build_lance_custom_mask)
 

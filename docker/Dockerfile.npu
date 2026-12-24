@@ -1,0 +1,270 @@
+# syntax=docker/dockerfile:1.7
+# Shared OmniFlow + SGLang Ascend NPU (CANN 9.2.0, Python 3.12) runtime image.
+ARG BASE_IMAGE=quay.io/ascend/cann:9.2.0-a3-ubuntu22.04-py3.12
+FROM ${BASE_IMAGE}
+USER root
+SHELL ["/bin/bash", "-eo", "pipefail", "-c"]
+
+ARG SGLANG_REPO=https://github.com/meituan-longcat/omni-flow-sglang.git
+ARG SGLANG_REF=master
+ARG CANN_VERSION=9.2.0
+ARG ASCEND_DEVICE_TYPE=a3
+ARG TARGETARCH=amd64
+ARG PYTORCH_VERSION=2.13.0
+ARG TORCHVISION_VERSION=0.28.0
+ARG TORCH_NPU_VERSION=2.13.0
+ARG TORCH_NPU_INDEX_URL=https://ascend.devcloud.huaweicloud.com/pypi/simple/
+ARG TRITON_ASCEND_VERSION=3.2.2
+ARG SGL_KERNEL_NPU_TAG=2026.12.0.post6
+ARG MAX_JOBS=12
+ARG PYTHON_VERSION=3.12
+ARG RUST_VERSION=1.100.0
+ARG REDIS_VERSION=8.10.3
+ARG REDIS_SHA256=edde778f6bdee7581e42fc139ca9e07e2822212092f7501f99989656e3629d02
+ARG MICROMAMBA_VERSION=2.10.0
+ARG MICROMAMBA_SHA256=9a97976244929bbae28fb1fae504e74a3e7e6d1932870e3a03321f01b7fbd07b
+ARG http_proxy=
+ARG https_proxy=
+ARG HTTP_PROXY=
+ARG HTTPS_PROXY=
+ARG no_proxy=localhost,127.0.0.1
+ARG NO_PROXY=localhost,127.0.0.1
+
+ENV ASCEND_HOME_PATH=/usr/local/Ascend/cann-${CANN_VERSION} \
+    ASCEND_TOOLKIT_HOME=/usr/local/Ascend/cann-${CANN_VERSION} \
+    ASCEND_OPP_PATH=/usr/local/Ascend/cann-${CANN_VERSION}/opp \
+    ASCEND_AICPU_PATH=/usr/local/Ascend/cann-${CANN_VERSION} \
+    RUSTUP_TOOLCHAIN=${RUST_VERSION} \
+    CC=/opt/sglang-npu/bin/x86_64-conda-linux-gnu-cc \
+    CXX=/opt/sglang-npu/bin/x86_64-conda-linux-gnu-c++ \
+    CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=/opt/sglang-npu/bin/x86_64-conda-linux-gnu-cc \
+    CPATH=/opt/sglang-npu/include \
+    LIBRARY_PATH=/opt/sglang-npu/lib \
+    PKG_CONFIG_PATH=/opt/sglang-npu/lib/pkgconfig:/usr/lib64/pkgconfig:/usr/share/pkgconfig \
+    PATH=/opt/sglang-npu/bin:/opt/omni-flow/redis/usr/bin:/root/.cargo/bin:/usr/local/Ascend/cann-${CANN_VERSION}/bin:${PATH} \
+    LD_LIBRARY_PATH=/opt/omni-media-runtime/lib:/opt/sglang-npu/lib/python3.12/site-packages/torch/lib:/opt/omni-flow-native/lib:/opt/sglang-npu/lib:/usr/local/Ascend/cann-${CANN_VERSION}/lib64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:${LD_LIBRARY_PATH} \
+    PYTHONNOUSERSITE=1 \
+    TORCH_DEVICE_BACKEND_AUTOLOAD=1 \
+    ASCEND_USE_FIA=1 \
+    SGLANG_NPU_USE_SCATTER_PA_KV_CACHE=1 \
+    OMNI_FLOW_TRANSFER_BACKEND=npu \
+    OMNI_FLOW_NATIVE_LIBSTDCXX=/opt/sglang-npu/lib/libstdc++.so.6 \
+    PYTHONPYCACHEPREFIX=/tmp/omni-flow-npu-python-cache \
+    SGLANG_SOURCE_DIR=/workspace/sglang \
+    OMNI_FLOW_LLM_ENGINE=sglang \
+    OMNI_FLOW_LLM_PYTHON=/usr/local/bin/omni-llm-python \
+    OMNI_FLOW_REDIS_HOME=/opt/omni-flow/redis \
+    REDIS_SERVER_BIN=/opt/omni-flow/redis/usr/bin/redis-server \
+    OMNI_FLOW_V2_DAEMON=/usr/local/bin/omni-data-flow-v2 \
+    OMNI_FLOW_NATIVE_LIBRARY=/usr/local/lib/omni-flow/omni_flow_data_flow_v2_native.so \
+    OMNI_FLOW_TORCH_COLLECTIVE_LIBRARY=/opt/omni-flow-native/lib/libomni_torch_collective.so \
+    OMNI_FLOW_V2_TRANSFER_LIBRARY=/opt/omni-flow-transfer/install/lib/libtransfer_engine.so \
+    OMNI_FLOW_DATA_FLOW_KERNEL_LIBRARY=/workspace/omni-flow/omni_flow/data_flow/kernels/tensor_kernels.so \
+    OMNI_FLOW_REALTIME_MEDIA_MANIFEST=/opt/omni-media/manifest.json \
+    RAY_enable_worker_prestart=0 \
+    RAY_prestart_worker_first_driver=0
+
+RUN curl --fail --location --show-error --retry 5 --connect-timeout 30 \
+       "https://conda.anaconda.org/conda-forge/linux-64/micromamba-${MICROMAMBA_VERSION}-0.tar.bz2" -o /tmp/micromamba.tar.bz2 \
+    && echo "${MICROMAMBA_SHA256}  /tmp/micromamba.tar.bz2" | sha256sum -c - \
+    && tar -xjf /tmp/micromamba.tar.bz2 -C /usr/local/bin --strip-components=1 bin/micromamba \
+    && rm /tmp/micromamba.tar.bz2 \
+    && micromamba --no-rc create -y -p /opt/sglang-npu \
+       --override-channels -c conda-forge --strict-channel-priority \
+       "python=${PYTHON_VERSION}" gxx_linux-64=14 cmake ninja pip numpy=1.26.4 \
+       pkg-config elfutils ripgrep gperftools \
+       'ffmpeg>=8,<10' sox=14.4.2 libjpeg-turbo libpng libheif \
+    && micromamba --no-rc clean --all --yes
+
+RUN mkdir -p /workspace/sglang \
+    && git -C /workspace/sglang init \
+    && git -C /workspace/sglang remote add origin "${SGLANG_REPO}" \
+    && git -C /workspace/sglang fetch --depth=1 origin "${SGLANG_REF}" \
+    && git -C /workspace/sglang checkout --detach FETCH_HEAD \
+    && git -C /workspace/sglang rev-parse HEAD
+
+WORKDIR /workspace/omni-flow
+COPY . .
+
+RUN <<'BUILD_SGLANG_OMNI_NPU'
+set -euo pipefail
+export MAX_JOBS="${MAX_JOBS:-12}" CARGO_BUILD_JOBS="${MAX_JOBS:-12}"
+export OMNI_FLOW_BUILD_JOBS="${MAX_JOBS:-12}" CMAKE_BUILD_PARALLEL_LEVEL="${MAX_JOBS:-12}"
+export PIP_CONSTRAINT=/opt/sglang-npu-constraints.txt
+
+cat > "$PIP_CONSTRAINT" <<EOF
+torch==${PYTORCH_VERSION}+cpu
+torchvision==${TORCHVISION_VERSION}+cpu
+torch-npu==${TORCH_NPU_VERSION}
+triton==3.2.0
+triton-ascend==${TRITON_ASCEND_VERSION}
+numpy==1.26.4
+protobuf>=6.33.5,<7
+pillow<13
+transformers==5.19.0
+EOF
+
+python -m pip install --no-cache-dir --upgrade 'pip>=25' 'setuptools==83.0.0' 'wheel==0.48.0' \
+    pybind11 'nanobind>=2.13.0' 'maturin>=1.12,<2'
+python -m pip install --no-cache-dir \
+    "torch==${PYTORCH_VERSION}+cpu" "torchvision==${TORCHVISION_VERSION}+cpu" \
+    --index-url https://download.pytorch.org/whl/cpu
+python -m pip install --no-cache-dir \
+    "torch-npu==${TORCH_NPU_VERSION}" \
+    --extra-index-url "${TORCH_NPU_INDEX_URL}"
+python - <<'PY_PATCH_TRANSFER_TO_NPU'
+from pathlib import Path
+import torch_npu.contrib.transfer_to_npu as mod
+path = Path(mod.__file__)
+text = path.read_text(encoding="utf-8")
+anchor = "    torch._dynamo.trace_rules.get_torch_obj_rule_map.cache_clear()"
+patch = """    # Align torch._dynamo trace_rules after torch.cuda.* is aliased to torch.npu.*
+    # so cache_clear() + get_torch_obj_rule_map() never fails with Duplicate torch object.
+    _seen_rules = {}
+    for _rm in torch._dynamo.trace_rules.torch_name_rule_map:
+        for _rk in list(_rm.keys()):
+            if ".py#" in _rk:
+                continue
+            _obj = torch._dynamo.trace_rules.load_object(_rk)
+            if _obj is None:
+                continue
+            if torch._dynamo.trace_rules.is_lru_cache_wrapped_function(_obj):
+                _obj = _obj.__wrapped__
+            if _obj in _seen_rules and _seen_rules[_obj] != _rm[_rk]:
+                _rm[_rk] = _seen_rules[_obj]
+            else:
+                _seen_rules[_obj] = _rm[_rk]
+""" + anchor
+if "_seen_rules = {}" not in text and anchor in text:
+    path.write_text(text.replace(anchor, patch, 1), encoding="utf-8")
+PY_PATCH_TRANSFER_TO_NPU
+python -m pip install --no-cache-dir \
+    "https://github.com/triton-lang/triton-ascend/releases/download/v${TRITON_ASCEND_VERSION}/triton_ascend-${TRITON_ASCEND_VERSION}-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl"
+
+mkdir -p /tmp/sgl-kernel-npu
+curl --fail --location --show-error --retry 3 \
+    "https://github.com/sgl-project/sgl-kernel-npu/releases/download/${SGL_KERNEL_NPU_TAG}/sgl-kernel-npu-${SGL_KERNEL_NPU_TAG}-torch${PYTORCH_VERSION}-py312-cann${CANN_VERSION}-${ASCEND_DEVICE_TYPE}-x86_64.zip" \
+    -o /tmp/sgl-kernel-npu/bundle.zip
+unzip -qo /tmp/sgl-kernel-npu/bundle.zip -d /tmp/sgl-kernel-npu
+python -m pip install --no-cache-dir --no-deps \
+    /tmp/sgl-kernel-npu/sgl_kernel_npu*.whl \
+    /tmp/sgl-kernel-npu/attentions*.whl \
+    /tmp/sgl-kernel-npu/deep_ep*.whl \
+    /tmp/sgl-kernel-npu/torch_memory_saver*.whl
+rm -rf /tmp/sgl-kernel-npu
+
+ln -sfn /workspace/sglang /workspace/omni-flow/sglang
+python - <<'PY'
+import ast, tomllib
+from pathlib import Path
+from packaging.requirements import Requirement
+sgl = tomllib.loads(Path('/workspace/sglang/python/pyproject_npu.toml').read_text())
+sgl_deps = list(sgl['project']['dependencies'])
+tree = ast.parse(Path('/workspace/omni-flow/setup.py').read_text())
+calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == 'setup']
+omni_deps = ast.literal_eval(next(k.value for k in calls[0].keywords if k.arg == 'install_requires'))
+skip = {'mooncake-transfer-engine', 'decord', 'ten-vad', 'silero-vad', 'torch-stoi', 'pystoi', 'moviepy', 'torch', 'torchvision', 'triton', 'triton-ascend'}
+merged, seen = [], set()
+for raw in sgl_deps + omni_deps + ['ray==2.60.0', 'pytest>=9.1.1', 'pytest-asyncio>=1.4.0', 'cloudpickle', 'scikit-image==0.25.2']:
+    req = Requirement(raw)
+    if req.marker and not req.marker.evaluate():
+        continue
+    lname = req.name.lower().replace('_', '-')
+    if lname in skip or lname in seen:
+        continue
+    overrides = {
+        'pytest': 'pytest>=9.1.1', 'pillow': 'pillow==12.3.0', 'transformers': 'transformers==5.19.0',
+        'numpy': 'numpy==1.26.4', 'protobuf': 'protobuf>=6.33.5,<7', 'openai': 'openai==2.6.1',
+        'accelerate': 'accelerate>=1.10.1', 'pyyaml': 'pyyaml>=6.0.2',
+    }
+    merged.append(overrides.get(lname, raw))
+    seen.add(lname)
+Path('/opt/sglang-omni-npu-requirements.txt').write_text('\n'.join(merged) + '\n')
+PY
+python -m pip install --no-cache-dir -r /opt/sglang-omni-npu-requirements.txt
+python -m pip install --no-cache-dir --no-deps --no-build-isolation -e /workspace/sglang/python
+python -m pip install --no-cache-dir --no-deps --no-build-isolation -e /workspace/omni-flow
+
+if ! command -v rustup >/dev/null; then
+    curl --proto '=https' --tlsv1.2 -fsSL \
+        https://static.rust-lang.org/rustup/dist/x86_64-unknown-linux-gnu/rustup-init \
+        -o /tmp/rustup-init
+    chmod +x /tmp/rustup-init
+    /tmp/rustup-init -y --profile minimal --default-toolchain "$RUSTUP_TOOLCHAIN"
+    rm /tmp/rustup-init
+fi
+rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+
+export CARGO_TARGET_DIR=/tmp/omni-flow-npu-native-build
+export OMNI_FLOW_NATIVE_WHEEL_DIR=/opt/omni-flow-wheels
+export OMNI_FLOW_BUILD_TORCH_COLLECTIVE=1
+bash docker/build_native.sh all
+python -m pip install --no-cache-dir --no-deps /opt/omni-flow-wheels/*.whl
+mkdir -p /opt/omni-flow-native/lib
+if [[ -f /workspace/omni-flow/omni_flow/utils/native_runtime/native/torch_collective/libomni_torch_collective.so ]]; then
+    install -m 0755 /workspace/omni-flow/omni_flow/utils/native_runtime/native/torch_collective/libomni_torch_collective.so \
+        /opt/omni-flow-native/lib/libomni_torch_collective.so
+fi
+for binary in omni-data-flow-v2 omni-data-flow-v2-client omni-data-flow-v2-transfer-probe; do
+    install -m 0755 "$CARGO_TARGET_DIR/daemon-release/$binary" "/usr/local/bin/$binary"
+done
+for binary in omni-benchmark-client omni-framework-benchmark; do
+    install -m 0755 "$CARGO_TARGET_DIR/release/$binary" "/usr/local/bin/$binary"
+done
+python omni_flow/data_flow/kernels/build_kernels.py --backend npu
+OMNI_FLOW_TRANSFER_BACKEND=npu bash omni_flow/data_flow/scripts/build_transfer_engine.sh /opt/omni-flow-transfer
+OMNI_FLOW_REDIS_VERSION="$REDIS_VERSION" OMNI_FLOW_REDIS_SHA256="$REDIS_SHA256" bash docker/install_redis.sh
+python docker/install_media_runtime.py --prefix /opt/omni-media-runtime --cache /tmp/omni-media-downloads
+export LD_LIBRARY_PATH="/opt/omni-media-runtime/lib:$LD_LIBRARY_PATH"
+python -m pip install --no-cache-dir 'silero-vad==6.2.3' 'ten-vad==1.0.6.9' 'zstandard==0.25.0'
+python docker/build_realtime_media.py --prefix /opt/omni-media --build-dir /tmp/omni-media-build --cache /tmp/omni-media-downloads
+rm -rf /tmp/omni-media-build /tmp/omni-media-downloads
+python - <<'PY_VERIFY'
+import importlib.metadata as m, os
+from pathlib import Path
+pkgs = {d.metadata['Name'].lower() for d in m.distributions()}
+import omni_flow.control_flow._native
+import omni_flow_data_flow_v2_native as sdk
+from omni_flow_preprocess_rust import FrozenTokenizer
+import omni_flow_client_native
+native = getattr(sdk, 'omni_flow_data_flow_v2_native', sdk)
+lib = Path(native.__file__).resolve(strict=True)
+binding = Path(os.environ['OMNI_FLOW_NATIVE_LIBRARY'])
+binding.parent.mkdir(parents=True, exist_ok=True)
+binding.symlink_to(lib)
+print('Shared OmniFlow + SGLang NPU environment verified.')
+PY_VERIFY
+python -m pip freeze > /opt/sglang-npu-pip-freeze.txt
+rm -rf /opt/omni-flow-wheels /tmp/omni-flow-npu-native-build
+BUILD_SGLANG_OMNI_NPU
+
+RUN <<'INSTALL_NPU_LAUNCHER'
+set -euo pipefail
+mkdir -p /etc/sglang /usr/local/bin
+cat > /usr/local/bin/omni-llm-python <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+unset PYTHONHOME PYTHONEXECUTABLE __PYVENV_LAUNCHER__
+interpreter="${OMNI_FLOW_SGLANG_PYTHON:-/opt/sglang-npu/bin/python}"
+interpreter="$(command -v "$interpreter")"
+test -x "$interpreter"
+base_prefix="$("$interpreter" -c 'import sys; print(sys.base_prefix)')"
+libs="$(dirname "$(dirname "$interpreter")")/lib:$base_prefix/lib"
+_cann_home="${ASCEND_HOME_PATH:-}"
+if [[ -z "$_cann_home" ]]; then
+    for _cand in /usr/local/Ascend/ascend-toolkit/latest /usr/local/Ascend/cann-*; do
+        if [[ -d "$_cand/lib64" ]]; then _cann_home="$_cand"; break; fi
+    done
+fi
+_ascend_libs="${_cann_home:+${_cann_home}/lib64:${_cann_home}/lib64/plugin/opskernel:${_cann_home}/lib64/plugin/nnengine:}/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver"
+export PYTHONNOUSERSITE=1
+export PATH="$(dirname "$interpreter"):$PATH"
+export LD_LIBRARY_PATH="/opt/omni-flow-native/lib:${libs}:${_ascend_libs}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export OMNI_FLOW_PYTHON_BIN="$interpreter" PYTHON="$interpreter" PYTHONEXECUTABLE="$interpreter"
+exec "$interpreter" "$@"
+SH
+chmod 0755 /usr/local/bin/omni-llm-python
+bash -n /usr/local/bin/omni-llm-python
+INSTALL_NPU_LAUNCHER
+
+WORKDIR /workspace/omni-flow

@@ -1,0 +1,36 @@
+resources:
+  ray:
+    worker_ready_timeout_seconds: 3600
+  resource_groups:
+    - name: solar_h3_group
+      min_group_count: 1
+      accelerator_kind: GPU
+      memory_manager:
+        cpu_capacity_gb: 8
+        global_params_cpu_radio: 0.0
+        global_params_ssd_radio: 0.0
+        global_params_model_path: "${SOLAR_H3_BASE}"
+      roles:
+        - name: request_parser
+          role_class: omni_flow.examples.solar_h3_pipeline.roles.SolarH3RequestParserRole
+          resource: {replicas: 1, cpu: 1}
+        # Base layer: Decoder on GPU 0, DiT on GPU 1.
+        - name: decoder
+          role_class: omni_flow.examples.solar_h3_pipeline.roles.SolarH3DecoderRole
+          resource: {replicas: 1, accelerator: 1, nodes: 1, layer: 0}
+        - name: diffusion
+          role_class: omni_flow.examples.solar_h3_pipeline.roles.SolarH3DiffusionRole
+          resource: {replicas: 1, accelerator: 1, nodes: 1, layer: 0}
+          ray_actor_options:
+            env_vars:
+              PYTORCH_CUDA_ALLOC_CONF: expandable_segments:True
+        # A distinct process/model owner, sharing the codec GPU with Decoder.
+        - name: encoder
+          role_class: omni_flow.examples.solar_h3_pipeline.roles.SolarH3EncoderRole
+          resource: {replicas: 1, accelerator: 1, nodes: 1, layer: 1}
+        - name: muxer
+          role_class: omni_flow.examples.solar_h3_pipeline.roles.SolarH3MuxRole
+          resource: {replicas: 1, cpu: 4}
+        - name: entry
+          role_class: omni_flow.examples.solar_h3_pipeline.entry.Entry
+          resource: {replicas: 1, cpu: 2}

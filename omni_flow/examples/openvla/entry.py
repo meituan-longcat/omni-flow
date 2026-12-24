@@ -2,23 +2,17 @@
 
 from __future__ import annotations
 
-import os
-
 from omni_flow.compute_flow.entry import EntryImpl
 
 
 class Entry(EntryImpl):
-    WEBUI_API = "vla_ndjson"
-    SERVER_REGISTER_QUERY_INTERVAL = 0.1
+    OUTPUT_PROTOCOLS = {'predict_action': {'kind': 'media', 'tools': False}}
 
-    def __init__(self, graph_path, config, **kwargs):
-        super().__init__(
-            graph_path=graph_path,
-            config=config,
-            outer_http_host=os.environ.get("OMNI_FLOW_VLA_HTTP_HOST", "127.0.0.1"),
-            outer_http_port=int(os.environ.get("OMNI_FLOW_VLA_HTTP_PORT", "8182")),
-            **kwargs,
-        )
+    WEBUI_API = "openai_chat"
+    SERVER_REGISTER_QUERY_INTERVAL = 0.1
+    ENTRY_HOST_ENV = "OMNI_FLOW_VLA_HTTP_HOST"
+    ENTRY_PORT_ENV = "OMNI_FLOW_VLA_HTTP_PORT"
+    DEFAULT_OUTER_HTTP_PORT = 8182
 
 
 __all__ = ["Entry"]

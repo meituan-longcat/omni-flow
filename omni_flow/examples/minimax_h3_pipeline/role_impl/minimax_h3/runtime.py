@@ -14,17 +14,17 @@ from typing import Any, Callable, Protocol
 
 import torch
 
-from omni_flow.compute_flow.diffusion_v2.runtime.abort import RequestAbortToken
-from omni_flow.compute_flow.diffusion_v2.config import CacheDitConfig
-from omni_flow.compute_flow.diffusion_v2.identity import RequestGeneration
-from omni_flow.compute_flow.diffusion_v2.runtime.chunk import (
+from omni_flow.compute_flow.diffusion.runtime.abort import RequestAbortToken
+from omni_flow.compute_flow.diffusion.config import CacheDitConfig
+from omni_flow.compute_flow.diffusion.identity import RequestGeneration
+from omni_flow.compute_flow.diffusion.runtime.chunk import (
     CommittedChunk,
     SemanticChunkCommit,
     SemanticChunkProfile,
     SemanticChunkSession,
     execute_semantic_chunks,
 )
-from omni_flow.control_flow.protocol.ids import RequestKey
+from omni_flow.control_flow.sdk.protocol import RequestKey
 
 from .layout import (
     H3PackedLayout,
@@ -762,9 +762,12 @@ class H3GenerationRuntime:
         static_prepare_ns = 0
         static_started_ns = monotonic_ns()
         if callable(prepare_text):
-            if self.device.type == "cuda":
-                refine_started = torch.cuda.Event(enable_timing=True)
-                refine_finished = torch.cuda.Event(enable_timing=True)
+            from omni_flow.compute_flow.utils.device import DeviceAdapter
+
+            device_adapter = DeviceAdapter(self.device)
+            if device_adapter.is_accelerator:
+                refine_started = device_adapter.create_timing_event()
+                refine_finished = device_adapter.create_timing_event()
                 refine_started.record()
                 encoded_text = prepare_text(text_embeddings.unsqueeze(0))
                 refine_finished.record()
@@ -789,8 +792,11 @@ class H3GenerationRuntime:
             )
         else:
             encoded_video_condition = encoded_audio_condition = None
-        if self.device.type == "cuda":
-            static_finished = torch.cuda.Event(enable_timing=True)
+        from omni_flow.compute_flow.utils.device import DeviceAdapter
+
+        device_adapter = DeviceAdapter(self.device)
+        if device_adapter.is_accelerator:
+            static_finished = device_adapter.create_timing_event()
             # The text path above already synchronized its own event. Record a
             # completion marker so preparation is complete before denoise.
             static_finished.record()
@@ -820,9 +826,9 @@ class H3GenerationRuntime:
         batch_base_key = (
             _batch_compatibility_key(spec, layout) if cache_state is None else None
         )
-        if self.device.type == "cuda":
-            started_event = torch.cuda.Event(enable_timing=True)
-            finished_event = torch.cuda.Event(enable_timing=True)
+        if device_adapter.is_accelerator:
+            started_event = device_adapter.create_timing_event()
+            finished_event = device_adapter.create_timing_event()
         else:
             started_event = finished_event = None
 

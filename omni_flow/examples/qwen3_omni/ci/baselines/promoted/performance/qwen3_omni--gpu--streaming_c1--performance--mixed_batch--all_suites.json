@@ -1,0 +1,113 @@
+{
+  "baseline_key": "qwen3_omni--gpu--streaming_c1--performance--mixed_batch--all_suites",
+  "dimensions": {
+    "batch_parallel_runs": 1,
+    "batch_scope": [
+      "all_suites"
+    ],
+    "batch_suites": [
+      "streaming_audio"
+    ],
+    "batch_workload": [
+      {
+        "declared_samples": 16,
+        "iteration": 1,
+        "run": "image_audio_c1",
+        "suite": "streaming_audio"
+      }
+    ],
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "qwen3_omni",
+    "model_revision": "26291f793822fb6be9555850f06dfe95f2d7e695",
+    "platform": "gpu",
+    "run_ids": [
+      "all_benchmarks"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "mixed_batch",
+    "topology": "streaming_c1",
+    "variant": "streaming_c1",
+    "workload_profile": "release"
+  },
+  "git_sha": "6aafce6fe06d02e0052cc253c878a97bec149ae0",
+  "kind": "performance",
+  "metadata": {
+    "run_instance_ids": [
+      "streaming_audio.image_audio_c1.001"
+    ],
+    "schedule": "execution/schedule.json",
+    "scope": "mixed_batch"
+  },
+  "metric_policies": {
+    "mixed_batch_duration_ms": {
+      "direction": "lower",
+      "max_regression_ratio": 0.2,
+      "required": true,
+      "statistic": "p50"
+    },
+    "mixed_batch_throughput_requests_s": {
+      "direction": "higher",
+      "max_regression_ratio": 0.2,
+      "required": true,
+      "statistic": "p50"
+    },
+    "success_rate": {
+      "direction": "neutral",
+      "minimum": 1.0,
+      "required": true,
+      "statistic": "value"
+    }
+  },
+  "metrics": {
+    "mixed_batch_duration_ms": {
+      "count": 1,
+      "max": 98710.22839844227,
+      "mean": 98710.22839844227,
+      "min": 98710.22839844227,
+      "p50": 98710.22839844227,
+      "p95": 98710.22839844227,
+      "p99": 98710.22839844227,
+      "value": 98710.22839844227
+    },
+    "mixed_batch_throughput_requests_s": {
+      "count": 1,
+      "max": 0.16209059850835572,
+      "mean": 0.16209059850835572,
+      "min": 0.16209059850835572,
+      "p50": 0.16209059850835572,
+      "p95": 0.16209059850835572,
+      "p99": 0.16209059850835572,
+      "value": 0.16209059850835572
+    },
+    "success_rate": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    }
+  },
+  "schema_version": "2.0"
+}

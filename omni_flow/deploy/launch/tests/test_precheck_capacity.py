@@ -188,7 +188,29 @@ def main() -> int:
         print(f"  ✗ MM SHM prefix 透传错误: {isolated_env}")
         fail += 1
 
-    total = 13
+    with mock.patch.dict(
+        lc.os.environ,
+        {
+            "OMNI_FLOW_COW_BATCHED_COPY": "1",
+            "OMNI_FLOW_WATERMARK_OFFLOAD_ENABLED": "0",
+            "OMNI_FLOW_DATA_FLOW_OFFLOAD_TIMEOUT_MS": "3000",
+        },
+        clear=False,
+    ):
+        cow_env = lc._memory_manager_observability_env()
+    expected_cow_env = {
+        "OMNI_FLOW_COW_BATCHED_COPY": "1",
+        "OMNI_FLOW_WATERMARK_OFFLOAD_ENABLED": "0",
+        "OMNI_FLOW_DATA_FLOW_OFFLOAD_TIMEOUT_MS": "3000",
+    }
+    if all(cow_env.get(key) == value
+           for key, value in expected_cow_env.items()):
+        print("  ✓ MM 显式继承 batched COW / watermark 配置")
+    else:
+        print(f"  ✗ MM batched COW 透传错误: {cow_env}")
+        fail += 1
+
+    total = 14
     print(f"\nsummary: {total - fail} passed, {fail} failed")
     return 0 if fail == 0 else 1
 

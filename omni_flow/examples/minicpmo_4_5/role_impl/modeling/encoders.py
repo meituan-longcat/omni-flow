@@ -1,6 +1,7 @@
 """Local TP model definitions for MiniCPM-o 4.5 encoder towers."""
 
 from __future__ import annotations
+from omni_flow.compute_flow.utils.modeling.backend import tensor_parallel_context
 
 import math
 from typing import Sequence
@@ -214,7 +215,7 @@ def _expand_sincos_2d(
 class MiniCPMCrossAttention(nn.Module):
     def __init__(self, embed_dim, num_heads, *, context=None, device=None, dtype=None):
         super().__init__()
-        self.context = context or TensorParallelContext()
+        self.context = tensor_parallel_context(context)
         self.embed_dim = int(embed_dim)
         self.num_heads = int(num_heads)
         self.head_dim = self.embed_dim // self.num_heads

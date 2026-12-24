@@ -1,0 +1,149 @@
+{
+  "baseline_key": "whisper_asr--gpu--local--performance--asr_quality--fleurs_en_zh",
+  "dimensions": {
+    "datasets": {
+      "fleurs_en_zh": {
+        "checksum": null,
+        "content_files": {
+          "data/cmn_hans_cn/audio/test.tar.gz": "sha256:09d19ad18f5d7e91076880807e866cd16abd924c7052b55f71cdae91714fc166",
+          "data/cmn_hans_cn/test.tsv": "sha256:5734461648f816181d7dab5fc79204b18c4b9bc2cd5138225b25c72d18385d21",
+          "data/en_us/audio/test.tar.gz": "sha256:d9c2e37b41aacd41bc283554a0a82b5476b36887049774ecb2819dcaaa55a356",
+          "data/en_us/test.tsv": "sha256:74c046239374deeb60fa63f258f907388093a32bcaa3140965f70ef05c79f7ca"
+        },
+        "limit": 16,
+        "receipt": null,
+        "revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/mllminfer-hub/omni-flow/benchmark/FLEURS-en-zh"
+      }
+    },
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 1,
+        "cuda_version": "12.9",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "whisper_asr",
+    "model_revision": "whisper-large-v3-turbo-cfg-c5b526b3e3cd64cd",
+    "platform": "gpu",
+    "run_ids": [
+      "fleurs_en_zh"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 8,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "asr_quality",
+    "timing_identity": {
+      "fleurs_en_zh": "rust-client-send-to-drain-v1"
+    },
+    "topology": "local",
+    "variant": "local",
+    "warmup_policy": {
+      "fleurs_en_zh": {
+        "concurrency": 8,
+        "execution_schedule": "mixed",
+        "successes": 8
+      }
+    },
+    "workload_profile": "release"
+  },
+  "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+  "kind": "performance",
+  "metadata": {
+    "hardware": [
+      {
+        "attributes": {
+          "accelerator_count": "1",
+          "accelerator_model": "NVIDIA H20-3e",
+          "accelerator_type": "gpu",
+          "cuda_version": "12.9",
+          "device_ids": "0",
+          "driver_version": "550.127.08",
+          "machine_id": "local-h20",
+          "pd": "supported",
+          "pool": "multimodal"
+        },
+        "host": "127.0.0.1",
+        "node": "service"
+      }
+    ],
+    "run_id": "fleurs_en_zh",
+    "run_instance_ids": [
+      "asr_quality.fleurs_en_zh.001"
+    ]
+  },
+  "metric_policies": {},
+  "metrics": {
+    "audio_rtf": {
+      "avg": 0.046918896527031864,
+      "count": 2793,
+      "max": 0.145668,
+      "min": 0.013437,
+      "p50": 0.046072,
+      "p95": 0.0717462,
+      "p99": 0.08404048,
+      "unit": "ratio"
+    },
+    "audio_rtf_coverage": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    },
+    "output_text_characters": {
+      "avg": 52.61188686000716,
+      "count": 2793,
+      "max": 143.0,
+      "min": 20.0,
+      "p50": 43.0,
+      "p95": 143.0,
+      "p99": 143.0,
+      "unit": "characters"
+    },
+    "request_duration_ms": {
+      "count": 2793,
+      "max": 1276.052515,
+      "mean": 516.0060311210168,
+      "min": 158.559134,
+      "p50": 522.815573,
+      "p95": 689.0671386,
+      "p99": 770.0651121999999,
+      "unit": "ms"
+    },
+    "request_throughput_rps": {
+      "count": 1,
+      "max": 15.497008745338812,
+      "mean": 15.497008745338812,
+      "min": 15.497008745338812,
+      "p50": 15.497008745338812,
+      "p95": 15.497008745338812,
+      "p99": 15.497008745338812,
+      "value": 15.497008745338812
+    },
+    "success_rate": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    }
+  },
+  "schema_version": "2.0"
+}

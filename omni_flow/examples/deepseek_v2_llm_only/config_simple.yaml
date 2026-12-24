@@ -1,4 +1,8 @@
 llm:
+  max_running_requests: auto
+  preprocess:
+    threads: 4
+    template_mode: rust
   backend_params:
     model_path: ${OMNI_FLOW_MODEL_ROOT}
     json_model_override_args:
@@ -24,30 +28,32 @@ llm:
     max_prefill_tokens: 999999
     dist_init_addr: "127.0.0.1:4000"
     chunked_prefill_size: 4096
-    page_size: 64
+    page_size: 128
     mem_fraction_static: 0.75
     enable_metrics:
     served_model_name: ${OMNI_FLOW_MODEL_NAME}
     host: 0.0.0.0
     schedule_conservativeness: 5
-    max_running_requests: 32
+    max_running_requests: 64
     log_level: info
     attention_backend: triton
     decode_log_interval: 50
-    watchdog_timeout: 9999999
     # disable_overlap_schedule:
     disable-piecewise-cuda-graph:
-    cuda_graph_max_bs: 16
+    # Cover the configured 64-request execution capacity.
+    cuda_graph_max_bs: 64
     load_balance_method: round_robin
     request_cache_config:
       request_cache_name_dtype_dim: []
       request_cache_input_names: []
       request_cache_output_names: []
       request_cache_server_output_names: []
-      request_cache_feedback_names: []
 llm_prefill:
+  max_running_requests: auto
   __extends__: llm
   backend_params:
     dist_init_addr: "127.0.0.1:4001"
 entry:
-  max_running_requests: 32
+  max_running_requests: 64
+  preprocess:
+    processes: 0  # Rust request parser workers own runtime execution

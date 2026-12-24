@@ -41,6 +41,7 @@ def write_retained_case_manifest(
         raise ValueError("retained artifact records are empty")
 
     occurrences: dict[str, int] = {}
+    seen_sample_ids: set[str] = set()
     samples: list[dict[str, Any]] = []
     for sequence, record in enumerate(records):
         if measured_only and record.get("phase") != "measured":
@@ -49,7 +50,7 @@ def write_retained_case_manifest(
                 f"request directories: {record.get('source_path')!r}"
             )
         source_path = str(record.get("source_path", ""))
-        request_match = re.search(r"(?:^|/)request-(\d+)(?:/|$)", source_path)
+        request_match = re.search(r"(?:^|/)(?:request|measured)-(\d+)(?:/|$)", source_path)
         base_id = (
             f"request-{int(request_match.group(1)):06d}"
             if request_match
@@ -76,6 +77,19 @@ def write_retained_case_manifest(
             source_media = resolved
         prompt_record = source_media.parent / "prompt.txt"
         reference_record = source_media.parent / "reference.txt"
+        metadata_record = source_media.parent / "metadata.json"
+        sample_metadata: dict[str, Any] = {}
+        if metadata_record.is_file() and not metadata_record.is_symlink():
+            loaded = json.loads(metadata_record.read_text(encoding="utf-8"))
+            if not isinstance(loaded, dict):
+                raise ValueError(f"retained metadata is not an object: {metadata_record}")
+            sample_metadata = loaded
+            declared_id = loaded.get("sample_id")
+            if isinstance(declared_id, str) and declared_id.strip():
+                sample_id = declared_id.strip()
+        if sample_id in seen_sample_ids:
+            raise ValueError(f"retained sample_id is duplicated: {sample_id!r}")
+        seen_sample_ids.add(sample_id)
         record_reference = record.get("reference")
         reference_source = "record"
         if not isinstance(record_reference, str):
@@ -108,6 +122,22 @@ def write_retained_case_manifest(
                 "reference_source": reference_source,
                 "source_path": source_path,
                 "phase": record.get("phase", "unknown"),
+                "language": sample_metadata.get("language", record.get("language")),
+                "speaker_id": sample_metadata.get("speaker_id", record.get("speaker_id")),
+                "metadata": {
+                    key: sample_metadata[key]
+                    for key in (
+                        "dataset",
+                        "locale",
+                        "gender",
+                        "source_path",
+                        "source_sha256",
+                        "model_family",
+                        "model_revision",
+                        "streaming",
+                    )
+                    if key in sample_metadata
+                },
             }
         conditioning_media = record.get("conditioning_media", [])
         if not isinstance(conditioning_media, list):

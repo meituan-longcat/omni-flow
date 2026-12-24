@@ -104,41 +104,23 @@ class LanceDecoderRole(VaeDecoderRole):
         }
 
     def _split_decode_batch(self, output, batch, metas):
+        del metas
         if not torch.is_tensor(output) or output.ndim != 5:
             raise TypeError(
                 "Lance VAE decode must return BCTHW tensor, got "
                 f"{type(output)!r}"
             )
         results = []
-        for decoded, request, meta in zip(
-            output.unbind(0), batch.metadata["requests"], metas
+        for decoded, request in zip(
+            output.unbind(0), batch.metadata["requests"]
         ):
             if self._is_video_task(request.metadata):
-                import imageio.v2 as imageio
-
-                stem = f"{meta.session_id or 'sess'}_{(meta.gc_id or 'request')[-8:]}"
-                path = os.path.join(self.output_dir, f"{stem}.mp4")
-                os.makedirs(self.output_dir, exist_ok=True)
-                frames = (
-                    decoded.float()
-                    .clamp(-1, 1)
-                    .mul(0.5)
-                    .add(0.5)
-                    .mul(255)
-                    .round()
-                    .to(torch.uint8)
-                    .permute(1, 2, 3, 0)
-                    .cpu()
-                    .numpy()
+                results.append(
+                    VaeDecoderOutput(
+                        video=decoded,
+                        fps=float(request.metadata.get("fps", 12)),
+                    )
                 )
-                imageio.mimsave(
-                    path,
-                    frames,
-                    fps=int(request.metadata.get("fps", 12)),
-                    format="mp4",
-                    codec="libx264",
-                )
-                results.append(VaeDecoderOutput(path=path))
             else:
                 results.append(VaeDecoderOutput(image=decoded[:, 0]))
         return results

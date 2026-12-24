@@ -1,0 +1,94 @@
+{
+  "baseline_key": "hunyuan_image3_e2e--gpu--local--accuracy--diffusion_v2_heterogeneous_ab",
+  "dimensions": {
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "accuracy",
+    "model": "hunyuan_image3_e2e",
+    "model_revision": "2ec2c78bee7d4b94157341fba86c4c2c7b1858b2",
+    "platform": "gpu",
+    "run_ids": [
+      "mixed_t2i_ti2i_c4"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 8,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "diffusion_v2_heterogeneous_ab",
+    "topology": "local",
+    "variant": "local",
+    "workload_profile": "standard"
+  },
+  "git_sha": "d1afed87c1dd23dfe1e8b46ea7bce5e92c9747f6",
+  "kind": "accuracy",
+  "metadata": {
+    "authorization": "重跑gpu推理覆盖baseline，继续完成未完成任务",
+    "independent_regression_validated": false,
+    "previous_baseline_sha256": null,
+    "protected_master_eligible": false,
+    "replacement_reason": "Hunyuan official shape fixture 0001 replaced with 0004; full GPU inference and judges completed",
+    "source_files": {
+      "implementation_0": {
+        "path": "artifacts/ci/hunyuan-shape-rebaseline-control-20260912/source-snapshots/ci.yaml",
+        "sha256": "94b8d04cba723654569edfceefd5435a0bce9d1166e6fd90d3ee4c006733e01f"
+      },
+      "implementation_1": {
+        "path": "artifacts/ci/hunyuan-shape-rebaseline-control-20260912/source-snapshots/benchmark.py",
+        "sha256": "12a713e16a100318c9025bd5a84f9d01ba8a2ad5bb70ec82f7cd068996b41010"
+      },
+      "implementation_2": {
+        "path": "artifacts/ci/hunyuan-shape-rebaseline-control-20260912/source-snapshots/gsm8k-benchmark.py",
+        "sha256": "ea523a621a7e13498dd1349b2b3f9503292d442060d0b61f612681d41c33b6c0"
+      },
+      "model_summary": {
+        "path": "artifacts/ci/hunyuan-shape-rebaseline-control-20260912/promotion-evidence/model_summary.json",
+        "sha256": "87c044c6f4ac23818c42bb67b28be792ae346fba204e89e7df2153206eb3e2af"
+      },
+      "native_capture": {
+        "path": "artifacts/ci/hunyuan-shape-rebaseline-20260912/models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/hunyuan-shape-rebaseline-20260912.hunyuan_image3_e2e-local-47c313094e/baseline-audit/captures/accuracy/hunyuan_image3_e2e--gpu--local--accuracy--diffusion_v2_heterogeneous_ab/d1afed87c1dd23dfe1e8b46ea7bce5e92c9747f6.json",
+        "sha256": "44c6e778060e01b65aaec249255e4fe0e23ce82d97f6a58c010ae1e24ae64f56"
+      },
+      "pipeline_summary": {
+        "path": "artifacts/ci/hunyuan-shape-rebaseline-control-20260912/promotion-evidence/pipeline_summary.json",
+        "sha256": "b5ce2393cf0f19da983cce4ea415db97bd0225dca1f63617537c3c96f330abad"
+      },
+      "plan": {
+        "path": "artifacts/ci/hunyuan-shape-rebaseline-control-20260912/promotion-evidence/plan.json",
+        "sha256": "808148765e5c95cfdbc308e0db3cb3711471a9d46432581fe8eba34710d9369d"
+      },
+      "schedule": {
+        "path": "artifacts/ci/hunyuan-shape-rebaseline-control-20260912/promotion-evidence/schedule.json",
+        "sha256": "b5bb830686291eef79728bb8fa140ec24d0fae0535968e6afeebc2ebcb837bd0"
+      }
+    },
+    "source_run_id": "hunyuan-shape-rebaseline-20260912.hunyuan_image3_e2e-local-47c313094e"
+  },
+  "metric_policies": {
+    "hunyuan_image3_heterogeneous_diffusion_v2_ab": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "score"
+    }
+  },
+  "metrics": {
+    "hunyuan_image3_heterogeneous_diffusion_v2_ab": {
+      "count": 1,
+      "score": 0.5
+    }
+  },
+  "schema_version": "2.0"
+}

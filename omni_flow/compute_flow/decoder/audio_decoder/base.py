@@ -10,7 +10,7 @@ import torch
 
 from omni_flow.compute_flow.utils.device import DeviceBoundMixin
 from omni_flow.compute_flow.utils.modeling import ModelLoadMixin
-from omni_flow.compute_flow.decoder.compile import DecoderCompileSpec
+from omni_flow.compute_flow.utils.torch_compile import DecoderCompileSpec
 
 from .types import AudioDecoderBatch, AudioDecoderResult, BatchKey, CodecChunk
 
@@ -42,12 +42,23 @@ class AudioDecoderHook(DeviceBoundMixin, ModelLoadMixin, ABC):
         dtype: torch.dtype,
         config: Mapping[str, Any] | None = None,
         weight_manager=None,
+        tp_group=None,
+        parallel_binding=None,
     ) -> None:
         self.model_path = model_path
         self.initialize_device(device)
         self.dtype = dtype
         self.config = dict(config or {})
-        self.initialize_model_loader(weight_manager)
+        self.initialize_model_loader(weight_manager, tp_group=tp_group,
+                                     parallel_binding=parallel_binding)
+
+    async def materialize_context_media(self, context: Mapping[str, Any]) -> Mapping[str, Any]:
+        """Consume localized media via native async IO before worker computation.
+
+        Return owned values without media references. The role retains the
+        native request lease through this call, then releases it before begin.
+        """
+        raise ValueError("decoder hook does not support media in its context")
 
     @abstractmethod
     def create_state(self, context: Mapping[str, Any]) -> Any:

@@ -1,0 +1,518 @@
+{
+  "artifacts_dir": "artifacts/ci/lance-c4-rendezvous-perf-20260826/models/lance_pipeline/lance_pipeline-d56e6ebdd3/lance-c4-rendezvous-perf-20260826.lance_pipeline-d56e6ebdd3/cases/lance_pipeline/local/perf/diffusion_v2_generation_perf/text_to_video_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787689368307391073-1901701",
+  "attempt_throughput_rps": 0.001584744200290451,
+  "command": [
+    "python3",
+    "omni_flow/examples/benchmark/catalog_command.py",
+    "--prompt-catalog",
+    "omni_flow/examples/lance_pipeline/ci/cases/diffusion_v2_prompts.txt",
+    "--",
+    "python3",
+    "omni_flow/examples/lance_pipeline/request.py",
+    "--task",
+    "text2video",
+    "--prompt",
+    "{prompt}",
+    "--seed",
+    "{request_id}",
+    "--steps",
+    "30",
+    "--height",
+    "480",
+    "--width",
+    "848",
+    "--num-frames",
+    "61",
+    "--output-media",
+    "{request_dir}/generated.mp4",
+    "--result-json",
+    "{request_dir}/result.json"
+  ],
+  "concurrency": 4,
+  "contract_version": 1,
+  "count": 4,
+  "failure_count": 0,
+  "generated_media_bytes": {
+    "count": 4,
+    "max": 1033275.0,
+    "mean": 585472.0,
+    "min": 109631.0,
+    "p50": 599491.0,
+    "p95": 987275.2499999999,
+    "p99": 1024075.0499999999,
+    "total": 2341888.0
+  },
+  "measured_failure_count": 0,
+  "measurement_policy": {
+    "measured_concurrency": 4,
+    "measured_request_count": 4,
+    "warmup_excluded_from_samples": true,
+    "warmup_excluded_from_wall_time": true
+  },
+  "metric_coverage": {
+    "generated_media_bytes": {
+      "complete": true,
+      "expected_count": 4,
+      "missing_request_ids": [],
+      "observed_count": 4
+    }
+  },
+  "metric_coverage_errors": [],
+  "passed": true,
+  "protocol": "ndjson",
+  "request_duration_ms": {
+    "count": 4,
+    "max": 2524056.0374129564,
+    "mean": 2524053.041875828,
+    "min": 2524050.6388600916,
+    "p50": 2524052.745615132,
+    "p95": 2524055.634076614,
+    "p99": 2524055.956745688
+  },
+  "request_throughput_rps": 0.001584744200290451,
+  "requests": 4,
+  "results": [
+    {
+      "command": [
+        "python3",
+        "omni_flow/examples/benchmark/catalog_command.py",
+        "--prompt-catalog",
+        "omni_flow/examples/lance_pipeline/ci/cases/diffusion_v2_prompts.txt",
+        "--",
+        "python3",
+        "omni_flow/examples/lance_pipeline/request.py",
+        "--task",
+        "text2video",
+        "--prompt",
+        "{prompt}",
+        "--seed",
+        "0",
+        "--steps",
+        "30",
+        "--height",
+        "480",
+        "--width",
+        "848",
+        "--num-frames",
+        "61",
+        "--output-media",
+        "artifacts/ci/lance-c4-rendezvous-perf-20260826/models/lance_pipeline/lance_pipeline-d56e6ebdd3/lance-c4-rendezvous-perf-20260826.lance_pipeline-d56e6ebdd3/cases/lance_pipeline/local/perf/diffusion_v2_generation_perf/text_to_video_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787689368307391073-1901701/request-000000/generated.mp4",
+        "--result-json",
+        "artifacts/ci/lance-c4-rendezvous-perf-20260826/models/lance_pipeline/lance_pipeline-d56e6ebdd3/lance-c4-rendezvous-perf-20260826.lance_pipeline-d56e6ebdd3/cases/lance_pipeline/local/perf/diffusion_v2_generation_perf/text_to_video_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787689368307391073-1901701/request-000000/result.json"
+      ],
+      "duration_ms": 2524056.0374129564,
+      "errors": [],
+      "metrics": {
+        "generated_media_bytes": 726610.0
+      },
+      "ok": true,
+      "phase": "measured",
+      "protocol_validation": {
+        "applicable": true,
+        "frame_count": 2,
+        "frames": [
+          {
+            "data": {
+              "latents_summary": "{\"shape\": [1, 16, 30, 53, 48], \"dtype\": \"torch.bfloat16\", \"mean\": 0.0334782749414444, \"std\": 1.1164627075195312, \"abs_max\": 4.40625, \"sha256_16\": \"c473dd4f83abc613\"}",
+              "response_json": "artifacts/ci/lance-c4-rendezvous-perf-20260826/models/lance_pipeline/lance_pipeline-d56e6ebdd3/lance-c4-rendezvous-perf-20260826.lance_pipeline-d56e6ebdd3/service_outputs/lance-e00fab06f3aa4e44b8aca2ca4f782dce_8d4aad17.mp4"
+            },
+            "index": 0,
+            "kind": "wait",
+            "line_number": 1,
+            "received_at_ms": 2523782.769188285
+          },
+          {
+            "data": {
+              "latents_summary": "{\"shape\": [1, 16, 30, 53, 48], \"dtype\": \"torch.bfloat16\", \"mean\": 0.0334782749414444, \"std\": 1.1164627075195312, \"abs_max\": 4.40625, \"sha256_16\": \"c473dd4f83abc613\"}",
+              "response_json": "artifacts/ci/lance-c4-rendezvous-perf-20260826/models/lance_pipeline/lance_pipeline-d56e6ebdd3/lance-c4-rendezvous-perf-20260826.lance_pipeline-d56e6ebdd3/service_outputs/lance-e00fab06f3aa4e44b8aca2ca4f782dce_8d4aad17.mp4"
+            },
+            "index": 1,
+            "kind": "finish",
+            "line_number": 2,
+            "received_at_ms": 2523911.2308993936
+          }
+        ],
+        "mode": "ndjson",
+        "passed": true
+      },
+      "quality_expectations": [],
+      "request_dir": "artifacts/ci/lance-c4-rendezvous-perf-20260826/models/lance_pipeline/lance_pipeline-d56e6ebdd3/lance-c4-rendezvous-perf-20260826.lance_pipeline-d56e6ebdd3/cases/lance_pipeline/local/perf/diffusion_v2_generation_perf/text_to_video_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787689368307391073-1901701/request-000000",
+      "request_id": 0,
+      "required_files": [
+        {
+          "bytes": 726610,
+          "exists": true,
+          "path": "artifacts/ci/lance-c4-rendezvous-perf-20260826/models/lance_pipeline/lance_pipeline-d56e6ebdd3/lance-c4-rendezvous-perf-20260826.lance_pipeline-d56e6ebdd3/cases/lance_pipeline/local/perf/diffusion_v2_generation_perf/text_to_video_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787689368307391073-1901701/request-000000/generated.mp4"
+        },
+        {
+          "bytes": 1088,
+          "exists": true,
+          "path": "artifacts/ci/lance-c4-rendezvous-perf-20260826/models/lance_pipeline/lance_pipeline-d56e6ebdd3/lance-c4-rendezvous-perf-20260826.lance_pipeline-d56e6ebdd3/cases/lance_pipeline/local/perf/diffusion_v2_generation_perf/text_to_video_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787689368307391073-1901701/request-000000/result.json"
+        }
+      ],
+      "return_code": 0,
+      "stderr_bytes": 0,
+      "stdout_bytes": 1102,
+      "timed_out": false
+    },
+    {
+      "command": [
+        "python3",
+        "omni_flow/examples/benchmark/catalog_command.py",
+        "--prompt-catalog",
+        "omni_flow/examples/lance_pipeline/ci/cases/diffusion_v2_prompts.txt",
+        "--",
+        "python3",
+        "omni_flow/examples/lance_pipeline/request.py",
+        "--task",
+        "text2video",
+        "--prompt",
+        "{prompt}",
+        "--seed",
+        "1",
+        "--steps",
+        "30",
+        "--height",
+        "480",
+        "--width",
+        "848",
+        "--num-frames",
+        "61",
+        "--output-media",
+        "artifacts/ci/lance-c4-rendezvous-perf-20260826/models/lance_pipeline/lance_pipeline-d56e6ebdd3/lance-c4-rendezvous-perf-20260826.lance_pipeline-d56e6ebdd3/cases/lance_pipeline/local/perf/diffusion_v2_generation_perf/text_to_video_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787689368307391073-1901701/request-000001/generated.mp4",
+        "--result-json",
+        "artifacts/ci/lance-c4-rendezvous-perf-20260826/models/lance_pipeline/lance_pipeline-d56e6ebdd3/lance-c4-rendezvous-perf-20260826.lance_pipeline-d56e6ebdd3/cases/lance_pipeline/local/perf/diffusion_v2_generation_perf/text_to_video_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787689368307391073-1901701/request-000001/result.json"
+      ],
+      "duration_ms": 2524053.348504007,
+      "errors": [],
+      "metrics": {
+        "generated_media_bytes": 1033275.0
+      },
+      "ok": true,
+      "phase": "measured",
+      "protocol_validation": {
+        "applicable": true,
+        "frame_count": 2,
+        "frames": [
+          {
+            "data": {
+              "latents_summary": "{\"shape\": [1, 16, 30, 53, 48], \"dtype\": \"torch.bfloat16\", \"mean\": -0.09399764984846115, \"std\": 0.9535691142082214, \"abs_max\": 4.84375, \"sha256_16\": \"32198a5045080378\"}",
+              "response_json": "artifacts/ci/lance-c4-rendezvous-perf-20260826/models/lance_pipeline/lance_pipeline-d56e6ebdd3/lance-c4-rendezvous-perf-20260826.lance_pipeline-d56e6ebdd3/service_outputs/lance-320446111afb4d579f3a40ad6aa8c8f7_04f44f2b.mp4"
+            },
+            "index": 0,
+            "kind": "wait",
+            "line_number": 1,
+            "received_at_ms": 2523781.9866705686
+          },
+          {
+            "data": {
+              "latents_summary": "{\"shape\": [1, 16, 30, 53, 48], \"dtype\": \"torch.bfloat16\", \"mean\": -0.09399764984846115, \"std\": 0.9535691142082214, \"abs_max\": 4.84375, \"sha256_16\": \"32198a5045080378\"}",
+              "response_json": "artifacts/ci/lance-c4-rendezvous-perf-20260826/models/lance_pipeline/lance_pipeline-d56e6ebdd3/lance-c4-rendezvous-perf-20260826.lance_pipeline-d56e6ebdd3/service_outputs/lance-320446111afb4d579f3a40ad6aa8c8f7_04f44f2b.mp4"
+            },
+            "index": 1,
+            "kind": "finish",
+            "line_number": 2,
+            "received_at_ms": 2523909.1922398657
+          }
+        ],
+        "mode": "ndjson",
+        "passed": true
+      },
+      "quality_expectations": [],
+      "request_dir": "artifacts/ci/lance-c4-rendezvous-perf-20260826/models/lance_pipeline/lance_pipeline-d56e6ebdd3/lance-c4-rendezvous-perf-20260826.lance_pipeline-d56e6ebdd3/cases/lance_pipeline/local/perf/diffusion_v2_generation_perf/text_to_video_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787689368307391073-1901701/request-000001",
+      "request_id": 1,
+      "required_files": [
+        {
+          "bytes": 1033275,
+          "exists": true,
+          "path": "artifacts/ci/lance-c4-rendezvous-perf-20260826/models/lance_pipeline/lance_pipeline-d56e6ebdd3/lance-c4-rendezvous-perf-20260826.lance_pipeline-d56e6ebdd3/cases/lance_pipeline/local/perf/diffusion_v2_generation_perf/text_to_video_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787689368307391073-1901701/request-000001/generated.mp4"
+        },
+        {
+          "bytes": 1082,
+          "exists": true,
+          "path": "artifacts/ci/lance-c4-rendezvous-perf-20260826/models/lance_pipeline/lance_pipeline-d56e6ebdd3/lance-c4-rendezvous-perf-20260826.lance_pipeline-d56e6ebdd3/cases/lance_pipeline/local/perf/diffusion_v2_generation_perf/text_to_video_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787689368307391073-1901701/request-000001/result.json"
+        }
+      ],
+      "return_code": 0,
+      "stderr_bytes": 0,
+      "stdout_bytes": 1106,
+      "timed_out": false
+    },
+    {
+      "command": [
+        "python3",
+        "omni_flow/examples/benchmark/catalog_command.py",
+        "--prompt-catalog",
+        "omni_flow/examples/lance_pipeline/ci/cases/diffusion_v2_prompts.txt",
+        "--",
+        "python3",
+        "omni_flow/examples/lance_pipeline/request.py",
+        "--task",
+        "text2video",
+        "--prompt",
+        "{prompt}",
+        "--seed",
+        "2",
+        "--steps",
+        "30",
+        "--height",
+        "480",
+        "--width",
+        "848",
+        "--num-frames",
+        "61",
+        "--output-media",
+        "artifacts/ci/lance-c4-rendezvous-perf-20260826/models/lance_pipeline/lance_pipeline-d56e6ebdd3/lance-c4-rendezvous-perf-20260826.lance_pipeline-d56e6ebdd3/cases/lance_pipeline/local/perf/diffusion_v2_generation_perf/text_to_video_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787689368307391073-1901701/request-000002/generated.mp4",
+        "--result-json",
+        "artifacts/ci/lance-c4-rendezvous-perf-20260826/models/lance_pipeline/lance_pipeline-d56e6ebdd3/lance-c4-rendezvous-perf-20260826.lance_pipeline-d56e6ebdd3/cases/lance_pipeline/local/perf/diffusion_v2_generation_perf/text_to_video_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787689368307391073-1901701/request-000002/result.json"
+      ],
+      "duration_ms": 2524052.1427262574,
+      "errors": [],
+      "metrics": {
+        "generated_media_bytes": 109631.0
+      },
+      "ok": true,
+      "phase": "measured",
+      "protocol_validation": {
+        "applicable": true,
+        "frame_count": 2,
+        "frames": [
+          {
+            "data": {
+              "latents_summary": "{\"shape\": [1, 16, 30, 53, 48], \"dtype\": \"torch.bfloat16\", \"mean\": -0.12661050260066986, \"std\": 0.8252392411231995, \"abs_max\": 4.3125, \"sha256_16\": \"54c082f94e154509\"}",
+              "response_json": "artifacts/ci/lance-c4-rendezvous-perf-20260826/models/lance_pipeline/lance_pipeline-d56e6ebdd3/lance-c4-rendezvous-perf-20260826.lance_pipeline-d56e6ebdd3/service_outputs/lance-dce5706b242f4258b812cf915982c0ec_a23cf129.mp4"
+            },
+            "index": 0,
+            "kind": "wait",
+            "line_number": 1,
+            "received_at_ms": 2523779.649131
+          },
+          {
+            "data": {
+              "latents_summary": "{\"shape\": [1, 16, 30, 53, 48], \"dtype\": \"torch.bfloat16\", \"mean\": -0.12661050260066986, \"std\": 0.8252392411231995, \"abs_max\": 4.3125, \"sha256_16\": \"54c082f94e154509\"}",
+              "response_json": "artifacts/ci/lance-c4-rendezvous-perf-20260826/models/lance_pipeline/lance_pipeline-d56e6ebdd3/lance-c4-rendezvous-perf-20260826.lance_pipeline-d56e6ebdd3/service_outputs/lance-dce5706b242f4258b812cf915982c0ec_a23cf129.mp4"
+            },
+            "index": 1,
+            "kind": "finish",
+            "line_number": 2,
+            "received_at_ms": 2523909.7255431116
+          }
+        ],
+        "mode": "ndjson",
+        "passed": true
+      },
+      "quality_expectations": [],
+      "request_dir": "artifacts/ci/lance-c4-rendezvous-perf-20260826/models/lance_pipeline/lance_pipeline-d56e6ebdd3/lance-c4-rendezvous-perf-20260826.lance_pipeline-d56e6ebdd3/cases/lance_pipeline/local/perf/diffusion_v2_generation_perf/text_to_video_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787689368307391073-1901701/request-000002",
+      "request_id": 2,
+      "required_files": [
+        {
+          "bytes": 109631,
+          "exists": true,
+          "path": "artifacts/ci/lance-c4-rendezvous-perf-20260826/models/lance_pipeline/lance_pipeline-d56e6ebdd3/lance-c4-rendezvous-perf-20260826.lance_pipeline-d56e6ebdd3/cases/lance_pipeline/local/perf/diffusion_v2_generation_perf/text_to_video_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787689368307391073-1901701/request-000002/generated.mp4"
+        },
+        {
+          "bytes": 1088,
+          "exists": true,
+          "path": "artifacts/ci/lance-c4-rendezvous-perf-20260826/models/lance_pipeline/lance_pipeline-d56e6ebdd3/lance-c4-rendezvous-perf-20260826.lance_pipeline-d56e6ebdd3/cases/lance_pipeline/local/perf/diffusion_v2_generation_perf/text_to_video_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787689368307391073-1901701/request-000002/result.json"
+        }
+      ],
+      "return_code": 0,
+      "stderr_bytes": 0,
+      "stdout_bytes": 1104,
+      "timed_out": false
+    },
+    {
+      "command": [
+        "python3",
+        "omni_flow/examples/benchmark/catalog_command.py",
+        "--prompt-catalog",
+        "omni_flow/examples/lance_pipeline/ci/cases/diffusion_v2_prompts.txt",
+        "--",
+        "python3",
+        "omni_flow/examples/lance_pipeline/request.py",
+        "--task",
+        "text2video",
+        "--prompt",
+        "{prompt}",
+        "--seed",
+        "3",
+        "--steps",
+        "30",
+        "--height",
+        "480",
+        "--width",
+        "848",
+        "--num-frames",
+        "61",
+        "--output-media",
+        "artifacts/ci/lance-c4-rendezvous-perf-20260826/models/lance_pipeline/lance_pipeline-d56e6ebdd3/lance-c4-rendezvous-perf-20260826.lance_pipeline-d56e6ebdd3/cases/lance_pipeline/local/perf/diffusion_v2_generation_perf/text_to_video_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787689368307391073-1901701/request-000003/generated.mp4",
+        "--result-json",
+        "artifacts/ci/lance-c4-rendezvous-perf-20260826/models/lance_pipeline/lance_pipeline-d56e6ebdd3/lance-c4-rendezvous-perf-20260826.lance_pipeline-d56e6ebdd3/cases/lance_pipeline/local/perf/diffusion_v2_generation_perf/text_to_video_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787689368307391073-1901701/request-000003/result.json"
+      ],
+      "duration_ms": 2524050.6388600916,
+      "errors": [],
+      "metrics": {
+        "generated_media_bytes": 472372.0
+      },
+      "ok": true,
+      "phase": "measured",
+      "protocol_validation": {
+        "applicable": true,
+        "frame_count": 2,
+        "frames": [
+          {
+            "data": {
+              "latents_summary": "{\"shape\": [1, 16, 30, 53, 48], \"dtype\": \"torch.bfloat16\", \"mean\": -0.05862583965063095, \"std\": 0.799834132194519, \"abs_max\": 4.375, \"sha256_16\": \"e442f4f269f5e514\"}",
+              "response_json": "artifacts/ci/lance-c4-rendezvous-perf-20260826/models/lance_pipeline/lance_pipeline-d56e6ebdd3/lance-c4-rendezvous-perf-20260826.lance_pipeline-d56e6ebdd3/service_outputs/lance-bfbd0c0edbe54bdda6b170eb3fdb04b7_c58439ae.mp4"
+            },
+            "index": 0,
+            "kind": "wait",
+            "line_number": 1,
+            "received_at_ms": 2523779.8553928733
+          },
+          {
+            "data": {
+              "latents_summary": "{\"shape\": [1, 16, 30, 53, 48], \"dtype\": \"torch.bfloat16\", \"mean\": -0.05862583965063095, \"std\": 0.799834132194519, \"abs_max\": 4.375, \"sha256_16\": \"e442f4f269f5e514\"}",
+              "response_json": "artifacts/ci/lance-c4-rendezvous-perf-20260826/models/lance_pipeline/lance_pipeline-d56e6ebdd3/lance-c4-rendezvous-perf-20260826.lance_pipeline-d56e6ebdd3/service_outputs/lance-bfbd0c0edbe54bdda6b170eb3fdb04b7_c58439ae.mp4"
+            },
+            "index": 1,
+            "kind": "finish",
+            "line_number": 2,
+            "received_at_ms": 2523908.6349923164
+          }
+        ],
+        "mode": "ndjson",
+        "passed": true
+      },
+      "quality_expectations": [],
+      "request_dir": "artifacts/ci/lance-c4-rendezvous-perf-20260826/models/lance_pipeline/lance_pipeline-d56e6ebdd3/lance-c4-rendezvous-perf-20260826.lance_pipeline-d56e6ebdd3/cases/lance_pipeline/local/perf/diffusion_v2_generation_perf/text_to_video_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787689368307391073-1901701/request-000003",
+      "request_id": 3,
+      "required_files": [
+        {
+          "bytes": 472372,
+          "exists": true,
+          "path": "artifacts/ci/lance-c4-rendezvous-perf-20260826/models/lance_pipeline/lance_pipeline-d56e6ebdd3/lance-c4-rendezvous-perf-20260826.lance_pipeline-d56e6ebdd3/cases/lance_pipeline/local/perf/diffusion_v2_generation_perf/text_to_video_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787689368307391073-1901701/request-000003/generated.mp4"
+        },
+        {
+          "bytes": 1087,
+          "exists": true,
+          "path": "artifacts/ci/lance-c4-rendezvous-perf-20260826/models/lance_pipeline/lance_pipeline-d56e6ebdd3/lance-c4-rendezvous-perf-20260826.lance_pipeline-d56e6ebdd3/cases/lance_pipeline/local/perf/diffusion_v2_generation_perf/text_to_video_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787689368307391073-1901701/request-000003/result.json"
+        }
+      ],
+      "return_code": 0,
+      "stderr_bytes": 0,
+      "stdout_bytes": 1100,
+      "timed_out": false
+    }
+  ],
+  "success_count": 4,
+  "success_rate": 1.0,
+  "successful_request_duration_ms": {
+    "count": 4,
+    "max": 2524056.0374129564,
+    "mean": 2524053.041875828,
+    "min": 2524050.6388600916,
+    "p50": 2524052.745615132,
+    "p95": 2524055.634076614,
+    "p99": 2524055.956745688
+  },
+  "tool": "omni_flow_command_stress",
+  "wall_time_s": 2524.0666596330702,
+  "warmup": 1,
+  "warmup_duration_ms": {
+    "count": 1,
+    "max": 619191.4739757776,
+    "mean": 619191.4739757776,
+    "min": 619191.4739757776,
+    "p50": 619191.4739757776,
+    "p95": 619191.4739757776,
+    "p99": 619191.4739757776
+  },
+  "warmup_failure_count": 0,
+  "warmup_results": [
+    {
+      "command": [
+        "python3",
+        "omni_flow/examples/benchmark/catalog_command.py",
+        "--prompt-catalog",
+        "omni_flow/examples/lance_pipeline/ci/cases/diffusion_v2_prompts.txt",
+        "--",
+        "python3",
+        "omni_flow/examples/lance_pipeline/request.py",
+        "--task",
+        "text2video",
+        "--prompt",
+        "{prompt}",
+        "--seed",
+        "0",
+        "--steps",
+        "30",
+        "--height",
+        "480",
+        "--width",
+        "848",
+        "--num-frames",
+        "61",
+        "--output-media",
+        "artifacts/ci/lance-c4-rendezvous-perf-20260826/models/lance_pipeline/lance_pipeline-d56e6ebdd3/lance-c4-rendezvous-perf-20260826.lance_pipeline-d56e6ebdd3/cases/lance_pipeline/local/perf/diffusion_v2_generation_perf/text_to_video_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787689368307391073-1901701/warmup-000000/generated.mp4",
+        "--result-json",
+        "artifacts/ci/lance-c4-rendezvous-perf-20260826/models/lance_pipeline/lance_pipeline-d56e6ebdd3/lance-c4-rendezvous-perf-20260826.lance_pipeline-d56e6ebdd3/cases/lance_pipeline/local/perf/diffusion_v2_generation_perf/text_to_video_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787689368307391073-1901701/warmup-000000/result.json"
+      ],
+      "duration_ms": 619191.4739757776,
+      "errors": [],
+      "metrics": {
+        "generated_media_bytes": 683592.0
+      },
+      "ok": true,
+      "phase": "warmup",
+      "protocol_validation": {
+        "applicable": true,
+        "frame_count": 2,
+        "frames": [
+          {
+            "data": {
+              "latents_summary": "{\"shape\": [1, 16, 30, 53, 48], \"dtype\": \"torch.bfloat16\", \"mean\": 0.007978733628988266, \"std\": 1.0211650133132935, \"abs_max\": 4.1875, \"sha256_16\": \"dded639da7c8a89f\"}",
+              "response_json": "artifacts/ci/lance-c4-rendezvous-perf-20260826/models/lance_pipeline/lance_pipeline-d56e6ebdd3/lance-c4-rendezvous-perf-20260826.lance_pipeline-d56e6ebdd3/service_outputs/lance-ea959a64a2c747b4929e8f73afe36827_4cc5fa00.mp4"
+            },
+            "index": 0,
+            "kind": "wait",
+            "line_number": 1,
+            "received_at_ms": 619022.7032843977
+          },
+          {
+            "data": {
+              "latents_summary": "{\"shape\": [1, 16, 30, 53, 48], \"dtype\": \"torch.bfloat16\", \"mean\": 0.007978733628988266, \"std\": 1.0211650133132935, \"abs_max\": 4.1875, \"sha256_16\": \"dded639da7c8a89f\"}",
+              "response_json": "artifacts/ci/lance-c4-rendezvous-perf-20260826/models/lance_pipeline/lance_pipeline-d56e6ebdd3/lance-c4-rendezvous-perf-20260826.lance_pipeline-d56e6ebdd3/service_outputs/lance-ea959a64a2c747b4929e8f73afe36827_4cc5fa00.mp4"
+            },
+            "index": 1,
+            "kind": "finish",
+            "line_number": 2,
+            "received_at_ms": 619065.2460884303
+          }
+        ],
+        "mode": "ndjson",
+        "passed": true
+      },
+      "quality_expectations": [],
+      "request_dir": "artifacts/ci/lance-c4-rendezvous-perf-20260826/models/lance_pipeline/lance_pipeline-d56e6ebdd3/lance-c4-rendezvous-perf-20260826.lance_pipeline-d56e6ebdd3/cases/lance_pipeline/local/perf/diffusion_v2_generation_perf/text_to_video_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787689368307391073-1901701/warmup-000000",
+      "request_id": 0,
+      "required_files": [
+        {
+          "bytes": 683592,
+          "exists": true,
+          "path": "artifacts/ci/lance-c4-rendezvous-perf-20260826/models/lance_pipeline/lance_pipeline-d56e6ebdd3/lance-c4-rendezvous-perf-20260826.lance_pipeline-d56e6ebdd3/cases/lance_pipeline/local/perf/diffusion_v2_generation_perf/text_to_video_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787689368307391073-1901701/warmup-000000/generated.mp4"
+        },
+        {
+          "bytes": 1087,
+          "exists": true,
+          "path": "artifacts/ci/lance-c4-rendezvous-perf-20260826/models/lance_pipeline/lance_pipeline-d56e6ebdd3/lance-c4-rendezvous-perf-20260826.lance_pipeline-d56e6ebdd3/cases/lance_pipeline/local/perf/diffusion_v2_generation_perf/text_to_video_c4_distinct/iteration-001/case/outputs/performance.requests/run-1787689368307391073-1901701/warmup-000000/result.json"
+        }
+      ],
+      "return_code": 0,
+      "stderr_bytes": 0,
+      "stdout_bytes": 1104,
+      "timed_out": false
+    }
+  ],
+  "warmup_success_count": 1
+}

@@ -208,6 +208,7 @@ class MiniCPMO45VisionEncoderHook(VisionEncoderHook):
     """SigLIP + adaptive resampler, without allocating the language model."""
 
     model_family = "minicpmo_4_5"
+    media_payload_type = "bytes"
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
@@ -222,7 +223,7 @@ class MiniCPMO45VisionEncoderHook(VisionEncoderHook):
         self.processor = AutoImageProcessor.from_pretrained(
             self.model_path, trust_remote_code=True, use_fast=False
         )
-        context = TensorParallelContext.from_torch_distributed()
+        context = self.model_parallel_context
         attention_backend = str(self.config.get("attention_backend", "sdpa"))
 
         def build_models():
@@ -352,6 +353,7 @@ class MiniCPMO45AudioEncoderHook(AudioEncoderHook):
     """Whisper APM + projection + pooling, independent from the Thinker."""
 
     model_family = "minicpmo_4_5"
+    media_payload_type = "bytes"
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
@@ -369,7 +371,7 @@ class MiniCPMO45AudioEncoderHook(AudioEncoderHook):
         cfg.audio_config._attn_implementation = str(
             self.config.get("attn_implementation", "sdpa")
         )
-        context = TensorParallelContext.from_torch_distributed()
+        context = self.model_parallel_context
         self.apm = self.load_managed_model(
             build_model=lambda: MiniCPMWhisperEncoder(
                 cfg.audio_config,
@@ -412,25 +414,29 @@ class MiniCPMO45AudioEncoderHook(AudioEncoderHook):
         )
         self.audio_config = cfg.audio_config
 
+    @torch.inference_mode()
     def compile_specs(self):
         parameter = next(self.apm.parameters())
         tokens = int(self.config.get("compile_transformer_tokens", 50))
-        hidden = torch.zeros(
-            1,
-            tokens,
-            int(self.audio_config.d_model),
-            device=parameter.device,
-            dtype=parameter.dtype,
-        )
-        mask = torch.zeros(
-            1, 1, tokens, tokens, device=parameter.device, dtype=parameter.dtype
-        )
+        examples = []
+        for batch in (1, 2):
+            # Conv output is [B, D, T], transposed before the transformer.
+            # Match its strides and warm singleton/batched Dynamo guards.
+            hidden = torch.zeros(
+                batch, int(self.audio_config.d_model), tokens,
+                device=parameter.device, dtype=parameter.dtype,
+            ).transpose(1, 2)
+            mask = torch.zeros(
+                batch, 1, tokens, tokens, device=parameter.device, dtype=parameter.dtype
+            )
+            examples.append((hidden, mask))
         eager = self.apm.forward_transformer
         return (
             AudioEncoderCompileSpec(
                 name="minicpmo_4_5.audio_apm.transformer",
                 target=eager,
-                example_args=(hidden, mask),
+                example_args=examples[0],
+                additional_example_args=tuple(examples[1:]),
                 install=self.apm.install_transformer,
                 compatible_with_device_graph=False,
             ),

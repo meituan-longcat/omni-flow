@@ -20,7 +20,7 @@ from omni_flow.compute_flow.llm.modeling_base import (
 from sglang.srt.layers.quantization.base_config import QuantizationConfig
 from sglang.srt.model_executor.forward_batch_info import ForwardBatch
 from sglang.srt.models.llama import LlamaForCausalLM
-from sglang.srt.utils import add_prefix
+from sglang.srt.layers.utils.common import add_prefix
 
 
 class OpenVLAForCausalLM(MultimodalEmbeddingOverlayMixin, nn.Module):
@@ -65,10 +65,11 @@ class OpenVLAForCausalLM(MultimodalEmbeddingOverlayMixin, nn.Module):
         get_embedding: bool = False,
         **kwargs,
     ):
-        if input_embeds is None:
-            native = self.language_model.model.embed_tokens(input_ids)
-            input_embeds = self.merge_request_cache_embeddings(
-                native, forward_batch
+        if input_embeds is None and not forward_batch.forward_mode.is_decode():
+            input_embeds = self.resolve_prefill_embeddings(
+                input_ids,
+                forward_batch,
+                native_embed_fn=self.language_model.model.embed_tokens,
             )
         return self.language_model(
             input_ids,

@@ -49,8 +49,8 @@ cache.
 CPU contract tests:
 
 ```bash
-pytest -q omni_flow/compute_flow/encoder/audio_encoder/test_audio_encoder.py \
-  omni_flow/compute_flow/encoder/audio_encoder/test_role_cache.py \
+pytest -q omni_flow/compute_flow/encoder/audio_encoder/tests/test_audio_encoder_contracts.py \
+  omni_flow/compute_flow/encoder/audio_encoder/tests/test_role_cache.py \
   omni_flow/compute_flow/encoder/audio_encoder/tests/test_audio_encoder.py \
   omni_flow/examples/qwen3_asr/tests/test_audio_encoder.py \
   omni_flow/examples/whisper_asr/tests/test_asr_backend.py

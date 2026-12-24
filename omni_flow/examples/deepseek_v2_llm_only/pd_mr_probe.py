@@ -1,14 +1,8 @@
 #!/usr/bin/env python3
 """Production-shaped Mooncake memory-registration probe for one Ray node.
 
-The parent preflight process creates one isolated subprocess per labelled Ray
-node.  This module deliberately imports the Memory Manager allocation stack
-only after ``OMNI_FLOW_SHM_PREFIX`` points at a unique probe directory, then
-replays the production construction order:
-
-    TransferEngine -> TmpBufferMemoryPool -> register every physical chunk
-
-It never contacts Redis or starts Memory Manager background queues.
+The production path runs the Rust transfer probe over V2's registered Host
+pools. Python only coordinates the subprocess and validates its report.
 """
 
 from __future__ import annotations
@@ -20,12 +14,13 @@ import math
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import time
 from typing import Any, Callable
 
 
 RESULT_PREFIX = "OMNI_FLOW_PD_MR_PROBE_RESULT="
-MM_MODULE_MARKER = b"omni_flow.data_flow.memory_manager"
+MM_MODULE_MARKER = b"omni-data-flow-v2"
 DEFAULT_SHM_ROOT = Path("/dev/shm")
 PROBE_DIR_PREFIX = "omni_flow_pd_mr_probe_"
 
@@ -55,7 +50,8 @@ def find_running_memory_managers(
             command = (entry / "cmdline").read_bytes()
         except (FileNotFoundError, PermissionError, ProcessLookupError, OSError):
             continue
-        if MM_MODULE_MARKER not in command:
+        executable = Path(command.split(b"\0", 1)[0].decode("utf-8", "replace")).name
+        if executable != MM_MODULE_MARKER.decode():
             continue
         rendered = command.replace(b"\0", b" ").decode("utf-8", "replace").strip()
         matches.append({"pid": int(entry.name), "command": rendered[:512]})
@@ -72,15 +68,29 @@ def _validate_probe_dir(probe_dir: Path, shm_root: Path) -> None:
         )
 
 
-def _default_factories() -> tuple[Callable[..., Any], Callable[..., Any]]:
-    # Keep these imports lazy. ipc_meta resolves OMNI_FLOW_SHM_PREFIX at import
-    # time, and the caller must set it to the unique directory first.
-    from omni_flow.data_flow.transfer_engine import TransferEngine
-    from omni_flow.data_flow.tmp_buffer_memory_pool.memory_pool import (
-        TmpBufferMemoryPool,
-    )
-
-    return TransferEngine, TmpBufferMemoryPool
+def _run_native_probe(hostname, ib_device, capacity_bytes, chunk_bytes):
+    daemon = os.environ.get("OMNI_FLOW_V2_DAEMON") or shutil.which("omni-data-flow-v2")
+    binary = (os.environ.get("OMNI_FLOW_V2_TRANSFER_PROBE") or
+              (str(Path(daemon).with_name("omni-data-flow-v2-transfer-probe")) if daemon else None) or
+              shutil.which("omni-data-flow-v2-transfer-probe"))
+    library = os.environ.get("OMNI_FLOW_V2_TRANSFER_LIBRARY")
+    if not binary or not Path(binary).is_file() or not library:
+        raise RuntimeError("Rust MR probe requires omni-data-flow-v2-transfer-probe and OMNI_FLOW_V2_TRANSFER_LIBRARY")
+    env = dict(os.environ, MC_NETWORK_DEVICE=ib_device)
+    env.pop("MC_FORCE_TCP", None)
+    result = subprocess.run([binary, "register", library, hostname, "rdma",
+                             str(capacity_bytes), str(chunk_bytes)],
+                            env=env, text=True, capture_output=True, timeout=600)
+    for line in reversed(result.stdout.splitlines()):
+        try:
+            report = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(report, dict) and "registered_bytes" in report:
+            if result.returncode != 0:
+                report["success"] = False
+            return report
+    raise RuntimeError(f"Rust MR probe returned no report: {result.stderr[-2048:]}")
 
 
 def run_full_footprint_probe(
@@ -159,7 +169,17 @@ def run_full_footprint_probe(
     try:
         probe_dir.mkdir(mode=0o700, parents=False, exist_ok=False)
         os.environ["OMNI_FLOW_SHM_PREFIX"] = str(probe_dir)
-        transfer_engine_factory, pool_factory = factories or _default_factories()
+        if factories is None:
+            native_report = _run_native_probe(hostname, ib_device, capacity_bytes, chunk_bytes)
+            native_cleanup = native_report.pop("cleanup", {})
+            report.update(native_report)
+            report["cleanup"].update(native_cleanup)
+            if (report["registered_bytes"] != capacity_bytes or
+                    report["registered_chunks"] != expected_chunks):
+                report["success"] = False
+                report["error"] = "Rust registration footprint differs"
+            return report
+        transfer_engine_factory, pool_factory = factories
 
         # Match MemoryManager.__init__: construct TE first, allocate one
         # contiguous tmp pool, then register bounded address ranges in order.

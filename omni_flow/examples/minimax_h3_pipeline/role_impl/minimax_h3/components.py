@@ -115,7 +115,7 @@ class H3CheckpointVideoVAE:
         for image in images:
             # The released VAE owns PIL/numpy preprocessing and stochastic
             # posterior sampling.  A private RNG fork makes request order safe.
-            devices = [self.device] if self.device.type == "cuda" else []
+            devices = [self.device] if self.device.type != "cpu" else []
             with torch.random.fork_rng(devices=devices):
                 torch.manual_seed(42)
                 latent = self.model.encode_images(image, use_fp16_latent=True)[0]
@@ -128,7 +128,7 @@ class H3CheckpointVideoVAE:
         self, image: Any
     ) -> tuple[torch.Tensor, H3ReferenceBlock]:
         with torch.random.fork_rng(
-            devices=[self.device] if self.device.type == "cuda" else []
+            devices=[self.device] if self.device.type != "cpu" else []
         ):
             torch.manual_seed(42)
             latent = self.model.encode_images([image], use_fp16_latent=True)[0]
@@ -157,10 +157,13 @@ class H3CheckpointVideoVAE:
 
     @torch.inference_mode()
     def decode(self, latent: torch.Tensor) -> torch.Tensor:
+        from omni_flow.compute_flow.utils.device import DeviceAdapter
+
         value = latent.to(self.device, dtype=torch.float32)
         value = value * self.std.to(self.device).view(1, 24, 1, 1, 1)
         value = value + self.mean.to(self.device).view(1, 24, 1, 1, 1)
-        with torch.autocast(self.device.type, dtype=torch.float16, enabled=self.device.type == "cuda"):
+        adapter = DeviceAdapter(self.device)
+        with adapter.autocast(dtype=torch.float16, enabled=adapter.is_accelerator):
             decoded = self.model.decode_base(value)
         frames = self.model.processor.revert_tensor(decoded)
         return _normalize_decoded_video(frames)

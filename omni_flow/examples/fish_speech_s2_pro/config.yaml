@@ -1,4 +1,5 @@
 talker:
+  max_running_requests: auto
   backend_params:
     model_family: fish_speech_s2_pro
     codec_chunk_frames: 45
@@ -14,32 +15,37 @@ talker:
     trust_remote_code:
     skip_tokenizer_init:
     max_running_requests: 16
-    max_total_tokens: 4096
+
     context_length: 4096
+    # Shared paged KV storage; total capacity remains memory-profiled.
+    page_size: 128
     chunked_prefill_size: 4096
     max_prefill_tokens: 4096
     mem_fraction_static: 0.72
     # disable_overlap_schedule:
     cuda_graph_max_bs: 16
+    cuda_graph_backend_prefill: full
+    cuda_graph_bs_prefill: [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024]
     torch_compile_max_bs: 16
     request_cache_config:
+      prefill_cuda_graph: true
       request_cache_name_dtype_dim:
-        - "history_input_ids,int32,1"
-        - "history_input_hash_ids,int32,1"
-        - "history_input_embs,bfloat16,2560"
+        - "sequence_input_ids,int32,1"
+        - "sequence_hash_ids,int32,1"
+        - "input_embs,bfloat16,2560"
         - "audio_codes,int64,11"
       request_cache_input_names:
-        - history_input_ids
-        - history_input_embs
+        - sequence_input_ids
+        - input_embs
       request_cache_output_names:
-        - history_input_ids
-        - history_input_hash_ids
-        - history_input_embs
+        - sequence_input_ids
+        - sequence_hash_ids
+        - input_embs
         - audio_codes
       request_cache_server_output_names: ["audio_codes"]
-      request_cache_feedback_names: ["history_input_embs"]
 
 audio_decoder:
+  max_running_requests: auto
   backend_params:
     hook: fish_speech_s2_pro
     hook_module: omni_flow.examples.fish_speech_s2_pro.role_impl.decoder_hook
@@ -56,4 +62,4 @@ audio_decoder:
       cuda_graph_batch_sizes: [1, 2, 4, 8]
       cuda_graph_frame_sizes: [40, 45, 65]
 
-entry: {}
+entry: {max_running_requests: auto}

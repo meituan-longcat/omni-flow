@@ -1,0 +1,65 @@
+{
+  "baseline_key": "lance_pipeline--gpu--image_local--accuracy--diffusion_v2_generation_ab",
+  "dimensions": {
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.9",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "accuracy",
+    "model": "lance_pipeline",
+    "model_revision": "7395315758865e6f56ab87ad06a88c7ac172f056",
+    "platform": "gpu",
+    "run_ids": [
+      "text_to_image_c4_distinct"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "diffusion_v2_generation_ab",
+    "timing_identity": {
+      "text_to_image_c4_distinct": "rust-client-send-to-drain-v1"
+    },
+    "topology": "image_local",
+    "variant": "image_local",
+    "workload_profile": "release"
+  },
+  "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+  "kind": "accuracy",
+  "metadata": {},
+  "metric_policies": {
+    "lance_image_ab": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "score"
+    },
+    "lance_perf_vision": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "score"
+    }
+  },
+  "metrics": {
+    "lance_image_ab": {
+      "count": 1,
+      "score": 0.75
+    },
+    "lance_perf_vision": {
+      "count": 1,
+      "score": 0.9
+    }
+  },
+  "schema_version": "2.0"
+}

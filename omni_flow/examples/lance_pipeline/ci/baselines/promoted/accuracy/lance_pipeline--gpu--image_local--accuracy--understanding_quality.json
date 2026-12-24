@@ -1,0 +1,86 @@
+{
+  "baseline_key": "lance_pipeline--gpu--image_local--accuracy--understanding_quality",
+  "dimensions": {
+    "datasets": {
+      "mmmu": {
+        "checksum": null,
+        "content_files": {},
+        "limit": 64,
+        "receipt": ".omni-flow-source-receipt.json",
+        "revision": "98e6ac0cb9b7b2cd2c991b85a50762edc4aedc68",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/benchmark/MMMU"
+      },
+      "realworldqa": {
+        "checksum": null,
+        "content_files": {},
+        "limit": 100,
+        "receipt": ".omni-flow-source-receipt.json",
+        "revision": "17e7f75e092e47169732462ea3cdfebe911105dd",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/benchmark/RealWorldQA"
+      }
+    },
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "accuracy",
+    "model": "lance_pipeline",
+    "model_revision": "7395315758865e6f56ab87ad06a88c7ac172f056",
+    "platform": "gpu",
+    "run_ids": [
+      "mmmu_scored_subset",
+      "realworldqa_scored_subset"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "understanding_quality",
+    "topology": "image_local",
+    "variant": "image_local",
+    "workload_profile": "release"
+  },
+  "git_sha": "17554d4f7",
+  "kind": "accuracy",
+  "metadata": {
+    "materialized_from_passed_ci_result": true,
+    "source_git_sha": "17554d4f7",
+    "source_run_id": "ops-s6-lance-full",
+    "source_summary": "artifacts/ci/ops-s6-lance-full/summary.json",
+    "source_summary_sha256": "93ca53a8e97523eeb2b34f0018cf75ee2a3c3acd04e1b71cbc83fdfa667e5edc"
+  },
+  "metric_policies": {
+    "mmmu_score": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "score"
+    },
+    "realworldqa_score": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "score"
+    }
+  },
+  "metrics": {
+    "mmmu_score": {
+      "count": 1,
+      "score": 0.08333333333333333
+    },
+    "realworldqa_score": {
+      "count": 1,
+      "score": 0.37
+    }
+  },
+  "schema_version": "2.0"
+}

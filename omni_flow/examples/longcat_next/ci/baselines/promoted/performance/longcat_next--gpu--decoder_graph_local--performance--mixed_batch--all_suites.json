@@ -1,0 +1,132 @@
+{
+  "baseline_key": "longcat_next--gpu--decoder_graph_local--performance--mixed_batch--all_suites",
+  "dimensions": {
+    "batch_parallel_runs": 1,
+    "batch_scope": [
+      "all_suites"
+    ],
+    "batch_suites": [
+      "audio_decoder_cuda_graph_stability"
+    ],
+    "batch_workload": [
+      {
+        "declared_samples": 1,
+        "iteration": 1,
+        "run": "eager_graph_equivalence",
+        "suite": "audio_decoder_cuda_graph_stability"
+      }
+    ],
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 1,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "decoder_graph",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "longcat_next",
+    "model_revision": "mm_lite-20260320-125433",
+    "platform": "gpu",
+    "run_ids": [
+      "all_benchmarks"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "mixed_batch",
+    "topology": "decoder_graph_local",
+    "variant": "decoder_graph_local",
+    "workload_profile": "standard"
+  },
+  "git_sha": "d1afed87c1dd23dfe1e8b46ea7bce5e92c9747f6",
+  "kind": "performance",
+  "metadata": {
+    "authorization": "如果缺失基线的，按照当前环境执行结果补齐基线",
+    "git_sha_role": "import revision; source execution revision is unverified unless explicitly recorded",
+    "independent_regression_validated": false,
+    "initialization": "user_authorized_current_environment_missing_baseline",
+    "legacy_key": "longcat_next--gpu--decoder_graph_local--performance--mixed_batch--all_benchmarks",
+    "protected_master_eligible": false,
+    "source_files": {
+      "aggregate": {
+        "path": "artifacts/ci/env-audit-20260910-ours-functional-recheck-r3/models/longcat_next/longcat_next-0e0a0db61e/env-audit-20260910-ours-functional-recheck-r3.longcat_next-0e0a0db61e/aggregate/mixed_batch/decoder_graph_local.json",
+        "sha256": "2f0e4f03aefa5b49a1358706c21bb54d1a909a64ceba89a9fbab6618ebd075f3"
+      },
+      "plan": {
+        "path": "artifacts/ci/env-audit-20260910-ours-functional-recheck-r3/models/longcat_next/longcat_next-0e0a0db61e/env-audit-20260910-ours-functional-recheck-r3.longcat_next-0e0a0db61e/plan.json",
+        "sha256": "53c8a3886a8f2e6555f4ba3a6abf417d9b877885da8a5606f786b7ddbe06a9ea"
+      },
+      "schedule": {
+        "path": "artifacts/ci/env-audit-20260910-ours-functional-recheck-r3/models/longcat_next/longcat_next-0e0a0db61e/env-audit-20260910-ours-functional-recheck-r3.longcat_next-0e0a0db61e/execution/schedule.json",
+        "sha256": "e8bf9b5fc1c380d052545782e3e835f33ab31a0cdff19be80eb9c928ba93c583"
+      },
+      "summary": {
+        "path": "artifacts/ci/env-audit-20260910-ours-functional-recheck-r3/models/longcat_next/longcat_next-0e0a0db61e/env-audit-20260910-ours-functional-recheck-r3.longcat_next-0e0a0db61e/summary.json",
+        "sha256": "70914f5891ca9a9f3602fda33d0786d86869a390f13af14667ce673cc2a5a904"
+      }
+    },
+    "source_git_sha": null,
+    "source_run_id": "env-audit-20260910-ours-functional-recheck-r3.longcat_next-0e0a0db61e"
+  },
+  "metric_policies": {
+    "mixed_batch_duration_ms": {
+      "direction": "lower",
+      "required": true,
+      "statistic": "p50"
+    },
+    "mixed_batch_throughput_requests_s": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "p50"
+    },
+    "success_rate": {
+      "direction": "neutral",
+      "minimum": 1.0,
+      "required": true,
+      "statistic": "value"
+    }
+  },
+  "metrics": {
+    "mixed_batch_duration_ms": {
+      "count": 1,
+      "max": 24650.30785277486,
+      "mean": 24650.30785277486,
+      "min": 24650.30785277486,
+      "p50": 24650.30785277486,
+      "p95": 24650.30785277486,
+      "p99": 24650.30785277486,
+      "value": 24650.30785277486
+    },
+    "mixed_batch_throughput_requests_s": {
+      "count": 1,
+      "max": 0.04056744467341129,
+      "mean": 0.04056744467341129,
+      "min": 0.04056744467341129,
+      "p50": 0.04056744467341129,
+      "p95": 0.04056744467341129,
+      "p99": 0.04056744467341129,
+      "value": 0.04056744467341129
+    },
+    "success_rate": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    }
+  },
+  "schema_version": "2.0"
+}

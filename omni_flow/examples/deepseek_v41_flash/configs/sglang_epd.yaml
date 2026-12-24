@@ -1,0 +1,82 @@
+# DeepSeek-V4.1-Flash EPD configuration (SGLang backend)
+llm:
+  sequence_checkpoint_stride: 4096
+  # Transfer SWA window state across P->D handoff without cross-session publication.
+  sparse_state_overrides:
+    swa_publish_scope: pd_handoff_only
+  max_running_requests: auto
+  preprocess:
+    threads: 4
+    template_mode: rust
+  backend_params:
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    json_model_override_args:
+      omni_architectures: ["OmniDeepseekV41SplitForCausalLM"]
+    tensor_parallel_size: ${OMNI_FLOW_DSV41_TP_SIZE:-1}
+    nnodes: 1
+    dp_size: 1
+    ep_size: 1
+    dist_init_addr: "127.0.0.1:4400"
+    context_length: ${OMNI_FLOW_DSV41_CONTEXT_LENGTH:-32768}
+    max_running_requests: ${OMNI_FLOW_DSV41_MAX_RUNNING_REQUESTS:-32}
+    max_total_tokens: ${OMNI_FLOW_DSV41_MAX_TOTAL_TOKENS:-65536}
+    page_size: 128
+    chunked_prefill_size: 8192
+    dtype: bfloat16
+    attention_backend: flashmla
+    trust_remote_code: true
+    request_cache_config:
+      request_cache_sparse_input_names: [input_embs]
+      request_cache_name_dtype_dim:
+        - "input_embs,bfloat16,${OMNI_FLOW_MODEL_HIDDEN_SIZE:-4096}"
+      request_cache_input_names:
+        - input_embs
+      request_cache_output_names: []
+      request_cache_server_output_names: []
+
+llm_prefill:
+  __extends__: llm
+  max_running_requests: auto
+  backend_params:
+    dist_init_addr: "127.0.0.1:4401"
+
+llm_prefill_long:
+  __extends__: llm
+  max_running_requests: auto
+  backend_params:
+    tensor_parallel_size: ${OMNI_FLOW_DSV41_LONG_TP_SIZE:-2}
+    dist_init_addr: "127.0.0.1:4402"
+
+vision_encoder:
+  max_running_requests: auto
+  processor_device: accelerator
+  prepare_workers: 2
+  dynamic_batching:
+    encode:
+      max_batch_size: 16
+      max_wait_ms: 5
+      max_inflight_batches: 2
+  backend_params:
+    hook_class: omni_flow.examples.deepseek_v41_flash.role_impl.vision_encoder.DeepseekV41VisionEncoderHook
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    dtype: bfloat16
+    output_name: image_emb
+    trust_remote_code: true
+
+entry:
+  max_running_requests: ${OMNI_FLOW_DSV41_ENTRY_MAX_RUNNING_REQUESTS:-64}
+  attachments:
+    enabled: true
+    capacity_gb: 2
+  cache_route:
+    short_prefill_role: llm_prefill
+    long_prefill_role: llm_prefill_long
+    decode_role: llm
+    global_parameter: kv_cache
+    page_tokens: 128
+    macro_page_tokens: ${OMNI_FLOW_REDIS_MACRO_PAGE_TOKENS:-0}
+    session_routing_enabled: true
+    top_k: 3
+    probe_timeout_ms: 5
+    short_max_uncached_tokens: 8192
+    warm_hit_ratio_threshold: 0.70

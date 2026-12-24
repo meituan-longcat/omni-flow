@@ -1,0 +1,341 @@
+{
+  "active": [
+    {
+      "git_sha": "d1afed87c1dd23dfe1e8b46ea7bce5e92c9747f6",
+      "key": "cosmos3--gpu--edge_action--accuracy--diffusion_v2_edge_action_ab",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/cosmos3--gpu--edge_action--accuracy--diffusion_v2_edge_action_ab.json",
+      "sha256": "c286358fe52425b95ee686fd6337cf5eb45db2c6c89817b3b310b87fe9acc8cf"
+    },
+    {
+      "git_sha": "d1afed87c1dd23dfe1e8b46ea7bce5e92c9747f6",
+      "key": "cosmos3--gpu--edge_local--accuracy--diffusion_v2_official_i2v_ab",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/cosmos3--gpu--edge_local--accuracy--diffusion_v2_official_i2v_ab.json",
+      "sha256": "6e6d8efa591853314c2c1c3de9368779048adca553592f655f1b09bb32c6a77e"
+    },
+    {
+      "git_sha": "17554d4f7",
+      "key": "cosmos3--gpu--edge_reasoner--accuracy--edge_reasoner_quality",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/cosmos3--gpu--edge_reasoner--accuracy--edge_reasoner_quality.json",
+      "sha256": "4beead3f248d8f9d96d0e8b1d22e403530c306cc34e07015fabe31c47e218ce4"
+    },
+    {
+      "git_sha": "d1afed87c1dd23dfe1e8b46ea7bce5e92c9747f6",
+      "key": "cosmos3--gpu--nano_action--accuracy--diffusion_v2_nano_action_ab",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/cosmos3--gpu--nano_action--accuracy--diffusion_v2_nano_action_ab.json",
+      "sha256": "8696d920e9b3f8d77e1d61afb1e47d5fec61ecf12e2c2eaa8adc3a299d54c580"
+    },
+    {
+      "git_sha": "df77222cc1cc44181eba4e009b9daf794ad115a4",
+      "key": "cosmos3--gpu--nano_local--accuracy--nano_reasoner_quality",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/cosmos3--gpu--nano_local--accuracy--nano_reasoner_quality.json",
+      "sha256": "875970ab95701cc63b081098f91645a917ec1e9981b276456972effa28ec72eb"
+    },
+    {
+      "git_sha": "17554d4f7",
+      "key": "cosmos3--gpu--nano_reasoner--accuracy--nano_reasoner_quality",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/cosmos3--gpu--nano_reasoner--accuracy--nano_reasoner_quality.json",
+      "sha256": "42e0206ef4e05407ce5b870c9ba5b2a56a9065455b9306fddbe4c5d99e41649c"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "cosmos3--gpu--edge_action--performance--diffusion_v2_edge_action_ab--edge_heterogeneous_action_c4",
+      "kind": "performance",
+      "path": "promoted/performance/cosmos3--gpu--edge_action--performance--diffusion_v2_edge_action_ab--edge_heterogeneous_action_c4.json",
+      "sha256": "33051b5a30984ee06ee87edc37fd0adce596ed19ff3c66c7988fef6920fba70a"
+    },
+    {
+      "git_sha": "17554d4f7",
+      "key": "cosmos3--gpu--edge_action--performance--diffusion_v2_edge_action_perf--edge_heterogeneous_action_perf_c4",
+      "kind": "performance",
+      "path": "promoted/performance/cosmos3--gpu--edge_action--performance--diffusion_v2_edge_action_perf--edge_heterogeneous_action_perf_c4.json",
+      "sha256": "b7110419d2e210fac855af984b030433fa7d0064ee31024315cf9b3f4df06f43"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "cosmos3--gpu--edge_action--performance--mixed_batch--all_suites",
+      "kind": "performance",
+      "path": "promoted/performance/cosmos3--gpu--edge_action--performance--mixed_batch--all_suites.json",
+      "sha256": "5447561a4677032aeedeead46a10d9da4a28d8bea0c714be911e5a52c00a07d8"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "cosmos3--gpu--edge_generator--performance--diffusion_v2_edge_multitask_perf--edge_heterogeneous_forward_c4",
+      "kind": "performance",
+      "path": "promoted/performance/cosmos3--gpu--edge_generator--performance--diffusion_v2_edge_multitask_perf--edge_heterogeneous_forward_c4.json",
+      "sha256": "6c987fbf57345103401f11419e622dcee6abfde9331a4bf83adc980086ac45d2"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "cosmos3--gpu--edge_generator--performance--diffusion_v2_edge_multitask_perf--edge_heterogeneous_generation_c4",
+      "kind": "performance",
+      "path": "promoted/performance/cosmos3--gpu--edge_generator--performance--diffusion_v2_edge_multitask_perf--edge_heterogeneous_generation_c4.json",
+      "sha256": "3569f17121d4724de7d88b105e4589fc9f296162bd74730c0c1279a231952017"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "cosmos3--gpu--edge_generator--performance--mixed_batch--all_suites",
+      "kind": "performance",
+      "path": "promoted/performance/cosmos3--gpu--edge_generator--performance--mixed_batch--all_suites.json",
+      "sha256": "de1f17e8b939560d5bd4b9596a164de8b7fe1215a0a960ac87a2e153af604e90"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "cosmos3--gpu--edge_local--performance--diffusion_v2_official_i2v_perf--official_i2v_c4_distinct",
+      "kind": "performance",
+      "path": "promoted/performance/cosmos3--gpu--edge_local--performance--diffusion_v2_official_i2v_perf--official_i2v_c4_distinct.json",
+      "sha256": "8e500dafd1a6c591d56038e8b9a785ba8231e321bbaec1f44b6576c9a2422276"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "cosmos3--gpu--edge_local--performance--edge_generator_perf--coastal_waves_c4",
+      "kind": "performance",
+      "path": "promoted/performance/cosmos3--gpu--edge_local--performance--edge_generator_perf--coastal_waves_c4.json",
+      "sha256": "732d76912743f48bdd0158bfd08645dd3d7c8d820b3b03373412d868a1328acf"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "cosmos3--gpu--edge_local--performance--edge_reasoner_perf--image_prompt_c4",
+      "kind": "performance",
+      "path": "promoted/performance/cosmos3--gpu--edge_local--performance--edge_reasoner_perf--image_prompt_c4.json",
+      "sha256": "68f0ee134cb9dab25a6c968b7bf4ebb0667c61f5e95fdc75a2368ee672578510"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "cosmos3--gpu--edge_local--performance--edge_reasoner_perf--video_prompt_c4",
+      "kind": "performance",
+      "path": "promoted/performance/cosmos3--gpu--edge_local--performance--edge_reasoner_perf--video_prompt_c4.json",
+      "sha256": "81cb6fa7db63e9ffdb5e8a12f1c07007ec106cbc380b0bc15b8fa4140ac59437"
+    },
+    {
+      "git_sha": "d1afed87c1dd23dfe1e8b46ea7bce5e92c9747f6",
+      "key": "cosmos3--gpu--edge_local--performance--mixed_batch--selected_suites--diffusion_v2_official_i2v_ab--diffusion_v2_official_i2v_perf",
+      "kind": "performance",
+      "path": "promoted/performance/cosmos3--gpu--edge_local--performance--mixed_batch--selected_suites--diffusion_v2_official_i2v_ab--diffusion_v2_official_i2v_perf.json",
+      "sha256": "510da02d3d89cf5b2e41ff191ceba4b988b8908a4a835ffe322b2bf4f76c409b"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "cosmos3--gpu--edge_local--performance--mixed_batch--selected_suites--diffusion_v2_official_i2v_ab--diffusion_v2_official_i2v_perf--edge_generator_perf--edge_reasoner_perf",
+      "kind": "performance",
+      "path": "promoted/performance/cosmos3--gpu--edge_local--performance--mixed_batch--selected_suites--diffusion_v2_official_i2v_ab--diffusion_v2_official_i2v_perf--edge_generator_perf--edge_reasoner_perf.json",
+      "sha256": "0435eb2d0226030a8e275b1bdc20769f69235162eb4f498f34215471509fec0a"
+    },
+    {
+      "git_sha": "1071d9fdfa7d8b3690172485ef2ccb2ab701f7b5",
+      "key": "cosmos3--gpu--edge_local--performance--mixed_batch--selected_suites--diffusion_v2_official_i2v_ab--diffusion_v2_official_i2v_perf--edge_reasoner_perf",
+      "kind": "performance",
+      "path": "promoted/performance/cosmos3--gpu--edge_local--performance--mixed_batch--selected_suites--diffusion_v2_official_i2v_ab--diffusion_v2_official_i2v_perf--edge_reasoner_perf.json",
+      "sha256": "383795eac26669b7a9754acd6b31f6b0f656d2467e9eb23a76bb8d4e9d1a87f8"
+    },
+    {
+      "git_sha": "d1afed87c1dd23dfe1e8b46ea7bce5e92c9747f6",
+      "key": "cosmos3--gpu--edge_local--performance--mixed_batch--selected_suites--diffusion_v2_official_i2v_functional--edge_contract--edge_reasoner_contract",
+      "kind": "performance",
+      "path": "promoted/performance/cosmos3--gpu--edge_local--performance--mixed_batch--selected_suites--diffusion_v2_official_i2v_functional--edge_contract--edge_reasoner_contract.json",
+      "sha256": "40ca159f7ce1fd036db18077a5f50137dcb7a3f5b34b8b2df147701b68a2237b"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "cosmos3--gpu--edge_reasoner--performance--diffusion_v2_edge_reasoner_perf--edge_heterogeneous_reasoner_c4",
+      "kind": "performance",
+      "path": "promoted/performance/cosmos3--gpu--edge_reasoner--performance--diffusion_v2_edge_reasoner_perf--edge_heterogeneous_reasoner_c4.json",
+      "sha256": "45ec6f310808d03a482abf26bee29d0fee9dc658eb1de8f0b1b148e8b6db85a6"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "cosmos3--gpu--edge_reasoner--performance--mixed_batch--all_suites",
+      "kind": "performance",
+      "path": "promoted/performance/cosmos3--gpu--edge_reasoner--performance--mixed_batch--all_suites.json",
+      "sha256": "020b36183b75256478eb91a1294bf555a72d8aabc1172e563d4668b330f32254"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "cosmos3--gpu--nano_action--performance--diffusion_v2_nano_action_ab--nano_heterogeneous_action_c4",
+      "kind": "performance",
+      "path": "promoted/performance/cosmos3--gpu--nano_action--performance--diffusion_v2_nano_action_ab--nano_heterogeneous_action_c4.json",
+      "sha256": "aedef8b96e36c0ddb5171a12b420ba481c83a4a2c1362f74f629bb51df8d57cf"
+    },
+    {
+      "git_sha": "17554d4f7",
+      "key": "cosmos3--gpu--nano_action--performance--diffusion_v2_nano_action_perf--nano_heterogeneous_action_perf_c4",
+      "kind": "performance",
+      "path": "promoted/performance/cosmos3--gpu--nano_action--performance--diffusion_v2_nano_action_perf--nano_heterogeneous_action_perf_c4.json",
+      "sha256": "ffb71c2abd4879d68de19da3897cb25c9ac74a055940e20e5414861baceb9ae7"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "cosmos3--gpu--nano_action--performance--mixed_batch--all_suites",
+      "kind": "performance",
+      "path": "promoted/performance/cosmos3--gpu--nano_action--performance--mixed_batch--all_suites.json",
+      "sha256": "50746194beb9f816809cc191aa8538d4a79150a4f770bf4fd714e6cee6d21b07"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "cosmos3--gpu--nano_generator--performance--diffusion_v2_nano_multitask_perf--nano_heterogeneous_forward_c4",
+      "kind": "performance",
+      "path": "promoted/performance/cosmos3--gpu--nano_generator--performance--diffusion_v2_nano_multitask_perf--nano_heterogeneous_forward_c4.json",
+      "sha256": "e101edf079cea678fff33ede6ff3d2b918a0971e4514e677b9ba6583b3c09086"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "cosmos3--gpu--nano_generator--performance--diffusion_v2_nano_multitask_perf--nano_heterogeneous_generation_c4",
+      "kind": "performance",
+      "path": "promoted/performance/cosmos3--gpu--nano_generator--performance--diffusion_v2_nano_multitask_perf--nano_heterogeneous_generation_c4.json",
+      "sha256": "5983f7718ee6d99832ffba6acd5ced874132fa7317f6788e1645f2dffc74e44e"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "cosmos3--gpu--nano_generator--performance--mixed_batch--selected_suites--diffusion_v2_nano_multitask_perf",
+      "kind": "performance",
+      "path": "promoted/performance/cosmos3--gpu--nano_generator--performance--mixed_batch--selected_suites--diffusion_v2_nano_multitask_perf.json",
+      "sha256": "70898e444bbeb8f680b67e4cfa1548e1a2a6db688e04bf6be4c0d2b332739e3c"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "cosmos3--gpu--nano_generator--performance--nano_generator_perf--image_to_video_720p",
+      "kind": "performance",
+      "path": "promoted/performance/cosmos3--gpu--nano_generator--performance--nano_generator_perf--image_to_video_720p.json",
+      "sha256": "a4de2022520ea76e6049e35b669bc02f580f87f6a2189bbe5aed687a8ad82088"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "cosmos3--gpu--nano_generator--performance--nano_generator_perf--text_to_video_720p",
+      "kind": "performance",
+      "path": "promoted/performance/cosmos3--gpu--nano_generator--performance--nano_generator_perf--text_to_video_720p.json",
+      "sha256": "f5094060ca4c3089f47b54f6a6288b3385560df4416acdd3a7c1f8eb8b3515f8"
+    },
+    {
+      "git_sha": "d1afed87c1dd23dfe1e8b46ea7bce5e92c9747f6",
+      "key": "cosmos3--gpu--nano_local--performance--mixed_batch--selected_suites--nano_contract--nano_reasoner_contract",
+      "kind": "performance",
+      "path": "promoted/performance/cosmos3--gpu--nano_local--performance--mixed_batch--selected_suites--nano_contract--nano_reasoner_contract.json",
+      "sha256": "0a2a9ea0e5882a0ba21cd13316feeb86115c3ed23c6494c19011be47e8e0d850"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "cosmos3--gpu--nano_local--performance--mixed_batch--selected_suites--nano_reasoner_perf",
+      "kind": "performance",
+      "path": "promoted/performance/cosmos3--gpu--nano_local--performance--mixed_batch--selected_suites--nano_reasoner_perf.json",
+      "sha256": "d90e2162c73b8a3d695150d66c744124e025c1faae5cbba9da0f3484d6fd0c81"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "cosmos3--gpu--nano_local--performance--nano_reasoner_perf--image_prompt_c4",
+      "kind": "performance",
+      "path": "promoted/performance/cosmos3--gpu--nano_local--performance--nano_reasoner_perf--image_prompt_c4.json",
+      "sha256": "e4c248766dcc3b20410c36122bd69d599df1348aeab8c67e1be89b30da137cb7"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "cosmos3--gpu--nano_local--performance--nano_reasoner_perf--video_prompt_c4",
+      "kind": "performance",
+      "path": "promoted/performance/cosmos3--gpu--nano_local--performance--nano_reasoner_perf--video_prompt_c4.json",
+      "sha256": "47d678c6a60bb7a60ee0fa065a5142805d6e928d75abb5f2d2a0ea272df0fbb9"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "cosmos3--gpu--nano_reasoner--performance--diffusion_v2_nano_reasoner_perf--nano_heterogeneous_reasoner_c4",
+      "kind": "performance",
+      "path": "promoted/performance/cosmos3--gpu--nano_reasoner--performance--diffusion_v2_nano_reasoner_perf--nano_heterogeneous_reasoner_c4.json",
+      "sha256": "be6e0bad0f1ab1165e09719ccd67ccecc538ff146533e2fdc9c75d40aa1b2775"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "cosmos3--gpu--nano_reasoner--performance--mixed_batch--all_suites",
+      "kind": "performance",
+      "path": "promoted/performance/cosmos3--gpu--nano_reasoner--performance--mixed_batch--all_suites.json",
+      "sha256": "8f3fa7aa977e6fa66267ea61306c9a72e6ee4292f6b5b9b6b1c07fdce1ffd1fe"
+    }
+  ],
+  "example": "cosmos3",
+  "planned": [
+    {
+      "kind": "accuracy",
+      "reason": "Historical output exists without a complete source summary and immutable artifact hashes; recapture before provisional use.",
+      "suite": "diffusion_v2_official_i2v_ab"
+    },
+    {
+      "kind": "performance",
+      "reason": "Historical output exists without a complete source summary and immutable artifact hashes; recapture before provisional use.",
+      "suite": "diffusion_v2_official_i2v_perf"
+    },
+    {
+      "kind": "accuracy",
+      "reason": "Historical action output exists without complete execution provenance; recapture before provisional use.",
+      "suite": "diffusion_v2_edge_action_ab/edge_heterogeneous_action_c4"
+    },
+    {
+      "kind": "accuracy",
+      "reason": "Historical action output exists without complete execution provenance; recapture before provisional use.",
+      "suite": "diffusion_v2_nano_action_ab/nano_heterogeneous_action_c4"
+    },
+    {
+      "kind": "performance",
+      "reason": "Historical output exists without complete execution provenance; recapture before provisional use.",
+      "suite": "diffusion_v2_edge_multitask_perf/edge_heterogeneous_generation_c4"
+    },
+    {
+      "kind": "performance",
+      "reason": "Historical output exists without complete execution provenance; recapture before provisional use.",
+      "suite": "diffusion_v2_edge_action_perf/edge_heterogeneous_action_perf_c4"
+    },
+    {
+      "kind": "performance",
+      "reason": "Historical output exists without complete execution provenance; recapture before provisional use.",
+      "suite": "diffusion_v2_edge_multitask_perf/edge_heterogeneous_forward_c4"
+    },
+    {
+      "kind": "performance",
+      "reason": "Historical output exists without complete execution provenance; recapture before provisional use.",
+      "suite": "diffusion_v2_edge_reasoner_perf/edge_heterogeneous_reasoner_c4"
+    },
+    {
+      "kind": "performance",
+      "reason": "Historical output exists without complete execution provenance; recapture before provisional use.",
+      "suite": "diffusion_v2_nano_multitask_perf/nano_heterogeneous_generation_c4"
+    },
+    {
+      "kind": "performance",
+      "reason": "Historical output exists without complete execution provenance; recapture before provisional use.",
+      "suite": "diffusion_v2_nano_action_perf/nano_heterogeneous_action_perf_c4"
+    },
+    {
+      "kind": "performance",
+      "reason": "Historical output exists without complete execution provenance; recapture before provisional use.",
+      "suite": "diffusion_v2_nano_multitask_perf/nano_heterogeneous_forward_c4"
+    },
+    {
+      "kind": "performance",
+      "reason": "Historical output exists without complete execution provenance; recapture before provisional use.",
+      "suite": "diffusion_v2_nano_reasoner_perf/nano_heterogeneous_reasoner_c4"
+    },
+    {
+      "kind": "accuracy",
+      "reason": "VBench evaluation, conditioned-generation datasets, and action/dynamics reference evaluators are not integrated.",
+      "suite": "edge_contract"
+    },
+    {
+      "kind": "accuracy",
+      "reason": "VBench evaluation, conditioned-generation datasets, and action/dynamics reference evaluators are not integrated.",
+      "suite": "nano_contract"
+    },
+    {
+      "kind": "accuracy",
+      "reason": "RealWorldQA and MMMU are executable; no promoted Edge Reasoner score baseline exists.",
+      "suite": "edge_reasoner_quality"
+    },
+    {
+      "kind": "accuracy",
+      "reason": "RealWorldQA and MMMU are executable; no promoted Nano Reasoner score baseline exists.",
+      "suite": "nano_reasoner_quality"
+    }
+  ],
+  "provisional": [],
+  "schema_version": "1.0"
+}

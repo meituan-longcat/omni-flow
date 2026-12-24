@@ -6,7 +6,7 @@ Unified understanding + image generation inference with LLM + Diffusion + Vision
 
 ## Prerequisites
 
-Complete steps 1–3 of the [top-level Quick Start](../../../../README.md#quick-start) (Docker image, base installation, Redis) before proceeding.
+Complete steps 1–3 of the [top-level Quick Start](../../../README.md#quick-start) (Docker image, base installation, Redis) before proceeding.
 
 ## 1. Launch
 

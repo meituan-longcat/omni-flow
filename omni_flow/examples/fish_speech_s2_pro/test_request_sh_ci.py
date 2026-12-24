@@ -177,6 +177,46 @@ def test_failure_is_nonzero_and_writes_failure_report(tmp_path: Path) -> None:
     assert not list(tmp_path.glob(".*.tmp.*"))
 
 
+def test_sample_manifest_replaces_lone_surrogates_before_request(tmp_path: Path) -> None:
+    manifest = tmp_path / "samples.json"
+    manifest.write_text(
+        json.dumps(
+            {
+                "samples": [
+                    {
+                        "sample_id": "invalid-unicode",
+                        "text": "bad\udca7text",
+                        "reference": "bad\udca7text",
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    pcm = b"\x00\x00" * 80
+    headers = {
+        "Content-Type": "audio/pcm",
+        "X-Sample-Rate": "8000",
+        "X-Channels": "1",
+        "X-Bit-Depth": "16",
+    }
+    with _tts_server(status=200, body=pcm, headers=headers) as (port, requests):
+        environment = _environment(port)
+        environment["OMNI_FLOW_TTS_SAMPLE_MANIFEST"] = str(manifest)
+        # The shell handoff must remain lossless even with ASCII stdout.
+        environment["PYTHONIOENCODING"] = "ascii"
+        completed = subprocess.run(
+            ["bash", str(SCRIPT), "fallback", str(tmp_path / "clean.wav")],
+            env=environment,
+            text=True,
+            capture_output=True,
+            timeout=10,
+        )
+
+    assert completed.returncode == 0, completed.stderr
+    assert requests[0]["input"] == "bad\ufffdtext"
+
+
 def test_command_stress_separates_warmup_and_extracts_tts_metrics(
     tmp_path: Path,
 ) -> None:
@@ -188,13 +228,17 @@ def test_command_stress_separates_warmup_and_extracts_tts_metrics(
         "X-Bit-Depth": "16",
     }
     repository = Path(__file__).parents[3]
-    stress = repository / "omni_flow/examples/benchmark/command_stress.py"
+    stress = repository / "omni_flow/ci/benchmark/command_stress.py"
     performance = tmp_path / "performance.json"
     with _tts_server(status=200, body=pcm, headers=headers) as (port, requests):
         completed = subprocess.run(
             [
                 sys.executable,
                 str(stress),
+                "--prepare",
+                "omni_flow.ci.benchmark.tts.native:prepare_cli",
+                "--prepare-options",
+                '{"request_config":"omni_flow/examples/fish_speech_s2_pro/ci/cases/speech_client.json"}',
                 "--requests",
                 "2",
                 "--concurrency",

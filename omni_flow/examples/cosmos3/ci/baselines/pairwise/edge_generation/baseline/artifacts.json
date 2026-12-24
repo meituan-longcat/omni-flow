@@ -1,0 +1,44 @@
+{
+  "modality": "video",
+  "sample_count": 4,
+  "samples": [
+    {
+      "path": "files/000000-request-000000.mp4",
+      "prompt": "A large rock falls from a coastal cliff into the ocean while waves break below.",
+      "reference": "A large rock falls from a coastal cliff into the ocean while waves break below.",
+      "sample_id": "request-000000",
+      "sha256": "6729e14d3ded9868f5307c0dac73ddc9c5b3a29dbd48d789f41ff5bdc6c9da9d",
+      "size_bytes": 410468,
+      "source_sha256": "6729e14d3ded9868f5307c0dac73ddc9c5b3a29dbd48d789f41ff5bdc6c9da9d"
+    },
+    {
+      "path": "files/000001-request-000001.mp4",
+      "prompt": "A robot arm carefully moves a red bottle beside a yellow flower on a table.",
+      "reference": "A robot arm carefully moves a red bottle beside a yellow flower on a table.",
+      "sample_id": "request-000001",
+      "sha256": "0c07a6b0857f1eeb106c135142d4a52c2a0e05c8ac92652b17162487e5689f8c",
+      "size_bytes": 471853,
+      "source_sha256": "0c07a6b0857f1eeb106c135142d4a52c2a0e05c8ac92652b17162487e5689f8c"
+    },
+    {
+      "path": "files/000002-request-000002.mp4",
+      "prompt": "The camera follows the vehicle smoothly along the daytime road.",
+      "reference": "The camera follows the vehicle smoothly along the daytime road.",
+      "sample_id": "request-000002",
+      "sha256": "93dd2e75cc5b4e94e70b697cbc1bf28b99001060802a0b6a57e89a9334278702",
+      "size_bytes": 595191,
+      "source_sha256": "93dd2e75cc5b4e94e70b697cbc1bf28b99001060802a0b6a57e89a9334278702"
+    },
+    {
+      "path": "files/000003-request-000003.mp4",
+      "prompt": "The visible objects move naturally while the camera remains stable.",
+      "reference": "The visible objects move naturally while the camera remains stable.",
+      "sample_id": "request-000003",
+      "sha256": "737cf89032da282f0bc456201670ece7b1da3e7250bf4eaa25abfaf2f3b45d67",
+      "size_bytes": 324152,
+      "source_sha256": "737cf89032da282f0bc456201670ece7b1da3e7250bf4eaa25abfaf2f3b45d67"
+    }
+  ],
+  "schema_version": "1.0",
+  "source_run_id": "omni_flow/examples/cosmos3/ci/baselines/reference/performance/edge_generation.json"
+}

@@ -1,0 +1,262 @@
+{
+  "active": [
+    {
+      "git_sha": "17554d4f7",
+      "key": "bagel_pipeline--gpu--local--accuracy--diffusion_v2_generation_ab",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/bagel_pipeline--gpu--local--accuracy--diffusion_v2_generation_ab.json",
+      "sha256": "a7decc24a98def66645dd87a108446161a86a6a248fb36a87977b6fd00842f34"
+    },
+    {
+      "git_sha": "1071d9fdfa7d8b3690172485ef2ccb2ab701f7b5",
+      "key": "bagel_pipeline--gpu--local--accuracy--image_understanding_quality",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/bagel_pipeline--gpu--local--accuracy--image_understanding_quality.json",
+      "sha256": "1d4e3101ee60066e7005e8eee04c0e32462ff8d50a06cff302895ce348d1eacc"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "bagel_pipeline--gpu--local--performance--diffusion_v2_generation_ab--text_to_image_c4_distinct",
+      "kind": "performance",
+      "path": "promoted/performance/bagel_pipeline--gpu--local--performance--diffusion_v2_generation_ab--text_to_image_c4_distinct.json",
+      "sha256": "2ed68b6202731a58149f7c3c6db6a95fc2754fb4d01503d492fa2c40f073e07d"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "bagel_pipeline--gpu--local--performance--image_understanding_quality--mmmu_scored_subset",
+      "kind": "performance",
+      "path": "promoted/performance/bagel_pipeline--gpu--local--performance--image_understanding_quality--mmmu_scored_subset.json",
+      "sha256": "6c4bd9b30a9208fd9250e8f921c21ce230ed95b2422ae52fecce97004c74de35"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "bagel_pipeline--gpu--local--performance--image_understanding_quality--realworldqa_scored_subset",
+      "kind": "performance",
+      "path": "promoted/performance/bagel_pipeline--gpu--local--performance--image_understanding_quality--realworldqa_scored_subset.json",
+      "sha256": "161919b5ed83947934b46e55a3b3672ebb09c65450d8bfb3c47f456418f2f577"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "bagel_pipeline--gpu--local--performance--mixed_batch--all_suites",
+      "kind": "performance",
+      "path": "promoted/performance/bagel_pipeline--gpu--local--performance--mixed_batch--all_suites.json",
+      "sha256": "f58d3e10f6c9f8b01ceb044e86e6f57a77039f493bfcec753a127c95af5a012f"
+    },
+    {
+      "git_sha": "6bb10c94de0f1edfd69dfd6f0d5293246c3222c2",
+      "key": "bagel_pipeline--gpu--local--performance--mixed_batch--selected_suites--diffusion_v2_generation_ab",
+      "kind": "performance",
+      "path": "promoted/performance/bagel_pipeline--gpu--local--performance--mixed_batch--selected_suites--diffusion_v2_generation_ab.json",
+      "sha256": "5fb3018805fe42807c757f32fcbdf9357449fb877b283d9b3f3d5ef0e1e65d49"
+    },
+    {
+      "git_sha": "c80d16e2",
+      "key": "bagel_pipeline--gpu--local--performance--mixed_batch--selected_suites--image_understanding_quality",
+      "kind": "performance",
+      "path": "promoted/performance/bagel_pipeline--gpu--local--performance--mixed_batch--selected_suites--image_understanding_quality.json",
+      "sha256": "1a04cbd5dfd69b60afc10e5af16e2c856e4eb0b445328ef226f7eeedc954b3fe"
+    }
+  ],
+  "example": "bagel_pipeline",
+  "planned": [
+    {
+      "kind": "accuracy",
+      "reason": "A historical pairwise payload exists, but its complete source summary and immutable artifact hashes are unavailable; recapture before treating it as provisional evidence.",
+      "suite": "diffusion_v2_generation_ab"
+    },
+    {
+      "kind": "performance",
+      "reason": "Promote the first clean unified generation run; performance must come from the same measured request batch used by the accuracy judges.",
+      "suite": "diffusion_v2_generation_ab"
+    },
+    {
+      "kind": "accuracy",
+      "reason": "Promote the first clean RealWorldQA and MMMU protected run; the removed one-case beach fixture is not benchmark evidence.",
+      "suite": "image_understanding_quality"
+    },
+    {
+      "kind": "performance",
+      "reason": "Promote the first clean RealWorldQA accuracy run after validating its co-measured latency and throughput payload.",
+      "suite": "image_understanding_quality"
+    },
+    {
+      "kind": "accuracy",
+      "reason": "Historical bagel-release-unified-20260902-r2: Source summary does not attest the catalog source Git SHA; recapture with recorded source identity.",
+      "suite": "diffusion_v2_generation_ab",
+      "workload_profile": "release"
+    },
+    {
+      "kind": "performance",
+      "reason": "Historical bagel-release-unified-20260902-r2: Source summary does not attest the catalog source Git SHA; recapture with recorded source identity.",
+      "suite": "diffusion_v2_generation_ab",
+      "workload_profile": "release"
+    }
+  ],
+  "provisional": [
+    {
+      "artifact_root": "artifacts/ci/bagel-release-full-20260902-r2",
+      "dirty_or_unverified_source": {
+        "code": "dirty_worktree_candidate",
+        "detail": "The release accuracy evidence passed, but the source worktree was dirty and the overall pipeline failed during deferred judge finalization. Keep it as immutable evidence only."
+      },
+      "files": {
+        "aggregate": {
+          "path": "models/bagel_pipeline/bagel_pipeline-local-161973ad25/bagel-release-full-20260902-r2.bagel_pipeline-local-161973ad25/aggregate/image_understanding_quality/accuracy.json",
+          "sha256": "352e968909e9eb9faf476d437b38908dc9ebfe34ca3440809af8e7c6fed6e55d"
+        },
+        "evaluation": {
+          "path": "models/bagel_pipeline/bagel_pipeline-local-161973ad25/bagel-release-full-20260902-r2.bagel_pipeline-local-161973ad25/cases/bagel_pipeline/local/quality/image_understanding_quality/mmmu_scored_subset/iteration-001/case/metrics/evaluations.json",
+          "sha256": "aa61933298126da1e47b1a9361f4d85aafcea58ac69c0f828302d3f818002ad2"
+        },
+        "summary": {
+          "path": "summary.json",
+          "sha256": "0d33ea31690a87376c4d805b2e106317bac77376e4130202b9d5366a4a05e298"
+        }
+      },
+      "kind": "accuracy",
+      "run_id": "bagel-release-full-20260902-r2",
+      "source_git_sha": "35c877cff98c1339631ec85cd5611a0fbac17d2e",
+      "suite": "image_understanding_quality",
+      "workload": "mmmu_scored_subset",
+      "workload_profile": "release"
+    },
+    {
+      "artifact_root": "artifacts/ci/bagel-release-full-20260902-r2",
+      "dirty_or_unverified_source": {
+        "code": "dirty_worktree_candidate",
+        "detail": "The release accuracy evidence passed, but the source worktree was dirty and the overall pipeline failed during deferred judge finalization. Keep it as immutable evidence only."
+      },
+      "files": {
+        "aggregate": {
+          "path": "models/bagel_pipeline/bagel_pipeline-local-161973ad25/bagel-release-full-20260902-r2.bagel_pipeline-local-161973ad25/aggregate/image_understanding_quality/accuracy.json",
+          "sha256": "352e968909e9eb9faf476d437b38908dc9ebfe34ca3440809af8e7c6fed6e55d"
+        },
+        "evaluation": {
+          "path": "models/bagel_pipeline/bagel_pipeline-local-161973ad25/bagel-release-full-20260902-r2.bagel_pipeline-local-161973ad25/cases/bagel_pipeline/local/quality/image_understanding_quality/realworldqa_scored_subset/iteration-001/case/metrics/evaluations.json",
+          "sha256": "8dba6d3aaaa7a048f6d6bfa1b4ef5a4f8ae2397ca794189f928a4b09c0b02ac0"
+        },
+        "summary": {
+          "path": "summary.json",
+          "sha256": "0d33ea31690a87376c4d805b2e106317bac77376e4130202b9d5366a4a05e298"
+        }
+      },
+      "kind": "accuracy",
+      "run_id": "bagel-release-full-20260902-r2",
+      "source_git_sha": "35c877cff98c1339631ec85cd5611a0fbac17d2e",
+      "suite": "image_understanding_quality",
+      "workload": "realworldqa_scored_subset",
+      "workload_profile": "release"
+    },
+    {
+      "artifact_root": "artifacts/ci/bagel-quick-full-20260902-r1",
+      "dirty_or_unverified_source": {
+        "code": "dirty_worktree_candidate",
+        "detail": "The quick accuracy evidence passed, but the source worktree was dirty and the overall pipeline was not promotion eligible."
+      },
+      "files": {
+        "aggregate": {
+          "path": "models/bagel_pipeline/bagel_pipeline-local-161973ad25/bagel-quick-full-20260902-r1.bagel_pipeline-local-161973ad25/aggregate/image_understanding_quality/accuracy.json",
+          "sha256": "4917aaabd26c461db7d8021d57cad784b40c771ca67e344ff85b4a643a5c789f"
+        },
+        "evaluation": {
+          "path": "models/bagel_pipeline/bagel_pipeline-local-161973ad25/bagel-quick-full-20260902-r1.bagel_pipeline-local-161973ad25/cases/bagel_pipeline/local/quality/image_understanding_quality/mmmu_scored_subset/iteration-001/case/metrics/evaluations.json",
+          "sha256": "f539e9617a1b23cdd4b24242a5e9f02063fe88b14723492351b951e047eea53b"
+        },
+        "summary": {
+          "path": "summary.json",
+          "sha256": "d770d58af39d66a0b0933c4c475c59bb7889f5ebd10fce17500cc425702cd4fa"
+        }
+      },
+      "kind": "accuracy",
+      "run_id": "bagel-quick-full-20260902-r1",
+      "source_git_sha": "b60f1d0d82cf37cb27ccd39ea3c0e6f2bf648120",
+      "suite": "image_understanding_quality",
+      "workload": "mmmu_scored_subset",
+      "workload_profile": "quick"
+    },
+    {
+      "artifact_root": "artifacts/ci/bagel-quick-full-20260902-r1",
+      "dirty_or_unverified_source": {
+        "code": "dirty_worktree_candidate",
+        "detail": "The quick accuracy evidence passed, but the source worktree was dirty and the overall pipeline was not promotion eligible."
+      },
+      "files": {
+        "aggregate": {
+          "path": "models/bagel_pipeline/bagel_pipeline-local-161973ad25/bagel-quick-full-20260902-r1.bagel_pipeline-local-161973ad25/aggregate/image_understanding_quality/accuracy.json",
+          "sha256": "4917aaabd26c461db7d8021d57cad784b40c771ca67e344ff85b4a643a5c789f"
+        },
+        "evaluation": {
+          "path": "models/bagel_pipeline/bagel_pipeline-local-161973ad25/bagel-quick-full-20260902-r1.bagel_pipeline-local-161973ad25/cases/bagel_pipeline/local/quality/image_understanding_quality/realworldqa_scored_subset/iteration-001/case/metrics/evaluations.json",
+          "sha256": "792adc833782e6d9cbfeaee69c053fa6ea39210456691b3c696c338c3b6153d5"
+        },
+        "summary": {
+          "path": "summary.json",
+          "sha256": "d770d58af39d66a0b0933c4c475c59bb7889f5ebd10fce17500cc425702cd4fa"
+        }
+      },
+      "kind": "accuracy",
+      "run_id": "bagel-quick-full-20260902-r1",
+      "source_git_sha": "b60f1d0d82cf37cb27ccd39ea3c0e6f2bf648120",
+      "suite": "image_understanding_quality",
+      "workload": "realworldqa_scored_subset",
+      "workload_profile": "quick"
+    },
+    {
+      "artifact_root": "artifacts/ci/bagel-release-full-20260902-r2",
+      "dirty_or_unverified_source": {
+        "code": "dirty_worktree_candidate",
+        "detail": "Latency and throughput were recovered from the scored RealWorldQA request batch, but the dirty source run cannot seed an active performance baseline."
+      },
+      "files": {
+        "aggregate": {
+          "path": "models/bagel_pipeline/bagel_pipeline-local-161973ad25/bagel-release-full-20260902-r2.bagel_pipeline-local-161973ad25/cases/bagel_pipeline/local/quality/image_understanding_quality/realworldqa_scored_subset/iteration-001/case/outputs/realworldqa_summary.json",
+          "sha256": "752a89d88c9e168e6ccaa5da878868917d59c52cf5f3448b767611a92fe80e46"
+        },
+        "evaluation": {
+          "path": "models/bagel_pipeline/bagel_pipeline-local-161973ad25/bagel-release-full-20260902-r2.bagel_pipeline-local-161973ad25/cases/bagel_pipeline/local/quality/image_understanding_quality/realworldqa_scored_subset/iteration-001/case/metrics/evaluations.json",
+          "sha256": "8dba6d3aaaa7a048f6d6bfa1b4ef5a4f8ae2397ca794189f928a4b09c0b02ac0"
+        },
+        "summary": {
+          "path": "summary.json",
+          "sha256": "0d33ea31690a87376c4d805b2e106317bac77376e4130202b9d5366a4a05e298"
+        }
+      },
+      "kind": "performance",
+      "run_id": "bagel-release-full-20260902-r2",
+      "source_contract": "shared_accuracy_request_batch",
+      "source_git_sha": "35c877cff98c1339631ec85cd5611a0fbac17d2e",
+      "suite": "image_understanding_quality",
+      "workload": "realworldqa_scored_subset",
+      "workload_profile": "release"
+    },
+    {
+      "artifact_root": "artifacts/ci/bagel-quick-full-20260902-r1",
+      "dirty_or_unverified_source": {
+        "code": "dirty_worktree_candidate",
+        "detail": "Quick latency and throughput were recovered from the scored RealWorldQA request batch, but the dirty source run cannot seed an active performance baseline."
+      },
+      "files": {
+        "aggregate": {
+          "path": "models/bagel_pipeline/bagel_pipeline-local-161973ad25/bagel-quick-full-20260902-r1.bagel_pipeline-local-161973ad25/cases/bagel_pipeline/local/quality/image_understanding_quality/realworldqa_scored_subset/iteration-001/case/outputs/realworldqa_summary.json",
+          "sha256": "1100dcb02b40fb56124dd2229ba2fb00956bc4c934dd5d4b4422174edee82ef6"
+        },
+        "evaluation": {
+          "path": "models/bagel_pipeline/bagel_pipeline-local-161973ad25/bagel-quick-full-20260902-r1.bagel_pipeline-local-161973ad25/cases/bagel_pipeline/local/quality/image_understanding_quality/realworldqa_scored_subset/iteration-001/case/metrics/evaluations.json",
+          "sha256": "792adc833782e6d9cbfeaee69c053fa6ea39210456691b3c696c338c3b6153d5"
+        },
+        "summary": {
+          "path": "summary.json",
+          "sha256": "d770d58af39d66a0b0933c4c475c59bb7889f5ebd10fce17500cc425702cd4fa"
+        }
+      },
+      "kind": "performance",
+      "run_id": "bagel-quick-full-20260902-r1",
+      "source_contract": "shared_accuracy_request_batch",
+      "source_git_sha": "b60f1d0d82cf37cb27ccd39ea3c0e6f2bf648120",
+      "suite": "image_understanding_quality",
+      "workload": "realworldqa_scored_subset",
+      "workload_profile": "quick"
+    }
+  ],
+  "schema_version": "1.0"
+}

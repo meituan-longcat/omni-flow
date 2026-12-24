@@ -6,7 +6,7 @@ import json
 from dataclasses import dataclass, field
 from typing import Any, Mapping
 
-from omni_flow.compute_flow.diffusion_v2.world_model import (
+from omni_flow.compute_flow.diffusion.world_model import (
     WorldModelMode,
     normalize_world_model_mode,
 )

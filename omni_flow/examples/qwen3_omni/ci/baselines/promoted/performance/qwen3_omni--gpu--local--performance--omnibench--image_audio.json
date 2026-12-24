@@ -1,0 +1,176 @@
+{
+  "baseline_key": "qwen3_omni--gpu--local--performance--omnibench--image_audio",
+  "dimensions": {
+    "datasets": {
+      "omnibench": {
+        "checksum": null,
+        "content_files": {},
+        "limit": null,
+        "receipt": ".omni-flow-source-receipt.json",
+        "revision": "84dc3923e0f64b3c5926b32d2b08066cf67b3d15",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/mllminfer-hub/omni-flow/benchmark/OmniBench"
+      }
+    },
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.9",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "qwen3_omni",
+    "model_revision": "26291f793822fb6be9555850f06dfe95f2d7e695",
+    "platform": "gpu",
+    "run_ids": [
+      "image_audio"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 16,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "omnibench",
+    "timing_identity": {
+      "image_audio": "rust-client-send-to-drain-v1"
+    },
+    "topology": "local",
+    "variant": "local",
+    "workload_profile": "release"
+  },
+  "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+  "kind": "performance",
+  "metadata": {
+    "hardware": [
+      {
+        "attributes": {
+          "accelerator_count": "2",
+          "accelerator_model": "NVIDIA H20-3e",
+          "accelerator_type": "gpu",
+          "cuda_version": "12.9",
+          "device_ids": "0,1",
+          "driver_version": "550.127.08",
+          "machine_id": "local-h20",
+          "pd": "supported",
+          "pool": "multimodal"
+        },
+        "host": "127.0.0.1",
+        "node": "service"
+      }
+    ],
+    "run_id": "image_audio",
+    "run_instance_ids": [
+      "omnibench.image_audio.001"
+    ]
+  },
+  "metric_policies": {
+    "completion_rate": {
+      "direction": "neutral",
+      "required": true,
+      "statistic": "p50"
+    },
+    "output_tokens": {
+      "direction": "neutral",
+      "required": true,
+      "statistic": "p50"
+    },
+    "request_duration_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    },
+    "request_throughput_rps": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "p50"
+    },
+    "success_rate": {
+      "direction": "neutral",
+      "required": true,
+      "statistic": "p50"
+    },
+    "ttft_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    }
+  },
+  "metrics": {
+    "completion_rate": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    },
+    "output_tokens": {
+      "avg": 2.0,
+      "count": 1185,
+      "max": 2.0,
+      "min": 2.0,
+      "p50": 2.0,
+      "p95": 2.0,
+      "p99": 2.0,
+      "unit": "tokens"
+    },
+    "request_duration_ms": {
+      "count": 1185,
+      "max": 5650.772781,
+      "mean": 1216.7866930877638,
+      "min": 194.168002,
+      "p50": 1045.783861,
+      "p95": 2630.4538132000002,
+      "p99": 3476.958595680002,
+      "unit": "ms"
+    },
+    "request_throughput_rps": {
+      "count": 1,
+      "max": 6.571049998166352,
+      "mean": 6.571049998166352,
+      "min": 6.571049998166352,
+      "p50": 6.571049998166352,
+      "p95": 6.571049998166352,
+      "p99": 6.571049998166352,
+      "value": 6.571049998166352
+    },
+    "success_rate": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    },
+    "ttft_ms": {
+      "avg": 1040.9955080168775,
+      "count": 1185,
+      "max": 4662.916,
+      "min": 153.375,
+      "p50": 886.737,
+      "p95": 2227.841399999998,
+      "p99": 3194.7286400000057,
+      "unit": "ms"
+    }
+  },
+  "schema_version": "2.0"
+}

@@ -1,0 +1,69 @@
+{
+  "active": [
+    {
+      "git_sha": "df77222cc1cc44181eba4e009b9daf794ad115a4-dirty-1d7d74f880a2",
+      "key": "whisper_asr--gpu--local--accuracy--asr_quality",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/whisper_asr--gpu--local--accuracy--asr_quality.json",
+      "sha256": "653449f0132cd4592da8579f00e90ce336cd6b75811ffed9a9e7b189e0dd7cd2"
+    },
+    {
+      "git_sha": "93f80b487cd5534d508d6331f21e344b89fec43e",
+      "key": "whisper_asr--gpu--local--quick--accuracy--asr_quality",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/whisper_asr--gpu--local--quick--accuracy--asr_quality.json",
+      "sha256": "7045fd333b94166eeeff1a8b39833607cece94c4be50a016f4f1ad400bbcf513"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "whisper_asr--gpu--local--performance--asr_quality--fleurs_en_zh",
+      "kind": "performance",
+      "path": "promoted/performance/whisper_asr--gpu--local--performance--asr_quality--fleurs_en_zh.json",
+      "sha256": "2c71a6e510d454b79575c630ba836eb5745dc4f498bb332bd5829ed3dd83371e"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "whisper_asr--gpu--local--performance--asr_quality--librispeech_test_clean",
+      "kind": "performance",
+      "path": "promoted/performance/whisper_asr--gpu--local--performance--asr_quality--librispeech_test_clean.json",
+      "sha256": "7f907ae6e06643215b6fa4e516f47104e973532e481a17804420038767d0fb5d"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "whisper_asr--gpu--local--performance--mixed_batch--all_suites",
+      "kind": "performance",
+      "path": "promoted/performance/whisper_asr--gpu--local--performance--mixed_batch--all_suites.json",
+      "sha256": "70c9494d8aee4f7f18411bea6637670819bfa082927c93c06146854af9d8bbdb"
+    }
+  ],
+  "example": "whisper_asr",
+  "planned": [],
+  "provisional": [
+    {
+      "artifact_root": "artifacts/ci/baseline-fill-20260819-whisper-quality-3",
+      "dirty_or_unverified_source": {
+        "code": "dirty_worktree_candidate",
+        "detail": "The real model run passed with an exact model revision, but the repository worktree was dirty. This immutable capture is provisional evidence only and cannot seed active/promoted baselines until reproduced from the same clean source SHA."
+      },
+      "files": {
+        "aggregate": {
+          "path": "models/whisper_asr/whisper_asr-0d544257f0/baseline-fill-20260819-whisper-quality-3.whisper_asr-0d544257f0/aggregate/asr_quality/accuracy.json",
+          "sha256": "20a6ddb56146c2999be1de774d2c96828d8ca89b708b7c394d5ddcdddf5b37af"
+        },
+        "evaluation": {
+          "path": "models/whisper_asr/whisper_asr-0d544257f0/baseline-fill-20260819-whisper-quality-3.whisper_asr-0d544257f0/cases/whisper_asr/local/quality/asr_quality/librispeech_test_clean/iteration-001/case/metrics/evaluations.json",
+          "sha256": "dd78178bc161dc55e0acca35c5fe0ece4eed5fbf755ddbe2bad5374b8bd93908"
+        },
+        "summary": {
+          "path": "summary.json",
+          "sha256": "45f021624004f60b1d6c90dae263859bd76b9fcef2074cfb41577977f7428c6d"
+        }
+      },
+      "kind": "accuracy",
+      "run_id": "baseline-fill-20260819-whisper-quality-3",
+      "source_git_sha": "052a390fb3fe3116f6b7c34bcec58170cd11d87c",
+      "suite": "asr_quality"
+    }
+  ],
+  "schema_version": "1.0"
+}

@@ -1,0 +1,922 @@
+{
+  "baseline_manifest": {
+    "path": "omni_flow/examples/longcat_next/ci/baselines/pairwise/image_generation/baseline/artifacts.json",
+    "sha256": "587d529b23e8da42faa35b1d49b2f68f463afda2421a135db2c8ef76166b28f2"
+  },
+  "candidate_loss_rate": 0.0,
+  "candidate_manifest": {
+    "path": "omni_flow/examples/longcat_next/ci/baselines/pairwise/image_generation/baseline/artifacts.json",
+    "sha256": "587d529b23e8da42faa35b1d49b2f68f463afda2421a135db2c8ef76166b28f2"
+  },
+  "checks": {
+    "candidate_loss_rate": true,
+    "complete": true,
+    "order_consistency": true,
+    "position_bias": true
+  },
+  "decision_counts": {
+    "baseline": 0,
+    "candidate": 0,
+    "equal": 16,
+    "inconsistent": 0
+  },
+  "first_position_selection_rate": 0.5,
+  "judge": {
+    "endpoint": "http://127.0.0.1:9/request",
+    "model": "Qwen3-VL-8B-Instruct",
+    "model_revision": "0c351dd01ed87e9c1b53cbc748cba10e6187ff3b",
+    "prompt_contract": {
+      "allowed_decisions": [
+        "A",
+        "B",
+        "A==B"
+      ],
+      "config_path": "omni_flow/ci/comparisons/prompts.yaml",
+      "config_sha256": "8d99a6618eac7c49c195e80e3ec73f3a615f4f4e4b1bf0e35b11c8f71e2d56f3",
+      "decision_policy": "model_choice",
+      "profile": "qwen_vl_pairwise_v1",
+      "template_sha256": "6514b0d26260ead7d89d824eee5ad0a14abe7b7b93e1a3bbdf1805dddbeb063d"
+    },
+    "protocol": "omniflow"
+  },
+  "kind": "vision_pairwise_judge",
+  "order_consistency_rate": 1.0,
+  "passed": true,
+  "position_bias": 0.0,
+  "prerequisite_summary": null,
+  "sample_count": 16,
+  "samples": [
+    {
+      "baseline": {
+        "path": "files/000000-request-000000.png",
+        "sha256": "50ccec2d846b6d816221c1cbd670482973ca959636a36f47184099cda2866319"
+      },
+      "candidate": {
+        "path": "files/000000-request-000000.png",
+        "sha256": "50ccec2d846b6d816221c1cbd670482973ca959636a36f47184099cda2866319"
+      },
+      "duration_ms": 0.3590807318687439,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "parsed_response": {
+          "decision": "A==B",
+          "reason": "byte-identical retained artifacts"
+        },
+        "physical_decision": "equal",
+        "request": {
+          "first_content_items": 0,
+          "first_sha256": "50ccec2d846b6d816221c1cbd670482973ca959636a36f47184099cda2866319",
+          "prompt": "You are a strict visual regression judge. Compare Output A and Output B\nagainst the same request/reference below. Consider prompt alignment,\nrequired objects and attributes, visual quality, and—when applicable—\ntemporal consistency or preservation of conditioning content. Ignore the\nA/B position. Choose A only when A is materially better, B only when B is\nmaterially better, and A==B only when their overall quality is materially\nequal.\n\nRequest/reference: A small red sailboat on a calm blue lake at sunrise, with mist over distant pine-covered mountains.\n\nRespond with JSON only:\n{\"decision\":\"A\"|\"B\"|\"A==B\",\"reason\":\"short evidence\"}",
+          "second_content_items": 0,
+          "second_sha256": "50ccec2d846b6d816221c1cbd670482973ca959636a36f47184099cda2866319"
+        },
+        "response": "{\"decision\":\"A==B\",\"reason\":\"byte-identical retained artifacts\"}"
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "A small red sailboat on a calm blue lake at sunrise, with mist over distant pine-covered mountains.",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "parsed_response": {
+          "decision": "A==B",
+          "reason": "byte-identical retained artifacts"
+        },
+        "physical_decision": "equal",
+        "request": {
+          "first_content_items": 0,
+          "first_sha256": "50ccec2d846b6d816221c1cbd670482973ca959636a36f47184099cda2866319",
+          "prompt": "You are a strict visual regression judge. Compare Output A and Output B\nagainst the same request/reference below. Consider prompt alignment,\nrequired objects and attributes, visual quality, and—when applicable—\ntemporal consistency or preservation of conditioning content. Ignore the\nA/B position. Choose A only when A is materially better, B only when B is\nmaterially better, and A==B only when their overall quality is materially\nequal.\n\nRequest/reference: A small red sailboat on a calm blue lake at sunrise, with mist over distant pine-covered mountains.\n\nRespond with JSON only:\n{\"decision\":\"A\"|\"B\"|\"A==B\",\"reason\":\"short evidence\"}",
+          "second_content_items": 0,
+          "second_sha256": "50ccec2d846b6d816221c1cbd670482973ca959636a36f47184099cda2866319"
+        },
+        "response": "{\"decision\":\"A==B\",\"reason\":\"byte-identical retained artifacts\"}"
+      },
+      "sample_id": "request-000000",
+      "sequence": 0
+    },
+    {
+      "baseline": {
+        "path": "files/000001-request-000001.png",
+        "sha256": "65ef760fcafeb465016a36275da73b281175a835f87c5d093da57f397825bca0"
+      },
+      "candidate": {
+        "path": "files/000001-request-000001.png",
+        "sha256": "65ef760fcafeb465016a36275da73b281175a835f87c5d093da57f397825bca0"
+      },
+      "duration_ms": 0.21007657051086426,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "parsed_response": {
+          "decision": "A==B",
+          "reason": "byte-identical retained artifacts"
+        },
+        "physical_decision": "equal",
+        "request": {
+          "first_content_items": 0,
+          "first_sha256": "65ef760fcafeb465016a36275da73b281175a835f87c5d093da57f397825bca0",
+          "prompt": "You are a strict visual regression judge. Compare Output A and Output B\nagainst the same request/reference below. Consider prompt alignment,\nrequired objects and attributes, visual quality, and—when applicable—\ntemporal consistency or preservation of conditioning content. Ignore the\nA/B position. Choose A only when A is materially better, B only when B is\nmaterially better, and A==B only when their overall quality is materially\nequal.\n\nRequest/reference: A glass greenhouse filled with tropical plants during a rainstorm, warm lamps glowing through wet panes.\n\nRespond with JSON only:\n{\"decision\":\"A\"|\"B\"|\"A==B\",\"reason\":\"short evidence\"}",
+          "second_content_items": 0,
+          "second_sha256": "65ef760fcafeb465016a36275da73b281175a835f87c5d093da57f397825bca0"
+        },
+        "response": "{\"decision\":\"A==B\",\"reason\":\"byte-identical retained artifacts\"}"
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "A glass greenhouse filled with tropical plants during a rainstorm, warm lamps glowing through wet panes.",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "parsed_response": {
+          "decision": "A==B",
+          "reason": "byte-identical retained artifacts"
+        },
+        "physical_decision": "equal",
+        "request": {
+          "first_content_items": 0,
+          "first_sha256": "65ef760fcafeb465016a36275da73b281175a835f87c5d093da57f397825bca0",
+          "prompt": "You are a strict visual regression judge. Compare Output A and Output B\nagainst the same request/reference below. Consider prompt alignment,\nrequired objects and attributes, visual quality, and—when applicable—\ntemporal consistency or preservation of conditioning content. Ignore the\nA/B position. Choose A only when A is materially better, B only when B is\nmaterially better, and A==B only when their overall quality is materially\nequal.\n\nRequest/reference: A glass greenhouse filled with tropical plants during a rainstorm, warm lamps glowing through wet panes.\n\nRespond with JSON only:\n{\"decision\":\"A\"|\"B\"|\"A==B\",\"reason\":\"short evidence\"}",
+          "second_content_items": 0,
+          "second_sha256": "65ef760fcafeb465016a36275da73b281175a835f87c5d093da57f397825bca0"
+        },
+        "response": "{\"decision\":\"A==B\",\"reason\":\"byte-identical retained artifacts\"}"
+      },
+      "sample_id": "request-000001",
+      "sequence": 1
+    },
+    {
+      "baseline": {
+        "path": "files/000002-request-000002.png",
+        "sha256": "0ff8c7b7268d4fc45ff4f257034ee741cc6bc0fd73f984d0e11dbbd7409bd942"
+      },
+      "candidate": {
+        "path": "files/000002-request-000002.png",
+        "sha256": "0ff8c7b7268d4fc45ff4f257034ee741cc6bc0fd73f984d0e11dbbd7409bd942"
+      },
+      "duration_ms": 0.6199851632118225,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "parsed_response": {
+          "decision": "A==B",
+          "reason": "byte-identical retained artifacts"
+        },
+        "physical_decision": "equal",
+        "request": {
+          "first_content_items": 0,
+          "first_sha256": "0ff8c7b7268d4fc45ff4f257034ee741cc6bc0fd73f984d0e11dbbd7409bd942",
+          "prompt": "You are a strict visual regression judge. Compare Output A and Output B\nagainst the same request/reference below. Consider prompt alignment,\nrequired objects and attributes, visual quality, and—when applicable—\ntemporal consistency or preservation of conditioning content. Ignore the\nA/B position. Choose A only when A is materially better, B only when B is\nmaterially better, and A==B only when their overall quality is materially\nequal.\n\nRequest/reference: An astronaut repairing a golden satellite above Earth, with the blue atmosphere curving below.\n\nRespond with JSON only:\n{\"decision\":\"A\"|\"B\"|\"A==B\",\"reason\":\"short evidence\"}",
+          "second_content_items": 0,
+          "second_sha256": "0ff8c7b7268d4fc45ff4f257034ee741cc6bc0fd73f984d0e11dbbd7409bd942"
+        },
+        "response": "{\"decision\":\"A==B\",\"reason\":\"byte-identical retained artifacts\"}"
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "An astronaut repairing a golden satellite above Earth, with the blue atmosphere curving below.",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "parsed_response": {
+          "decision": "A==B",
+          "reason": "byte-identical retained artifacts"
+        },
+        "physical_decision": "equal",
+        "request": {
+          "first_content_items": 0,
+          "first_sha256": "0ff8c7b7268d4fc45ff4f257034ee741cc6bc0fd73f984d0e11dbbd7409bd942",
+          "prompt": "You are a strict visual regression judge. Compare Output A and Output B\nagainst the same request/reference below. Consider prompt alignment,\nrequired objects and attributes, visual quality, and—when applicable—\ntemporal consistency or preservation of conditioning content. Ignore the\nA/B position. Choose A only when A is materially better, B only when B is\nmaterially better, and A==B only when their overall quality is materially\nequal.\n\nRequest/reference: An astronaut repairing a golden satellite above Earth, with the blue atmosphere curving below.\n\nRespond with JSON only:\n{\"decision\":\"A\"|\"B\"|\"A==B\",\"reason\":\"short evidence\"}",
+          "second_content_items": 0,
+          "second_sha256": "0ff8c7b7268d4fc45ff4f257034ee741cc6bc0fd73f984d0e11dbbd7409bd942"
+        },
+        "response": "{\"decision\":\"A==B\",\"reason\":\"byte-identical retained artifacts\"}"
+      },
+      "sample_id": "request-000002",
+      "sequence": 2
+    },
+    {
+      "baseline": {
+        "path": "files/000003-request-000003.png",
+        "sha256": "540544d901c9d2d1f962ebce3f934cbd71fc125fe32bfbf125f9639c2823c5ed"
+      },
+      "candidate": {
+        "path": "files/000003-request-000003.png",
+        "sha256": "540544d901c9d2d1f962ebce3f934cbd71fc125fe32bfbf125f9639c2823c5ed"
+      },
+      "duration_ms": 0.1527443528175354,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "parsed_response": {
+          "decision": "A==B",
+          "reason": "byte-identical retained artifacts"
+        },
+        "physical_decision": "equal",
+        "request": {
+          "first_content_items": 0,
+          "first_sha256": "540544d901c9d2d1f962ebce3f934cbd71fc125fe32bfbf125f9639c2823c5ed",
+          "prompt": "You are a strict visual regression judge. Compare Output A and Output B\nagainst the same request/reference below. Consider prompt alignment,\nrequired objects and attributes, visual quality, and—when applicable—\ntemporal consistency or preservation of conditioning content. Ignore the\nA/B position. Choose A only when A is materially better, B only when B is\nmaterially better, and A==B only when their overall quality is materially\nequal.\n\nRequest/reference: A cozy reading nook inside a round attic window, stacked books, knitted blanket, and afternoon sunlight.\n\nRespond with JSON only:\n{\"decision\":\"A\"|\"B\"|\"A==B\",\"reason\":\"short evidence\"}",
+          "second_content_items": 0,
+          "second_sha256": "540544d901c9d2d1f962ebce3f934cbd71fc125fe32bfbf125f9639c2823c5ed"
+        },
+        "response": "{\"decision\":\"A==B\",\"reason\":\"byte-identical retained artifacts\"}"
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "A cozy reading nook inside a round attic window, stacked books, knitted blanket, and afternoon sunlight.",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "parsed_response": {
+          "decision": "A==B",
+          "reason": "byte-identical retained artifacts"
+        },
+        "physical_decision": "equal",
+        "request": {
+          "first_content_items": 0,
+          "first_sha256": "540544d901c9d2d1f962ebce3f934cbd71fc125fe32bfbf125f9639c2823c5ed",
+          "prompt": "You are a strict visual regression judge. Compare Output A and Output B\nagainst the same request/reference below. Consider prompt alignment,\nrequired objects and attributes, visual quality, and—when applicable—\ntemporal consistency or preservation of conditioning content. Ignore the\nA/B position. Choose A only when A is materially better, B only when B is\nmaterially better, and A==B only when their overall quality is materially\nequal.\n\nRequest/reference: A cozy reading nook inside a round attic window, stacked books, knitted blanket, and afternoon sunlight.\n\nRespond with JSON only:\n{\"decision\":\"A\"|\"B\"|\"A==B\",\"reason\":\"short evidence\"}",
+          "second_content_items": 0,
+          "second_sha256": "540544d901c9d2d1f962ebce3f934cbd71fc125fe32bfbf125f9639c2823c5ed"
+        },
+        "response": "{\"decision\":\"A==B\",\"reason\":\"byte-identical retained artifacts\"}"
+      },
+      "sample_id": "request-000003",
+      "sequence": 3
+    },
+    {
+      "baseline": {
+        "path": "files/000004-request-000004.png",
+        "sha256": "b1fe4e485de52e34ba334713f80ef3c1647c21758a85d4ffc8c5a128750a8858"
+      },
+      "candidate": {
+        "path": "files/000004-request-000004.png",
+        "sha256": "b1fe4e485de52e34ba334713f80ef3c1647c21758a85d4ffc8c5a128750a8858"
+      },
+      "duration_ms": 0.13788044452667236,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "parsed_response": {
+          "decision": "A==B",
+          "reason": "byte-identical retained artifacts"
+        },
+        "physical_decision": "equal",
+        "request": {
+          "first_content_items": 0,
+          "first_sha256": "b1fe4e485de52e34ba334713f80ef3c1647c21758a85d4ffc8c5a128750a8858",
+          "prompt": "You are a strict visual regression judge. Compare Output A and Output B\nagainst the same request/reference below. Consider prompt alignment,\nrequired objects and attributes, visual quality, and—when applicable—\ntemporal consistency or preservation of conditioning content. Ignore the\nA/B position. Choose A only when A is materially better, B only when B is\nmaterially better, and A==B only when their overall quality is materially\nequal.\n\nRequest/reference: A red fox walking through fresh snow beneath frosted birch trees, detailed fur and soft winter light.\n\nRespond with JSON only:\n{\"decision\":\"A\"|\"B\"|\"A==B\",\"reason\":\"short evidence\"}",
+          "second_content_items": 0,
+          "second_sha256": "b1fe4e485de52e34ba334713f80ef3c1647c21758a85d4ffc8c5a128750a8858"
+        },
+        "response": "{\"decision\":\"A==B\",\"reason\":\"byte-identical retained artifacts\"}"
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "A red fox walking through fresh snow beneath frosted birch trees, detailed fur and soft winter light.",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "parsed_response": {
+          "decision": "A==B",
+          "reason": "byte-identical retained artifacts"
+        },
+        "physical_decision": "equal",
+        "request": {
+          "first_content_items": 0,
+          "first_sha256": "b1fe4e485de52e34ba334713f80ef3c1647c21758a85d4ffc8c5a128750a8858",
+          "prompt": "You are a strict visual regression judge. Compare Output A and Output B\nagainst the same request/reference below. Consider prompt alignment,\nrequired objects and attributes, visual quality, and—when applicable—\ntemporal consistency or preservation of conditioning content. Ignore the\nA/B position. Choose A only when A is materially better, B only when B is\nmaterially better, and A==B only when their overall quality is materially\nequal.\n\nRequest/reference: A red fox walking through fresh snow beneath frosted birch trees, detailed fur and soft winter light.\n\nRespond with JSON only:\n{\"decision\":\"A\"|\"B\"|\"A==B\",\"reason\":\"short evidence\"}",
+          "second_content_items": 0,
+          "second_sha256": "b1fe4e485de52e34ba334713f80ef3c1647c21758a85d4ffc8c5a128750a8858"
+        },
+        "response": "{\"decision\":\"A==B\",\"reason\":\"byte-identical retained artifacts\"}"
+      },
+      "sample_id": "request-000004",
+      "sequence": 4
+    },
+    {
+      "baseline": {
+        "path": "files/000005-request-000005.png",
+        "sha256": "ebb01e7c867a9790ca639307d4f98372b212fbafcdc72465d88180e0b897d15e"
+      },
+      "candidate": {
+        "path": "files/000005-request-000005.png",
+        "sha256": "ebb01e7c867a9790ca639307d4f98372b212fbafcdc72465d88180e0b897d15e"
+      },
+      "duration_ms": 0.15454739332199097,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "parsed_response": {
+          "decision": "A==B",
+          "reason": "byte-identical retained artifacts"
+        },
+        "physical_decision": "equal",
+        "request": {
+          "first_content_items": 0,
+          "first_sha256": "ebb01e7c867a9790ca639307d4f98372b212fbafcdc72465d88180e0b897d15e",
+          "prompt": "You are a strict visual regression judge. Compare Output A and Output B\nagainst the same request/reference below. Consider prompt alignment,\nrequired objects and attributes, visual quality, and—when applicable—\ntemporal consistency or preservation of conditioning content. Ignore the\nA/B position. Choose A only when A is materially better, B only when B is\nmaterially better, and A==B only when their overall quality is materially\nequal.\n\nRequest/reference: A futuristic electric tram crossing a neon-lit city intersection at night in the rain.\n\nRespond with JSON only:\n{\"decision\":\"A\"|\"B\"|\"A==B\",\"reason\":\"short evidence\"}",
+          "second_content_items": 0,
+          "second_sha256": "ebb01e7c867a9790ca639307d4f98372b212fbafcdc72465d88180e0b897d15e"
+        },
+        "response": "{\"decision\":\"A==B\",\"reason\":\"byte-identical retained artifacts\"}"
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "A futuristic electric tram crossing a neon-lit city intersection at night in the rain.",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "parsed_response": {
+          "decision": "A==B",
+          "reason": "byte-identical retained artifacts"
+        },
+        "physical_decision": "equal",
+        "request": {
+          "first_content_items": 0,
+          "first_sha256": "ebb01e7c867a9790ca639307d4f98372b212fbafcdc72465d88180e0b897d15e",
+          "prompt": "You are a strict visual regression judge. Compare Output A and Output B\nagainst the same request/reference below. Consider prompt alignment,\nrequired objects and attributes, visual quality, and—when applicable—\ntemporal consistency or preservation of conditioning content. Ignore the\nA/B position. Choose A only when A is materially better, B only when B is\nmaterially better, and A==B only when their overall quality is materially\nequal.\n\nRequest/reference: A futuristic electric tram crossing a neon-lit city intersection at night in the rain.\n\nRespond with JSON only:\n{\"decision\":\"A\"|\"B\"|\"A==B\",\"reason\":\"short evidence\"}",
+          "second_content_items": 0,
+          "second_sha256": "ebb01e7c867a9790ca639307d4f98372b212fbafcdc72465d88180e0b897d15e"
+        },
+        "response": "{\"decision\":\"A==B\",\"reason\":\"byte-identical retained artifacts\"}"
+      },
+      "sample_id": "request-000005",
+      "sequence": 5
+    },
+    {
+      "baseline": {
+        "path": "files/000006-request-000006.png",
+        "sha256": "11a1f433c16335c69fe1cb014f18cfa7151ef3bdaaf7f9216368d12981001123"
+      },
+      "candidate": {
+        "path": "files/000006-request-000006.png",
+        "sha256": "11a1f433c16335c69fe1cb014f18cfa7151ef3bdaaf7f9216368d12981001123"
+      },
+      "duration_ms": 0.13545900583267212,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "parsed_response": {
+          "decision": "A==B",
+          "reason": "byte-identical retained artifacts"
+        },
+        "physical_decision": "equal",
+        "request": {
+          "first_content_items": 0,
+          "first_sha256": "11a1f433c16335c69fe1cb014f18cfa7151ef3bdaaf7f9216368d12981001123",
+          "prompt": "You are a strict visual regression judge. Compare Output A and Output B\nagainst the same request/reference below. Consider prompt alignment,\nrequired objects and attributes, visual quality, and—when applicable—\ntemporal consistency or preservation of conditioning content. Ignore the\nA/B position. Choose A only when A is materially better, B only when B is\nmaterially better, and A==B only when their overall quality is materially\nequal.\n\nRequest/reference: A ceramic teapot, two oranges, and folded blue linen arranged as a classical still life.\n\nRespond with JSON only:\n{\"decision\":\"A\"|\"B\"|\"A==B\",\"reason\":\"short evidence\"}",
+          "second_content_items": 0,
+          "second_sha256": "11a1f433c16335c69fe1cb014f18cfa7151ef3bdaaf7f9216368d12981001123"
+        },
+        "response": "{\"decision\":\"A==B\",\"reason\":\"byte-identical retained artifacts\"}"
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "A ceramic teapot, two oranges, and folded blue linen arranged as a classical still life.",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "parsed_response": {
+          "decision": "A==B",
+          "reason": "byte-identical retained artifacts"
+        },
+        "physical_decision": "equal",
+        "request": {
+          "first_content_items": 0,
+          "first_sha256": "11a1f433c16335c69fe1cb014f18cfa7151ef3bdaaf7f9216368d12981001123",
+          "prompt": "You are a strict visual regression judge. Compare Output A and Output B\nagainst the same request/reference below. Consider prompt alignment,\nrequired objects and attributes, visual quality, and—when applicable—\ntemporal consistency or preservation of conditioning content. Ignore the\nA/B position. Choose A only when A is materially better, B only when B is\nmaterially better, and A==B only when their overall quality is materially\nequal.\n\nRequest/reference: A ceramic teapot, two oranges, and folded blue linen arranged as a classical still life.\n\nRespond with JSON only:\n{\"decision\":\"A\"|\"B\"|\"A==B\",\"reason\":\"short evidence\"}",
+          "second_content_items": 0,
+          "second_sha256": "11a1f433c16335c69fe1cb014f18cfa7151ef3bdaaf7f9216368d12981001123"
+        },
+        "response": "{\"decision\":\"A==B\",\"reason\":\"byte-identical retained artifacts\"}"
+      },
+      "sample_id": "request-000006",
+      "sequence": 6
+    },
+    {
+      "baseline": {
+        "path": "files/000007-request-000007.png",
+        "sha256": "d933d11069e50a0a041a7f679bfbeb2050e8acd0acd1b419f4c2bf9fb0202aa4"
+      },
+      "candidate": {
+        "path": "files/000007-request-000007.png",
+        "sha256": "d933d11069e50a0a041a7f679bfbeb2050e8acd0acd1b419f4c2bf9fb0202aa4"
+      },
+      "duration_ms": 0.13881921768188477,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "parsed_response": {
+          "decision": "A==B",
+          "reason": "byte-identical retained artifacts"
+        },
+        "physical_decision": "equal",
+        "request": {
+          "first_content_items": 0,
+          "first_sha256": "d933d11069e50a0a041a7f679bfbeb2050e8acd0acd1b419f4c2bf9fb0202aa4",
+          "prompt": "You are a strict visual regression judge. Compare Output A and Output B\nagainst the same request/reference below. Consider prompt alignment,\nrequired objects and attributes, visual quality, and—when applicable—\ntemporal consistency or preservation of conditioning content. Ignore the\nA/B position. Choose A only when A is materially better, B only when B is\nmaterially better, and A==B only when their overall quality is materially\nequal.\n\nRequest/reference: A medieval stone bridge over a clear river, with a hilltop castle and autumn forest behind it.\n\nRespond with JSON only:\n{\"decision\":\"A\"|\"B\"|\"A==B\",\"reason\":\"short evidence\"}",
+          "second_content_items": 0,
+          "second_sha256": "d933d11069e50a0a041a7f679bfbeb2050e8acd0acd1b419f4c2bf9fb0202aa4"
+        },
+        "response": "{\"decision\":\"A==B\",\"reason\":\"byte-identical retained artifacts\"}"
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "A medieval stone bridge over a clear river, with a hilltop castle and autumn forest behind it.",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "parsed_response": {
+          "decision": "A==B",
+          "reason": "byte-identical retained artifacts"
+        },
+        "physical_decision": "equal",
+        "request": {
+          "first_content_items": 0,
+          "first_sha256": "d933d11069e50a0a041a7f679bfbeb2050e8acd0acd1b419f4c2bf9fb0202aa4",
+          "prompt": "You are a strict visual regression judge. Compare Output A and Output B\nagainst the same request/reference below. Consider prompt alignment,\nrequired objects and attributes, visual quality, and—when applicable—\ntemporal consistency or preservation of conditioning content. Ignore the\nA/B position. Choose A only when A is materially better, B only when B is\nmaterially better, and A==B only when their overall quality is materially\nequal.\n\nRequest/reference: A medieval stone bridge over a clear river, with a hilltop castle and autumn forest behind it.\n\nRespond with JSON only:\n{\"decision\":\"A\"|\"B\"|\"A==B\",\"reason\":\"short evidence\"}",
+          "second_content_items": 0,
+          "second_sha256": "d933d11069e50a0a041a7f679bfbeb2050e8acd0acd1b419f4c2bf9fb0202aa4"
+        },
+        "response": "{\"decision\":\"A==B\",\"reason\":\"byte-identical retained artifacts\"}"
+      },
+      "sample_id": "request-000007",
+      "sequence": 7
+    },
+    {
+      "baseline": {
+        "path": "files/000008-request-000008.png",
+        "sha256": "9d7bd132a3b3e557d8df4da15d040836842c9289e7f45527f0b705ec7beeb702"
+      },
+      "candidate": {
+        "path": "files/000008-request-000008.png",
+        "sha256": "9d7bd132a3b3e557d8df4da15d040836842c9289e7f45527f0b705ec7beeb702"
+      },
+      "duration_ms": 0.1323595643043518,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "parsed_response": {
+          "decision": "A==B",
+          "reason": "byte-identical retained artifacts"
+        },
+        "physical_decision": "equal",
+        "request": {
+          "first_content_items": 0,
+          "first_sha256": "9d7bd132a3b3e557d8df4da15d040836842c9289e7f45527f0b705ec7beeb702",
+          "prompt": "You are a strict visual regression judge. Compare Output A and Output B\nagainst the same request/reference below. Consider prompt alignment,\nrequired objects and attributes, visual quality, and—when applicable—\ntemporal consistency or preservation of conditioning content. Ignore the\nA/B position. Choose A only when A is materially better, B only when B is\nmaterially better, and A==B only when their overall quality is materially\nequal.\n\nRequest/reference: A macro photograph of a dew-covered dragonfly resting on a purple iris petal.\n\nRespond with JSON only:\n{\"decision\":\"A\"|\"B\"|\"A==B\",\"reason\":\"short evidence\"}",
+          "second_content_items": 0,
+          "second_sha256": "9d7bd132a3b3e557d8df4da15d040836842c9289e7f45527f0b705ec7beeb702"
+        },
+        "response": "{\"decision\":\"A==B\",\"reason\":\"byte-identical retained artifacts\"}"
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "A macro photograph of a dew-covered dragonfly resting on a purple iris petal.",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "parsed_response": {
+          "decision": "A==B",
+          "reason": "byte-identical retained artifacts"
+        },
+        "physical_decision": "equal",
+        "request": {
+          "first_content_items": 0,
+          "first_sha256": "9d7bd132a3b3e557d8df4da15d040836842c9289e7f45527f0b705ec7beeb702",
+          "prompt": "You are a strict visual regression judge. Compare Output A and Output B\nagainst the same request/reference below. Consider prompt alignment,\nrequired objects and attributes, visual quality, and—when applicable—\ntemporal consistency or preservation of conditioning content. Ignore the\nA/B position. Choose A only when A is materially better, B only when B is\nmaterially better, and A==B only when their overall quality is materially\nequal.\n\nRequest/reference: A macro photograph of a dew-covered dragonfly resting on a purple iris petal.\n\nRespond with JSON only:\n{\"decision\":\"A\"|\"B\"|\"A==B\",\"reason\":\"short evidence\"}",
+          "second_content_items": 0,
+          "second_sha256": "9d7bd132a3b3e557d8df4da15d040836842c9289e7f45527f0b705ec7beeb702"
+        },
+        "response": "{\"decision\":\"A==B\",\"reason\":\"byte-identical retained artifacts\"}"
+      },
+      "sample_id": "request-000008",
+      "sequence": 8
+    },
+    {
+      "baseline": {
+        "path": "files/000009-request-000009.png",
+        "sha256": "fcec288a1a335fcd0c48170ddf43433d749521bfe5329e6decc4bcc09f61451c"
+      },
+      "candidate": {
+        "path": "files/000009-request-000009.png",
+        "sha256": "fcec288a1a335fcd0c48170ddf43433d749521bfe5329e6decc4bcc09f61451c"
+      },
+      "duration_ms": 0.5368217825889587,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "parsed_response": {
+          "decision": "A==B",
+          "reason": "byte-identical retained artifacts"
+        },
+        "physical_decision": "equal",
+        "request": {
+          "first_content_items": 0,
+          "first_sha256": "fcec288a1a335fcd0c48170ddf43433d749521bfe5329e6decc4bcc09f61451c",
+          "prompt": "You are a strict visual regression judge. Compare Output A and Output B\nagainst the same request/reference below. Consider prompt alignment,\nrequired objects and attributes, visual quality, and—when applicable—\ntemporal consistency or preservation of conditioning content. Ignore the\nA/B position. Choose A only when A is materially better, B only when B is\nmaterially better, and A==B only when their overall quality is materially\nequal.\n\nRequest/reference: A bustling open-air noodle market in Chengdu at dusk, steam rising under red lanterns.\n\nRespond with JSON only:\n{\"decision\":\"A\"|\"B\"|\"A==B\",\"reason\":\"short evidence\"}",
+          "second_content_items": 0,
+          "second_sha256": "fcec288a1a335fcd0c48170ddf43433d749521bfe5329e6decc4bcc09f61451c"
+        },
+        "response": "{\"decision\":\"A==B\",\"reason\":\"byte-identical retained artifacts\"}"
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "A bustling open-air noodle market in Chengdu at dusk, steam rising under red lanterns.",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "parsed_response": {
+          "decision": "A==B",
+          "reason": "byte-identical retained artifacts"
+        },
+        "physical_decision": "equal",
+        "request": {
+          "first_content_items": 0,
+          "first_sha256": "fcec288a1a335fcd0c48170ddf43433d749521bfe5329e6decc4bcc09f61451c",
+          "prompt": "You are a strict visual regression judge. Compare Output A and Output B\nagainst the same request/reference below. Consider prompt alignment,\nrequired objects and attributes, visual quality, and—when applicable—\ntemporal consistency or preservation of conditioning content. Ignore the\nA/B position. Choose A only when A is materially better, B only when B is\nmaterially better, and A==B only when their overall quality is materially\nequal.\n\nRequest/reference: A bustling open-air noodle market in Chengdu at dusk, steam rising under red lanterns.\n\nRespond with JSON only:\n{\"decision\":\"A\"|\"B\"|\"A==B\",\"reason\":\"short evidence\"}",
+          "second_content_items": 0,
+          "second_sha256": "fcec288a1a335fcd0c48170ddf43433d749521bfe5329e6decc4bcc09f61451c"
+        },
+        "response": "{\"decision\":\"A==B\",\"reason\":\"byte-identical retained artifacts\"}"
+      },
+      "sample_id": "request-000009",
+      "sequence": 9
+    },
+    {
+      "baseline": {
+        "path": "files/000010-request-000010.png",
+        "sha256": "5c4ad19e3e47f1561a9e3068ae6aa97e258f2ca7e47021ad31e3ea63d7796718"
+      },
+      "candidate": {
+        "path": "files/000010-request-000010.png",
+        "sha256": "5c4ad19e3e47f1561a9e3068ae6aa97e258f2ca7e47021ad31e3ea63d7796718"
+      },
+      "duration_ms": 0.15673041343688965,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "parsed_response": {
+          "decision": "A==B",
+          "reason": "byte-identical retained artifacts"
+        },
+        "physical_decision": "equal",
+        "request": {
+          "first_content_items": 0,
+          "first_sha256": "5c4ad19e3e47f1561a9e3068ae6aa97e258f2ca7e47021ad31e3ea63d7796718",
+          "prompt": "You are a strict visual regression judge. Compare Output A and Output B\nagainst the same request/reference below. Consider prompt alignment,\nrequired objects and attributes, visual quality, and—when applicable—\ntemporal consistency or preservation of conditioning content. Ignore the\nA/B position. Choose A only when A is materially better, B only when B is\nmaterially better, and A==B only when their overall quality is materially\nequal.\n\nRequest/reference: A white lighthouse on black volcanic cliffs during a dramatic ocean storm.\n\nRespond with JSON only:\n{\"decision\":\"A\"|\"B\"|\"A==B\",\"reason\":\"short evidence\"}",
+          "second_content_items": 0,
+          "second_sha256": "5c4ad19e3e47f1561a9e3068ae6aa97e258f2ca7e47021ad31e3ea63d7796718"
+        },
+        "response": "{\"decision\":\"A==B\",\"reason\":\"byte-identical retained artifacts\"}"
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "A white lighthouse on black volcanic cliffs during a dramatic ocean storm.",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "parsed_response": {
+          "decision": "A==B",
+          "reason": "byte-identical retained artifacts"
+        },
+        "physical_decision": "equal",
+        "request": {
+          "first_content_items": 0,
+          "first_sha256": "5c4ad19e3e47f1561a9e3068ae6aa97e258f2ca7e47021ad31e3ea63d7796718",
+          "prompt": "You are a strict visual regression judge. Compare Output A and Output B\nagainst the same request/reference below. Consider prompt alignment,\nrequired objects and attributes, visual quality, and—when applicable—\ntemporal consistency or preservation of conditioning content. Ignore the\nA/B position. Choose A only when A is materially better, B only when B is\nmaterially better, and A==B only when their overall quality is materially\nequal.\n\nRequest/reference: A white lighthouse on black volcanic cliffs during a dramatic ocean storm.\n\nRespond with JSON only:\n{\"decision\":\"A\"|\"B\"|\"A==B\",\"reason\":\"short evidence\"}",
+          "second_content_items": 0,
+          "second_sha256": "5c4ad19e3e47f1561a9e3068ae6aa97e258f2ca7e47021ad31e3ea63d7796718"
+        },
+        "response": "{\"decision\":\"A==B\",\"reason\":\"byte-identical retained artifacts\"}"
+      },
+      "sample_id": "request-000010",
+      "sequence": 10
+    },
+    {
+      "baseline": {
+        "path": "files/000011-request-000011.png",
+        "sha256": "664530b3ed399eb7285c62429804b424fea39ca9b0d5d569c42b165ee60eaecf"
+      },
+      "candidate": {
+        "path": "files/000011-request-000011.png",
+        "sha256": "664530b3ed399eb7285c62429804b424fea39ca9b0d5d569c42b165ee60eaecf"
+      },
+      "duration_ms": 0.1337602734565735,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "parsed_response": {
+          "decision": "A==B",
+          "reason": "byte-identical retained artifacts"
+        },
+        "physical_decision": "equal",
+        "request": {
+          "first_content_items": 0,
+          "first_sha256": "664530b3ed399eb7285c62429804b424fea39ca9b0d5d569c42b165ee60eaecf",
+          "prompt": "You are a strict visual regression judge. Compare Output A and Output B\nagainst the same request/reference below. Consider prompt alignment,\nrequired objects and attributes, visual quality, and—when applicable—\ntemporal consistency or preservation of conditioning content. Ignore the\nA/B position. Choose A only when A is materially better, B only when B is\nmaterially better, and A==B only when their overall quality is materially\nequal.\n\nRequest/reference: A minimalist wooden desk with a mechanical keyboard, green plant, notebook, and morning window light.\n\nRespond with JSON only:\n{\"decision\":\"A\"|\"B\"|\"A==B\",\"reason\":\"short evidence\"}",
+          "second_content_items": 0,
+          "second_sha256": "664530b3ed399eb7285c62429804b424fea39ca9b0d5d569c42b165ee60eaecf"
+        },
+        "response": "{\"decision\":\"A==B\",\"reason\":\"byte-identical retained artifacts\"}"
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "A minimalist wooden desk with a mechanical keyboard, green plant, notebook, and morning window light.",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "parsed_response": {
+          "decision": "A==B",
+          "reason": "byte-identical retained artifacts"
+        },
+        "physical_decision": "equal",
+        "request": {
+          "first_content_items": 0,
+          "first_sha256": "664530b3ed399eb7285c62429804b424fea39ca9b0d5d569c42b165ee60eaecf",
+          "prompt": "You are a strict visual regression judge. Compare Output A and Output B\nagainst the same request/reference below. Consider prompt alignment,\nrequired objects and attributes, visual quality, and—when applicable—\ntemporal consistency or preservation of conditioning content. Ignore the\nA/B position. Choose A only when A is materially better, B only when B is\nmaterially better, and A==B only when their overall quality is materially\nequal.\n\nRequest/reference: A minimalist wooden desk with a mechanical keyboard, green plant, notebook, and morning window light.\n\nRespond with JSON only:\n{\"decision\":\"A\"|\"B\"|\"A==B\",\"reason\":\"short evidence\"}",
+          "second_content_items": 0,
+          "second_sha256": "664530b3ed399eb7285c62429804b424fea39ca9b0d5d569c42b165ee60eaecf"
+        },
+        "response": "{\"decision\":\"A==B\",\"reason\":\"byte-identical retained artifacts\"}"
+      },
+      "sample_id": "request-000011",
+      "sequence": 11
+    },
+    {
+      "baseline": {
+        "path": "files/000012-request-000012.png",
+        "sha256": "332c5b91cf9b54a12d45ae4a0342a0e00c473e0d7ad19fddfba1a7a4a9da2a11"
+      },
+      "candidate": {
+        "path": "files/000012-request-000012.png",
+        "sha256": "332c5b91cf9b54a12d45ae4a0342a0e00c473e0d7ad19fddfba1a7a4a9da2a11"
+      },
+      "duration_ms": 0.7347911596298218,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "parsed_response": {
+          "decision": "A==B",
+          "reason": "byte-identical retained artifacts"
+        },
+        "physical_decision": "equal",
+        "request": {
+          "first_content_items": 0,
+          "first_sha256": "332c5b91cf9b54a12d45ae4a0342a0e00c473e0d7ad19fddfba1a7a4a9da2a11",
+          "prompt": "You are a strict visual regression judge. Compare Output A and Output B\nagainst the same request/reference below. Consider prompt alignment,\nrequired objects and attributes, visual quality, and—when applicable—\ntemporal consistency or preservation of conditioning content. Ignore the\nA/B position. Choose A only when A is materially better, B only when B is\nmaterially better, and A==B only when their overall quality is materially\nequal.\n\nRequest/reference: A family of elephants crossing a dusty savanna at sunset, acacia silhouettes in the distance.\n\nRespond with JSON only:\n{\"decision\":\"A\"|\"B\"|\"A==B\",\"reason\":\"short evidence\"}",
+          "second_content_items": 0,
+          "second_sha256": "332c5b91cf9b54a12d45ae4a0342a0e00c473e0d7ad19fddfba1a7a4a9da2a11"
+        },
+        "response": "{\"decision\":\"A==B\",\"reason\":\"byte-identical retained artifacts\"}"
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "A family of elephants crossing a dusty savanna at sunset, acacia silhouettes in the distance.",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "parsed_response": {
+          "decision": "A==B",
+          "reason": "byte-identical retained artifacts"
+        },
+        "physical_decision": "equal",
+        "request": {
+          "first_content_items": 0,
+          "first_sha256": "332c5b91cf9b54a12d45ae4a0342a0e00c473e0d7ad19fddfba1a7a4a9da2a11",
+          "prompt": "You are a strict visual regression judge. Compare Output A and Output B\nagainst the same request/reference below. Consider prompt alignment,\nrequired objects and attributes, visual quality, and—when applicable—\ntemporal consistency or preservation of conditioning content. Ignore the\nA/B position. Choose A only when A is materially better, B only when B is\nmaterially better, and A==B only when their overall quality is materially\nequal.\n\nRequest/reference: A family of elephants crossing a dusty savanna at sunset, acacia silhouettes in the distance.\n\nRespond with JSON only:\n{\"decision\":\"A\"|\"B\"|\"A==B\",\"reason\":\"short evidence\"}",
+          "second_content_items": 0,
+          "second_sha256": "332c5b91cf9b54a12d45ae4a0342a0e00c473e0d7ad19fddfba1a7a4a9da2a11"
+        },
+        "response": "{\"decision\":\"A==B\",\"reason\":\"byte-identical retained artifacts\"}"
+      },
+      "sample_id": "request-000012",
+      "sequence": 12
+    },
+    {
+      "baseline": {
+        "path": "files/000013-request-000013.png",
+        "sha256": "1b2c7bf4a79707c07ff9f0bd358f7e556bb1dea1361e2bf472fd33ccf61a8ab0"
+      },
+      "candidate": {
+        "path": "files/000013-request-000013.png",
+        "sha256": "1b2c7bf4a79707c07ff9f0bd358f7e556bb1dea1361e2bf472fd33ccf61a8ab0"
+      },
+      "duration_ms": 0.15563517808914185,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "parsed_response": {
+          "decision": "A==B",
+          "reason": "byte-identical retained artifacts"
+        },
+        "physical_decision": "equal",
+        "request": {
+          "first_content_items": 0,
+          "first_sha256": "1b2c7bf4a79707c07ff9f0bd358f7e556bb1dea1361e2bf472fd33ccf61a8ab0",
+          "prompt": "You are a strict visual regression judge. Compare Output A and Output B\nagainst the same request/reference below. Consider prompt alignment,\nrequired objects and attributes, visual quality, and—when applicable—\ntemporal consistency or preservation of conditioning content. Ignore the\nA/B position. Choose A only when A is materially better, B only when B is\nmaterially better, and A==B only when their overall quality is materially\nequal.\n\nRequest/reference: An ornate mechanical pocket watch opened beside tiny gears and watchmaker tools.\n\nRespond with JSON only:\n{\"decision\":\"A\"|\"B\"|\"A==B\",\"reason\":\"short evidence\"}",
+          "second_content_items": 0,
+          "second_sha256": "1b2c7bf4a79707c07ff9f0bd358f7e556bb1dea1361e2bf472fd33ccf61a8ab0"
+        },
+        "response": "{\"decision\":\"A==B\",\"reason\":\"byte-identical retained artifacts\"}"
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "An ornate mechanical pocket watch opened beside tiny gears and watchmaker tools.",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "parsed_response": {
+          "decision": "A==B",
+          "reason": "byte-identical retained artifacts"
+        },
+        "physical_decision": "equal",
+        "request": {
+          "first_content_items": 0,
+          "first_sha256": "1b2c7bf4a79707c07ff9f0bd358f7e556bb1dea1361e2bf472fd33ccf61a8ab0",
+          "prompt": "You are a strict visual regression judge. Compare Output A and Output B\nagainst the same request/reference below. Consider prompt alignment,\nrequired objects and attributes, visual quality, and—when applicable—\ntemporal consistency or preservation of conditioning content. Ignore the\nA/B position. Choose A only when A is materially better, B only when B is\nmaterially better, and A==B only when their overall quality is materially\nequal.\n\nRequest/reference: An ornate mechanical pocket watch opened beside tiny gears and watchmaker tools.\n\nRespond with JSON only:\n{\"decision\":\"A\"|\"B\"|\"A==B\",\"reason\":\"short evidence\"}",
+          "second_content_items": 0,
+          "second_sha256": "1b2c7bf4a79707c07ff9f0bd358f7e556bb1dea1361e2bf472fd33ccf61a8ab0"
+        },
+        "response": "{\"decision\":\"A==B\",\"reason\":\"byte-identical retained artifacts\"}"
+      },
+      "sample_id": "request-000013",
+      "sequence": 13
+    },
+    {
+      "baseline": {
+        "path": "files/000014-request-000014.png",
+        "sha256": "74fa617587f0c5fe19de4d8f96361f88e146322165564c3854dc4bc254bcba73"
+      },
+      "candidate": {
+        "path": "files/000014-request-000014.png",
+        "sha256": "74fa617587f0c5fe19de4d8f96361f88e146322165564c3854dc4bc254bcba73"
+      },
+      "duration_ms": 0.13346970081329346,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "parsed_response": {
+          "decision": "A==B",
+          "reason": "byte-identical retained artifacts"
+        },
+        "physical_decision": "equal",
+        "request": {
+          "first_content_items": 0,
+          "first_sha256": "74fa617587f0c5fe19de4d8f96361f88e146322165564c3854dc4bc254bcba73",
+          "prompt": "You are a strict visual regression judge. Compare Output A and Output B\nagainst the same request/reference below. Consider prompt alignment,\nrequired objects and attributes, visual quality, and—when applicable—\ntemporal consistency or preservation of conditioning content. Ignore the\nA/B position. Choose A only when A is materially better, B only when B is\nmaterially better, and A==B only when their overall quality is materially\nequal.\n\nRequest/reference: A blue vintage bicycle leaning against a yellow wall covered in flowering bougainvillea.\n\nRespond with JSON only:\n{\"decision\":\"A\"|\"B\"|\"A==B\",\"reason\":\"short evidence\"}",
+          "second_content_items": 0,
+          "second_sha256": "74fa617587f0c5fe19de4d8f96361f88e146322165564c3854dc4bc254bcba73"
+        },
+        "response": "{\"decision\":\"A==B\",\"reason\":\"byte-identical retained artifacts\"}"
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "A blue vintage bicycle leaning against a yellow wall covered in flowering bougainvillea.",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "parsed_response": {
+          "decision": "A==B",
+          "reason": "byte-identical retained artifacts"
+        },
+        "physical_decision": "equal",
+        "request": {
+          "first_content_items": 0,
+          "first_sha256": "74fa617587f0c5fe19de4d8f96361f88e146322165564c3854dc4bc254bcba73",
+          "prompt": "You are a strict visual regression judge. Compare Output A and Output B\nagainst the same request/reference below. Consider prompt alignment,\nrequired objects and attributes, visual quality, and—when applicable—\ntemporal consistency or preservation of conditioning content. Ignore the\nA/B position. Choose A only when A is materially better, B only when B is\nmaterially better, and A==B only when their overall quality is materially\nequal.\n\nRequest/reference: A blue vintage bicycle leaning against a yellow wall covered in flowering bougainvillea.\n\nRespond with JSON only:\n{\"decision\":\"A\"|\"B\"|\"A==B\",\"reason\":\"short evidence\"}",
+          "second_content_items": 0,
+          "second_sha256": "74fa617587f0c5fe19de4d8f96361f88e146322165564c3854dc4bc254bcba73"
+        },
+        "response": "{\"decision\":\"A==B\",\"reason\":\"byte-identical retained artifacts\"}"
+      },
+      "sample_id": "request-000014",
+      "sequence": 14
+    },
+    {
+      "baseline": {
+        "path": "files/000015-request-000015.png",
+        "sha256": "ff726bf692bbe78ef9a6e646db465f50ae3c67b0d2ad52d57bd259b1d55c84d1"
+      },
+      "candidate": {
+        "path": "files/000015-request-000015.png",
+        "sha256": "ff726bf692bbe78ef9a6e646db465f50ae3c67b0d2ad52d57bd259b1d55c84d1"
+      },
+      "duration_ms": 0.13037770986557007,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "parsed_response": {
+          "decision": "A==B",
+          "reason": "byte-identical retained artifacts"
+        },
+        "physical_decision": "equal",
+        "request": {
+          "first_content_items": 0,
+          "first_sha256": "ff726bf692bbe78ef9a6e646db465f50ae3c67b0d2ad52d57bd259b1d55c84d1",
+          "prompt": "You are a strict visual regression judge. Compare Output A and Output B\nagainst the same request/reference below. Consider prompt alignment,\nrequired objects and attributes, visual quality, and—when applicable—\ntemporal consistency or preservation of conditioning content. Ignore the\nA/B position. Choose A only when A is materially better, B only when B is\nmaterially better, and A==B only when their overall quality is materially\nequal.\n\nRequest/reference: An underwater coral reef with a sea turtle, orange clownfish, and shafts of sunlight from above.\n\nRespond with JSON only:\n{\"decision\":\"A\"|\"B\"|\"A==B\",\"reason\":\"short evidence\"}",
+          "second_content_items": 0,
+          "second_sha256": "ff726bf692bbe78ef9a6e646db465f50ae3c67b0d2ad52d57bd259b1d55c84d1"
+        },
+        "response": "{\"decision\":\"A==B\",\"reason\":\"byte-identical retained artifacts\"}"
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "An underwater coral reef with a sea turtle, orange clownfish, and shafts of sunlight from above.",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "parsed_response": {
+          "decision": "A==B",
+          "reason": "byte-identical retained artifacts"
+        },
+        "physical_decision": "equal",
+        "request": {
+          "first_content_items": 0,
+          "first_sha256": "ff726bf692bbe78ef9a6e646db465f50ae3c67b0d2ad52d57bd259b1d55c84d1",
+          "prompt": "You are a strict visual regression judge. Compare Output A and Output B\nagainst the same request/reference below. Consider prompt alignment,\nrequired objects and attributes, visual quality, and—when applicable—\ntemporal consistency or preservation of conditioning content. Ignore the\nA/B position. Choose A only when A is materially better, B only when B is\nmaterially better, and A==B only when their overall quality is materially\nequal.\n\nRequest/reference: An underwater coral reef with a sea turtle, orange clownfish, and shafts of sunlight from above.\n\nRespond with JSON only:\n{\"decision\":\"A\"|\"B\"|\"A==B\",\"reason\":\"short evidence\"}",
+          "second_content_items": 0,
+          "second_sha256": "ff726bf692bbe78ef9a6e646db465f50ae3c67b0d2ad52d57bd259b1d55c84d1"
+        },
+        "response": "{\"decision\":\"A==B\",\"reason\":\"byte-identical retained artifacts\"}"
+      },
+      "sample_id": "request-000015",
+      "sequence": 15
+    }
+  ],
+  "schema_version": "1.0",
+  "successful_sample_count": 16,
+  "thresholds": {
+    "max_candidate_loss_rate": 0.0625,
+    "max_position_bias": 0.05,
+    "min_order_consistency": 0.95,
+    "sample_count": 16
+  }
+}

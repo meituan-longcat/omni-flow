@@ -1,0 +1,180 @@
+{
+  "baseline_key": "cosmos3--gpu--nano_local--performance--mixed_batch--selected_suites--nano_contract--nano_reasoner_contract",
+  "dimensions": {
+    "batch_parallel_runs": 8,
+    "batch_scope": [
+      "selected_suites",
+      "nano_contract",
+      "nano_reasoner_contract"
+    ],
+    "batch_suites": [
+      "nano_contract",
+      "nano_reasoner_contract"
+    ],
+    "batch_workload": [
+      {
+        "declared_samples": 1,
+        "iteration": 1,
+        "run": "image_forward",
+        "suite": "nano_contract"
+      },
+      {
+        "declared_samples": 1,
+        "iteration": 1,
+        "run": "image_policy",
+        "suite": "nano_contract"
+      },
+      {
+        "declared_samples": 1,
+        "iteration": 1,
+        "run": "image_to_video",
+        "suite": "nano_contract"
+      },
+      {
+        "declared_samples": 1,
+        "iteration": 1,
+        "run": "text_to_video",
+        "suite": "nano_contract"
+      },
+      {
+        "declared_samples": 1,
+        "iteration": 1,
+        "run": "video_forward",
+        "suite": "nano_contract"
+      },
+      {
+        "declared_samples": 1,
+        "iteration": 1,
+        "run": "video_policy",
+        "suite": "nano_contract"
+      },
+      {
+        "declared_samples": 1,
+        "iteration": 1,
+        "run": "image_prompt",
+        "suite": "nano_reasoner_contract"
+      },
+      {
+        "declared_samples": 1,
+        "iteration": 1,
+        "run": "video_prompt",
+        "suite": "nano_reasoner_contract"
+      }
+    ],
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "cosmos3",
+    "model_revision": "9eff1178c4e6dcbed1e27c8113109a6cd6d3706e;nano=411f42a8fdfb8c5b2583cb8786e0938f49796eaa",
+    "platform": "gpu",
+    "run_ids": [
+      "all_benchmarks"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "mixed_batch",
+    "topology": "nano_local",
+    "variant": "nano_local",
+    "workload_profile": "standard"
+  },
+  "git_sha": "d1afed87c1dd23dfe1e8b46ea7bce5e92c9747f6",
+  "kind": "performance",
+  "metadata": {
+    "authorization": "如果缺失基线的，按照当前环境执行结果补齐基线",
+    "git_sha_role": "baseline import revision; source execution revision is unverified unless recorded",
+    "independent_regression_validated": false,
+    "initialization": "user_authorized_current_environment_missing_baseline",
+    "protected_master_eligible": false,
+    "source_files": {
+      "0": {
+        "original_path": "artifacts/ci/cbh-cosmos-functional-20260912/models/cosmos3/cosmos3-nano_local-b54d1892b5/cbh-cosmos-functional-20260912.cosmos3-nano_local-b54d1892b5/summary.json",
+        "path": "artifacts/ci/cbh-completion-20260912/baseline-evidence/cbh-cosmos-functional-20260912/cosmos3--gpu--nano_local--performance--mixed_batch--selected_suites--nano_contract--nano_reasoner_contract/000-summary.json",
+        "sha256": "5653fc589fd0c22079ee0f17ec7e1190c107bf3c22215f2ad5ce367054edff3c"
+      },
+      "1": {
+        "original_path": "artifacts/ci/cbh-cosmos-functional-20260912/models/cosmos3/cosmos3-nano_local-b54d1892b5/cbh-cosmos-functional-20260912.cosmos3-nano_local-b54d1892b5/plan.json",
+        "path": "artifacts/ci/cbh-completion-20260912/baseline-evidence/cbh-cosmos-functional-20260912/cosmos3--gpu--nano_local--performance--mixed_batch--selected_suites--nano_contract--nano_reasoner_contract/001-plan.json",
+        "sha256": "c3edc4e25fd415271adbfb88d1431e4870dc7107ecb18f6d2eb2aca2116a6e92"
+      },
+      "2": {
+        "original_path": "artifacts/ci/cbh-cosmos-functional-20260912/models/cosmos3/cosmos3-nano_local-b54d1892b5/cbh-cosmos-functional-20260912.cosmos3-nano_local-b54d1892b5/aggregate/mixed_batch/nano_local.json",
+        "path": "artifacts/ci/cbh-completion-20260912/baseline-evidence/cbh-cosmos-functional-20260912/cosmos3--gpu--nano_local--performance--mixed_batch--selected_suites--nano_contract--nano_reasoner_contract/002-nano_local.json",
+        "sha256": "0651c6569e9370e5d88bd06d3e2b874966af1fcb2db92cd65755f58c49ba06d0"
+      },
+      "3": {
+        "original_path": "artifacts/ci/cbh-cosmos-functional-20260912/models/cosmos3/cosmos3-nano_local-b54d1892b5/cbh-cosmos-functional-20260912.cosmos3-nano_local-b54d1892b5/execution/schedule.json",
+        "path": "artifacts/ci/cbh-completion-20260912/baseline-evidence/cbh-cosmos-functional-20260912/cosmos3--gpu--nano_local--performance--mixed_batch--selected_suites--nano_contract--nano_reasoner_contract/003-schedule.json",
+        "sha256": "3d1be11142db4a212fce11cd7dba00a1ab8ea3a845d7430c7c2cd8fe242c9487"
+      }
+    },
+    "source_git_sha": null,
+    "source_run_id": "cbh-cosmos-functional-20260912.cosmos3-nano_local-b54d1892b5"
+  },
+  "metric_policies": {
+    "mixed_batch_duration_ms": {
+      "direction": "lower",
+      "required": true,
+      "statistic": "p50"
+    },
+    "mixed_batch_throughput_requests_s": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "p50"
+    },
+    "success_rate": {
+      "direction": "neutral",
+      "minimum": 1.0,
+      "required": true,
+      "statistic": "value"
+    }
+  },
+  "metrics": {
+    "mixed_batch_duration_ms": {
+      "count": 1,
+      "max": 86292.90928319097,
+      "mean": 86292.90928319097,
+      "min": 86292.90928319097,
+      "p50": 86292.90928319097,
+      "p95": 86292.90928319097,
+      "p99": 86292.90928319097,
+      "value": 86292.90928319097
+    },
+    "mixed_batch_throughput_requests_s": {
+      "count": 1,
+      "max": 0.0927075013051892,
+      "mean": 0.0927075013051892,
+      "min": 0.0927075013051892,
+      "p50": 0.0927075013051892,
+      "p95": 0.0927075013051892,
+      "p99": 0.0927075013051892,
+      "value": 0.0927075013051892
+    },
+    "success_rate": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    }
+  },
+  "schema_version": "2.0"
+}

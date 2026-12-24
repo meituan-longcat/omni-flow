@@ -6,7 +6,42 @@ from typing import Any
 
 import torch
 
-from omni_flow.compute_flow.utils.gen_page_ids import HISTORY_INPUT_EMBS_KEY
+from omni_flow.data_flow.client.sequence.identity import SEQUENCE_INPUT_EMBS_KEY
+
+try:
+    import triton
+    import triton.language as tl
+
+    _HAS_TRITON = True
+except Exception:  # pragma: no cover
+    triton = None
+    tl = None
+    _HAS_TRITON = False
+
+
+if _HAS_TRITON:
+
+    @triton.jit
+    def _hash_audio_code_rows_kernel(
+        SEMANTIC_PTR,
+        CODES_PTR,
+        OUT_PTR,
+        B,
+        stride_c_row,
+        CODEBOOKS: tl.constexpr,
+    ):
+        row = tl.program_id(0)
+        if row >= B:
+            return
+        mod = 2147483647
+        val = (tl.load(SEMANTIC_PTR + row).to(tl.int64) + 2) % mod
+        val = tl.where(val < 0, val + mod, val)
+        base = CODES_PTR + row * stride_c_row
+        for c in tl.static_range(CODEBOOKS):
+            col = tl.load(base + c).to(tl.int64)
+            val = (val * 1000003 + col + 2) % mod
+            val = tl.where(val < 0, val + mod, val)
+        tl.store(OUT_PTR + row, val.to(tl.int32))
 
 
 def hash_audio_code_rows(
@@ -24,6 +59,24 @@ def hash_audio_code_rows(
     semantic_ids = semantic_ids.reshape(-1)
     if int(semantic_ids.shape[0]) != int(audio_codes.shape[0]):
         raise ValueError("semantic IDs do not match audio code batch")
+
+    num_codebooks = int(audio_codes.shape[1])
+    if (
+        _HAS_TRITON
+        and semantic_ids.is_cuda
+        and audio_codes.is_cuda
+        and semantic_ids.device == audio_codes.device
+        and num_codebooks > 0
+    ):
+        sem = semantic_ids.reshape(-1).contiguous()
+        codes = audio_codes.contiguous()
+        batch_size = int(codes.shape[0])
+        out = torch.empty((batch_size, 1), dtype=torch.int32, device=codes.device)
+        if batch_size > 0:
+            _hash_audio_code_rows_kernel[(batch_size,)](
+                sem, codes, out, batch_size, codes.stride(0), CODEBOOKS=num_codebooks
+            )
+        return out
 
     modulus = 2_147_483_647
     value = torch.remainder(semantic_ids.to(torch.int64) + 2, modulus)
@@ -114,10 +167,10 @@ def resolve_decode_feedback_embeddings(
         return input_embeds
 
     cache_inputs = getattr(forward_batch, "request_cache_input", {}) or {}
-    feedback = cache_inputs.get(HISTORY_INPUT_EMBS_KEY)
+    feedback = cache_inputs.get(SEQUENCE_INPUT_EMBS_KEY)
     if feedback is None:
         raise RuntimeError(
-            "TTS decode requires history_input_embs from OmniFlow RequestCache"
+            "TTS decode requires input_embs from OmniFlow RequestCache"
         )
 
     expected_shape = (input_ids.numel(), int(hidden_size))

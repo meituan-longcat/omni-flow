@@ -1,0 +1,113 @@
+{
+  "baseline_key": "whisper_asr--gpu--local--quick--accuracy--asr_quality",
+  "dimensions": {
+    "datasets": {
+      "fleurs_en_zh": {
+        "checksum": null,
+        "content_files": {
+          "data/cmn_hans_cn/audio/test.tar.gz": "sha256:09d19ad18f5d7e91076880807e866cd16abd924c7052b55f71cdae91714fc166",
+          "data/cmn_hans_cn/test.tsv": "sha256:5734461648f816181d7dab5fc79204b18c4b9bc2cd5138225b25c72d18385d21",
+          "data/en_us/audio/test.tar.gz": "sha256:d9c2e37b41aacd41bc283554a0a82b5476b36887049774ecb2819dcaaa55a356",
+          "data/en_us/test.tsv": "sha256:74c046239374deeb60fa63f258f907388093a32bcaa3140965f70ef05c79f7ca"
+        },
+        "limit": 16,
+        "receipt": null,
+        "revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/benchmark/FLEURS-en-zh"
+      },
+      "librispeech_asr": {
+        "checksum": null,
+        "content_files": {
+          "clean/test/0000.parquet": "sha256:7113aa4c3cf963fb54697145719a7725f984c8836d1c494a554cbb9f1a017df0"
+        },
+        "limit": 16,
+        "receipt": null,
+        "revision": "71cacbfb7e2354c4226d01e70d77d5fca3d04ba1",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/benchmark/LibriSpeech-ASR"
+      }
+    },
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 1,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "accuracy",
+    "model": "whisper_asr",
+    "model_ready_identity": {
+      "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/openai/whisper-large-v3-turbo/config.json": {
+        "sha256": "c5b526b3e3cd64cd8940dabb45e8ba726629e22d8ed389c29b552f9140daf04a",
+        "size_bytes": 1256
+      }
+    },
+    "model_revision": "41f01f3fe87f28c78e2fbf8b568835947dd65ed9",
+    "platform": "gpu",
+    "run_ids": [
+      "fleurs_en_zh",
+      "librispeech_test_clean"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "asr_quality",
+    "topology": "local",
+    "variant": "local",
+    "workload_profile": "quick"
+  },
+  "git_sha": "93f80b487cd5534d508d6331f21e344b89fec43e",
+  "kind": "accuracy",
+  "metadata": {
+    "bootstrap_reason": "user-authorized reuse of complete quick-profile measurements after release alignment",
+    "source_aggregate": "artifacts/ci/scoped-quick-release-followup-20260901-r1/models/whisper_asr/whisper_asr-local-fef4de1d17/scoped-quick-release-followup-20260901-r1.whisper_asr-local-fef4de1d17/aggregate/asr_quality/accuracy.json",
+    "source_aggregate_sha256": "3b2daa4c1afcc8712611d0d66c30ede428cc142b19b480d8cd475f5044dc1f4b",
+    "source_manifest": "omni_flow/examples/whisper_asr/ci/ci.yaml",
+    "source_pipeline_failure_scope": "llama_moe_asr deferred accuracy judge only; selected source model stages passed",
+    "source_pipeline_verdict": "failed",
+    "source_run_id": "scoped-quick-release-followup-20260901-r1",
+    "source_stage_verdict": "passed",
+    "workload_profile": "quick",
+    "worktree_state": "reviewed_dirty_bringup"
+  },
+  "metric_policies": {
+    "fleurs_wer_score": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "score"
+    },
+    "librispeech_cer_score": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "score"
+    },
+    "librispeech_wer_score": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "score"
+    }
+  },
+  "metrics": {
+    "fleurs_wer_score": {
+      "count": 1,
+      "score": 0.8727272727272727
+    },
+    "librispeech_cer_score": {
+      "count": 1,
+      "score": 0.9933884297520661
+    },
+    "librispeech_wer_score": {
+      "count": 1,
+      "score": 0.9867549668874173
+    }
+  },
+  "schema_version": "2.0"
+}

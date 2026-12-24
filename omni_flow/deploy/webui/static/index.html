@@ -3,9 +3,18 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
 <title>Omni Flow — Multimodal AI Workspace</title>
+<script>
+(function () {
+  var p = window.location.pathname;
+  if (p && !p.endsWith("/") && !p.endsWith(".html")) {
+    window.location.replace(p + "/" + window.location.search + window.location.hash);
+  }
+})();
+</script>
 <link rel="icon" type="image/png" sizes="128x128" href="assets/favicon.png">
-<link rel="stylesheet" href="static/styles.css?v=20260903-mobile-media-fix-v18">
+  <link rel="stylesheet" href="static/styles.css?v=20261217-v7">
 </head>
 <body>
 <div class="app">
@@ -23,11 +32,12 @@
     </div>
 
     <nav class="tabs" aria-label="Workspace">
-      <button class="tab active" id="tab-chat" data-tab="chat">Chat</button>
+      <button class="tab active" id="tab-resources" data-tab="resources">Workflow</button>
+      <button class="tab" id="tab-chat" data-tab="chat">Chat</button>
       <button class="tab" id="tab-realtime" data-tab="realtime">Realtime</button>
+      <button class="tab" id="tab-streaming-video" data-tab="streaming-video">Streaming Video</button>
       <button class="tab" data-tab="timeline">Timeline</button>
-      <button class="tab" data-tab="request-timeline">Request Timeline</button>
-      <button class="tab" data-tab="function-trace">Function Trace</button>
+      <button class="tab" data-tab="profiler">Profiler</button>
     </nav>
     </div>
     <div class="topbar-secondary" aria-label="Tab configuration">
@@ -44,11 +54,11 @@
       </div>
       <div class="timeline-actions hidden" id="timeline-actions">
         <button class="btn primary sm" id="tl-refresh">Refresh</button>
-        <label class="toggle" title="Retain per-request metrics for Request Timeline">
-          <input type="checkbox" id="tl-request-timeline" checked> Request Timeline
+        <label class="toggle" title="Retain request details during capture; this uses additional bounded memory">
+          <input type="checkbox" id="tl-request-timeline" checked> Retain request details
         </label>
-        <button class="btn primary sm" id="tl-profile-start">Start profile</button>
-        <button class="btn danger sm" id="tl-profile-end" disabled>End profile</button>
+        <button class="btn primary sm" id="tl-profile-start">Start capture</button>
+        <button class="btn danger sm" id="tl-profile-end" disabled>Stop capture</button>
       </div>
     </div>
 
@@ -57,30 +67,11 @@
       <select id="family-select" hidden aria-hidden="true" tabindex="-1"><option></option></select>
     </div>
 
-    <div class="topright-request-tl hidden" id="topright-request-tl">
-      <div class="tl-urlrow">
-        <input type="text" id="rtl-trace-id" class="rtl-trace-input" spellcheck="false" placeholder="filter request id (optional)" title="filter automatically collected request ids">
-        <button class="btn primary sm" id="rtl-refresh">load trace</button>
-      </div>
-    </div>
 
-    <div class="topright-function-trace hidden" id="topright-function-trace">
-      <div class="tl-urlrow">
-        <select id="ft-trace-select" class="ft-trace-select" aria-label="Function trace"></select>
-        <button class="btn primary sm" id="ft-refresh">refresh</button>
-        <button class="btn sm" id="ft-load">load</button>
-        <label class="toggle ft-capture-toggle" title="trace the next request received by the configured Entry service">
-          <input type="checkbox" id="ft-capture-next">
-          capture next Entry request
-        </label>
-        <a class="btn sm ft-download disabled" id="ft-download" aria-disabled="true">download JSON</a>
-        <button class="btn sm ft-perfetto-button" id="ft-perfetto" disabled>open in Perfetto ↗</button>
-      </div>
-    </div>
     </div>
   </header>
 
-  <section class="tabpane" id="pane-chat">
+  <section class="tabpane hidden" id="pane-chat">
     <div class="chat-layout">
       <aside class="conversation-sidebar" id="conversation-sidebar">
         <div class="conversation-mobile-head">
@@ -195,37 +186,119 @@
     </div>
   </section>
 
+  <section class="tabpane hidden streaming-video-pane" id="pane-streaming-video">
+    <form id="sv-form" class="streaming-video-form" onsubmit="return false">
+      <label class="hidden" aria-hidden="true">Model<select id="sv-model" aria-label="Streaming video model"></select></label>
+      <label>Prompt<textarea id="sv-prompt" rows="3" maxlength="32000" placeholder="Describe the scene and the motion to generate…"></textarea></label>
+      <label>First frame<input id="sv-image" type="file" accept="image/png,image/jpeg,image/webp"></label>
+      <label class="streaming-video-toggle"><input id="sv-interactive" type="checkbox" checked> Interactive camera</label>
+      <label id="sv-camera-field">Camera trajectory (.npy C2W)<input id="sv-camera" type="file" accept=".npy" disabled></label>
+      <label id="sv-pause-field" class="streaming-video-toggle hidden"><input id="sv-pause-idle" type="checkbox" checked> Pause generation when no camera input</label>
+      <div class="streaming-video-numbers">
+        <label>Frames<input id="sv-frames" type="number" min="22" max="9600" value="158"></label>
+        <label>FPS<input id="sv-fps" type="number" min="1" max="60" step="0.01" value="24"></label>
+        <label>Seed<input id="sv-seed" type="number" min="0" max="9007199254740991" value="42"></label>
+      </div>
+      <p class="streaming-video-hint">While generating: W/A/S/D move, Q/E descend/ascend, drag the player to look. Inputs apply to upcoming chunks.</p>
+      <div><button type="button" class="btn primary" id="sv-start" disabled>Generate</button> <button type="button" class="btn danger" id="sv-stop" disabled>Stop</button></div>
+      <div id="sv-action-feedback" role="status" aria-live="polite"></div>
+    </form>
+    <div class="streaming-video-output">
+      <div id="sv-stage" class="streaming-video-stage" tabindex="0" aria-label="Interactive camera: W A S D move, Q E vertical, drag to look">
+        <video id="sv-player" controls autoplay muted playsinline></video>
+        <img id="sv-anchor" class="streaming-video-anchor hidden" alt="Uploaded first frame">
+      </div>
+      <div id="sv-status" role="status" aria-live="polite">Connect a streaming video Entry.</div>
+      <div id="sv-metrics"></div>
+      <div id="sv-control"></div>
+    </div>
+  </section>
+
   <section class="tabpane hidden" id="pane-timeline">
+    <div class="tl-request-controls">
+      <label>Scope <select id="tl-request-select" aria-label="Timeline scope"><option value="">All requests</option></select></label>
+      <input id="tl-request-search" type="search" placeholder="Search session / graph call / request ID" aria-label="Search retained requests">
+    </div>
+    <div id="tl-request-info" class="tl-status"></div>
     <div class="tl-status" id="tl-status">Click refresh to load timeline</div>
-    <div class="tl-report" id="tl-report"></div>
+    <div class="tl-scroll"><div id="tl-report"></div><div id="tl-request-details"></div></div>
   </section>
 
-  <section class="tabpane hidden" id="pane-request-timeline">
-    <div class="tl-status" id="rtl-status">Load cached request timelines</div>
-    <div class="rtl-summary" id="rtl-summary"></div>
-    <div class="rtl-report" id="rtl-report"></div>
+
+
+  <section class="tabpane" id="pane-resources">
+    <div class="res-page">
+      <div class="res-bar">
+        <div class="res-bar-left">
+          <span class="res-title">Workflow 拓扑与调度</span>
+          <span id="resources-status" class="res-meta" role="status">正在连接顶部 Entry…</span>
+        </div>
+        <div class="res-bar-right">
+          <label class="res-field"><span>刷新(s)</span><input id="resources-interval" type="number" min="1" max="60" step="1" value="3"></label>
+          <button class="btn sm" id="resources-refresh" type="button">刷新</button>
+        </div>
+      </div>
+
+      <div class="res-card">
+        <div class="res-card-head">
+          <div>
+            <h3 id="resources-graph-title">Workflow 接口链路图（按 Interface 展开 · 同角色同色 · 点击节点配置路由策略）</h3>
+          </div>
+          <div class="res-legend">
+            <label class="res-field hidden" id="resources-graph-select-wrap"><span>Graph</span><select id="resources-graph-select" aria-label="选择 Graph"></select></label>
+            <span><i class="res-dot busy"></i>繁忙</span>
+            <span><i class="res-dot backpressured"></i>反压</span>
+            <span><i class="res-dot normal"></i>正常</span>
+            <span><i class="res-dot idle"></i>空闲</span>
+          </div>
+        </div>
+        <div id="resources-role-legend" class="res-role-legend"></div>
+        <div class="resources-graph-wrap"><svg id="resources-graph" aria-label="Workflow 链路图"></svg></div>
+      </div>
+
+      <div class="res-grid-2">
+        <section class="res-card" id="resources-role-panel" aria-label="接口路由策略与角色 DP 均衡">
+          <div class="res-card-head">
+            <h3 id="resources-role-title">接口路由策略与角色 DP 均衡</h3>
+            <span id="resources-role-badge" class="res-pill"></span>
+          </div>
+          <div id="resources-role-routing"></div>
+          <div id="resources-dp-stats"></div>
+        </section>
+
+        <section class="res-card" id="resources-groups-panel" aria-label="资源组管理">
+          <div class="res-card-head">
+            <h3>资源组扩缩与切换（Resource Group）</h3>
+            <div class="res-inline-actions">
+              <label class="res-field" title="下线等待静默时间（秒）；等待期间可点击「立即强制下线」跳过"><span>静默(s)</span><input id="resources-quiet" type="number" min="0" step="1" value="10"></label>
+              <button class="btn sm primary" id="resources-submit" type="button" disabled>提交变更</button>
+            </div>
+          </div>
+          <div id="resources-cluster-pool" class="res-pool-box"></div>
+          <div id="resources-counts" class="res-rg-list"></div>
+          <p id="resources-plan-status" class="res-note"></p>
+        </section>
+      </div>
+    </div>
   </section>
 
-  <section class="tabpane hidden" id="pane-function-trace">
-    <div class="tl-status" id="ft-status">Select a function trace to load</div>
-    <div class="ft-warning" id="ft-warning">Function Trace changes Python execution timing. Use it for call relationships and relative waits, not production TTFT, TPOT or throughput.</div>
-    <div class="ft-filters">
-      <input type="search" id="ft-search" placeholder="filter function / file" aria-label="Filter function or file">
-      <div class="ft-filter-options">
-        <select id="ft-role-filter" aria-label="Filter role"><option value="">all roles</option></select>
-        <select id="ft-thread-filter" aria-label="Filter thread"><option value="">all threads</option></select>
-        <label>min duration <input type="number" id="ft-min-duration" min="0" step="0.01" value="0"> ms</label>
-        <label><input type="checkbox" id="ft-show-flows" checked> flows</label>
-      </div>
+  <section class="tabpane hidden" id="pane-profiler">
+    <div class="cuda-trace-controls">
+      <label>Activities <select id="ct-activities"><option value="both">CPU + CUDA</option><option value="cpu">CPU only</option></select></label>
+      <label>Seconds <input id="ct-duration" type="number" min="1" max="120" value="10"></label>
+      <button class="btn primary sm" id="ct-start">start capture</button>
+      <button class="btn sm" id="ct-stop">stop / export</button>
+      <button class="btn sm" id="ct-refresh">refresh files</button>
     </div>
-    <div class="ft-layout">
-      <div class="ft-viewer" id="ft-viewer">
-        <canvas id="ft-canvas" tabindex="0" aria-label="Function trace timeline"></canvas>
-        <div class="ft-label-resizer" id="ft-label-resizer" role="separator" tabindex="0" aria-label="Resize thread name column" aria-orientation="vertical" aria-valuemin="140" aria-valuemax="520" aria-valuenow="225" title="Drag to resize thread names"><span></span></div>
-        <div class="ft-empty" id="ft-empty">No trace loaded.</div>
-      </div>
-      <aside class="ft-detail" id="ft-detail"><h3>Event details</h3><p>Select a function slice or flow endpoint.</p></aside>
+    <p>Captures CPU operators and CUDA kernels across Role workers, diffusion v2, encoders, decoders, Memory Manager and SGLang backend processes. Start capture, then send requests. Capture stops automatically after the selected duration, or use stop / export. Timeline is captured in the same session.</p>
+    <div class="tl-status" id="ct-status" role="status">No capture requested.</div>
+    <div class="cuda-trace-controls">
+      <select id="ct-files" aria-label="CPU/CUDA trace file"></select>
+      <button class="btn sm" id="ct-open">open in Perfetto ↗</button>
+      <a class="btn sm hidden" id="ct-download">download</a>
+      <label class="btn sm">open local trace <input id="ct-local" type="file" accept=".json,.gz" hidden></label>
     </div>
+    <p>Files are listed from the WebUI trace directory, which must be shared with backend hosts. For separate filesystems, use “open local trace” with the exported JSON or JSON.gz.</p>
   </section>
 
   <select id="task-select" hidden></select>
@@ -235,6 +308,6 @@
   <input type="file" id="file-audio" accept="audio/*" hidden>
   <input type="file" id="file-video" accept="video/*" hidden>
 </div>
-<script type="module" src="static/app.js?v=20260903-mobile-media-fix-v18"></script>
+  <script type="module" src="static/app.js?v=20261217-v7"></script>
 </body>
 </html>

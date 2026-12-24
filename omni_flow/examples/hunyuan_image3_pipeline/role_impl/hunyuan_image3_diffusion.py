@@ -3,7 +3,11 @@
 
 from __future__ import annotations
 
-import asyncio
+from omni_flow.compute_flow.utils.resource_program import resource_program
+from omni_flow.utils.native_runtime.calls import adapter_call
+
+from omni_flow.data_flow.client.protocol.sequence import sequence_io, history_views_async
+
 import json
 import math
 from collections.abc import Mapping
@@ -11,18 +15,18 @@ from typing import Any
 
 import torch
 
-from omni_flow.compute_flow.diffusion_v2.artifacts import LeaseRef
-from omni_flow.compute_flow.diffusion_v2.backends.sglang import PagedKVBranch
-from omni_flow.compute_flow.diffusion_v2.backends.torch.cache_dit import (
+from omni_flow.compute_flow.diffusion.backends.sglang import PagedKVBranch
+from omni_flow.compute_flow.diffusion.backends.torch.cache_dit import (
     CACHE_DIT_METADATA_KEY,
+    build_batched_cache_dit_metadata,
     build_cache_dit_metadata,
 )
-from omni_flow.compute_flow.diffusion_v2.backbone.protocol import (
+from omni_flow.compute_flow.diffusion.backbone.protocol import (
     BackboneForwardResult,
     BatchedBackboneForwardPlan,
     ForwardRowPlan,
 )
-from omni_flow.compute_flow.diffusion_v2.contracts import (
+from omni_flow.compute_flow.diffusion.contracts import (
     BranchInput,
     DiffusionRequest,
     DiffusionSamplingParams,
@@ -30,37 +34,42 @@ from omni_flow.compute_flow.diffusion_v2.contracts import (
     OutputModality,
     OutputProductSpec,
     OutputSpec,
-    PrefixCacheRef,
     PrefixMode,
     StreamPolicy,
 )
-from omni_flow.compute_flow.diffusion_v2.identity import (
+from omni_flow.compute_flow.diffusion.identity import (
     BatchRowKey,
     FrozenParams,
     RequestGeneration,
     stable_digest,
 )
-from omni_flow.compute_flow.diffusion_v2.program.interpreter import (
+from omni_flow.compute_flow.diffusion.program.interpreter import (
     OperationContext,
     OperationResult,
 )
-from omni_flow.compute_flow.diffusion_v2.runtime.admission import ResourceDemand
-from omni_flow.compute_flow.diffusion_v2.runtime.batch import BatchRowSpec
-from omni_flow.compute_flow.diffusion_v2.runtime.graph_output import (
-    build_graph_tensor_reference,
-    publish_graph_tensors,
-    resolve_single_final_tensor,
-    summarize_graph_tensor,
+from omni_flow.compute_flow.diffusion.runtime.admission import ResourceDemand
+from omni_flow.compute_flow.diffusion.runtime.batch import BatchRowSpec
+from omni_flow.compute_flow.diffusion.runtime.graph_output import (
+    publish_single_latent_frame_steps,
 )
-from omni_flow.compute_flow.diffusion_v2.runtime.migration_runtime import (
+from omni_flow.compute_flow.diffusion.runtime.migration_adapter import (
+    PagedSglangModelNumericsBase,
+)
+from omni_flow.compute_flow.diffusion.runtime.migration_runtime import (
+    build_external_prefix_ref,
     build_paged_sglang_runtime,
 )
-from omni_flow.compute_flow.diffusion_v2.runtime.orchestrator import LeafInvocationPlan
-from omni_flow.compute_flow.diffusion_v2.runtime.output import OutputFrame
-from omni_flow.compute_flow.diffusion_v2.runtime.role import DiffusionV2RoleBase
-from omni_flow.compute_flow.diffusion_v2.runtime.state import ArtifactValue
-from omni_flow.compute_flow.utils.gen_page_ids import HISTORY_INPUT_HASH_IDS_KEY
-from omni_flow.data_flow.tensor_meta import ACCELERATOR_REPLICAS_DEVICE
+from omni_flow.compute_flow.diffusion.runtime.request_utils import (
+    as_int_tuple,
+    as_json_mapping,
+    unwrap_single,
+)
+from omni_flow.compute_flow.diffusion.runtime.orchestrator import LeafInvocationPlan
+from omni_flow.compute_flow.diffusion.runtime.output import OutputFrame
+from omni_flow.compute_flow.diffusion.runtime.role import DiffusionV2RoleBase
+from omni_flow.compute_flow.diffusion.runtime.state import ArtifactValue
+from omni_flow.data_flow.client.sequence.identity import SEQUENCE_INPUT_HASH_IDS_KEY
+from omni_flow.data_flow.client.types import ACCELERATOR_REPLICAS_DEVICE
 
 from .diffusion_v2_adapter import (
     MIGRATION_SPEC,
@@ -73,38 +82,27 @@ from .diffusion_v2_adapter import (
 _MANIFEST_DIGEST = stable_digest("hunyuan-image3/diffusion-v2", "1")
 
 
-def _one(value: Any) -> Any:
-    while isinstance(value, list) and len(value) == 1:
-        value = value[0]
-    return value
+_one = unwrap_single
 
 
 def _mapping(value: Any) -> dict[str, Any]:
-    value = _one(value)
-    if value is None:
-        return {}
-    if isinstance(value, str):
-        value = json.loads(value)
-    if not isinstance(value, Mapping):
-        raise ValueError("Hunyuan diffusion_params must be a mapping")
-    return dict(value)
+    return as_json_mapping(value, field_name="Hunyuan diffusion_params")
 
 
 def _integer_row(value: Any, *, select_first: bool = False) -> tuple[int, ...]:
-    value = _one(value)
-    if isinstance(value, str):
-        value = json.loads(value)
-    if isinstance(value, torch.Tensor):
-        value = value.detach().cpu().reshape(-1).tolist()
-    if not isinstance(value, (list, tuple)):
+    raw = unwrap_single(value)
+    if raw is None:
         raise ValueError("Hunyuan input IDs must be a sequence")
-    while len(value) == 1 and isinstance(value[0], (list, tuple)):
-        value = value[0]
-    if value and isinstance(value[0], (list, tuple)):
-        if not select_first:
-            raise ValueError("Hunyuan input IDs contain multiple token rows")
-        value = value[0]
-    return tuple(int(item) for item in value)
+    if isinstance(raw, str):
+        raw = json.loads(raw)
+    if (
+        not select_first
+        and isinstance(raw, (list, tuple))
+        and len(raw) > 1
+        and isinstance(raw[0], (list, tuple))
+    ):
+        raise ValueError("Hunyuan input IDs contain multiple token rows")
+    return as_int_tuple(raw, select_first=select_first, field_name="Hunyuan input IDs")
 
 
 def _tensor_list(value: Any) -> list[Any]:
@@ -113,7 +111,7 @@ def _tensor_list(value: Any) -> list[Any]:
     return value if isinstance(value, list) else [value]
 
 
-class _HunyuanImage3Numerics:
+class _HunyuanImage3Numerics(PagedSglangModelNumericsBase):
     model_id = MIGRATION_SPEC.model_id
 
     def __init__(
@@ -125,12 +123,10 @@ class _HunyuanImage3Numerics:
         ragged_physical_batching: bool = False,
         cfg_physical_batching: bool = True,
     ) -> None:
-        self.runtime = runtime
-        self.kv_planner = kv_planner
+        super().__init__(runtime, kv_planner)
         self.image_token_id = int(image_token_id)
         self.ragged_physical_batching = bool(ragged_physical_batching)
         self.cfg_physical_batching = bool(cfg_physical_batching)
-        self._slot_plans: dict[str, Any] = {}
 
     def validate_request(self, request, graph_values) -> None:
         if request.model_manifest_digest != _MANIFEST_DIGEST:
@@ -203,6 +199,33 @@ class _HunyuanImage3Numerics:
             )
         return tuple(result), n_meta, patches
 
+    def _forward_workspace_bounds(self, values, layouts, latent, plan):
+        from omni_flow.data_flow.client.forward.workspace import dense_layout_capacity
+        inputs = []
+        for row in layouts:
+            # Cover cold private-prefix + suffix and warm prefix references.
+            tokens = len(row["private_prefix_ids"]) + len(row["suffix_ids"])
+            inputs.extend([((tokens,), torch.int32), ((tokens,), plan.slot_ids.dtype),
+                ((row["prefix_len"],), plan.slot_ids.dtype),
+                (tuple(latent.shape), torch.bfloat16), ((1,), torch.float32),
+                ((tokens,), torch.int64)])
+            if bool(values["diffusion_params"].get("cfg_distilled", False)):
+                inputs.append(((1,), torch.bfloat16))
+            # Source-image cold rows also carry each original VAE/ViT tensor.
+            def include(value):
+                if isinstance(value, torch.Tensor):
+                    span = 0 if value.numel() == 0 else 1 + sum(
+                        (size - 1) * stride for size, stride in zip(value.shape, value.stride(), strict=True))
+                    inputs.append(((span,), value.dtype))
+                elif isinstance(value, (tuple, list)):
+                    for item in value:
+                        include(item)
+            for name in ("image_embeds", "vae_latents", "vae_spatial_shapes", "vit_spatial_shapes"):
+                include(values.get(name))
+        return dense_layout_capacity(inputs), dense_layout_capacity([
+            ((len(layouts) * latent.numel(), 1), torch.bfloat16)])
+
+    @resource_program
     def execute_local(self, request, graph_values, state, context):
         kind = context.operation.kind
         if kind.endswith("normalize_condition"):
@@ -230,7 +253,7 @@ class _HunyuanImage3Numerics:
             )
             layouts, _n_meta, _patches = self._layout(graph_values, value)
             self._slot_plans[request.request_generation.digest] = (
-                self.kv_planner.allocate(
+                (yield adapter_call(self.kv_planner, "allocate",
                     request.request_generation,
                     session_id=request.request_key.session_id,
                     branches=tuple(
@@ -246,8 +269,12 @@ class _HunyuanImage3Numerics:
                         )
                         for row in layouts
                     ),
-                )
+                ))
             )
+            slot_plan = self._slot_plans[request.request_generation.digest]
+            input_bytes, output_bytes = self._forward_workspace_bounds(graph_values, layouts, value, slot_plan)
+            yield adapter_call(self.kv_planner, "prepare_workspace",
+                request.request_generation, self.runtime, input_bytes, output_bytes, slot_plan)
         elif kind.endswith("guidance_combine"):
             predictions = torch.cat(tuple(context.inputs[0].value), dim=0)
             params = graph_values["diffusion_params"]
@@ -272,22 +299,9 @@ class _HunyuanImage3Numerics:
             context.operation.effects,
         )
 
-    def execute_local_deferred(self, request, graph_values, state, context):
-        """Move blocking GP page admission off the orchestrator tick thread."""
 
-        if not context.operation.kind.endswith("prepare_latent"):
-            return None
+    execute_local_async = execute_local.asynchronous
 
-        async def allocate_and_prepare():
-            return await asyncio.to_thread(
-                self.execute_local,
-                request,
-                graph_values,
-                state,
-                context,
-            )
-
-        return allocate_and_prepare()
 
     def plan_leaf(self, request, graph_values, state, invocation):
         del state
@@ -355,28 +369,6 @@ class _HunyuanImage3Numerics:
             demand,
             FrozenParams(compatibility),
         )
-
-    def consume_leaf_result(
-        self, request, graph_values, state, invocation, result: BackboneForwardResult
-    ):
-        del request, graph_values, state
-        values = tuple(row.outputs[0].value for row in result.rows)
-        return OperationResult(
-            (ArtifactValue(invocation.context.operation.outputs[0], values),),
-            invocation.context.operation.effects,
-        )
-
-    def preview_value(self, request, graph_values, state, invocation, result):
-        del request, graph_values, state, invocation, result
-        return None
-
-    def final_value(self, request, graph_values, state):
-        del request, graph_values
-        return state.artifact("latent.final").value
-
-    def release_request(self, generation: RequestGeneration) -> None:
-        self._slot_plans.pop(generation.digest, None)
-        self.kv_planner.release_request(generation)
 
     @staticmethod
     def _attention_blocks(
@@ -526,6 +518,7 @@ class _HunyuanImage3Numerics:
             extras["private_source_payload"] = True
         return extras
 
+    @resource_program
     def batch_forward(self, runtime, batch: BatchedBackboneForwardPlan):
         prepared = []
         for plan in batch.plans:
@@ -692,11 +685,36 @@ class _HunyuanImage3Numerics:
                 row["extras"].get(CACHE_DIT_METADATA_KEY) for item, row, _ in group
             ]
             if any(value is not None for value in cache_metadata):
-                if not all(value == cache_metadata[0] for value in cache_metadata):
+                if any(value is None for value in cache_metadata):
                     raise ValueError(
                         "packed Hunyuan rows have incompatible Cache-DiT state"
                     )
-                extras[CACHE_DIT_METADATA_KEY] = cache_metadata[0]
+                if all(value == cache_metadata[0] for value in cache_metadata):
+                    extras[CACHE_DIT_METADATA_KEY] = cache_metadata[0]
+                else:
+                    # Merge per-request Cache-DiT descriptors into the shared
+                    # batched ABI so heterogeneous/multi-request physical groups
+                    # keep independent request-local DBCache states.
+                    batched_entries = []
+                    for (item, row, _), meta_entry in zip(
+                        group, cache_metadata, strict=True
+                    ):
+                        batched_entries.append(
+                            {
+                                "state_key": meta_entry["state_key"],
+                                "token_count": len(row["ids"]),
+                                "step_index": int(meta_entry["step_index"]),
+                                "release_after_forward": bool(
+                                    meta_entry.get("release_after_forward", False)
+                                ),
+                                "force_refresh": bool(
+                                    meta_entry.get("force_refresh", False)
+                                ),
+                            }
+                        )
+                    extras.update(
+                        build_batched_cache_dit_metadata(runtime, batched_entries)
+                    )
             if len(group) == 1:
                 extras.update(
                     {
@@ -711,7 +729,8 @@ class _HunyuanImage3Numerics:
                 if row["prefix_slots"] is not None
             )
             sample_latent = group[0][0]["latent"]
-            prediction = runtime.forward(
+            prediction = (yield adapter_call(self.kv_planner, "forward",
+                [item["slot_plan"] for item, _row, _index in group], runtime.forward_async,
                 input_ids=torch.cat(
                     tuple(
                         torch.as_tensor(
@@ -735,7 +754,7 @@ class _HunyuanImage3Numerics:
                 input_embeds=None,
                 prefix_slot_ids=(torch.cat(prefix_parts) if prefix_parts else None),
                 rid=f"{batch.batch_id}:physical-{group_index}",
-            ).reshape(len(group), *sample_latent.shape)
+            )).reshape(len(group), *sample_latent.shape)
             for prediction_index, (item, row, result_index) in enumerate(group):
                 if row["private_first"]:
                     self.kv_planner.acknowledge_private_prefix_materialized(
@@ -752,9 +771,13 @@ class _HunyuanImage3Numerics:
             results[item["plan"].plan_id] = tuple((value,) for value in outputs)
         return results
 
+    batch_forward_async = batch_forward.asynchronous
+
 
 class HunyuanImage3DiffusionBackend(DiffusionV2RoleBase):
     """V2-owned Hunyuan DiT scheduling, paged KV and graph publication."""
+
+    graph_output_layout = ("", True, ACCELERATOR_REPLICAS_DEVICE)
 
     def __init__(self, name: str, graph_path: str, config: dict, **kwargs) -> None:
         self._bundle = None
@@ -791,27 +814,30 @@ class HunyuanImage3DiffusionBackend(DiffusionV2RoleBase):
         )
         return self._bundle.orchestrator
 
-    def _read_prefix_hashes(self, generation, prefix_len):
+    async def _read_prefix_hashes(self, generation, prefix_len, values=None):
         if prefix_len == 0:
             return ()
+        if values is not None and values.get("prefix_hash_ids") is not None:
+            raw = values["prefix_hash_ids"]
+            if isinstance(raw, torch.Tensor):
+                items = raw.reshape(-1).tolist()
+            else:
+                items = list(raw)
+            if len(items) < prefix_len:
+                raise RuntimeError("incomplete diffusion prefix hashes")
+            return tuple(int(item) for item in items[:prefix_len])
         owner = f"diffusion-v2-history/{generation.digest}"
-        plan = self.memory_manager.get_history_plan_strict(
-            generation.request_key.session_id, start_len=0, end_len=prefix_len
-        )
         try:
-            snapshot = self.memory_manager.read_history_snapshot(
-                plan, (HISTORY_INPUT_HASH_IDS_KEY,), req_id=owner, tolist=True
-            )
-            return tuple(
-                int(item) for item in snapshot.field(HISTORY_INPUT_HASH_IDS_KEY)
-            )
+            views = await history_views_async(self.memory_manager, generation.request_key.session_id,
+                                  owner, end_len=prefix_len)
+            values = views[SEQUENCE_INPUT_HASH_IDS_KEY][:prefix_len].reshape(-1).tolist()
+            if len(values) != prefix_len:
+                raise RuntimeError("incomplete diffusion prefix hashes")
+            return tuple(int(item) for item in values)
         finally:
-            if plan.row_count:
-                self.memory_manager.release_tmp_cache(
-                    owner, generation.request_key.session_id
-                )
+            await sequence_io(self.memory_manager).release_async(owner, generation.request_key.session_id)
 
-    def _project_diffusion_request(self, meta, values):
+    async def _project_diffusion_request_async(self, meta, values):
         params = _mapping(values.get("diffusion_params"))
         # The LLM tokenizer transports the CFG dynamic rows as one JSON
         # matrix.  The conditional branch is row zero; the unconditional row
@@ -821,7 +847,7 @@ class HunyuanImage3DiffusionBackend(DiffusionV2RoleBase):
         uncond_ids = _integer_row(uncond_raw) if uncond_raw is not None else ()
         prefix_len = int(_one(values.get("prefix_len", 0)) or 0)
         generation = self._new_diffusion_generation(self._meta_key(meta))
-        prefix_hashes = self._read_prefix_hashes(generation, prefix_len)
+        prefix_hashes = await self._read_prefix_hashes(generation, prefix_len, values=values)
         cfg_distilled = bool(params.get("cfg_distilled", False))
         guidance_scale = float(params.get("guidance_scale", 1.0))
         do_cfg = guidance_scale > 1 and not cfg_distilled
@@ -841,33 +867,14 @@ class HunyuanImage3DiffusionBackend(DiffusionV2RoleBase):
         graph_values.update(project_hunyuan_request_extras(graph_values))
         branches = []
         if prefix_len:
-            layout = stable_digest("hunyuan-image3/dit-kv-layout", "1")
-            prefix_ref = PrefixCacheRef(
-                cache_id=f"hunyuan-image3-prefix:{generation.digest}",
-                owner=generation,
-                branch_id="cond",
+            prefix_ref = build_external_prefix_ref(
+                model_namespace="hunyuan-image3",
+                generation=generation,
                 prefix_length=prefix_len,
-                content_digest=stable_digest("hunyuan-image3/prefix", prefix_hashes),
-                prefix_token_ids_digest=stable_digest(
-                    "hunyuan-image3/prefix-hash-chain", prefix_hashes
-                ),
-                semantic_layout_digest=layout,
-                source_layout_digest=layout,
-                source_topology_digest=stable_digest("hunyuan-image3/topology", "1"),
-                component_identity_digest=stable_digest("hunyuan-image3/backbone", "1"),
+                prefix_hashes=prefix_hashes,
                 model_revision=_MANIFEST_DIGEST,
-                tokenizer_digest=stable_digest("hunyuan-image3/tokenizer", "1"),
-                base_weight_epoch=0,
-                adapter_version="1",
-                quantization_identity="none",
-                kv_generation=0,
                 page_size=self._bundle.adapter.numerics.kv_planner.page_size,
-                commit_rule_version="omniflow-page-hash-v1",
-                lease=LeaseRef(
-                    f"hunyuan-image3-prefix/{generation.digest}",
-                    generation.generation,
-                    "global-parameter",
-                ),
+                layout_key="dit-kv-layout",
             )
             branches.append(
                 BranchInput(
@@ -933,29 +940,19 @@ class HunyuanImage3DiffusionBackend(DiffusionV2RoleBase):
         self._bundle.adapter.register_graph_values(generation, graph_values)
         return request
 
+    @resource_program
     def _project_diffusion_frame(self, meta, frame: OutputFrame):
-        _handle, latents = resolve_single_final_tensor(self._bundle.tensor_store, frame)
-        summary = summarize_graph_tensor(latents)
-        shared_outputs, shapes = publish_graph_tensors(
-            self.memory_manager,
-            session_id=meta.session_id,
-            request_id=meta.gc_id,
-            tensors={"latents": latents},
-            # Data Flow expands this residency policy to every accelerator
-            # pool owned by the producer and publishes one logical replica set.
-            device=ACCELERATOR_REPLICAS_DEVICE,
+        return (
+            yield from publish_single_latent_frame_steps(
+                tensor_store=self._bundle.tensor_store,
+                meta=meta,
+                frame=frame,
+                prepared_outputs=self.prepared_graph_outputs(frame.request_generation),
+            )
         )
-        latent_handle = build_graph_tensor_reference(
-            session_id=meta.session_id,
-            request_id=meta.gc_id,
-            shared=shared_outputs,
-            shapes=shapes,
-        )
-        return {
-            "latent_handle": json.dumps(latent_handle, ensure_ascii=False),
-            "latents_summary": json.dumps(summary, ensure_ascii=False),
-            **shared_outputs,
-        }
+
+
+    _project_diffusion_frame_async = _project_diffusion_frame.asynchronous
 
 
 __all__ = ["HunyuanImage3DiffusionBackend"]

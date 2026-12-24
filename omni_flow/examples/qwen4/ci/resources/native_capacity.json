@@ -1,0 +1,99 @@
+{
+  "native": {
+    "max_host_bytes": 120259084288,
+    "max_connections": 128,
+    "registration": {
+      "max_resources": 64,
+      "max_pools": 1024,
+      "max_slots": 2000000,
+      "max_device_bytes": 120259084288,
+      "max_file_bytes": 17179869184
+    },
+    "tmp": {
+      "capacity_bytes": 4294967296,
+      "max_output_bytes": 1073741824,
+      "max_outputs_per_owner": 1024
+    },
+    "weights": {
+      "capacity_bytes": 103079215104,
+      "max_weight_bytes": 2147483648,
+      "max_weights": 32768
+    },
+    "transfers": {
+      "max_active_bytes": 120259084288,
+      "max_records": 8192
+    },
+    "pools": [
+      {
+        "name": "cpu",
+        "slots": 16,
+        "page_bytes": 32,
+        "storage": {
+          "medium": "host"
+        }
+      },
+      {
+        "name": "gpu",
+        "slots": 16,
+        "page_bytes": 32,
+        "storage": {
+          "medium": "device",
+          "ordinal": 0
+        }
+      },
+      {
+        "name": "gpu1",
+        "slots": 16,
+        "page_bytes": 32,
+        "storage": {
+          "medium": "device",
+          "ordinal": 1
+        }
+      },
+      {
+        "name": "workspace",
+        "slots": 4096,
+        "page_bytes": 1048576,
+        "storage": {
+          "medium": "host"
+        }
+      },
+      {
+        "name": "weights0",
+        "slots": 49152,
+        "page_bytes": 1048576,
+        "storage": {
+          "medium": "device",
+          "ordinal": 0
+        }
+      },
+      {
+        "name": "weights1",
+        "slots": 49152,
+        "page_bytes": 1048576,
+        "storage": {
+          "medium": "device",
+          "ordinal": 1
+        }
+      }
+    ]
+  },
+  "sglang_engine_kwargs": {
+    "dtype": "bfloat16",
+    "trust_remote_code": true,
+    "ple_offload_embedding": true,
+    "ple_offload_backend": "pinned",
+    "page_size": 64,
+    "max_total_tokens": 512,
+    "max_mamba_cache_size": 16,
+    "moe_runner_backend": "triton",
+    "attention_backend": "triton",
+    "enforce_disable_flashinfer_allreduce_fusion": true,
+    "enable_deterministic_inference": true,
+    "speculative_algorithm": "EAGLE",
+    "speculative_num_steps": 2,
+    "speculative_eagle_topk": 1,
+    "speculative_num_draft_tokens": 3,
+    "context_length": 256
+  }
+}

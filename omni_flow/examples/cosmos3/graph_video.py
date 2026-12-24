@@ -1,12 +1,6 @@
 """Cosmos3 text/image-to-video graph with explicit AR and diffusion stages."""
 
-from omni_flow.control_flow.graph.graph_define import (
-    BatchingStrategy,
-    GlobalParameters,
-    Placeholder,
-    Role,
-    SessionLoadBalance,
-)
+from omni_flow.control_flow.sdk.graph import KeyedLoadBalance, BatchingStrategy, GlobalParameters, Placeholder, Role, SessionLoadBalance
 from omni_flow.examples.cosmos3.generator_prefix import build_generator_prefix
 
 vae_encoder = Role(launch_order=0)
@@ -17,10 +11,11 @@ entry = Role(launch_order=2)
 
 # The positive UND K/V is request-scoped and handed directly from the prefill
 # actor to diffusion. Generated media is always explicit request/response data.
-kv_cache = GlobalParameters(recomputable=False)
+kv_cache = GlobalParameters()
 
 input_request = Placeholder()
 (
+    hash_id,
     condition_video,
     condition_video_count,
     condition_action,
@@ -30,13 +25,14 @@ input_request = Placeholder()
     llm_decode_context,
     prefix_hash_ids,
     negative_input_ids_after_prefill,
-) = build_generator_prefix(llm, input_request, kv_cache)
+) = build_generator_prefix(entry, llm, input_request, kv_cache)
 
 condition_latents, condition_shape = vae_encoder.encode(
     # The parser emits no condition_video frame for t2v, so this branch is
     # naturally dormant. Its count is consumed only by the downstream ABC
     # join, where an absent encoded condition must explicitly have threshold 0.
-    inputs_or=[[condition_video, diffusion_params]],
+    inputs_or=[[condition_video, diffusion_params, hash_id]],
+    load_balance=KeyedLoadBalance(input_key_name="hash_id"),
     input_name_map={"condition_video": "video"},
     batching_strategy=BatchingStrategy.DynamicBatching,
 )
@@ -74,7 +70,7 @@ condition_latents, condition_shape = vae_encoder.encode(
 )
 
 video_response = vae_decoder.decode(
-    inputs=[generated_latents.attr(device="accelerator"), video_decode_context],
+    inputs=[generated_latents, video_decode_context],
     input_name_map={
         "generated_latents": "latent",
         "video_decode_context": "decode_metadata_json",

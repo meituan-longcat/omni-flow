@@ -26,6 +26,13 @@ from typing import Any, Callable, Iterable, Mapping
 from .metrics import assess_baseline_improvement, validate_promotion_metrics
 
 
+def accuracy_failure_reason(result: Mapping[str, Any]) -> str:
+    """Describe a blocking comparison without mistaking absent evidence for a drop."""
+    if result.get("missing_baseline"):
+        return "accuracy comparison blocked: required baseline is missing"
+    return "accuracy regression exceeded blocking threshold"
+
+
 def baseline_key(dimensions: Mapping[str, Any]) -> str:
     """Return a stable, readable key without binding it to content hashes.
 
@@ -50,12 +57,56 @@ def baseline_key(dimensions: Mapping[str, Any]) -> str:
         value = dimensions.get(name)
         if value:
             prefix_parts.append(str(value))
-    if dimensions.get("kind") != "accuracy":
+    if dimensions.get("suite") == "mixed_batch" and dimensions.get("batch_scope"):
+        prefix_parts.extend(dimensions["batch_scope"])
+    elif dimensions.get("kind") != "accuracy":
         run_ids = dimensions.get("run_ids", ())
         if isinstance(run_ids, (list, tuple)):
             prefix_parts.extend(str(value) for value in run_ids if value)
     prefix = "--".join(_slug(part) for part in prefix_parts)
+    if len((prefix + ".json").encode()) > 255:
+        raise ValueError("baseline key exceeds the filesystem component limit")
     return prefix
+
+
+def mixed_batch_scope(selected: Iterable[str], available: Iterable[str],
+                      profile: Iterable[str] | None = None) -> list[str]:
+    """Name a suite selection without content hashes or truncated identities."""
+    selected_set = set(selected)
+    available_set = set(available)
+    if not selected_set or not selected_set <= available_set:
+        raise ValueError("mixed batch must select known suites")
+    if selected_set == available_set:
+        return ["all_suites"]
+    if profile is not None and selected_set == (set(profile) & available_set):
+        return ["profile_suites"]
+    return ["selected_suites", *sorted(selected_set)]
+
+
+def validate_mixed_batch_contract(dimensions: Mapping[str, Any],
+                                  baseline: Mapping[str, Any]) -> None:
+    """Reject comparison/promotion across different named-batch contents."""
+    if dimensions.get("suite") != "mixed_batch" or not dimensions.get("batch_scope"):
+        return
+    existing = baseline.get("dimensions", {})
+    for name in ("batch_suites", "batch_workload", "batch_parallel_runs", "service_request_queue"):
+        expected = dimensions.get(name)
+        if not expected or existing.get(name) != expected:
+            raise ValueError(f"mixed batch baseline {name} differs from current workload")
+
+
+def validate_timing_contract(dimensions: Mapping[str, Any], baseline: Mapping[str, Any]) -> None:
+    """Never compare an explicitly declared measurement with another boundary.
+
+    Historical contracts with no timing identity keep their existing behavior.
+    New clients use independent suite/run keys and retain their identity in the
+    baseline as well, so a later boundary change cannot reuse that key silently.
+    """
+    expected = dimensions.get("timing_identity")
+    existing = baseline.get("dimensions")
+    observed = existing.get("timing_identity") if isinstance(existing, Mapping) else None
+    if (expected is not None or observed is not None) and observed != expected:
+        raise ValueError("baseline timing_identity differs from current measurement boundary")
 
 
 def current_git_sha(root: str | Path = ".") -> str:
@@ -235,8 +286,17 @@ class BaselineStore:
     ) -> dict[str, Any]:
         """Capture and assess a candidate without mutating authoritative data."""
 
+        destination = self.promoted_path(kind=kind, key=key)
+        baseline_metrics = (
+            json.loads(destination.read_text(encoding="utf-8")).get("metrics", {})
+            if destination.is_file() else {}
+        )
+        # Optional metrics without observations cannot become promotion gates.
+        # Keep an existing baseline's metrics so missing coverage still fails.
         policies = {
             name: dict(policy) for name, policy in sorted(metric_policies.items())
+            if policy.get("required") is not False
+            or name in metrics or name in baseline_metrics
         }
         validation = validate_promotion_metrics(dict(metrics), policies)
         if not validation["comparable"]:
@@ -244,6 +304,7 @@ class BaselineStore:
                 "baseline update requires at least one blocking metric with "
                 "direction lower or higher"
             )
+        validate_mixed_batch_contract(dimensions, {"dimensions": dimensions})
         capture_id = f"{candidate_id}--{_json_sha256({'metrics': metrics})[:12]}"
         candidate = self.capture(
             kind=kind,
@@ -255,13 +316,15 @@ class BaselineStore:
             metric_policies=policies,
             candidate_id=capture_id,
         )
-        destination = self.promoted_path(kind=kind, key=key)
         index_path = self.root / "index.json"
         baseline_before_sha256 = (
             _file_sha256(destination) if destination.is_file() else None
         )
         index_before_sha256 = _file_sha256(index_path) if index_path.is_file() else None
         if destination.is_file():
+            validate_mixed_batch_contract(
+                dimensions, json.loads(destination.read_text(encoding="utf-8"))
+            )
             assessment = assess_baseline_improvement(
                 dict(metrics),
                 destination,

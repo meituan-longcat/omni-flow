@@ -1,0 +1,25 @@
+resources:
+  ray:
+    worker_ready_timeout_seconds: 1800
+  resource_groups:
+    - name: decode_group
+      min_group_count: 1
+      accelerator_kind: GPU
+      placement_strategy: PACK
+      cpu_affinity: {enabled: false}
+      memory_manager:
+        global_params_model_path: ${OMNI_FLOW_MODEL_ROOT}
+        cpu_capacity_gb: 4
+        global_params_cpu_radio: 2
+        global_params_ssd_radio: 0.0
+        omp_num_threads: 1
+      roles:
+        - name: llm
+          role_class: omni_flow.compute_flow.llm.llm_backend.LlmBackend
+          resource: {replicas: 1, accelerator: 1}
+        - name: entry
+          role_class: omni_flow.examples.llm_only.entry.Entry
+          resource: {replicas: 1, cpu: 2}
+        - name: llm_prefill
+          role_class: omni_flow.compute_flow.llm.llm_backend.LlmBackend
+          resource: {replicas: 1, accelerator: 1}

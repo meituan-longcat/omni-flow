@@ -1,0 +1,12 @@
+[package]
+name = "omni-flow-diffusion-v2"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+omni-native-runtime = { workspace = true, features = ["io"] }
+omni-flow-data-flow-v2 = { workspace = true }
+serde_json = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+blake2 = { workspace = true }

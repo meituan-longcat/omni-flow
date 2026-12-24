@@ -1,0 +1,126 @@
+{
+  "baseline_key": "cosmos3--gpu--nano_local--accuracy--nano_reasoner_quality",
+  "dimensions": {
+    "datasets": {
+      "mmmu": {
+        "checksum": null,
+        "content_files": {},
+        "limit": 64,
+        "receipt": ".omni-flow-source-receipt.json",
+        "revision": "98e6ac0cb9b7b2cd2c991b85a50762edc4aedc68",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/benchmark/MMMU"
+      },
+      "realworldqa": {
+        "checksum": null,
+        "content_files": {},
+        "limit": 100,
+        "receipt": ".omni-flow-source-receipt.json",
+        "revision": "17e7f75e092e47169732462ea3cdfebe911105dd",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/benchmark/RealWorldQA"
+      }
+    },
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "accuracy",
+    "model": "cosmos3",
+    "model_ready_identity": {
+      "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/nvidia/Cosmos3-Edge/assets/example_action_id_av_0_input.mp4": {
+        "sha256": "ff205f86ae169031c0e12c8c6bc8aabe24aeb44b84a16cba977669b29912f5fc",
+        "size_bytes": 1125838
+      },
+      "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/nvidia/Cosmos3-Edge/assets/example_action_id_av_1_input.mp4": {
+        "sha256": "169e65cee76ef7c6366987a8e4c8e4ec6f803f5e624ba2ef39ba1f0c672925aa",
+        "size_bytes": 1639407
+      },
+      "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/nvidia/Cosmos3-Edge/assets/example_i2v_input.jpg": {
+        "sha256": "1de51eb5c6d51ec97aa3351a6685717b0253e36073eb9cdd3ef65affa115a4e2",
+        "size_bytes": 860765
+      },
+      "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/nvidia/Cosmos3-Edge/assets/example_i2v_prompt.json": {
+        "sha256": "baa77ef7ae92c889a96ff0402db283ff07d9da881d31abfa8b986f8481cb8273",
+        "size_bytes": 9176
+      },
+      "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/nvidia/Cosmos3-Edge/assets/example_reasoning_input.png": {
+        "sha256": "6686b937bdb28e2c9804c435bd63a7ab56ac1531ffc9b482f2b8a75aed8770f5",
+        "size_bytes": 230656
+      },
+      "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/nvidia/Cosmos3-Edge/transformer/config.json": {
+        "sha256": "8c3c0945e7e66b2f59cbac80aace9db04edb4230fa0931bf64d4c12f51cbc81f",
+        "size_bytes": 1075
+      },
+      "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/nvidia/Cosmos3-Edge/transformer/diffusion_pytorch_model.safetensors.index.json": {
+        "sha256": "b94791966c26b9a15a7ac9b68b72f2838a3d5d243e47b9687d25d95df98efda5",
+        "size_bytes": 53623
+      },
+      "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/nvidia/Cosmos3-Nano/transformer/config.json": {
+        "sha256": "282862cf9c42a257dbd2f00e41b5ef65c3aacfb693ad1f8ab28b05a02e1b9ffe",
+        "size_bytes": 1383
+      },
+      "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/nvidia/Cosmos3-Nano/transformer/diffusion_pytorch_model.safetensors.index.json": {
+        "sha256": "e664881df3452d3aadbc7fd36075871077397dfa21ab8b8818143fab99fb9cb0",
+        "size_bytes": 78854
+      }
+    },
+    "model_revision": "9eff1178c4e6dcbed1e27c8113109a6cd6d3706e",
+    "platform": "gpu",
+    "run_ids": [
+      "mmmu",
+      "realworldqa"
+    ],
+    "strategy": "local",
+    "suite": "nano_reasoner_quality",
+    "topology": "nano_local",
+    "variant": "nano_local"
+  },
+  "git_sha": "df77222cc1cc44181eba4e009b9daf794ad115a4",
+  "kind": "accuracy",
+  "metadata": {
+    "baseline_key_migration": "content hashes retained as provenance but excluded from baseline identity",
+    "bootstrap_reason": "user-authorized current measured result for missing baseline",
+    "previous_baseline_key": "cosmos3--gpu--nano_local--bd55d769ca019198",
+    "run_id": null,
+    "source_aggregate": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/examples-main-all-final2-20260829/models/cosmos3/cosmos3-a9ef3dc805/examples-main-all-final2-20260829.cosmos3-a9ef3dc805/aggregate/nano_reasoner_quality/accuracy.json",
+    "source_aggregate_sha256": "93889d5323a774a116c2f68912fdaa5b4eefc2bccc278f3d0e73bf1f4e42e63f",
+    "source_git_sha": "df77222cc1cc44181eba4e009b9daf794ad115a4",
+    "source_manifest": "omni_flow/examples/cosmos3/ci/ci.yaml",
+    "source_manifest_sha256_at_materialization": "79a5e2b059a98d3d9fe95c6f279892621efe727df017e0a6a587063d360ea64a",
+    "source_run_id": "examples-main-all-final2-20260829.cosmos3-a9ef3dc805",
+    "source_stage_verdict": "failed",
+    "suite": "nano_reasoner_quality"
+  },
+  "metric_policies": {
+    "mmmu_score": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "score"
+    },
+    "realworldqa_score": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "score"
+    }
+  },
+  "metrics": {
+    "mmmu_score": {
+      "count": 1,
+      "score": 0.390625
+    },
+    "realworldqa_score": {
+      "count": 1,
+      "score": 0.39
+    }
+  },
+  "schema_version": "2.0"
+}

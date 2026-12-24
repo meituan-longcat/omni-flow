@@ -1,0 +1,9 @@
+{
+  "schema_version": "1.0",
+  "cases": [
+    {"id": "t2v-coastal-rockfall", "mode": "text_to_video", "prompt": "A large rock falls from a coastal cliff into the ocean while waves break below."},
+    {"id": "t2v-robot-bottle", "mode": "text_to_video", "prompt": "A robot arm carefully moves a red bottle beside a yellow flower on a table."},
+    {"id": "i2v-day-road", "mode": "image_to_video", "media": "assets/example_i2v_input.jpg", "prompt": "The camera follows the vehicle smoothly along the daytime road."},
+    {"id": "i2v-reasoning-scene", "mode": "image_to_video", "media": "assets/example_reasoning_input.png", "prompt": "The visible objects move naturally while the camera remains stable."}
+  ]
+}

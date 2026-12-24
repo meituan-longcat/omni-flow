@@ -6,26 +6,26 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
-from omni_flow.compute_flow.diffusion_v2.artifacts import ArtifactKind, ArtifactSpec
-from omni_flow.compute_flow.diffusion_v2.capabilities import (
+from omni_flow.compute_flow.diffusion.artifacts import ArtifactKind, ArtifactSpec
+from omni_flow.compute_flow.diffusion.capabilities import (
     CapabilityManifest,
     CapabilityResult,
 )
-from omni_flow.compute_flow.diffusion_v2.contracts import (
+from omni_flow.compute_flow.diffusion.contracts import (
     DiffusionRequest,
     GuidanceMode,
     OutputModality,
     PrefixMode,
     RequestStreamMode,
 )
-from omni_flow.compute_flow.diffusion_v2.domains import ComponentRef
-from omni_flow.compute_flow.diffusion_v2.identity import FrozenParams
-from omni_flow.compute_flow.diffusion_v2.models.adapter import (
+from omni_flow.compute_flow.diffusion.domains import ComponentRef
+from omni_flow.compute_flow.diffusion.identity import FrozenParams
+from omni_flow.compute_flow.diffusion.models.adapter import (
     ModelAdapterError,
     ModelManifest,
     ModelVariantManifest,
 )
-from omni_flow.compute_flow.diffusion_v2.program.ir import (
+from omni_flow.compute_flow.diffusion.program.ir import (
     DiffusionProgram,
     JoinRegion,
     LoopCarrySpec,
@@ -34,7 +34,7 @@ from omni_flow.compute_flow.diffusion_v2.program.ir import (
     OperationNode,
     SequenceRegion,
 )
-from omni_flow.compute_flow.diffusion_v2.program.ops import (
+from omni_flow.compute_flow.diffusion.program.ops import (
     AbortContract,
     BatchContract,
     CacheContract,

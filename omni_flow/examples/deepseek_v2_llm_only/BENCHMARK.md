@@ -27,7 +27,7 @@
 |------|------|
 | `start_omniflow_1p1d.sh` | 拉起 omni-flow 1P1D (薄包装 `start_pd_1node.sh`) |
 | `start_sglang_1p1d.sh` | 拉起 sglang prefill server + decode server + mini_lb |
-| `benchmark_client.py` | 统一压测客户端,同时支持 omni-flow `/request` 和 sglang `/generate`,流式采集 TTFT/TPOT |
+| `benchmark_client.py` | 统一压测客户端，通过 OpenAI Chat Completions 流式采集 TTFT/TPOT |
 | `run_benchmark_sweep.sh` | 扫描并发 1/2/4/8/16/32,把每档结果落到 `results/` |
 | `compare_benchmarks.py` | 读取 `results/*.json`,输出对比 markdown 表 + 双侧曲线 |
 | `results/` | 每次跑压测的原始 JSON (含每条 request 的 TTFT/TPOT/tokens) |

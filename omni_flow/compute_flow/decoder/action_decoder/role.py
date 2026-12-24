@@ -1,24 +1,28 @@
 """Compute Flow role shell for one-shot robot action chunks."""
 
 from __future__ import annotations
+from omni_flow.compute_flow.utils.modeling.backend import model_forward
 
-import asyncio
-import concurrent.futures
+from omni_flow.control_flow.sdk import compute_observability as _compute_obs
+
 import os
 from typing import Any, Dict, Mapping
 
 import torch
 
-from omni_flow.compute_flow.utils.device import create_device_adapter
+from omni_flow.compute_flow.utils.device import create_device_adapter, dtype_from_name
 from omni_flow.compute_flow.utils.modeling import ModelLoadMixin
-from omni_flow.control_flow.roles.role import RequestMeta, RoleImpl
+from omni_flow.compute_flow.utils.compute_executor import ComputeExecutor
+from omni_flow.control_flow.sdk.role import RoleImpl
 from omni_flow.compute_flow.decoder.graph import create_decoder_graph_runner
+from omni_flow.compute_flow.decoder.role_base import BatchedDecoderRoleMixin
 
 from .base import ActionDecoderBatch, ActionDecoderOutput
 from .registry import create_action_decoder_hook
 
 
-class ActionDecoderRole(ModelLoadMixin, RoleImpl):
+class ActionDecoderRole(BatchedDecoderRoleMixin, ModelLoadMixin, RoleImpl):
+    _DEFAULT_HEALTH_STALL_TIMEOUT_S = 180.0
     """Model-independent lifecycle behind ``action_decoder.decode``.
 
     A model selects a registered family or dotted hook class in
@@ -37,14 +41,7 @@ class ActionDecoderRole(ModelLoadMixin, RoleImpl):
             or ""
         )
         dtype_name = str(self.backend_params.get("dtype") or "bfloat16").lower()
-        try:
-            self.dtype = {
-                "bfloat16": torch.bfloat16,
-                "float16": torch.float16,
-                "float32": torch.float32,
-            }[dtype_name]
-        except KeyError as exc:
-            raise ValueError(f"unsupported action decoder dtype: {dtype_name!r}") from exc
+        self.dtype = dtype_from_name(dtype_name, kind="action decoder")
         self.device_adapter = create_device_adapter(self.backend_params.get("device"))
         self.device = self.device_adapter.device
         graph_enabled = self.backend_params.get("enable_graph")
@@ -57,9 +54,7 @@ class ActionDecoderRole(ModelLoadMixin, RoleImpl):
                 self.backend_params.get("cuda_graph_warmup_steps", 2)
             ),
         )
-        self._forward_executor = concurrent.futures.ThreadPoolExecutor(
-            max_workers=1, thread_name_prefix=f"{name}-action-decode"
-        )
+        self._forward_executor = ComputeExecutor(1, device_adapter=self.device_adapter)
         super().__init__(
             name=name,
             graph_path=graph_path,
@@ -88,15 +83,9 @@ class ActionDecoderRole(ModelLoadMixin, RoleImpl):
         self.wait_lower_order_roles_ready()
         self.device_adapter.activate()
         self.hook.initialize()
+        from omni_flow.utils.startup import freeze_startup_heap, startup_gc_enabled
+        freeze_startup_heap(startup_gc_enabled(config or {}))
         self.start()
-
-    def _real_input_params(self, input_params: Mapping[str, Any]) -> Mapping[str, Any]:
-        try:
-            return self.memory_manager.get_real_tensor(
-                input_params, flatten=self.flatten_inputs
-            )
-        except TypeError:
-            return self.memory_manager.get_real_tensor(input_params)
 
     @staticmethod
     def _graph_key(batch_key, batch: ActionDecoderBatch, model_family: str):
@@ -112,6 +101,11 @@ class ActionDecoderRole(ModelLoadMixin, RoleImpl):
         return model_family, batch_key, tensor_signature
 
     def _decode_group(self, requests, batch_key):
+        tracker = self._get_health_tracker()
+        with tracker.track_work(len(requests)):
+            return self._decode_group_body(requests, batch_key)
+
+    def _decode_group_body(self, requests, batch_key):
         self.device_adapter.activate()
         batch = self.hook.collate(requests)
         context = self.device_adapter.autocast(
@@ -123,7 +117,7 @@ class ActionDecoderRole(ModelLoadMixin, RoleImpl):
             )
 
             def graph_forward(tensors):
-                return self.hook.decode_batch(
+                return model_forward(self.hook.decode_batch,
                     ActionDecoderBatch(
                         tensors=dict(tensors), metadata=batch.metadata
                     )
@@ -149,61 +143,61 @@ class ActionDecoderRole(ModelLoadMixin, RoleImpl):
     async def _decode_dynamic_batch(self, batch):
         dispatch_ids = list(batch)
         metas = [batch[key][0] for key in dispatch_ids]
-        loop = asyncio.get_running_loop()
 
-        def materialize():
-            requests = []
-            for key, meta in zip(dispatch_ids, metas):
-                params = self._real_input_params(batch[key][1])
-                requests.append(self.hook.normalize_request(meta, params))
-            return requests
+        values = await self._resolve_batch_inputs(batch, dispatch_ids)
 
-        requests = await loop.run_in_executor(self._forward_executor, materialize)
-        results = [None] * len(requests)
-        groups: Dict[tuple[Any, ...], list[int]] = {}
-        for index, request in enumerate(requests):
-            if request is not None:
-                groups.setdefault(self.hook.batch_key(request), []).append(index)
-        for batch_key, indices in groups.items():
-            decoded = await loop.run_in_executor(
-                self._forward_executor,
-                self._decode_group,
-                [requests[index] for index in indices],
-                batch_key,
-            )
-            for index, output in zip(indices, decoded):
-                results[index] = output
+        def execute_all():
+            requests = [
+                self.hook.normalize_request(meta, params)
+                for meta, params in zip(metas, values)
+            ]
+            results = [None] * len(requests)
+            groups: Dict[tuple[Any, ...], list[int]] = {}
+            for index, request in enumerate(requests):
+                if request is not None:
+                    groups.setdefault(self.hook.batch_key(request), []).append(index)
+            for batch_key, indices in groups.items():
+                decoded = self._decode_group(
+                    [requests[index] for index in indices],
+                    batch_key,
+                )
+                for index, output in zip(indices, decoded):
+                    results[index] = output
+            return [
+                {} if result is None else self.hook.publish(result)
+                for result in results
+            ]
 
-        def publish():
-            payloads = []
-            for result in results:
-                payload = {} if result is None else self.hook.publish(result)
-                wrapper = getattr(self.memory_manager, "wrap_output_for_return", None)
-                payloads.append(wrapper(payload) if callable(wrapper) else payload)
-            return payloads
-
-        published = await loop.run_in_executor(self._forward_executor, publish)
+        published = await self._forward_executor.call(
+            (
+                _compute_obs.bind(execute_all, "_decode_batch")
+                if _compute_obs.enabled()
+                else execute_all
+            ),
+        )
         return dict(zip(dispatch_ids, published))
 
-    async def decode(self, batch_or_meta, input_or_batch_rid=None):
-        """Decode one request or one framework-managed dynamic batch."""
+    def _cleanup_action_decoder(self) -> None:
+        try:
+            executor = getattr(self, "_forward_executor", None)
+            if executor is not None:
+                executor.seal()
+        finally:
+            runner = getattr(self, "graph_runner", None)
+            if runner is not None and callable(getattr(runner, "clear", None)):
+                runner.clear()
 
-        is_single = isinstance(batch_or_meta, RequestMeta)
-        batch = (
-            {"single": (batch_or_meta, input_or_batch_rid)}
-            if is_single
-            else batch_or_meta
-        )
-        output = await self._decode_dynamic_batch(batch)
-        return output["single"] if is_single else output
+    async def _stop_backend_before_infrastructure(self) -> None:
+        try:
+            await super()._stop_backend_before_infrastructure()
+        finally:
+            self._cleanup_action_decoder()
 
     def stop(self) -> None:
         try:
             super().stop()
         finally:
-            executor = getattr(self, "_forward_executor", None)
-            if executor is not None:
-                executor.shutdown(wait=False, cancel_futures=True)
+            self._cleanup_action_decoder()
 
 
 __all__ = ["ActionDecoderRole"]

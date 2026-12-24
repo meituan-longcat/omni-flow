@@ -3,30 +3,44 @@
 
 from __future__ import annotations
 
+
+import sys
+from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+
 import argparse
 import base64
 import json
 import mimetypes
 import os
-import sys
-import urllib.request
 import uuid
-from pathlib import Path
 from typing import Any
 
 try:
     from omni_flow.compute_flow.entry.stream_protocol import (
         StreamProtocolError,
+        SYSTEM_FINISH,
         parse_frame,
         validate_frames,
+    )
+    from omni_flow.examples.tools.openai_chat_client import (
+        graph_envelope_to_chat,
+        iter_native_frames,
     )
 except ModuleNotFoundError:
     repository_root = Path(__file__).resolve().parents[3]
     sys.path.insert(0, str(repository_root))
     from omni_flow.compute_flow.entry.stream_protocol import (  # type: ignore[no-redef]
         StreamProtocolError,
+        SYSTEM_FINISH,
         parse_frame,
         validate_frames,
+    )
+    from omni_flow.examples.tools.openai_chat_client import (  # type: ignore[no-redef]
+        graph_envelope_to_chat,
+        iter_native_frames,
     )
 
 
@@ -36,6 +50,9 @@ TASK_GRAPHS = {
     "img2text": "understand",
     "text2text": "understand",
 }
+
+
+from omni_flow.utils.client.sync_http import open_response
 
 
 def _print_frame(value: str) -> None:
@@ -51,8 +68,8 @@ def forward_validated_stream(response, emit=_print_frame) -> None:
         if not text:
             continue
         frame = parse_frame(text, line_number=line_number)
-        if frames and frames[-1]["kind"] == "finish":
-            raise StreamProtocolError("finish frame must terminate the stream")
+        if frames and SYSTEM_FINISH in (frames[-1].get("data") or {}):
+            raise StreamProtocolError("physical finish frame must terminate the stream")
         if frame["kind"] == "error":
             raise StreamProtocolError(
                 f"server error frame {line_number}: "
@@ -148,13 +165,11 @@ def main() -> None:
         cfg_text_scale=args.cfg_text_scale,
         cfg_img_scale=args.cfg_img_scale,
     )
-    request = urllib.request.Request(
-        args.server.rstrip("/") + "/request",
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-    )
-    with urllib.request.urlopen(request) as response:
-        forward_validated_stream(response)
+    endpoint = args.server.rstrip("/") + "/v1/chat/completions"
+    request = (endpoint, graph_envelope_to_chat(payload, endpoint))
+    with open_response(*request) as response:
+        for raw in iter_native_frames(response):
+            _print_frame(raw.decode("utf-8", errors="strict").rstrip("\r\n"))
 
 
 if __name__ == "__main__":

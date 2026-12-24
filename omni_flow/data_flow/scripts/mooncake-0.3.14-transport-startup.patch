@@ -1,0 +1,319 @@
+diff --git a/mooncake-transfer-engine/src/multi_transport.cpp b/mooncake-transfer-engine/src/multi_transport.cpp
+index 189d1dc..63bb850 100644
+--- a/mooncake-transfer-engine/src/multi_transport.cpp
++++ b/mooncake-transfer-engine/src/multi_transport.cpp
+@@ -837,6 +837,9 @@ Transport* MultiTransport::installTransport(const std::string& proto,
+         return nullptr;
+     }
+ 
++    // Failed installation and exceptions retain one RAII owner.
++    auto owner = std::shared_ptr<Transport>(transport);
++
+ #ifdef USE_BAREX
+     bool use_eic = false;
+     for (auto& dev : topo->getHcaList()) {
+@@ -872,11 +875,10 @@ Transport* MultiTransport::installTransport(const std::string& proto,
+     }
+ #endif
+     if (transport->install(local_server_name_, metadata_, topo)) {
+-        delete transport;
+         return nullptr;
+     }
+ 
+-    transport_map_[proto] = std::shared_ptr<Transport>(transport);
++    transport_map_[proto] = std::move(owner);
+     return transport;
+ }
+ 
+diff --git a/mooncake-transfer-engine/src/transfer_engine_c.cpp b/mooncake-transfer-engine/src/transfer_engine_c.cpp
+index cc6ff1e..8745dca 100644
+--- a/mooncake-transfer-engine/src/transfer_engine_c.cpp
++++ b/mooncake-transfer-engine/src/transfer_engine_c.cpp
+@@ -26,6 +26,11 @@
+ 
+ using namespace mooncake;
+ 
++extern "C" uint32_t omniFlowTransportABI() { return 1; }
++static void reportException(const char* operation) noexcept {
++    std::fprintf(stderr, "Mooncake C ABI: exception in %s\n", operation);
++}
++
+ // Versioned native completion contract; event-driven reclamation is not enabled.
+ extern "C" uint32_t omniFlowCompletionABI() {
+ #ifdef USE_EVENT_DRIVEN_COMPLETION
+@@ -38,15 +43,16 @@ extern "C" uint32_t omniFlowCompletionABI() {
+ transfer_engine_t createTransferEngine(const char *metadata_conn_string,
+                                        const char *local_server_name,
+                                        const char *ip_or_host_name,
+-                                       uint64_t rpc_port, int auto_discover) {
+-    TransferEngine *native = new TransferEngine(auto_discover);
++                                       uint64_t rpc_port, int auto_discover) try {
++    auto native = std::make_unique<TransferEngine>(auto_discover);
+     int ret = native->init(metadata_conn_string, local_server_name,
+                            ip_or_host_name, rpc_port);
+     if (ret) {
+-        delete native;
+         return nullptr;
+     }
+-    return (transfer_engine_t)native;
++    return (transfer_engine_t)native.release();
++} catch (...) {
++    reportException("createTransferEngine"); return nullptr;
+ }
+ 
+ int discoverTopology(transfer_engine_t engine) {
+@@ -54,17 +60,21 @@ int discoverTopology(transfer_engine_t engine) {
+     return native->getLocalTopology()->discover({});
+ }
+ 
+-int getLocalIpAndPort(transfer_engine_t engine, char *buf_out, size_t buf_len) {
++int getLocalIpAndPort(transfer_engine_t engine, char *buf_out, size_t buf_len) try {
+     TransferEngine *native = (TransferEngine *)engine;
+     auto str = native->getLocalIpAndPort();
+     snprintf(buf_out, buf_len, "%s", str.c_str());
+     return 0;
++} catch (...) {
++    reportException("getLocalIpAndPort"); return -1;
+ }
+ 
+ transport_t installTransport(transfer_engine_t engine, const char *proto,
+-                             void **args) {
++                             void **args) try {
+     TransferEngine *native = (TransferEngine *)engine;
+     return (transport_t)native->installTransport(proto, args);
++} catch (...) {
++    reportException("installTransport"); return nullptr;
+ }
+ 
+ int uninstallTransport(transfer_engine_t engine, const char *proto) {
+@@ -72,9 +82,11 @@ int uninstallTransport(transfer_engine_t engine, const char *proto) {
+     return native->uninstallTransport(proto);
+ }
+ 
+-void destroyTransferEngine(transfer_engine_t engine) {
++void destroyTransferEngine(transfer_engine_t engine) try {
+     TransferEngine *native = (TransferEngine *)engine;
+     delete native;
++} catch (...) {
++    reportException("destroyTransferEngine");
+ }
+ 
+ segment_id_t openSegment(transfer_engine_t engine, const char *segment_name) {
+@@ -83,11 +95,13 @@ segment_id_t openSegment(transfer_engine_t engine, const char *segment_name) {
+ }
+ 
+ segment_id_t openSegmentNoCache(transfer_engine_t engine,
+-                                const char *segment_name) {
++                                const char *segment_name) try {
+     TransferEngine *native = (TransferEngine *)engine;
+     int rc = native->syncSegmentCache(segment_name);
+     if (rc) return rc;
+     return native->openSegment(segment_name);
++} catch (...) {
++    reportException("openSegmentNoCache"); return -1;
+ }
+ 
+ int closeSegment(transfer_engine_t engine, segment_id_t segment_id) {
+@@ -116,15 +130,19 @@ int removeLocalSegment(transfer_engine_t engine, const char *segment_name) {
+ }
+ 
+ int registerLocalMemory(transfer_engine_t engine, void *addr, size_t length,
+-                        const char *location, int remote_accessible) {
++                        const char *location, int remote_accessible) try {
+     TransferEngine *native = (TransferEngine *)engine;
+     return native->registerLocalMemory(addr, length, location,
+                                        remote_accessible, true);
++} catch (...) {
++    reportException("registerLocalMemory"); return -1;
+ }
+ 
+-int unregisterLocalMemory(transfer_engine_t engine, void *addr) {
++int unregisterLocalMemory(transfer_engine_t engine, void *addr) try {
+     TransferEngine *native = (TransferEngine *)engine;
+     return native->unregisterLocalMemory(addr);
++} catch (...) {
++    reportException("unregisterLocalMemory"); return -1;
+ }
+ 
+ int registerLocalMemoryBatch(transfer_engine_t engine,
+@@ -150,13 +168,15 @@ int unregisterLocalMemoryBatch(transfer_engine_t engine, void **addr_list,
+     return native->unregisterLocalMemoryBatch(native_addr_list);
+ }
+ 
+-batch_id_t allocateBatchID(transfer_engine_t engine, size_t batch_size) {
++batch_id_t allocateBatchID(transfer_engine_t engine, size_t batch_size) try {
+     TransferEngine *native = (TransferEngine *)engine;
+     return (batch_id_t)native->allocateBatchID(batch_size);
++} catch (...) {
++    reportException("allocateBatchID"); return UINT64_MAX;
+ }
+ 
+ int submitTransfer(transfer_engine_t engine, batch_id_t batch_id,
+-                   struct transfer_request *entries, size_t count) {
++                   struct transfer_request *entries, size_t count) try {
+     TransferEngine *native = (TransferEngine *)engine;
+     std::vector<Transport::TransferRequest> native_entries;
+     native_entries.resize(count);
+@@ -171,6 +191,8 @@ int submitTransfer(transfer_engine_t engine, batch_id_t batch_id,
+     Status s =
+         native->submitTransfer((Transport::BatchID)batch_id, native_entries);
+     return (int)s.code();
++} catch (...) {
++    reportException("submitTransfer"); return -1;
+ }
+ 
+ int submitTransferWithNotify(transfer_engine_t engine, batch_id_t batch_id,
+@@ -196,7 +218,7 @@ int submitTransferWithNotify(transfer_engine_t engine, batch_id_t batch_id,
+ }
+ 
+ int getTransferStatus(transfer_engine_t engine, batch_id_t batch_id,
+-                      size_t task_id, struct transfer_status *status) {
++                      size_t task_id, struct transfer_status *status) try {
+     TransferEngine *native = (TransferEngine *)engine;
+     Transport::TransferStatus native_status;
+     Status s = native->getTransferStatus((Transport::BatchID)batch_id, task_id,
+@@ -206,6 +228,8 @@ int getTransferStatus(transfer_engine_t engine, batch_id_t batch_id,
+         status->transferred_bytes = native_status.transferred_bytes;
+     }
+     return (int)s.code();
++} catch (...) {
++    reportException("getTransferStatus"); return -1;
+ }
+ 
+ int getBatchTransferStatus(transfer_engine_t engine, batch_id_t batch_id,
+@@ -265,10 +289,12 @@ int genNotifyInEngine(transfer_engine_t engine, uint64_t target_id,
+     return native->sendNotifyByID(target_id, notify);
+ }
+ 
+-int freeBatchID(transfer_engine_t engine, batch_id_t batch_id) {
++int freeBatchID(transfer_engine_t engine, batch_id_t batch_id) try {
+     TransferEngine *native = (TransferEngine *)engine;
+     Status s = native->freeBatchID(batch_id);
+     return (int)s.code();
++} catch (...) {
++    reportException("freeBatchID"); return -1;
+ }
+ 
+ int syncSegmentCache(transfer_engine_t engine) {
+diff --git a/mooncake-transfer-engine/src/transport/tcp_transport/tcp_transport.cpp b/mooncake-transfer-engine/src/transport/tcp_transport/tcp_transport.cpp
+index ca69c3c..b6446ad 100644
+--- a/mooncake-transfer-engine/src/transport/tcp_transport/tcp_transport.cpp
++++ b/mooncake-transfer-engine/src/transport/tcp_transport/tcp_transport.cpp
+@@ -387,7 +387,7 @@ TcpTransport::~TcpTransport() {
+         context_ = nullptr;
+     }
+ 
+-    metadata_->removeSegmentDesc(local_server_name_);
++    if (metadata_) metadata_->removeSegmentDesc(local_server_name_);
+ }
+ 
+ int TcpTransport::startHandshakeDaemon() {
+@@ -401,14 +401,34 @@ int TcpTransport::install(std::string& local_server_name,
+                           std::shared_ptr<Topology> topo) {
+     metadata_ = meta;
+     local_server_name_ = local_server_name;
+-    int sockfd = -1;
+-    int tcp_port = findAvailableTcpPort(sockfd);
++    struct ReservedSocket {
++        int fd = -1;
++        ~ReservedSocket() { if (fd >= 0) close(fd); }
++    } reserved;
++    int tcp_port = findAvailableTcpPort(reserved.fd);
+     if (tcp_port == 0) {
+         LOG(ERROR) << "TcpTransport: unable to find available tcp port for "
+                       "data transmission";
+         return -1;
+     }
+ 
++    // Finish listener setup before publishing a reachable descriptor.
++    auto metadata = metadata_;
++    io_pool_ = std::make_unique<TcpIoPool>(num_io_threads_);
++    context_ = new TcpContext(
++        *io_pool_, reserved.fd,
++        [metadata = std::move(metadata)](uint64_t addr, uint64_t size) {
++            return validateTcpAddress(metadata, addr, size);
++        });
++    lane_runtime_ = std::make_shared<ConnectionLaneRuntime>(*io_pool_);
++    lane_state_->runtime = lane_runtime_;
++    running_ = true;
++    // Shard 0 owns the acceptor; arm (and re-arm after a restart) doAccept on
++    // its own thread. Other shards just drain their io_context.
++    io_pool_->start([this](size_t shard) {
++        if (shard == 0) context_->doAccept();
++    });
++
+     int ret = allocateLocalSegmentID(tcp_port);
+     if (ret) {
+         LOG(ERROR) << "TcpTransport: cannot allocate local segment";
+@@ -428,23 +448,7 @@ int TcpTransport::install(std::string& local_server_name,
+         return -1;
+     }
+ 
+-    close(sockfd);  // the above function has opened a socket
+     LOG(INFO) << "TcpTransport: listen on port " << tcp_port;
+-    auto metadata = metadata_;
+-    io_pool_ = std::make_unique<TcpIoPool>(num_io_threads_);
+-    context_ = new TcpContext(
+-        *io_pool_, tcp_port,
+-        [metadata = std::move(metadata)](uint64_t addr, uint64_t size) {
+-            return validateTcpAddress(metadata, addr, size);
+-        });
+-    lane_runtime_ = std::make_shared<ConnectionLaneRuntime>(*io_pool_);
+-    lane_state_->runtime = lane_runtime_;
+-    running_ = true;
+-    // Shard 0 owns the acceptor; arm (and re-arm after a restart) doAccept on
+-    // its own thread. Other shards just drain their io_context.
+-    io_pool_->start([this](size_t shard) {
+-        if (shard == 0) context_->doAccept();
+-    });
+     LOG(INFO) << "TcpTransport: I/O pool started with " << num_io_threads_
+               << " thread(s)";
+     return 0;
+diff --git a/mooncake-transfer-engine/src/transport/tcp_transport/tcp_transport_session_impl.h b/mooncake-transfer-engine/src/transport/tcp_transport/tcp_transport_session_impl.h
+index 1725d6b..7d9568b 100644
+--- a/mooncake-transfer-engine/src/transport/tcp_transport/tcp_transport_session_impl.h
++++ b/mooncake-transfer-engine/src/transport/tcp_transport/tcp_transport_session_impl.h
+@@ -925,34 +925,19 @@ struct ClientSession : public std::enable_shared_from_this<ClientSession> {
+ };
+ 
+ struct TcpContext {
+-    TcpContext(TcpIoPool& pool, short port, ValidateAddrFn validate_addr)
++    // Transfer ownership of the already-bound socket without a rebind window.
++    TcpContext(TcpIoPool& pool, int& fd, ValidateAddrFn validate_addr)
+         : pool_(pool),
+           io_context(pool.context(0)),
+           acceptor(io_context),
+           validate_addr_(std::move(validate_addr)) {
+-        std::error_code ec;
+-        asio::ip::tcp::endpoint endpoint(asio::ip::tcp::v6(), port);
+-
+-        acceptor.open(endpoint.protocol(), ec);
+-        if (!ec) {
+-            acceptor.set_option(asio::ip::v6_only(false), ec);
+-            if (!ec) {
+-                acceptor.set_option(
+-                    asio::ip::tcp::acceptor::reuse_address(true));
+-                acceptor.bind(endpoint, ec);
+-                if (!ec) {
+-                    acceptor.listen();
+-                    return;
+-                }
+-            }
+-            acceptor.close();
+-        }
+-        LOG(ERROR) << "Failed to set up IPv6 dual-stack listener: "
+-                   << ec.message() << " (error code: " << ec.value() << ")";
+-        asio::ip::tcp::endpoint endpoint_v4(asio::ip::tcp::v4(), port);
+-        acceptor.open(endpoint_v4.protocol());
+-        acceptor.set_option(asio::ip::tcp::acceptor::reuse_address(true));
+-        acceptor.bind(endpoint_v4);
++        sockaddr_storage address{};
++        socklen_t length = sizeof(address);
++        if (getsockname(fd, reinterpret_cast<sockaddr*>(&address), &length))
++            throw std::system_error(errno, std::generic_category(), "getsockname");
++        acceptor.assign(address.ss_family == AF_INET6 ? asio::ip::tcp::v6()
++                                                      : asio::ip::tcp::v4(), fd);
++        fd = -1;
+         acceptor.listen();
+     }
+ 

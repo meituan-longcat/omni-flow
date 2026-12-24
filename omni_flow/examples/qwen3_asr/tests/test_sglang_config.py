@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -9,11 +10,12 @@ import torch
 from sglang.srt.models.registry import ModelRegistry
 from transformers import AutoConfig
 
-from omni_flow.compute_flow.llm.sglang_backend import (
-    _runtime_model_metadata,
+from omni_flow.compute_flow.llm.llm_backend import SglangBackend
+from omni_flow.compute_flow.llm.llm_backend import (
     register_request_cache_param,
 )
-from omni_flow.compute_flow.utils.sglang_init import (
+from omni_flow.compute_flow.llm.backends.sglang.initialization import runtime_model_metadata
+from omni_flow.compute_flow.llm.backends.sglang.initialization import (
     build_server_args_from_backend_params,
 )
 from omni_flow.examples.qwen3_asr.role_impl import sglang_backend as _backend
@@ -28,32 +30,44 @@ def test_backend_import_registers_qwen3_asr_config_before_actor_init():
     assert "Qwen3ASRSplitForConditionalGeneration" in ModelRegistry.models
 
 
+def test_qwen_backend_joins_embeddings_on_actor_device(monkeypatch):
+    expected = torch.device("cuda", 3)
+    monkeypatch.setattr(SglangBackend, "__init__", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(_backend, "resolve_actor_device", lambda: expected)
+
+    backend = _backend.Qwen3ASRSglangBackend()
+
+    assert backend.compute_device == expected
+
+
 @pytest.mark.parametrize("hidden_size", [1024, 2048])
-def test_nested_text_model_metadata_drives_request_cache_width(hidden_size):
+def test_nested_text_model_metadata_drives_request_cache_width(hidden_size, monkeypatch):
     runtime = SimpleNamespace(
         hidden_size=hidden_size,
         dtype=torch.bfloat16,
         context_len=32768,
     )
-    server_args = SimpleNamespace(get_model_config=lambda: runtime)
+    server_args = SimpleNamespace()
+    monkeypatch.setattr("omni_flow.compute_flow.llm.backends.sglang.initialization.model_config_from_args",
+                        lambda args: runtime)
     raw_config = {
         "model_type": "qwen3_asr",
         "thinker_config": {"text_config": {"hidden_size": hidden_size}},
     }
 
-    resolved, actual_hidden_size, dtype = _runtime_model_metadata(
+    resolved, actual_hidden_size, dtype = runtime_model_metadata(
         server_args, raw_config
     )
     request_cache_config = {
         "request_cache_name_dtype_dim": [
-            "history_input_embs,float16,7",
+            "input_embs,float16,7",
             "other,int32,1",
-            ("history_input_embs", "float32", 9),
+            ("input_embs", "float32", 9),
         ]
     }
     register_request_cache_param(
         request_cache_config,
-        "history_input_embs",
+        "input_embs",
         dtype,
         actual_hidden_size,
     )
@@ -64,7 +78,7 @@ def test_nested_text_model_metadata_drives_request_cache_width(hidden_size):
     assert raw_config["max_position_embeddings"] == 32768
     assert request_cache_config["request_cache_name_dtype_dim"] == [
         "other,int32,1",
-        f"history_input_embs,bfloat16,{hidden_size}",
+        f"input_embs,bfloat16,{hidden_size}",
     ]
 
 
@@ -72,7 +86,7 @@ def test_only_qwen_config_uses_internal_hidden_size_placeholder():
     example_dir = Path(__file__).parents[1]
     config_source = (example_dir / "config.yaml").read_text(encoding="utf-8")
     assert (
-        '"history_input_embs,bfloat16,${OMNI_FLOW_MODEL_HIDDEN_SIZE}"' in config_source
+        '"input_embs,bfloat16,${OMNI_FLOW_MODEL_HIDDEN_SIZE}"' in config_source
     )
     for relative_path in ("resource.yaml", "start.sh"):
         source = (example_dir / relative_path).read_text(encoding="utf-8")
@@ -85,7 +99,7 @@ def test_qwen_backend_resolves_its_request_cache_width(hidden_size, configured_d
     backend = object.__new__(_backend.Qwen3ASRSglangBackend)
     request_cache_config = {
         "request_cache_name_dtype_dim": [
-            f"history_input_embs,bfloat16,{configured_dim}",
+            f"input_embs,bfloat16,{configured_dim}",
             "other,int32,1",
         ]
     }
@@ -97,7 +111,7 @@ def test_qwen_backend_resolves_its_request_cache_width(hidden_size, configured_d
     )
 
     assert request_cache_config["request_cache_name_dtype_dim"] == [
-        f"history_input_embs,bfloat16,{hidden_size}",
+        f"input_embs,bfloat16,{hidden_size}",
         "other,int32,1",
     ]
 
@@ -111,13 +125,13 @@ def test_qwen_config_provides_real_model_ids_for_external_hash_cache():
     )
 
     assert "use_sglang_hash_ids" not in config_source
-    assert '"history_input_ids,int32,1"' in config_source
+    assert '"sequence_input_ids,int32,1"' in config_source
     assert (
-        'request_cache_input_names: ["history_input_ids", "history_input_embs"]'
+        'request_cache_input_names: ["sequence_input_ids", "input_embs"]'
         in config_source
     )
     assert (
-        'kv_cache = GlobalParameters(equivalent="kv_cache", recomputable=True)'
+        'kv_cache = GlobalParameters(equivalent="kv_cache")'
         in graph_source
     )
     assert "global_parameters=[kv_cache]" in graph_source
@@ -125,24 +139,24 @@ def test_qwen_config_provides_real_model_ids_for_external_hash_cache():
 
 def test_sglang_init_always_disables_multimodal_processing(tmp_path):
     (tmp_path / "config.json").write_text("{}", encoding="utf-8")
-    cached_model_config = object()
     server_args = SimpleNamespace(
         model_path=str(tmp_path),
         enable_multimodal=None,
-        model_config=cached_model_config,
-        get_model_config=lambda: SimpleNamespace(hf_config=SimpleNamespace()),
     )
 
     with mock.patch(
-        "omni_flow.compute_flow.utils.sglang_init.prepare_server_args",
+        "omni_flow.compute_flow.llm.backends.sglang.initialization.prepare_server_args",
         return_value=server_args,
-    ):
-        actual, _, _ = build_server_args_from_backend_params(
+    ), mock.patch("omni_flow.compute_flow.llm.backends.sglang.initialization.model_config_from_args",
+                  return_value=SimpleNamespace(hf_config=SimpleNamespace())):
+        actual, _ = build_server_args_from_backend_params(
             {"model_path": str(tmp_path)}
         )
 
     assert actual.enable_multimodal is False
     assert not hasattr(actual, "model_config")
+    assert actual.language_model_only is False
+    assert actual.language_only is False
 
 
 def test_sglang_init_reads_decrypted_config_file_relative_to_model(tmp_path):
@@ -154,15 +168,14 @@ def test_sglang_init_reads_decrypted_config_file_relative_to_model(tmp_path):
         model_path=str(tmp_path),
         decrypted_config_file="llm_config.json",
         enable_multimodal=None,
-        model_config=None,
-        get_model_config=lambda: SimpleNamespace(hf_config=SimpleNamespace()),
     )
 
     with mock.patch(
-        "omni_flow.compute_flow.utils.sglang_init.prepare_server_args",
+        "omni_flow.compute_flow.llm.backends.sglang.initialization.prepare_server_args",
         return_value=server_args,
-    ):
-        actual, model_config, _ = build_server_args_from_backend_params(
+    ), mock.patch("omni_flow.compute_flow.llm.backends.sglang.initialization.model_config_from_args",
+                  return_value=SimpleNamespace(hf_config=SimpleNamespace())):
+        actual, model_config = build_server_args_from_backend_params(
             {
                 "model_path": str(tmp_path),
                 "decrypted_config_file": "llm_config.json",

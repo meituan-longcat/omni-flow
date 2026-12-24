@@ -1,0 +1,163 @@
+{
+  "baseline_key": "fish_speech_s2_pro--gpu--local--performance--tts_performance--fleurs_stream",
+  "dimensions": {
+    "datasets": {
+      "fleurs_en_zh": {
+        "checksum": null,
+        "content_files": {
+          "data/cmn_hans_cn/audio/test.tar.gz": "sha256:09d19ad18f5d7e91076880807e866cd16abd924c7052b55f71cdae91714fc166",
+          "data/cmn_hans_cn/test.tsv": "sha256:5734461648f816181d7dab5fc79204b18c4b9bc2cd5138225b25c72d18385d21",
+          "data/en_us/audio/test.tar.gz": "sha256:d9c2e37b41aacd41bc283554a0a82b5476b36887049774ecb2819dcaaa55a356",
+          "data/en_us/test.tsv": "sha256:74c046239374deeb60fa63f258f907388093a32bcaa3140965f70ef05c79f7ca"
+        },
+        "limit": 128,
+        "receipt": null,
+        "revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/mllminfer-hub/omni-flow/benchmark/FLEURS-en-zh"
+      }
+    },
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 1,
+        "cuda_version": "12.9",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "fish_speech_s2_pro",
+    "model_revision": "unconfigured",
+    "platform": "gpu",
+    "run_ids": [
+      "fleurs_stream"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 8,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "tts_performance",
+    "timing_identity": {
+      "fleurs_stream": "rust-client-send-to-drain-v1"
+    },
+    "topology": "local",
+    "variant": "local",
+    "workload_profile": "release"
+  },
+  "git_sha": "17554d4f7",
+  "kind": "performance",
+  "metadata": {
+    "materialized_from_passed_ci_result": true,
+    "source_aggregate": "artifacts/ci/ops-s6-fish-w17/models/fish_speech_s2_pro/fish_speech_s2_pro-local-56ed71fba2/ops-s6-fish-w17.fish_speech_s2_pro-local-56ed71fba2/aggregate/tts_performance/performance/fleurs_stream.json",
+    "source_aggregate_sha256": "298d63ce7feea0afcad046409812ee81e4a73b74c9463ac1fe9e64c7fd646076",
+    "source_git_sha": "17554d4f7",
+    "source_run_id": "ops-s6-fish-w17",
+    "source_summary": "artifacts/ci/ops-s6-fish-w17/summary.json",
+    "source_summary_sha256": "7f96fe4eb0b0e512ecee977a228e5bfe3a8c74b35814a10dd9ec15e8694b3688"
+  },
+  "metrics": {
+    "audio_chunks": {
+      "count": 128,
+      "max": 92.0,
+      "mean": 19.484375,
+      "min": 8.0,
+      "p50": 18.0,
+      "p95": 29.64999999999999,
+      "p99": 41.730000000000004,
+      "total": 2494.0,
+      "unit": "chunks"
+    },
+    "audio_duration_s": {
+      "count": 128,
+      "max": 47.29904761904762,
+      "mean": 9.520090702947845,
+      "min": 3.564263038548753,
+      "p50": 8.93968253968254,
+      "p95": 14.734802721088426,
+      "p99": 20.972727437641726,
+      "total": 1218.5716099773242,
+      "unit": "s"
+    },
+    "audio_rtf": {
+      "count": 128,
+      "max": 0.3325026004485189,
+      "mean": 0.30590054759572377,
+      "min": 0.2656265750674533,
+      "p50": 0.3057639909944265,
+      "p95": 0.3166827092897053,
+      "p99": 0.32631895986244147,
+      "total": 39.15527009225264,
+      "unit": "x"
+    },
+    "audio_throughput_s_per_s": {
+      "count": 1,
+      "max": 12.631319313556101,
+      "mean": 12.631319313556101,
+      "min": 12.631319313556101,
+      "p50": 12.631319313556101,
+      "p95": 12.631319313556101,
+      "p99": 12.631319313556101,
+      "value": 12.631319313556101
+    },
+    "e2e_ms": {
+      "count": 128,
+      "max": 12563.884023,
+      "mean": 2883.009933578125,
+      "min": 1185.126729,
+      "p50": 2725.55738,
+      "p95": 4412.781915899997,
+      "p99": 6177.30060957,
+      "total": 369025.271498,
+      "unit": "ms"
+    },
+    "inter_chunk_gap_ms": {
+      "count": 128,
+      "max": 735.209143,
+      "mean": 650.930783109375,
+      "min": 561.017236,
+      "p50": 650.8169335,
+      "p95": 690.7103427000001,
+      "p99": 725.8328153300001,
+      "total": 83319.140238,
+      "unit": "ms"
+    },
+    "inter_chunk_jitter_ms": {
+      "count": 128,
+      "max": 255.37634479845192,
+      "mean": 234.25229843053123,
+      "min": 196.30510046283706,
+      "p50": 235.2005819168195,
+      "p95": 249.08552962397366,
+      "p99": 253.22999423586995,
+      "total": 29984.294199107997,
+      "unit": "ms"
+    },
+    "request_duration_ms": {
+      "count": 128,
+      "max": 12563.884023,
+      "mean": 2883.009933578125,
+      "min": 1185.126729,
+      "p50": 2725.55738,
+      "p95": 4412.781915899997,
+      "p99": 6177.30060957,
+      "unit": "ms"
+    },
+    "request_throughput_rps": {
+      "count": 1,
+      "max": 1.3268066143156472,
+      "mean": 1.3268066143156472,
+      "min": 1.3268066143156472,
+      "p50": 1.3268066143156472,
+      "p95": 1.3268066143156472,
+      "p99": 1.3268066143156472,
+      "value": 1.3268066143156472
+    }
+  },
+  "schema_version": "2.0"
+}

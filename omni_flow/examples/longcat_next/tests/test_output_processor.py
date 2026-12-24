@@ -130,3 +130,27 @@ def test_tts_ci_request_uses_the_reviewed_sample_seed_catalog():
     assert all(0 <= seed < 2**63 for seed in seeds)
     assert "LONGCAT_NEXT_TTS_SEED_CATALOG" in script
     assert '"sampling_seed": ${SAMPLING_SEED}' in script
+
+
+def test_text_sampling_preserves_framework_publication_receipts():
+    processor = LongcatOOverEmbOutputProcessor.__new__(LongcatOOverEmbOutputProcessor)
+    processor.codebook_sizes = [8] * 8
+    processor.ctx = SimpleNamespace(check_text_generation_only_in_batch=lambda batch: True)
+    receipts = {
+        "native_prefill_end": 64,
+        "native_prefill_publications": [31],
+        "native_sequence_producer": "retained-request-writer",
+        "native_sequence_slots": [5],
+        "native_sequence_end": 65,
+    }
+    req = SimpleNamespace(output_extra_info=receipts)
+    batch = SimpleNamespace(reqs=[req], batch_size=1)
+    logits = SimpleNamespace(hidden_states=torch.ones(1, 4))
+    ids = torch.tensor([3])
+
+    assert processor.forward(forward_batch=batch, text_logits_output=logits,
+                             sample_func=lambda *_: ids) is logits
+    assert req.output_extra_info is receipts
+    assert receipts["native_prefill_publications"] == [31]
+    assert receipts["native_sequence_producer"] == "retained-request-writer"
+    assert batch.next_token_ids is ids

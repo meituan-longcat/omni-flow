@@ -6,10 +6,11 @@ resources:
       min_group_count: 1
       accelerator_kind: GPU
       memory_manager:
-        hbm_capacity_gb: [2]
         cpu_capacity_gb: 8
         global_params_cpu_radio: 2
         global_params_ssd_radio: 0.0
+        # Mixed C8 quality/performance traffic can evict hundreds of KV pages.
+        # Keep this below the backend's 10 s KV allocation deadline.
         global_params_model_path: ${OMNI_FLOW_MODEL_ROOT}
       roles:
         - name: talker

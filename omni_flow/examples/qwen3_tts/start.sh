@@ -4,6 +4,13 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
 cd "${PROJECT_ROOT}"
+
+# The example installer may install SoX without root under the user's home.
+SOX_HOME="${OMNI_FLOW_SOX_HOME:-${HOME}/.local/omni-flow/sox}"
+if [[ -x "${SOX_HOME}/usr/bin/sox" ]]; then
+  export PATH="${SOX_HOME}/usr/bin:${PATH}"
+  export LD_LIBRARY_PATH="${SOX_HOME}/usr/lib/x86_64-linux-gnu:${SOX_HOME}/usr/lib/aarch64-linux-gnu${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+fi
 # Isolate named CPU shared-memory files by user and example. Multiple users
 # may run OmniFlow on the same host while /dev/shm itself remains shared.
 export OMNI_FLOW_SHM_PREFIX="${OMNI_FLOW_SHM_PREFIX:-/dev/shm/omni_flow_${USER}_qwen3_tts}"
@@ -48,8 +55,7 @@ then
   exit 1
 fi
 
-: "${OMNI_FLOW_MODEL_ROOT:?set OMNI_FLOW_MODEL_ROOT to the Qwen3-TTS checkpoint directory}"
-export OMNI_FLOW_MODEL_ROOT
+export OMNI_FLOW_MODEL_ROOT="${OMNI_FLOW_MODEL_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice/}"
 LOG_FILE="${LOG_FILE:-omni_flow/examples/qwen3_tts/omni_flow.log}"
 export OMNI_FLOW_DAEMON_LOG_FILE="${LOG_FILE}"
 RESOURCE_CONFIG="${RESOURCE_CONFIG:-omni_flow/examples/qwen3_tts/resource.yaml}"

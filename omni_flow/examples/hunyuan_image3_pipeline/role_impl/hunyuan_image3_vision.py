@@ -212,11 +212,11 @@ class HunyuanImage3VisionEncoderHook(VisionEncoderHook):
     """
 
     model_family = "hunyuan_image3"
+    media_payload_type = "bytes"
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
-        if self.device.type == "cuda":
-            torch.cuda.set_device(self.device)
+        self.activate_device()
         trust_remote_code = bool(self.config.get("trust_remote_code", True))
         self.hf_config = AutoConfig.from_pretrained(
             self.model_path, trust_remote_code=trust_remote_code
@@ -229,7 +229,7 @@ class HunyuanImage3VisionEncoderHook(VisionEncoderHook):
         self.processor = HunyuanImage3UnderstandingProcessor(self.hf_config)
         aligner_config = _build_aligner_config(self.hf_config)
         self.hidden_size = int(aligner_config["n_embed"])
-        tp_context = TensorParallelContext.from_torch_distributed()
+        tp_context = self.model_parallel_context
         attention_backend = str(self.config.get("attention_backend", "sdpa"))
 
         def build_models() -> HunyuanImage3VisionModels:

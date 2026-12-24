@@ -1,0 +1,136 @@
+{
+  "baseline_key": "bagel_pipeline--gpu--local--performance--mixed_batch--selected_suites--diffusion_v2_generation_ab",
+  "dimensions": {
+    "batch_parallel_runs": 1,
+    "batch_scope": [
+      "selected_suites",
+      "diffusion_v2_generation_ab"
+    ],
+    "batch_suites": [
+      "diffusion_v2_generation_ab"
+    ],
+    "batch_workload": [
+      {
+        "declared_samples": 4,
+        "iteration": 1,
+        "run": "text_to_image_c4_distinct",
+        "suite": "diffusion_v2_generation_ab"
+      }
+    ],
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "bagel_pipeline",
+    "model_revision": "5019f57d168e5816e8f3f701b17cc816bb7cf24b",
+    "platform": "gpu",
+    "run_ids": [
+      "all_benchmarks"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "mixed_batch",
+    "topology": "local",
+    "variant": "local",
+    "workload_profile": "release"
+  },
+  "git_sha": "d1afed87c1dd23dfe1e8b46ea7bce5e92c9747f6",
+  "kind": "performance",
+  "metadata": {
+    "authorization": "如果缺失基线的，按照当前环境执行结果补齐基线",
+    "git_sha_role": "baseline import revision; source execution revision is unverified unless recorded",
+    "independent_regression_validated": false,
+    "initialization": "user_authorized_current_environment_missing_baseline",
+    "protected_master_eligible": false,
+    "source_files": {
+      "0": {
+        "original_path": "artifacts/ci/visual-bagel-20260912/models/bagel_pipeline/bagel_pipeline-07071ddd4b/visual-bagel-20260912.bagel_pipeline-07071ddd4b/summary.json",
+        "path": "artifacts/ci/cbh-completion-20260912/baseline-evidence/visual-bagel-20260912/bagel_pipeline--gpu--local--performance--mixed_batch--selected_suites--diffusion_v2_generation_ab/000-summary.json",
+        "sha256": "cb5ff57b383e290e1ff6a7b8bf6f8b94d743781a3c86debbc652ce6fa914050e"
+      },
+      "1": {
+        "original_path": "artifacts/ci/visual-bagel-20260912/models/bagel_pipeline/bagel_pipeline-07071ddd4b/visual-bagel-20260912.bagel_pipeline-07071ddd4b/plan.json",
+        "path": "artifacts/ci/cbh-completion-20260912/baseline-evidence/visual-bagel-20260912/bagel_pipeline--gpu--local--performance--mixed_batch--selected_suites--diffusion_v2_generation_ab/001-plan.json",
+        "sha256": "cc64f2e38a1e2ca3bb2d4900cc57bde5688d2c4aac4966e99e8f42305a8f58b7"
+      },
+      "2": {
+        "original_path": "artifacts/ci/visual-bagel-20260912/models/bagel_pipeline/bagel_pipeline-07071ddd4b/visual-bagel-20260912.bagel_pipeline-07071ddd4b/aggregate/mixed_batch/local.json",
+        "path": "artifacts/ci/cbh-completion-20260912/baseline-evidence/visual-bagel-20260912/bagel_pipeline--gpu--local--performance--mixed_batch--selected_suites--diffusion_v2_generation_ab/002-local.json",
+        "sha256": "101899a18ed01dbc78c92d3bd2d50950c518fe314cff4fd7f875f237e22c8a4b"
+      },
+      "3": {
+        "original_path": "artifacts/ci/visual-bagel-20260912/models/bagel_pipeline/bagel_pipeline-07071ddd4b/visual-bagel-20260912.bagel_pipeline-07071ddd4b/execution/schedule.json",
+        "path": "artifacts/ci/cbh-completion-20260912/baseline-evidence/visual-bagel-20260912/bagel_pipeline--gpu--local--performance--mixed_batch--selected_suites--diffusion_v2_generation_ab/003-schedule.json",
+        "sha256": "064a084ebe49e0a14b2e3438ae14780e42bd13011c44584e70bd983031ed3202"
+      }
+    },
+    "source_git_sha": null,
+    "source_run_id": "visual-bagel-20260912.bagel_pipeline-07071ddd4b"
+  },
+  "metric_policies": {
+    "mixed_batch_duration_ms": {
+      "direction": "lower",
+      "required": true,
+      "statistic": "p50"
+    },
+    "mixed_batch_throughput_requests_s": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "p50"
+    },
+    "success_rate": {
+      "direction": "neutral",
+      "minimum": 1.0,
+      "required": true,
+      "statistic": "value"
+    }
+  },
+  "metrics": {
+    "mixed_batch_duration_ms": {
+      "count": 1,
+      "max": 40063.79779428244,
+      "mean": 40063.79779428244,
+      "min": 40063.79779428244,
+      "p50": 40063.79779428244,
+      "p95": 40063.79779428244,
+      "p99": 40063.79779428244,
+      "value": 40063.79779428244
+    },
+    "mixed_batch_throughput_requests_s": {
+      "count": 1,
+      "max": 0.0998407594941198,
+      "mean": 0.0998407594941198,
+      "min": 0.0998407594941198,
+      "p50": 0.0998407594941198,
+      "p95": 0.0998407594941198,
+      "p99": 0.0998407594941198,
+      "value": 0.0998407594941198
+    },
+    "success_rate": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    }
+  },
+  "schema_version": "2.0"
+}

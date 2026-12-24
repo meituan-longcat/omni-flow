@@ -1,0 +1,6 @@
+{
+  "source": "retained historical performance artifacts; not current candidate outputs",
+  "reference_report_sha256": "43ec56a12f177761fe322ce859db56ec58ce0548ec4afdd73224ad3d27520425",
+  "quality_contract": "standard swapped-order qwen_vl_pairwise_v1; unchanged default thresholds",
+  "historical_comparison": "/tmp/omni-diffusion-perf-validation-20261015/cosmos-historical-quality/edge_generation-pairwise.json"
+}

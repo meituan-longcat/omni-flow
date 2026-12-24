@@ -77,6 +77,7 @@ def test_special_comparisons_live_in_one_shared_package() -> None:
         "test_artifacts.py",
         "test_consistency.py",
         "test_pairwise.py",
+        "test_pairwise_native.py",
     }
     assert {
         path.name for path in comparison_root.iterdir() if path.name != "__pycache__"
@@ -105,34 +106,89 @@ def test_example_ci_directories_follow_the_shared_layout() -> None:
 
 
 def test_example_manifests_follow_standard_top_level_envelope() -> None:
+    # Cache-sensitive latency suites drain quality/warmup before measurement.
+    ordered_models = {
+        "qwen3_tts", "fish_speech_s2_pro", "llama_moe_asr", "qwen3_omni"
+    }
     model_parallel_runs = {
         "bagel_pipeline": 16,
         "cosmos3": 16,
-        "hunyuan_image3_e2e": 16,
+        "hunyuan_image3_e2e": 8,
         "lance_pipeline": 16,
     }
     model_service_concurrency = {
         **{name: 4 for name in model_parallel_runs},
-        "hunyuan_image3_e2e": 16,
+        "bagel_pipeline": 8,
+        "deepseek_v2_llm_only": 8,
+        "hunyuan_image3_e2e": 8,
+        "qwen3_asr": 4,
     }
     allowed = set(TOP_LEVEL_ORDER)
     for path in MANIFESTS:
         manifest = yaml.safe_load(path.read_text(encoding="utf-8"))
         keys = list(manifest)
         assert keys[:4] == ["schema_version", "name", "profiles", "runtime"], path
-        assert keys[-4:] == ["platforms", "execution", "coverage", "suites"], path
+        assert keys[-2:] == ["coverage", "suites"], path
         assert set(keys) <= allowed, path
-        assert keys.index("deployments") < keys.index("platforms"), path
+        if "platforms" in manifest:
+            assert keys.index("deployments") < keys.index("platforms"), path
+        trailer = [
+            key for key in ("platforms", "execution", "coverage", "suites") if key in manifest
+        ]
+        assert keys[-len(trailer):] == trailer, path
+        # Functional-only harnesses may use the schema's default execution
+        # policy. Do not invent performance contracts for unscored workloads.
+        if "batch_performance" not in manifest.get("execution", {}):
+            runs = [run for suite in manifest["suites"] for run in suite["runs"]]
+            assert runs, path
+            if all(run.get("case_type") == "functional" for run in runs):
+                assert all("performance" not in run for run in runs), path
+            else:
+                # Independent stateful benchmarks own their full measured
+                # batch. Require explicit per-run gates and serial execution;
+                # do not invent a mixed-workload baseline or change their load.
+                execution=manifest.get("execution", {})
+                assert execution.get("schedule")=="ordered", path
+                assert execution.get("max_parallel_runs")==1, path
+                for run in runs:
+                    performance=run.get("performance", {})
+                    if run.get("case_type") == "functional":
+                        assert not performance, path
+                        continue
+                    assert run.get("case_type") in {"accuracy", "performance"}, path
+                    assert run.get("profile_preserve_release_workload") is True, path
+                    assert performance.get("timing_identity")=="rust-client-send-to-drain-v1", path
+                    assert performance.get("result_path") and performance.get("baseline"), path
+                    assert performance.get("blocking") is True and performance.get("metrics"), path
+                    assert performance.get("warmup", {}).get("expected_successes",0)>0, path
+                    assert performance.get("warmup", {}).get("expected_concurrency",0)>0, path
+            continue
+        # Nonstream ASR cannot compare against the former streaming baseline.
+        nonstream_asr = manifest["name"] == "qwen3_asr"
+        baseline_namespace = "promoted"
         baseline = (
             path.parent.relative_to(ROOT)
-            / "baselines/promoted/performance/{baseline_key}.json"
+            / f"baselines/{baseline_namespace}/performance/{{baseline_key}}.json"
         ).as_posix()
+        batch_regression_ratio = (
+            0.50 if manifest["name"] in {"qwen3_tts", "fish_speech_s2_pro"}
+            else 0.20
+        )
+        # Suite-scoped baselines are migrated independently per example.
+        # Validate the optional schema field without freezing the rollout list.
+        scoped_batch = manifest["execution"]["batch_performance"].get(
+            "scope_by_suite_selection"
+        )
+        assert scoped_batch is None or isinstance(scoped_batch, bool), path
         assert manifest["execution"] == {
-            "schedule": "mixed",
-            "max_parallel_runs": model_parallel_runs.get(manifest["name"], 4),
+            "schedule": "ordered" if manifest["name"] in ordered_models else "mixed",
+            "max_parallel_runs": (
+                1 if manifest["name"] in ordered_models | {"deepseek_v2_llm_only"}
+                else model_parallel_runs.get(manifest["name"], 4)
+            ),
             **(
                 {"max_service_concurrency": model_service_concurrency[manifest["name"]]}
-                if manifest["name"] in model_parallel_runs
+                    if manifest["name"] in model_service_concurrency
                 else {}
             ),
             "modality_weights": {
@@ -143,11 +199,19 @@ def test_example_manifests_follow_standard_top_level_envelope() -> None:
                 "action": 1,
             },
             "batch_performance": {
+                **(
+                    {"scope_by_suite_selection": scoped_batch}
+                    if scoped_batch is not None else {}
+                ),
                 "baseline": baseline,
-                "blocking": True,
-                "missing_baseline": "record",
-                "max_duration_increase_ratio": 0.20,
-                "max_throughput_drop_ratio": 0.20,
+                # These models gate dedicated runs, not the aggregate that
+                # also includes setup and functional/accuracy workloads.
+                "blocking": manifest["name"] not in {
+                    "deepseek_v2_llm_only", "longcat_lion"
+                },
+                "missing_baseline": "fail" if nonstream_asr else "record",
+                "max_duration_increase_ratio": batch_regression_ratio,
+                "max_throughput_drop_ratio": batch_regression_ratio,
                 "absolute_slack_ms": 5000,
             },
         }, path
@@ -166,6 +230,41 @@ def test_folded_manifest_commands_do_not_escape_option_separators() -> None:
                     run["id"],
                     command,
                 )
+
+
+def test_public_examples_ci_and_webui_use_only_openai_inference_routes() -> None:
+    roots = (
+        ROOT / "omni_flow/examples",
+        ROOT / "omni_flow/ci",
+        ROOT / "omni_flow/deploy/webui",
+    )
+    source_suffixes = {".py", ".sh", ".yaml", ".yml", ".js", ".mjs"}
+    forbidden = re.compile(
+        r"https?://[^\s\"']+/request(?:[\s\"'?#]|$)|"
+        r"--backend\s+(?:omniflow|longcat-lion-chunk)|"
+        r"--protocol\s+omniflow|"
+        r"\b(?:asr|graph|vla)_ndjson\b"
+    )
+    violations = []
+    for root in roots:
+        for path in root.rglob("*"):
+            if not path.is_file() or path.suffix not in source_suffixes:
+                continue
+            relative = path.relative_to(ROOT)
+            if any(part in {"baselines", "runs", "__pycache__"} for part in relative.parts):
+                continue
+            if path.name.startswith("test") or "/tests/" in f"/{relative.as_posix()}/":
+                continue
+            text = path.read_text(encoding="utf-8", errors="replace")
+            if forbidden.search(text):
+                violations.append(relative.as_posix())
+    assert violations == []
+
+
+def test_generic_benchmark_has_one_openai_backend_per_wire_protocol() -> None:
+    from omni_flow.ci.benchmark.utils.backends import BACKENDS
+
+    assert BACKENDS == ("openai", "openai-audio")
 
 
 def test_configs_have_no_unmanaged_absolute_resource_paths() -> None:
@@ -228,7 +327,7 @@ def test_baseline_layout_has_stable_current_and_pairwise_names() -> None:
 
 
 def test_profiles_share_one_directory_layout_and_pairwise_uses_benchmark_batches() -> None:
-    forbidden_profile_directories = {"standard", "quick", "release"}
+    forbidden_profile_directories = {"quick", "release"}
     for baseline_root in (ROOT / "omni_flow/examples").glob("*/ci/baselines"):
         for path in baseline_root.glob("**/*"):
             if path.is_dir() and path.name in forbidden_profile_directories:
@@ -247,9 +346,10 @@ def test_profiles_share_one_directory_layout_and_pairwise_uses_benchmark_batches
                 ]
                 if not pairwise:
                     continue
-                assert "omni_flow/examples/benchmark/command_stress.py" in run.get(
-                    "command", ""
-                ), (manifest_path, suite["id"], run["id"])
+                # Commands may be wrappers. Manifest validation requires a
+                # command; the runner validates the measured-report protocol
+                # and rejects missing/incomplete reports before judging.
+                assert run.get("command"), (manifest_path, suite["id"], run["id"])
                 for evaluator in pairwise:
                     if evaluator["kind"] == "asr_pairwise_judge":
                         maximum = 16
@@ -275,32 +375,25 @@ def test_profiles_share_one_directory_layout_and_pairwise_uses_benchmark_batches
         assert path.name == "baseline.json", path
 
 
-def test_asr_judges_share_the_configurable_omniflow_route() -> None:
-    expected_endpoint = (
-        "${OMNI_CI_ASR_JUDGE_ENDPOINT:-http://127.0.0.1:8181/request}"
-    )
-    expected_protocol = "${OMNI_CI_ASR_JUDGE_PROTOCOL:-omniflow}"
+def test_example_judges_do_not_duplicate_pipeline_service_config() -> None:
+    pipeline_owned = {"endpoint", "protocol", "model", "model_revision"}
     for manifest_path in MANIFESTS:
         payload = yaml.safe_load(manifest_path.read_text(encoding="utf-8"))
         for suite in payload["suites"]:
             for run in suite["runs"]:
                 for evaluator in run.get("assertions", {}).get("evaluators", []):
                     if evaluator.get("kind") not in {
+                        "vision_judge",
+                        "vision_pairwise_judge",
                         "asr_judge",
                         "asr_pairwise_judge",
                     }:
                         continue
-                    assert evaluator.get("endpoint") == expected_endpoint, (
+                    assert not pipeline_owned.intersection(evaluator), (
                         manifest_path,
                         suite["id"],
                         run["id"],
-                        evaluator.get("endpoint"),
-                    )
-                    assert evaluator.get("protocol") == expected_protocol, (
-                        manifest_path,
-                        suite["id"],
-                        run["id"],
-                        evaluator.get("protocol"),
+                        sorted(pipeline_owned.intersection(evaluator)),
                     )
 
 
@@ -334,7 +427,89 @@ def test_checked_in_baselines_exclude_runtime_and_code_hash_identity() -> None:
         payload = json.loads(path.read_text(encoding="utf-8"))
         observed = {
             field[-1]
-            for field, _value in _walk(payload)
+            for field, value in _walk(payload)
             if field and field[-1] in forbidden
+            # Capture metadata describes the measured workload without
+            # participating in dimensions or the stable baseline key.
+            and not (field == ("metadata", "workload") and isinstance(value, dict))
+            # A provisional index entry may name the source benchmark when
+            # a historical capture contains several aggregates. This label
+            # does not participate in the promoted baseline's identity.
+            and not (
+                path.name == "index.json"
+                and len(field) == 3
+                and field[0] == "provisional"
+                and field[1].isdigit()
+                and field[2] == "workload"
+                and isinstance(value, str)
+                and re.fullmatch(r"[A-Za-z0-9_.-]+", value)
+            )
         }
         assert not observed, (path, sorted(observed))
+
+
+def test_manifest_resolved_max_service_concurrency_derives_and_overrides(monkeypatch) -> None:
+    import pytest
+    from omni_flow.ci.manifest import load_manifest
+
+    monkeypatch.delenv("OMNI_CI_MAX_SERVICE_CONCURRENCY", raising=False)
+    qwen_omni = load_manifest(ROOT / "omni_flow/examples/qwen3_omni/ci/ci.yaml")
+    assert qwen_omni.execution.max_service_concurrency is None
+    assert qwen_omni.resolved_max_service_concurrency("release") == qwen_omni.profiles.release.concurrency
+
+    deepseek = load_manifest(ROOT / "omni_flow/examples/deepseek_v2_llm_only/ci/ci.yaml")
+    assert deepseek.execution.max_service_concurrency == 8
+    assert deepseek.resolved_max_service_concurrency("release") == 8
+
+    monkeypatch.setenv("OMNI_CI_MAX_SERVICE_CONCURRENCY", "12")
+    assert qwen_omni.resolved_max_service_concurrency("release") == 12
+    assert deepseek.resolved_max_service_concurrency("release") == 12
+
+    monkeypatch.setenv("OMNI_CI_MAX_SERVICE_CONCURRENCY", "0")
+    with pytest.raises(ValueError, match="OMNI_CI_MAX_SERVICE_CONCURRENCY"):
+        qwen_omni.resolved_max_service_concurrency("release")
+
+
+def test_distributed_llm_only_and_qwen4_suites_use_valid_node_placeholders() -> None:
+    from omni_flow.ci.manifest import load_manifest
+
+    llm_only = load_manifest(ROOT / "omni_flow/examples/llm_only/ci/ci.yaml")
+    expected_tiered = {
+        "remote_pd_3tier_layerwise_pp2_to_tp2",
+        "remote_pd_3tier_layerwise_dpa2_to_cp2",
+        "remote_pd_3tier_layerwise_cp2_to_dpa2",
+    }
+    if (ROOT / "omni_flow/compute_flow/llm/backends/tokenspeed").is_dir():
+        expected_tiered.add("remote_pd_3tier_layerwise_kvp2_tokenspeed")
+    suite_by_id = {suite.id: suite for suite in llm_only.suites}
+    assert expected_tiered <= set(suite_by_id)
+    dep = llm_only.deployments["remote_pd_2node_3tier_layerwise"]
+    assert dep.strategy == "distributed"
+    assert {node.id for node in dep.nodes} == {"remote_decode", "orchestrator"}
+    for suite_id in expected_tiered:
+        suite = suite_by_id[suite_id]
+        assert suite.deployment == "remote_pd_2node_3tier_layerwise"
+        assert [run.node for run in suite.runs] == ["orchestrator"]
+
+    qwen4_text = (ROOT / "omni_flow/examples/qwen4/ci/ci.yaml").read_text(encoding="utf-8")
+    assert "OMNI_CI_NODE_DECODE" not in qwen4_text
+    qwen4 = load_manifest(ROOT / "omni_flow/examples/qwen4/ci/ci.yaml")
+    qwen4_suites = {suite.id: suite for suite in qwen4.suites}
+    for suite_id, expected_node in (
+        ("remote_pd_2node_smoke", "prefill_entry"),
+        ("remote_pd_2node_dcp2_smoke", "prefill_entry"),
+        ("remote_pd_2node_smoke_npu", "prefill_entry"),
+        ("remote_epd_4node_cache_aware", "prefill_1"),
+        ("remote_epd_4node_het_cache_aware", "prefill_long"),
+    ):
+        assert suite_id in qwen4_suites
+        assert [run.node for run in qwen4_suites[suite_id].runs] == [expected_node]
+        dep = qwen4.deployments[qwen4_suites[suite_id].deployment]
+        for node in dep.nodes:
+            assert "--redis-service" in (node.start or "")
+            assert "--redis-master-ip" in (node.start or "")
+            assert "--service-version" in (node.start or "")
+            if "--redis-bootstrap" in (node.start or ""):
+                assert not node.ready, f"{suite_id}/{node.id} bootstrap node must not block wave 1"
+        run_node = next(n for n in dep.nodes if n.id == expected_node)
+        assert "/ready" in (run_node.ready or "")

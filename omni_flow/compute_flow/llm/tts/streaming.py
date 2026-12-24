@@ -19,12 +19,17 @@ class CodecFrameChunker:
     """Turn arbitrary AR output batches into stable codec frame chunks.
 
     The first chunk may be smaller to improve time-to-first-audio.  Every
-    following chunk uses ``chunk_frames``.  One complete chunk is held until
+    following chunk uses ``chunk_frames`` by default. Grid alignment splits
+    only the original first chunk (e.g. 8 + 17, then 25), preserving all later
+    decoder windows.  One complete chunk is held until
     either another codec frame arrives or generation finishes, which lets the
     final decoder call carry ``is_final=True`` without sending an empty tensor.
     """
 
-    def __init__(self, chunk_frames: int, initial_chunk_frames: int = 0) -> None:
+    def __init__(
+        self, chunk_frames: int, initial_chunk_frames: int = 0, *,
+        align_initial_chunk_to_grid: bool = False,
+    ) -> None:
         if chunk_frames <= 0:
             raise ValueError("chunk_frames must be > 0")
         if initial_chunk_frames < 0:
@@ -34,6 +39,12 @@ class CodecFrameChunker:
         self._next_chunk_frames = (
             self.initial_chunk_frames
             if 0 < self.initial_chunk_frames < self.chunk_frames
+            else self.chunk_frames
+        )
+        # Only the second chunk needs to complete the original first window.
+        self._following_chunk_frames = (
+            self.chunk_frames - self._next_chunk_frames
+            if align_initial_chunk_to_grid and self._next_chunk_frames < self.chunk_frames
             else self.chunk_frames
         )
         self._pending: torch.Tensor | None = None
@@ -73,7 +84,8 @@ class CodecFrameChunker:
             chunk = self._pending[:size].contiguous()
             remainder = self._pending[size:]
             self._pending = remainder if remainder.numel() else None
-            self._next_chunk_frames = self.chunk_frames
+            self._next_chunk_frames = self._following_chunk_frames
+            self._following_chunk_frames = self.chunk_frames
             if self._pending is not None:
                 outputs.append(CodecFrameChunk(chunk, is_final=False))
             else:

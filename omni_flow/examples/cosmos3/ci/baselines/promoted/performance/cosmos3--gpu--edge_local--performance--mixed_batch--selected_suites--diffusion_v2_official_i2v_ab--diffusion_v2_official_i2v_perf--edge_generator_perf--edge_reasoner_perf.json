@@ -1,0 +1,205 @@
+{
+  "baseline_key": "cosmos3--gpu--edge_local--performance--mixed_batch--selected_suites--diffusion_v2_official_i2v_ab--diffusion_v2_official_i2v_perf--edge_generator_perf--edge_reasoner_perf",
+  "dimensions": {
+    "batch_parallel_runs": 5,
+    "batch_scope": [
+      "selected_suites",
+      "diffusion_v2_official_i2v_ab",
+      "diffusion_v2_official_i2v_perf",
+      "edge_generator_perf",
+      "edge_reasoner_perf"
+    ],
+    "batch_suites": [
+      "diffusion_v2_official_i2v_ab",
+      "diffusion_v2_official_i2v_perf",
+      "edge_generator_perf",
+      "edge_reasoner_perf"
+    ],
+    "batch_workload": [
+      {
+        "declared_samples": 4,
+        "iteration": 1,
+        "run": "official_i2v_c4_distinct",
+        "suite": "diffusion_v2_official_i2v_ab"
+      },
+      {
+        "declared_samples": 4,
+        "iteration": 1,
+        "run": "official_i2v_c4_distinct",
+        "suite": "diffusion_v2_official_i2v_perf"
+      },
+      {
+        "declared_samples": 4,
+        "iteration": 1,
+        "run": "coastal_waves_c4",
+        "suite": "edge_generator_perf"
+      },
+      {
+        "declared_samples": 12,
+        "iteration": 1,
+        "run": "image_prompt_c4",
+        "suite": "edge_reasoner_perf"
+      },
+      {
+        "declared_samples": 4,
+        "iteration": 1,
+        "run": "video_prompt_c4",
+        "suite": "edge_reasoner_perf"
+      }
+    ],
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.9",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "cosmos3",
+    "model_revision": "9eff1178c4e6dcbed1e27c8113109a6cd6d3706e;nano=411f42a8fdfb8c5b2583cb8786e0938f49796eaa",
+    "platform": "gpu",
+    "run_ids": [
+      "all_benchmarks"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "mixed_batch",
+    "timing_identity": {
+      "coastal_waves_c4": "rust-client-send-to-drain-v1",
+      "image_prompt_c4": "rust-client-send-to-drain-v1",
+      "official_i2v_c4_distinct": "rust-client-send-to-drain-v1",
+      "video_prompt_c4": "rust-client-send-to-drain-v1"
+    },
+    "topology": "edge_local",
+    "variant": "edge_local",
+    "workload_profile": "release"
+  },
+  "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+  "kind": "performance",
+  "metadata": {
+    "run_instance_ids": [
+      "edge_reasoner_perf.image_prompt_c4.001",
+      "edge_reasoner_perf.video_prompt_c4.001",
+      "diffusion_v2_official_i2v_ab.official_i2v_c4_distinct.001",
+      "diffusion_v2_official_i2v_perf.official_i2v_c4_distinct.001",
+      "edge_generator_perf.coastal_waves_c4.001"
+    ],
+    "schedule": "execution/schedule.json",
+    "scope": "mixed_batch"
+  },
+  "metric_policies": {
+    "mixed_batch_duration_ms": {
+      "direction": "lower",
+      "max_regression_ratio": 0.2,
+      "required": true,
+      "statistic": "p50"
+    },
+    "mixed_batch_measured_requests": {
+      "direction": "neutral",
+      "required": false,
+      "statistic": "value"
+    },
+    "mixed_batch_output_throughput_tokens_s": {
+      "direction": "higher",
+      "max_regression_ratio": 0.2,
+      "required": false,
+      "statistic": "value"
+    },
+    "mixed_batch_output_token_requests": {
+      "direction": "neutral",
+      "required": false,
+      "statistic": "value"
+    },
+    "mixed_batch_output_tokens": {
+      "direction": "neutral",
+      "required": false,
+      "statistic": "value"
+    },
+    "mixed_batch_throughput_requests_s": {
+      "direction": "higher",
+      "max_regression_ratio": 0.2,
+      "required": true,
+      "statistic": "p50"
+    },
+    "success_rate": {
+      "direction": "neutral",
+      "minimum": 1.0,
+      "required": true,
+      "statistic": "value"
+    }
+  },
+  "metrics": {
+    "mixed_batch_duration_ms": {
+      "count": 1,
+      "max": 233733.54061692953,
+      "mean": 233733.54061692953,
+      "min": 233733.54061692953,
+      "p50": 233733.54061692953,
+      "p95": 233733.54061692953,
+      "p99": 233733.54061692953,
+      "value": 233733.54061692953
+    },
+    "mixed_batch_output_throughput_tokens_s": {
+      "count": 1,
+      "max": 6.845401801456776,
+      "mean": 6.845401801456776,
+      "min": 6.845401801456776,
+      "p50": 6.845401801456776,
+      "p95": 6.845401801456776,
+      "p99": 6.845401801456776,
+      "value": 6.845401801456776
+    },
+    "mixed_batch_output_token_requests": {
+      "count": 1,
+      "max": 16.0,
+      "mean": 16.0,
+      "min": 16.0,
+      "p50": 16.0,
+      "p95": 16.0,
+      "p99": 16.0,
+      "value": 16.0
+    },
+    "mixed_batch_output_tokens": {
+      "count": 1,
+      "max": 1600.0,
+      "mean": 1600.0,
+      "min": 1600.0,
+      "p50": 1600.0,
+      "p95": 1600.0,
+      "p99": 1600.0,
+      "value": 1600.0
+    },
+    "mixed_batch_throughput_requests_s": {
+      "count": 1,
+      "max": 0.11979453152549359,
+      "mean": 0.11979453152549359,
+      "min": 0.11979453152549359,
+      "p50": 0.11979453152549359,
+      "p95": 0.11979453152549359,
+      "p99": 0.11979453152549359,
+      "value": 0.11979453152549359
+    },
+    "success_rate": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    }
+  },
+  "schema_version": "2.0"
+}

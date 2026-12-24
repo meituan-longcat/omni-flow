@@ -5,8 +5,8 @@ from pathlib import Path
 
 import yaml
 
-from omni_flow.control_flow.graph.compiler import compile_graph
-from omni_flow.control_flow.graph.graph_parser import GraphParser
+from omni_flow.control_flow.sdk.graph import compile_graph
+from omni_flow.control_flow.sdk.graph import GraphParser
 from omni_flow.deploy.launch.config import parse_resource_config
 from omni_flow.examples.minimax_h3_pipeline.entry import Entry
 
@@ -76,7 +76,7 @@ def test_h3_tp2_layout_exposes_one_two_gpu_bundle_without_silent_fallback() -> N
     assert config["diffusion"]["backend_params"]["tensor_parallel_size"] == 2
     assert config["diffusion"]["backend_params"]["max_model_batch_rows"] == 2
     assert config["diffusion"]["backend_params"]["max_batch_total_tokens"] == 140_000
-    assert config["entry"]["max_running_requests"] == 4
+    assert config["entry"]["max_running_requests"] == 16
     parsed = parse_resource_config(str(ROOT / "resource_tp2.yaml"))
     layout = parsed["resources"]["resource_groups"][0]["_layout"]
     assert (layout["acc_total"], layout["num_nodes"], layout["acc_per_node"]) == (
@@ -90,14 +90,14 @@ def test_h3_tp2_layout_exposes_one_two_gpu_bundle_without_silent_fallback() -> N
     assert layout["role_layers"]["context"] == 1
 
 
-def test_quantized_and_offload_profiles_keep_c4_graph_concurrency() -> None:
+def test_quantized_and_offload_profiles_keep_sixteen_request_admission() -> None:
     for name in (
         "config_ref2va_fp8_shared.yaml",
         "config_ref2va_int8_shared.yaml",
         "config_ref2va_int8_offload.yaml",
     ):
         config = yaml.safe_load((ROOT / name).read_text(encoding="utf-8"))
-        assert config["entry"]["max_running_requests"] == 4
+        assert config["entry"]["max_running_requests"] == 16
         # These memory-constrained profiles may execute one physical row at a
         # time, but that is a scheduler resource limit rather than an Entry
         # serialization contract.

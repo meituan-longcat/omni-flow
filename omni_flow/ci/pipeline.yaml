@@ -9,6 +9,42 @@ asset_manifest: omni_flow/ci/assets/manifest.yaml
 resource_inventory: omni_flow/ci/resources.local.json
 continue_on_failure: false
 
+# Candidate services run first with deferred media retention. The pipeline then
+# starts only the judge types present in those retained requests, evaluates the
+# whole batch, stops each judge, and finalizes the original run. This keeps
+# judge GPU work outside candidate latency measurements and removes the need
+# for callers to pre-start or manually identify ASR/VL judge services.
+managed_judges:
+  enabled: true
+  services:
+    vision:
+      managed_redis: true
+      model: Qwen3-VL-8B-Instruct
+      model_revision: 0c351dd01ed87e9c1b53cbc748cba10e6187ff3b
+      endpoint: http://127.0.0.1:8181/v1/chat/completions
+      protocol: openai_chat
+      health_url: http://127.0.0.1:8181/health
+      startup_timeout_s: 900
+      start_command: [bash, omni_flow/examples/qwen3_vl/start.sh, --ray-address, local]
+      env:
+        OMNI_FLOW_MODEL_ROOT: "${OMNI_FLOW_VISION_JUDGE_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/path/to/models}/Qwen/Qwen3-VL-8B-Instruct}"
+        OMNI_FLOW_VL_HTTP_PORT: "8181"
+        # Retained high-resolution media can exceed the judge's 8 GiB Tmp
+        # budget with concurrent multi-image requests. Limit scoring only.
+        OMNI_CI_MEDIA_JUDGE_MAX_WORKERS: "1"
+    asr:
+      managed_redis: true
+      model: qwen3-asr-chat
+      model_revision: 7278e1e70fe206f11671096ffdd38061171dd6e5
+      endpoint: http://127.0.0.1:8181/v1/audio/transcriptions
+      protocol: openai_audio
+      health_url: http://127.0.0.1:8181/health
+      startup_timeout_s: 900
+      start_command: [bash, omni_flow/examples/qwen3_asr/start.sh, --ray-address, local]
+      env:
+        OMNI_FLOW_MODEL_ROOT: "${OMNI_FLOW_ASR_JUDGE_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/path/to/models}/Qwen/Qwen3-ASR-1.7B}"
+        OMNI_FLOW_FORCED_ALIGNER_ENABLED: "0"
+
 preflight:
   min_dataset_free_gb: 1
   min_artifact_free_gb: 5
@@ -38,4 +74,8 @@ discovery:
   pattern: "**/ci/ci.yaml"
   exclude_dirs: [output, outputs, vendor, vendors, third_party, artifacts, runs]
   run_by_default: false
-  overrides: []
+  overrides:
+    - manifest: omni_flow/examples/qwen4/ci/ci.yaml
+      suite: remote_pd_2node_dcp2_smoke
+      enabled: false
+      reason: "User requested skip (2026-12-16): upstream SGLang QSA (qwen_sparse_attn_backend) does not yet support dcp_size>1 and MHA EAGLE draft_loc_space_scale=2 produces draft page_size=128 vs target page_size=64; keep remote_pd_2node_dcp2_smoke skipped until SGLang DCP support lands."

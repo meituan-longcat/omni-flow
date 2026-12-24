@@ -7,7 +7,7 @@ from omni_flow.ci.heterogeneous_batch import (
     HeterogeneousBatchError,
     validate_report,
 )
-from omni_flow.examples.benchmark.heterogeneous_fixtures import create_fixtures
+from omni_flow.ci.benchmark.heterogeneous_fixtures import create_fixtures
 
 
 def _report(tmp_path: Path, *, duplicate: bool = False) -> Path:

@@ -9,6 +9,7 @@ import importlib.metadata
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import socket
 import subprocess
@@ -26,7 +27,7 @@ PACKAGE_NAMES = (
     "redis",
     "pyzmq",
     "pydantic",
-    "mooncake-transfer-engine",
+    "native-transfer-sha256",
 )
 STRICT_VERSION_PACKAGES = tuple(name for name in PACKAGE_NAMES if name != "redis")
 SUPPORTED_REDIS_CLIENT_MAJORS = frozenset({5, 6, 7, 8})
@@ -44,27 +45,159 @@ class TopologyLayout:
     prefill_tp: int
     decode_replicas: int
     decode_tp: int
+    prefill_pp: int = 1
+    decode_pp: int = 1
+    prefill_attention_dp: int = 1
+    decode_attention_dp: int = 1
+    prefill_cp: int = 1
+    decode_cp: int = 1
+    prefill_nodes: int = 1
+    decode_nodes: int = 1
+    shared_hosts: bool = False
 
     @property
     def prefill_gpus(self) -> int:
-        return self.prefill_replicas * self.prefill_tp
+        return self.prefill_replicas * self.prefill_tp * self.prefill_pp
 
     @property
     def decode_gpus(self) -> int:
-        return self.decode_replicas * self.decode_tp
+        return self.decode_replicas * self.decode_tp * self.decode_pp
+
+
+# TP is the full launch width; attention DP partitions that width rather than
+# multiplying GPU allocation. Legacy p1d2/p2d1 remain separate role replicas.
+PARALLEL_AXES = {
+    "single": (1, 1, 1, 1),
+    "tp2": (1, 2, 1, 1),
+    "dpa2": (1, 2, 2, 1),
+    "pp2": (2, 1, 1, 1),
+    "cp2": (1, 2, 1, 2),
+}
+# Preserve the original PP/DPA port blocks; append CP combinations afterwards.
+# CP means prefill attention CP on the producer, decode CP (DCP) on the consumer.
+# Both partition the launch TP width; neither multiplies the physical GPU count.
+PARALLEL_TOPOLOGIES = {}
+for include_cp in (False, True):
+    for source, prefill in PARALLEL_AXES.items():
+        for target, decode in PARALLEL_AXES.items():
+            has_cp = source == "cp2" or target == "cp2"
+            if has_cp != include_cp:
+                continue
+            if not has_cp and source not in {"dpa2", "pp2"} and target not in {"dpa2", "pp2"}:
+                continue
+            PARALLEL_TOPOLOGIES[f"{source}_to_{target}"] = TopologyLayout(
+                1, prefill[1], 1, decode[1], prefill[0], decode[0],
+                prefill[2], decode[2], prefill[3], decode[3],
+            )
+LEGACY_TOPOLOGIES = ("p1d1", "p1d2", "p2d1", "ptp1dtp2", "ptp2dtp1", "ptp2dtp2")
+SUPPORTED_TOPOLOGIES = (*LEGACY_TOPOLOGIES, *PARALLEL_TOPOLOGIES, 'p2dpa2_x2')
 
 
 def topology(name: str) -> TopologyLayout:
     normalized = str(name).strip().lower()
     if normalized == "p1d1":
-        layout = TopologyLayout(1, 2, 1, 2)
+        layout = TopologyLayout(1, 1, 1, 1)
     elif normalized == "p1d2":
-        layout = TopologyLayout(1, 2, 2, 1)
+        layout = TopologyLayout(1, 1, 2, 1)
     elif normalized == "p2d1":
-        layout = TopologyLayout(2, 1, 1, 2)
+        layout = TopologyLayout(2, 1, 1, 1)
+    elif normalized == "ptp1dtp2":
+        layout = TopologyLayout(1, 1, 1, 2)
+    elif normalized == "ptp2dtp1":
+        layout = TopologyLayout(1, 2, 1, 1)
+    elif normalized == "ptp2dtp2":
+        layout = TopologyLayout(1, 2, 1, 2)
+    elif normalized == 'p2dpa2_x2':
+        layout = TopologyLayout(2, 1, 1, 2, decode_attention_dp=2,
+                                decode_nodes=2, shared_hosts=True)
+    elif normalized in PARALLEL_TOPOLOGIES:
+        layout = PARALLEL_TOPOLOGIES[normalized]
     else:
-        raise ValueError("topology must be p1d1, p1d2, or p2d1")
+        raise ValueError(f"unsupported PD topology: {name!r}; expected one of {SUPPORTED_TOPOLOGIES}")
     return layout
+
+
+def _valid_two_node_topology(layout: TopologyLayout) -> bool:
+    """Validate actual PP/TP/attention-DP allocation on two two-GPU hosts."""
+    return (
+        layout.prefill_tp >= 1
+        and layout.decode_tp >= 1
+        and layout.prefill_replicas >= 1
+        and layout.decode_replicas >= 1
+        and layout.prefill_pp >= 1
+        and layout.decode_pp >= 1
+        and layout.prefill_attention_dp >= 1
+        and layout.decode_attention_dp >= 1
+        and layout.prefill_cp >= 1
+        and layout.decode_cp >= 1
+        and layout.prefill_nodes >= 1
+        and layout.decode_nodes >= 1
+        and layout.prefill_tp * layout.prefill_pp % layout.prefill_nodes == 0
+        and layout.decode_tp * layout.decode_pp % layout.decode_nodes == 0
+        and (not layout.shared_hosts or (
+            layout.prefill_replicas * layout.prefill_nodes == 2
+            and layout.decode_replicas * layout.decode_nodes == 2
+            and layout.prefill_gpus % 2 == layout.decode_gpus % 2 == 0))
+        and layout.prefill_tp % (layout.prefill_attention_dp * layout.prefill_cp) == 0
+        and layout.decode_tp % (layout.decode_attention_dp * layout.decode_cp) == 0
+        and 1 <= layout.prefill_gpus <= 2
+        and 1 <= layout.decode_gpus <= 2
+        and layout.prefill_gpus + layout.decode_gpus <= 4
+    )
+
+
+def configured_topology(layout: TopologyLayout, app: dict, resources: dict) -> dict:
+    """Compare the selected matrix cell with the inherited launch configuration.
+
+    This harness owns the two role names. Only numeric topology fields are
+    expanded/reported; credentials and unrelated model configuration stay private.
+    """
+    from string import Template
+    from omni_flow.utils.config_utils import resolve_role_config_with_extends
+
+    def integer(value):
+        if isinstance(value, str):
+            value = Template(value).substitute(os.environ)
+            if not value.isdecimal():
+                raise ValueError("topology dimensions must be positive integers")
+            value = int(value)
+        if type(value) is not int or value < 1:
+            raise ValueError("topology dimensions must be positive integers")
+        return value
+
+    result = {}
+    for phase, name in (("prefill", "llm_prefill"), ("decode", "llm")):
+        config = resolve_role_config_with_extends(name, app)
+        if not isinstance(config, dict):
+            raise ValueError(f"missing PD application role: {name}")
+        backend = config.get("backend_params", {})
+        matches = [(group, role) for group in resources["resources"]["resource_groups"]
+                   for role in group.get("roles", []) if role.get("name") == name]
+        if len(matches) != 1:
+            raise ValueError(f"expected one PD resource role: {name}")
+        group, role = matches[0]
+        resource = role['resource']
+        actual = {
+            "tp": integer(backend.get("tensor_parallel_size", 1)),
+            "pp": integer(backend.get("pp_size", 1)),
+            "attention_dp": integer(backend.get("attn_dp_size", 1)),
+            "cp": integer(backend.get("attn_cp_size" if phase == "prefill" else "dcp_size", 1)),
+            "replicas": integer(resource.get("replicas", 1)),
+            "nodes_per_replica": integer(resource.get("nodes", 1)),
+            "engine_nodes": integer(backend.get('nnodes', resource.get('nodes', 1))),
+            "accelerators_per_replica": integer(resource.get("accelerator", 1)),
+        }
+        expected = {key: getattr(layout, f"{phase}_{key}")
+                    for key in ("tp", "pp", "attention_dp", "cp", "replicas")}
+        expected["accelerators_per_replica"] = expected["tp"] * expected["pp"]
+        expected['nodes_per_replica'] = getattr(layout, f'{phase}_nodes')
+        expected['engine_nodes'] = expected['nodes_per_replica']
+        if layout.shared_hosts:
+            actual['placement'] = Template(group.get('placement_strategy', '')).substitute(os.environ)
+            actual['host_selector'] = Template((group.get('label_selector') or {}).get('omni_flow.role', '')).substitute(os.environ)
+            expected.update(placement='STRICT_SPREAD', host_selector='in(prefill,decode)')
+        result[phase] = {"actual": actual, "expected": expected}
+    return result
 
 
 def _run(command: list[str], *, timeout: float = 20.0) -> str:
@@ -81,7 +214,7 @@ def _run(command: list[str], *, timeout: float = 20.0) -> str:
 
 def _ssh(remote: str, script: str, *, timeout: float = 20.0) -> str:
     command = [
-        "ssh",
+        os.environ.get("OMNI_FLOW_PD_SSH_BINARY", "ssh"),
         "-o", "BatchMode=yes",
         "-o", "ConnectTimeout=10",
     ]
@@ -94,11 +227,8 @@ def _ssh(remote: str, script: str, *, timeout: float = 20.0) -> str:
             "-o", "StrictHostKeyChecking=yes",
             "-o", f"UserKnownHostsFile={known_hosts}",
         ])
-    else:
-        command.extend([
-            "-o", "StrictHostKeyChecking=no",
-            "-o", "UserKnownHostsFile=/dev/null",
-        ])
+    # Without a CI-owned file, inherit the user's working SSH configuration.
+    # Do not silently replace its host identity policy with /dev/null.
     command.extend([remote, script])
     return _run(
         command,
@@ -106,39 +236,32 @@ def _ssh(remote: str, script: str, *, timeout: float = 20.0) -> str:
     )
 
 
-def _versions_local() -> dict[str, str]:
-    versions: dict[str, str] = {}
-    for name in PACKAGE_NAMES:
-        try:
-            versions[name] = importlib.metadata.version(name)
-        except importlib.metadata.PackageNotFoundError:
-            if name != "mooncake-transfer-engine":
-                raise
-            # Some internal Mooncake builds are installed as a shared
-            # ``mooncake`` package without dist-info metadata.  Importability
-            # and the native engine probe below are the authoritative checks.
-            import mooncake.engine  # noqa: F401
+def _native_transfer_identity() -> str:
+    """Identify the actual Rust transfer dependency, not an unused Python package."""
+    import hashlib
+    path = Path(os.environ["OMNI_FLOW_V2_TRANSFER_LIBRARY"])
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
-            versions[name] = "import-ok-no-dist-info"
-    return versions
+
+def _versions_local() -> dict[str, str]:
+    return {name: (_native_transfer_identity() if name == "native-transfer-sha256"
+                   else importlib.metadata.version(name)) for name in PACKAGE_NAMES}
 
 
 def _versions_remote(
     remote: str, python_overlay: str = "", remote_python: str = "python3"
 ) -> dict[str, str]:
-    names = json.dumps(PACKAGE_NAMES)
     code = (
-        "import importlib.metadata as m,json;"
-        f"names={names};versions={{}};"
-        "exec(\"for n in names:\\n try: versions[n]=m.version(n)\\n except m.PackageNotFoundError:\\n  if n != 'mooncake-transfer-engine': raise\\n  import mooncake.engine\\n  versions[n]='import-ok-no-dist-info'\");"
-        "print(json.dumps(versions,sort_keys=True))"
+        "import sys,json;"
+        f"sys.path.insert(0,{str(REPO_ROOT)!r});"
+        "from omni_flow.examples.deepseek_v2_llm_only.pd_preflight import _versions_local;"
+        "print(json.dumps(_versions_local(),sort_keys=True))"
     )
-    command = f"{shlex.quote(remote_python)} -c {shlex.quote(code)}"
+    library = os.environ["OMNI_FLOW_V2_TRANSFER_LIBRARY"]
+    command = (f"PYTHONNOUSERSITE=1 OMNI_FLOW_V2_TRANSFER_LIBRARY={shlex.quote(library)} "
+               f"{shlex.quote(remote_python)} -c {shlex.quote(code)}")
     if python_overlay:
-        command = (
-            f"PYTHONPATH={shlex.quote(python_overlay)}:${{PYTHONPATH:-}} "
-            + command
-        )
+        command = f"PYTHONPATH={shlex.quote(python_overlay)}:${{PYTHONPATH:-}} " + command
     return json.loads(_ssh(remote, command))
 
 
@@ -147,7 +270,7 @@ def _package_versions_compatible(
 ) -> tuple[bool, dict[str, Any]]:
     """Keep distributed ABI packages exact while allowing redis-py drift.
 
-    Ray, Torch, Mooncake, PyZMQ and Pydantic participate in the distributed
+    Ray, Torch, the native transfer library, PyZMQ and Pydantic participate in the distributed
     runtime or its serialized control contracts, so their versions must match
     byte-for-byte.  redis-py is only a client of the CI-owned Redis protocol;
     supported adjacent client releases can safely differ across hosts.
@@ -242,6 +365,15 @@ def _resource_numeric_values(text: str, key: str) -> list[float]:
     return values
 
 
+def _contains_python_overlay(paths: list[str], overlay: str) -> bool:
+    """Compare canonical path components, not lexical directory prefixes."""
+    root = Path(overlay).resolve()
+    return any(
+        bool(path) and Path(path).resolve().is_relative_to(root)
+        for path in paths
+    )
+
+
 def _probe_existing_ray_runtime(
     address: str,
     *,
@@ -265,19 +397,15 @@ def _probe_existing_ray_runtime(
         child_env = worker_os.environ.copy()
         child_env["LD_PRELOAD"] = native_preload
         child_env["MC_GID_INDEX"] = str(expected_gid_index)
-        child_env["__OMNI_FLOW_USE_RUST_ZMQ_IPC_CLIENT__"] = "0"
-        child_env["__OMNI_FLOW_USE_RUST_ZMQ_IPC_SERVER__"] = "0"
         completed = worker_subprocess.run(
             [
                 worker_sys.executable,
                 "-c",
-                "import json,os,mooncake.engine;print(json.dumps({"
+                "import json,os,ctypes,omni_flow.control_flow._native;"
+                "transfer=ctypes.CDLL(os.environ['OMNI_FLOW_V2_TRANSFER_LIBRARY']);print(json.dumps({"
                 "'gid':os.environ.get('MC_GID_INDEX'),"
                 "'ld_preload':os.environ.get('LD_PRELOAD'),"
-                "'rust_client':os.environ.get("
-                "'__OMNI_FLOW_USE_RUST_ZMQ_IPC_CLIENT__'),"
-                "'rust_server':os.environ.get("
-                "'__OMNI_FLOW_USE_RUST_ZMQ_IPC_SERVER__')}))",
+                "'rust_runtime':omni_flow.control_flow._native.__file__}))",
             ],
             env=child_env,
             text=True,
@@ -303,21 +431,9 @@ def _probe_existing_ray_runtime(
             "python": worker_sys.executable,
             "sys_path": list(worker_sys.path),
             "ray_version": metadata.version("ray"),
-            "mooncake_version": (
-                metadata.version("mooncake-transfer-engine")
-                if any(
-                    dist.metadata.get("Name") == "mooncake-transfer-engine"
-                    for dist in metadata.distributions()
-                )
-                else "import-ok-no-dist-info"
-            ),
             "native_import": native_import,
             "environment": {
                 "LD_PRELOAD": worker_os.environ.get("LD_PRELOAD", ""),
-                "rust_zmq_client": worker_os.environ.get(
-                    "__OMNI_FLOW_USE_RUST_ZMQ_IPC_CLIENT__", ""),
-                "rust_zmq_server": worker_os.environ.get(
-                    "__OMNI_FLOW_USE_RUST_ZMQ_IPC_SERVER__", ""),
             },
         }
 
@@ -428,8 +544,6 @@ def _probe_existing_ray_full_mr(
         child_env = worker_os.environ.copy()
         child_env["LD_PRELOAD"] = native_preload
         child_env["MC_GID_INDEX"] = str(expected_gid_index)
-        child_env["__OMNI_FLOW_USE_RUST_ZMQ_IPC_CLIENT__"] = "0"
-        child_env["__OMNI_FLOW_USE_RUST_ZMQ_IPC_SERVER__"] = "0"
         python_paths = [value for value in (
             overlay, repo_root, child_env.get("PYTHONPATH", ""),
         ) if value]
@@ -665,31 +779,47 @@ def run_preflight(args: argparse.Namespace) -> dict[str, Any]:
     layout = topology(args.topology)
     prefill_tp = layout.prefill_tp
     decode_tp = layout.decode_tp
+    if args.prefill_mc_gid_index is None or args.decode_mc_gid_index is None:
+        raise ValueError(
+            "GID indices must be discovered by run_pd.sh or supplied explicitly"
+        )
     _add(
         checks,
         errors,
-        "four_gpu_topology",
-        (
-            layout.prefill_gpus == 2
-            and layout.decode_gpus == 2
-            and layout.prefill_gpus + layout.decode_gpus == 4
-            and (layout.prefill_replicas != 1 or layout.prefill_tp == 2)
-            and (layout.decode_replicas != 1 or layout.decode_tp == 2)
-        ),
+        "two_node_topology",
+        _valid_two_node_topology(layout),
         {
             "prefill": {
                 "replicas": layout.prefill_replicas,
                 "tp": layout.prefill_tp,
+                "pp": layout.prefill_pp,
+                "attention_dp": layout.prefill_attention_dp,
+                "cp": layout.prefill_cp,
                 "gpus": layout.prefill_gpus,
             },
             "decode": {
                 "replicas": layout.decode_replicas,
                 "tp": layout.decode_tp,
+                "pp": layout.decode_pp,
+                "attention_dp": layout.decode_attention_dp,
+                "cp": layout.decode_cp,
                 "gpus": layout.decode_gpus,
             },
             "total_gpus": layout.prefill_gpus + layout.decode_gpus,
         },
     )
+    if getattr(args, "app_config", None):
+        try:
+            import yaml
+            configured = configured_topology(
+                layout, yaml.safe_load(Path(args.app_config).read_text()),
+                yaml.safe_load(Path(args.resource).read_text()))
+            matches = all(row["actual"] == row["expected"] for row in configured.values())
+            _add(checks, errors, "configured_topology", matches, configured)
+        except (KeyError, TypeError, ValueError, OSError) as exc:
+            _add(checks, errors, "configured_topology", False, str(exc))
+        if errors:
+            return {"success": False, "checks": checks, "errors": errors}
     if args.mr_probe_capacity_gib <= 0:
         raise ValueError("mr_probe_capacity_gib must be positive")
     if args.mr_probe_chunk_mib <= 0:
@@ -769,6 +899,17 @@ def run_preflight(args: argparse.Namespace) -> dict[str, Any]:
     try:
         local_ib = _ib_devices(_run(["ibv_devices"]))
         remote_ib = _ib_devices(_ssh(args.remote, "ibv_devices"))
+        selector = REPO_ROOT / "omni_flow/examples/deepseek_v2_llm_only/ib_device.py"
+        if args.prefill_ib == "auto":
+            args.prefill_ib = _run([sys.executable, str(selector)]).strip()
+        if args.decode_ib == "auto":
+            override = os.environ.get("OMNI_FLOW_IB_DEVICE")
+            args.decode_ib = _ssh(
+                args.remote,
+                f"{shlex.quote(args.remote_python)} -c "
+                + shlex.quote(selector.read_text())
+                + (f" --device {shlex.quote(override)}" if override else ""),
+            ).strip()
         _add(
             checks, errors, "host_local_ib_devices",
             args.prefill_ib in local_ib and args.decode_ib in remote_ib,
@@ -862,12 +1003,10 @@ def run_preflight(args: argparse.Namespace) -> dict[str, Any]:
                     child_environment.get("gid") == gid_index
                 )
                 runtime_ok = runtime_ok and (
-                    child_environment.get("rust_client") == "0"
-                    and child_environment.get("rust_server") == "0"
+                    bool(child_environment.get("rust_runtime"))
                 )
-                runtime_ok = runtime_ok and any(
-                    str(path).startswith(args.python_overlay)
-                    for path in item.get("sys_path", [])
+                runtime_ok = runtime_ok and _contains_python_overlay(
+                    item.get("sys_path", []), args.python_overlay,
                 )
             _add(
                 checks, errors, "existing_ray_native_runtime",
@@ -917,30 +1056,26 @@ def run_preflight(args: argparse.Namespace) -> dict[str, Any]:
             )
 
     resource_path = Path(args.resource)
-    resource_text = resource_path.read_text()
-    strict_count = resource_text.count("offload_metadata_strict: true")
+    from string import Template
+    resource_template = resource_path.read_text()
+    resource_text = Template(resource_template).safe_substitute(os.environ)
+    mm_group_count = len(re.findall(r"^\s*memory_manager\s*:", resource_text, re.MULTILINE))
     cpu_capacities = _resource_numeric_values(resource_text, "cpu_capacity_gb")
-    chunk_limits = _resource_numeric_values(
-        resource_text, "transfer_engine_chunk_size_limit_gb",
-    )
     expected_mm_groups = 2
     template_ok = (
-        strict_count == expected_mm_groups
-        and "disaggregation_ib_device: ${PREFILL_IB}" in resource_text
-        and "disaggregation_ib_device: ${DECODE_IB}" in resource_text
-        and "disaggregation_gid_index: ${PREFILL_MC_GID_INDEX}" in resource_text
-        and "disaggregation_gid_index: ${DECODE_MC_GID_INDEX}" in resource_text
-        and cpu_capacities == [args.mr_probe_capacity_gib] * expected_mm_groups
-        and chunk_limits == [args.mr_probe_chunk_mib / 1024.0] * expected_mm_groups
+        mm_group_count == expected_mm_groups
+        and "offload_metadata_strict:" not in resource_template
+        and "disaggregation_gid_index: ${PREFILL_MC_GID_INDEX}" in resource_template
+        and "disaggregation_gid_index: ${DECODE_MC_GID_INDEX}" in resource_template
+        and cpu_capacities == [args.mr_probe_capacity_gib / (2 if layout.shared_hosts else 1)] * expected_mm_groups
     )
     _add(
         checks, errors, "strict_template_contract", template_ok,
         {
-            "strict_group_count": strict_count,
+            "memory_manager_group_count": mm_group_count,
             "expected_memory_manager_group_count": expected_mm_groups,
             "resource": str(resource_path),
             "cpu_capacity_gb": cpu_capacities,
-            "transfer_engine_chunk_size_limit_gb": chunk_limits,
             "mr_probe_capacity_bytes": mr_probe_capacity_bytes,
             "mr_probe_chunk_bytes": mr_probe_chunk_bytes,
             "mr_probe_margin_bytes": mr_probe_margin_bytes,
@@ -952,9 +1087,18 @@ def run_preflight(args: argparse.Namespace) -> dict[str, Any]:
         "topology": args.topology,
         "prefill_replicas": layout.prefill_replicas,
         "prefill_tp": prefill_tp,
+        "prefill_pp": layout.prefill_pp,
+        "prefill_attention_dp": layout.prefill_attention_dp,
+        "prefill_cp": layout.prefill_cp,
+        "prefill_nodes": layout.prefill_nodes,
         "prefill_gpus": layout.prefill_gpus,
         "decode_replicas": layout.decode_replicas,
         "decode_tp": decode_tp,
+        "decode_pp": layout.decode_pp,
+        "decode_attention_dp": layout.decode_attention_dp,
+        "decode_cp": layout.decode_cp,
+        "decode_nodes": layout.decode_nodes,
+        "shared_hosts": layout.shared_hosts,
         "decode_gpus": layout.decode_gpus,
         "checks": checks,
         "errors": errors,
@@ -964,44 +1108,53 @@ def run_preflight(args: argparse.Namespace) -> dict[str, Any]:
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--remote", default=os.environ.get(
-            "REMOTE_SSH", "hadoop-friday-llm@33.29.17.149"),
+        "--remote", default=os.environ.get("REMOTE_SSH", ""),
     )
     parser.add_argument(
         "--topology", default=os.environ.get("OMNI_FLOW_PD_TOPOLOGY", "p1d2"),
-        choices=("p1d1", "p1d2", "p2d1"),
+        choices=SUPPORTED_TOPOLOGIES,
     )
     parser.add_argument(
-        "--ray-head-ip", default=os.environ.get("RAY_HEAD_IP", "10.245.0.216"),
+        "--ray-head-ip", default=os.environ.get("RAY_HEAD_IP", ""),
     )
     parser.add_argument(
         "--decode-node-ip",
-        default=os.environ.get("DECODE_NODE_IP", "33.29.16.119"),
+        default=os.environ.get("DECODE_NODE_IP", ""),
     )
     parser.add_argument("--ray-port", type=int, default=int(os.environ.get("RAY_PORT", "6380")))
     parser.add_argument("--redis-port", type=int, default=int(os.environ.get("REDIS_PORT", "6379")))
     parser.add_argument("--entry-port", type=int, default=int(os.environ.get("ENTRY_PORT", "8181")))
-    parser.add_argument("--prefill-ib", default=os.environ.get("PREFILL_IB", "mlx5_5"))
-    parser.add_argument("--decode-ib", default=os.environ.get("DECODE_IB", "mlx5_1"))
+    parser.add_argument("--prefill-ib", default=os.environ.get("PREFILL_IB", "auto"))
+    parser.add_argument("--decode-ib", default=os.environ.get("DECODE_IB", "auto"))
     parser.add_argument(
         "--prefill-mc-gid-index", type=int,
-        default=int(os.environ.get("PREFILL_MC_GID_INDEX", "7")),
+        default=(
+            int(os.environ["PREFILL_MC_GID_INDEX"])
+            if os.environ.get("PREFILL_MC_GID_INDEX") else None
+        ),
     )
     parser.add_argument(
         "--decode-mc-gid-index", type=int,
-        default=int(os.environ.get("DECODE_MC_GID_INDEX", "11")),
+        default=(
+            int(os.environ["DECODE_MC_GID_INDEX"])
+            if os.environ.get("DECODE_MC_GID_INDEX") else None
+        ),
     )
     parser.add_argument(
-        "--model-root", default=os.environ.get("OMNI_FLOW_MODEL_ROOT"),
+        "--model-root", default=os.environ.get(
+            "OMNI_FLOW_MODEL_ROOT",
+            "/mnt/hdfs/zw04mlnn01/checkpoint/llm_platform/model/DeepSeek-V2-Lite",
+        ),
     )
     parser.add_argument(
         "--resource", default=str(HERE / "resource_pd.yaml"),
     )
+    parser.add_argument("--app-config", help="Validate the effective application topology before SSH/MR probes")
     parser.add_argument(
         "--python-overlay",
         default=os.environ.get(
             "OMNI_FLOW_PD_PYTHON_OVERLAY",
-            "/tmp/omni_pd_py_overlay_20260816_v2",
+            str(REPO_ROOT),
         ),
     )
     parser.add_argument(
@@ -1066,10 +1219,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--skip-ray-runtime-probe", action="store_true")
     parser.add_argument("--output")
-    args = parser.parse_args(argv)
-    if not args.model_root:
-        parser.error("--model-root or OMNI_FLOW_MODEL_ROOT is required")
-    return args
+    return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:

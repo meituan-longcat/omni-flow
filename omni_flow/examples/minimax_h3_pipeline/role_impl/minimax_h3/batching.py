@@ -10,7 +10,7 @@ from typing import Any
 
 import torch
 
-from omni_flow.compute_flow.diffusion_v2.runtime.packing import (
+from omni_flow.compute_flow.diffusion.runtime.packing import (
     VariableBatchLayout,
     concatenate_rows,
 )
@@ -246,11 +246,18 @@ def _merge(
     def shifted_indices(name: str) -> torch.Tensor:
         return layout.shift_indices(tuple(getattr(item, name) for item in values))
 
-    row_timesteps = torch.cat(
-        tuple(item.timestep[item.timestep_indices] for item in values)
+    # Keep each request's conditioning table intact. Value-based compaction
+    # changes the time/AdaLN projection GEMM shapes and can amplify rounding
+    # across denoise steps. The common layout shifts this independent index
+    # domain without a GPU-dependent unique/output-size synchronization.
+    timestep_layout = VariableBatchLayout.build(
+        tuple((key, int(item.timestep.numel()))
+              for key, item in zip(layout.row_keys, values)),
+        sort=False,
     )
-    timesteps, timestep_indices = torch.unique(
-        row_timesteps, sorted=True, return_inverse=True
+    timesteps = torch.cat(tuple(item.timestep for item in values))
+    timestep_indices = timestep_layout.shift_indices(
+        tuple(item.timestep_indices for item in values)
     )
     sequence_lengths = tuple(
         length

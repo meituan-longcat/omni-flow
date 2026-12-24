@@ -18,14 +18,12 @@ Current verified boundary:
   `OmniFlowBagelForConditionalGeneration` from this package;
 - `llm_config.json` plus BAGEL overrides resolves the real 3584-wide model;
 - the checkpoint loader maps both `und` and `moe_gen` transformer routes;
-- native `/request` and the common WebUI graph-NDJSON entry are configured.
+- OpenAI Chat Completions is the single HTTP inference interface.
 
-Image generation is not yet end-to-end enabled as a certified service path.
-The generation graph and developer request routes remain available for
-bring-up, but until real-checkpoint image output passes the blocking media
-judge, it must not be presented as a valid service result. CI currently gates
-only image understanding and records text-to-image/image-editing as explicit
-expected failures.
+Release CI validates fixed RealWorldQA/MMMU understanding subsets and four
+distinct 768x768 text-to-image requests with 30 denoising steps, including
+actual image-quality and paired-reference judges. Image-editing and other
+generation settings require their own validation.
 
 The catalog dispatches generation (`text2img`, `img2img`) to `send_request`
 and language output (`img2text`, `text2text`) to `understand`.  The common
@@ -69,6 +67,13 @@ python omni_flow/examples/bagel_pipeline/request.py \
 
 The start script defaults to the local BAGEL checkpoint path and can be
 overridden with `OMNI_FLOW_MODEL_ROOT`.
+
+The two-GPU profile admits eight graph requests at the entry and CI queue,
+while the LLM and diffusion backends each retain a four-request execution
+limit. This leaves capacity for understanding while long diffusion requests
+occupy the other GPU. Keep the entry and CI admission limits aligned. Release
+uses two excluded warmup requests per understanding workload and one excluded
+two-step generation warmup; the measured batch remains 12 + 12 + 4 requests.
 
 The request helper and WebUI use BAGEL's official image-quality defaults:
 1024x1024, 50 timesteps, text CFG 4.0, CFG interval `[0.4, 1.0]`, and

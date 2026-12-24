@@ -13,18 +13,15 @@ case "${VARIANT}" in
 esac
 
 cd "${PROJECT_ROOT}"
-: "${OMNI_FLOW_COSMOS_ROOT:?set OMNI_FLOW_COSMOS_ROOT to the directory containing Cosmos checkpoints}"
-export OMNI_FLOW_COSMOS_ROOT
+export OMNI_FLOW_COSMOS_ROOT="${OMNI_FLOW_COSMOS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/nvidia}"
 export OMNI_FLOW_MODEL_ROOT="${OMNI_FLOW_MODEL_ROOT:-${OMNI_FLOW_COSMOS_ROOT}/${MODEL_NAME}}"
 export OMNI_FLOW_COSMOS_SGLANG_CONFIG="${OMNI_FLOW_COSMOS_SGLANG_CONFIG:-${SCRIPT_DIR}/sglang_config_${VARIANT}.json}"
 export OMNI_FLOW_COSMOS_OUTPUT_DIR="${OMNI_FLOW_COSMOS_OUTPUT_DIR:-${SCRIPT_DIR}/output}"
-export OMNI_FLOW_COSMOS_MAX_TOTAL_TOKENS="${OMNI_FLOW_COSMOS_MAX_TOTAL_TOKENS:-131072}"
-export OMNI_FLOW_COSMOS_MAX_RUNNING_REQUESTS="${OMNI_FLOW_COSMOS_MAX_RUNNING_REQUESTS:-4}"
+export OMNI_FLOW_COSMOS_MAX_RUNNING_REQUESTS="${OMNI_FLOW_COSMOS_MAX_RUNNING_REQUESTS:-16}"
 # Release CI submits every stage that shares this deployment concurrently.  The
-# inflight limit is the ingress/queue capacity, not the resident model batch
-# size; keep the latter at four while allowing all stage clients to queue.
+# Inflight capacity is 32; backend request admission defaults to 16.
+# Physical model batches remain constrained by token and memory budgets.
 export OMNI_FLOW_COSMOS_MAX_INFLIGHT_REQUESTS="${OMNI_FLOW_COSMOS_MAX_INFLIGHT_REQUESTS:-32}"
-export OMNI_FLOW_IB_DEVICE="${OMNI_FLOW_IB_DEVICE:-${COSMOS3_CI_IB_DEVICE:-mlx5_0}}"
 export OMNI_FLOW_WEBUI_CONFIG="${OMNI_FLOW_WEBUI_CONFIG:-${SCRIPT_DIR}/webui/model_${VARIANT}.yaml}"
 export OMNI_FLOW_SHM_PREFIX="${OMNI_FLOW_SHM_PREFIX:-/dev/shm/omni_flow_${USER}_cosmos3_${VARIANT}}"
 export OMNI_FLOW_LOG_DIR="${OMNI_FLOW_LOG_DIR:-${HOME}/.omni-flow/log}"

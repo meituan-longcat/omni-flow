@@ -10,20 +10,20 @@ from typing import Any
 
 import torch
 
-from omni_flow.compute_flow.diffusion_v2.backends.torch.algebra import (
+from omni_flow.compute_flow.diffusion.backends.torch.algebra import (
     TorchTensorAlgebra,
 )
-from omni_flow.compute_flow.diffusion_v2.identity import BatchRowKey, RequestGeneration
-from omni_flow.compute_flow.diffusion_v2.solvers.base import initialize_row_state
-from omni_flow.compute_flow.diffusion_v2.solvers.flow_match import (
+from omni_flow.compute_flow.diffusion.identity import BatchRowKey, RequestGeneration
+from omni_flow.compute_flow.diffusion.solvers.base import initialize_row_state
+from omni_flow.compute_flow.diffusion.solvers.flow_match import (
     build_explicit_flow_schedule,
     build_flow_match_schedule,
 )
-from omni_flow.compute_flow.diffusion_v2.solvers.unipc import (
+from omni_flow.compute_flow.diffusion.solvers.unipc import (
     UniPCConfig,
     UniPCFlowSolver,
 )
-from omni_flow.control_flow.protocol.ids import RequestKey
+from omni_flow.control_flow.sdk.protocol import RequestKey
 
 
 class CosmosUniPCError(ValueError):

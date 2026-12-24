@@ -1,0 +1,178 @@
+{
+  "baseline_key": "deepseek_v2_llm_only--gpu--local_single--performance--deterministic_accuracy--mmlu_pro_accuracy",
+  "dimensions": {
+    "datasets": {
+      "mmlu_pro": {
+        "checksum": "sha256:0e24a191921c2f453518a537a8b2117bd137e7714d4ef1565e9ba06c1ecb9ad8",
+        "content_files": {},
+        "limit": 128,
+        "receipt": null,
+        "revision": "b189ec765aa7ed75c8acfea42df31fdae71f97be",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/mllminfer-hub/omni-flow/benchmark/MMLU-Pro/data/test-00000-of-00001.parquet"
+      }
+    },
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 1,
+        "cuda_version": "12.9",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "deepseek_v2_llm_only",
+    "model_revision": "DeepSeek-V2-Lite-index-d2cdb2f325f6682cf3ad1ad2526a9f979d857390b579380c0331d975136e0acf",
+    "platform": "gpu",
+    "run_ids": [
+      "mmlu_pro_accuracy"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 8,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "deterministic_accuracy",
+    "timing_identity": {
+      "mmlu_pro_accuracy": "rust-client-send-to-drain-v1"
+    },
+    "topology": "local_single",
+    "variant": "local_single",
+    "workload_profile": "release"
+  },
+  "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+  "kind": "performance",
+  "metadata": {
+    "hardware": [
+      {
+        "attributes": {
+          "accelerator_count": "1",
+          "accelerator_model": "NVIDIA H20-3e",
+          "accelerator_type": "gpu",
+          "cuda_version": "12.9",
+          "device_ids": "0",
+          "driver_version": "550.127.08",
+          "machine_id": "local-h20",
+          "pd": "supported",
+          "pool": "multimodal"
+        },
+        "host": "127.0.0.1",
+        "node": "service"
+      }
+    ],
+    "run_id": "mmlu_pro_accuracy",
+    "run_instance_ids": [
+      "deterministic_accuracy.mmlu_pro_accuracy.001"
+    ]
+  },
+  "metric_policies": {
+    "output_throughput_tokens_s": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "p50"
+    },
+    "output_tokens": {
+      "direction": "neutral",
+      "required": true,
+      "statistic": "p50"
+    },
+    "request_duration_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    },
+    "request_throughput_rps": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "p50"
+    },
+    "tpot_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    },
+    "ttft_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    }
+  },
+  "metrics": {
+    "output_throughput_tokens_s": {
+      "count": 1,
+      "max": 676.6457796046916,
+      "mean": 676.6457796046916,
+      "min": 676.6457796046916,
+      "p50": 676.6457796046916,
+      "p95": 676.6457796046916,
+      "p99": 676.6457796046916,
+      "value": 676.6457796046916
+    },
+    "output_tokens": {
+      "avg": 209.62889983579637,
+      "count": 609,
+      "max": 2048.0,
+      "min": 13.0,
+      "p50": 61.0,
+      "p95": 2048.0,
+      "p99": 2048.0,
+      "unit": "tokens"
+    },
+    "request_duration_ms": {
+      "count": 609,
+      "max": 23489.298835,
+      "mean": 2401.062386945813,
+      "min": 263.215814,
+      "p50": 772.603394,
+      "p95": 22159.6995488,
+      "p99": 22895.55016476,
+      "unit": "ms"
+    },
+    "request_throughput_rps": {
+      "count": 1,
+      "max": 3.2278267936086698,
+      "mean": 3.2278267936086698,
+      "min": 3.2278267936086698,
+      "p50": 3.2278267936086698,
+      "p95": 3.2278267936086698,
+      "p99": 3.2278267936086698,
+      "value": 3.2278267936086698
+    },
+    "tpot_ms": {
+      "avg": 10.654226600985222,
+      "count": 609,
+      "max": 28.484,
+      "min": 6.165,
+      "p50": 10.564,
+      "p95": 12.487400000000001,
+      "p99": 14.032679999999994
+    },
+    "ttft_ms": {
+      "avg": 89.00543513957307,
+      "count": 609,
+      "max": 637.154,
+      "min": 67.021,
+      "p50": 78.279,
+      "p95": 128.31480000000002,
+      "p99": 348.33783999999343
+    }
+  },
+  "schema_version": "2.0"
+}

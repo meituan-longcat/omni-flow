@@ -15,7 +15,7 @@ import statistics
 import time
 from pathlib import Path
 
-from omni_flow.compute_flow.diffusion_v2.program.validator import ProgramValidator
+from omni_flow.compute_flow.diffusion.program.validator import ProgramValidator
 from .adapter import MiniMaxH3Adapter, build_h3_program
 from .math import (
     H3ShapePlan,
@@ -93,15 +93,23 @@ def _gpu_primitives(
         import torch
     except ImportError as exc:  # pragma: no cover - deployment dependency
         raise RuntimeError("GPU primitive benchmark requires PyTorch") from exc
-    if not torch.cuda.is_available():
-        raise RuntimeError("GPU primitive benchmark requires CUDA")
+    from omni_flow.compute_flow.utils.device import (
+        DeviceAdapter,
+        has_available_accelerator,
+        resolve_actor_device,
+    )
+
+    if not has_available_accelerator():
+        raise RuntimeError("accelerator primitive benchmark requires a registered accelerator")
     if iterations < 1:
         raise ValueError("GPU iterations must be positive")
-    device = torch.device("cuda", device_index)
+    base_device = resolve_actor_device()
+    device = torch.device(base_device.type, device_index)
+    device_adapter = DeviceAdapter(device)
     shape = H3ShapePlan.build(duration_seconds, height, width)
-    torch.cuda.set_device(device)
-    torch.cuda.empty_cache()
-    torch.cuda.reset_peak_memory_stats(device)
+    device_adapter.activate()
+    device_adapter.empty_cache()
+    device_adapter.reset_peak_memory_stats()
     video = torch.randn(
         (
             1,
@@ -138,13 +146,20 @@ def _gpu_primitives(
             schedule,
             0,
         )
-    torch.cuda.synchronize(device)
+    device_adapter.synchronize()
 
     def time_cuda(function: object) -> float:
         if not callable(function):
-            raise TypeError("CUDA benchmark target must be callable")
-        start = torch.cuda.Event(enable_timing=True)
-        end = torch.cuda.Event(enable_timing=True)
+            raise TypeError("accelerator benchmark target must be callable")
+        start = device_adapter.create_timing_event()
+        end = device_adapter.create_timing_event()
+        if start is None or end is None:
+            device_adapter.synchronize()
+            started = time.perf_counter()
+            for _ in range(iterations):
+                function()
+            device_adapter.synchronize()
+            return ((time.perf_counter() - started) * 1000.0) / iterations
         start.record()
         for _ in range(iterations):
             function()
@@ -172,10 +187,10 @@ def _gpu_primitives(
             0,
         )
     )
-    torch.cuda.synchronize(device)
+    device_adapter.synchronize()
     return {
         "device": str(device),
-        "device_name": torch.cuda.get_device_name(device),
+        "device_name": device_adapter.device_name(),
         "iterations": iterations,
         "shape": {
             "duration_seconds": duration_seconds,
@@ -196,8 +211,8 @@ def _gpu_primitives(
         "patchify_ms": patchify_ms,
         "unpatchify_ms": unpatchify_ms,
         "dual_euler_ms": dual_euler_ms,
-        "peak_allocated_bytes": torch.cuda.max_memory_allocated(device),
-        "peak_reserved_bytes": torch.cuda.max_memory_reserved(device),
+        "peak_allocated_bytes": device_adapter.max_memory_allocated(),
+        "peak_reserved_bytes": device_adapter.max_memory_reserved(),
     }
 
 
@@ -228,7 +243,11 @@ def _real_transformer_smoke(
     component_id = f"h3.dit.{variant}"
     component = adapter.inventory.component(component_id)
     component_path = Path(adapter.inventory.model_root) / component.source_partition
-    device = torch.device("cuda", device_index)
+    from omni_flow.compute_flow.utils.device import DeviceAdapter, resolve_actor_device
+
+    base_device = resolve_actor_device()
+    device = torch.device(base_device.type, device_index)
+    device_adapter = DeviceAdapter(device)
     model, load_stats = load_native_h3_transformer(component_path, device=device)
     video = torch.randn((1, 1, 96), device=device, dtype=torch.float32)
     audio = torch.randn((1, 1, 32), device=device, dtype=torch.float32)
@@ -244,7 +263,7 @@ def _real_transformer_smoke(
     output = None
     with torch.inference_mode():
         for _ in range(iterations + 1):
-            torch.cuda.synchronize(device)
+            device_adapter.synchronize()
             started = time.perf_counter()
             output = model(
                 video,
@@ -258,7 +277,7 @@ def _real_transformer_smoke(
                 audio_indices,
                 text_indices,
             )
-            torch.cuda.synchronize(device)
+            device_adapter.synchronize()
             samples.append((time.perf_counter() - started) * 1000)
     assert output is not None
     warm = samples[1:]
@@ -278,8 +297,8 @@ def _real_transformer_smoke(
         },
         "video_finite": bool(torch.isfinite(output.video).all()),
         "audio_finite": bool(torch.isfinite(output.audio).all()),
-        "allocated_bytes": torch.cuda.memory_allocated(device),
-        "reserved_bytes": torch.cuda.memory_reserved(device),
+        "allocated_bytes": device_adapter.memory_allocated(),
+        "reserved_bytes": device_adapter.memory_reserved(),
     }
     if production_shape is not None:
         from .runtime import (
@@ -297,13 +316,13 @@ def _real_transformer_smoke(
         spec = H3GenerateSpec(
             "t2va", duration_seconds, height, width, 2, 20260822
         )
-        torch.cuda.reset_peak_memory_stats(device)
-        torch.cuda.synchronize(device)
+        device_adapter.reset_peak_memory_stats()
+        device_adapter.synchronize()
         started = time.perf_counter()
         shape_output = H3GenerationRuntime(
             H3NativeModelDenoiser(model), device=device
         ).generate_latents(spec, text)
-        torch.cuda.synchronize(device)
+        device_adapter.synchronize()
         result["production_shape_one_step"] = {
             "duration_seconds": duration_seconds,
             "height": height,
@@ -312,8 +331,8 @@ def _real_transformer_smoke(
             "packed_used_rows": shape_output.layout.used_length,
             "packed_aligned_rows": shape_output.layout.sequence_length,
             "elapsed_seconds": time.perf_counter() - started,
-            "peak_allocated_bytes": torch.cuda.max_memory_allocated(device),
-            "peak_reserved_bytes": torch.cuda.max_memory_reserved(device),
+            "peak_allocated_bytes": device_adapter.max_memory_allocated(),
+            "peak_reserved_bytes": device_adapter.max_memory_reserved(),
             "video_finite": bool(torch.isfinite(shape_output.video_latent).all()),
             "audio_finite": bool(torch.isfinite(shape_output.audio_latent).all()),
         }

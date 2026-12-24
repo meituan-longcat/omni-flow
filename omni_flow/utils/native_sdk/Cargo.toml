@@ -1,0 +1,32 @@
+[package]
+name = "omni-flow-python-sdk"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+
+[lib]
+name = "omni_flow_data_flow_v2_native"
+path = "lib.rs"
+crate-type = ["cdylib"]
+
+[features]
+benchmark = []
+
+[dependencies]
+omni-native-runtime = { workspace = true, features = ["python", "io", "protocols"] }
+omni-flow-data-flow-v2 = { workspace = true }
+pyo3 = { workspace = true, features = ["extension-module"] }
+serde_json = { workspace = true, features = ["arbitrary_precision"] }
+serde = { workspace = true, features = ["derive"] }
+parking_lot = { workspace = true }
+blake3 = { workspace = true }
+base64 = { workspace = true }
+
+[dependencies.omni-flow-diffusion-v2]
+workspace = true
+
+[dependencies.omni-flow-llm-engine]
+workspace = true
+
+[build-dependencies]
+pyo3-build-config = { version = "0.23", features = ["resolve-config"] }

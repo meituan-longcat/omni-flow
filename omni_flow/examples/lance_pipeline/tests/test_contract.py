@@ -1,3 +1,4 @@
+import asyncio
 import ast
 import base64
 import json
@@ -7,7 +8,7 @@ from unittest import mock
 
 import torch
 
-from omni_flow.compute_flow.utils.sglang_custom_mask import (
+from omni_flow.compute_flow.utils.attention_masks import (
     materialize_compact_attention_mask,
 )
 
@@ -16,11 +17,8 @@ from omni_flow.compute_flow.encoder.output import declared_output_device
 from omni_flow.compute_flow.encoder.vae_encoder.base import VaeEncoderBatch
 from omni_flow.compute_flow.encoder.vision_encoder.base import VisionEncoderBatch
 from omni_flow.compute_flow.entry import EntryImpl
-from omni_flow.control_flow.graph import ABC_MERGE_GROUP, compile_graph
-from omni_flow.control_flow.graph.graph_parser import (
-    GraphParser,
-    assemble_graph_parsers,
-)
+from omni_flow.control_flow.sdk.graph import ABC_MERGE_GROUP, compile_graph
+from omni_flow.control_flow.sdk.graph import GraphParser, assemble_graph_parsers
 from omni_flow.examples.lance_pipeline.entry import Entry
 from omni_flow.examples.lance_pipeline.request import build_payload
 from omni_flow.examples.lance_pipeline.role_impl.decoder import LanceDecoderRole
@@ -53,7 +51,7 @@ from omni_flow.examples.lance_pipeline.role_impl.backend_common import (
     _source_vae_mrope_positions,
     _lance_cfg_branch_names,
 )
-from omni_flow.compute_flow.llm.modeling.modeling_mot import MoTTimestepEmbedder, route_select
+from omni_flow.compute_flow.utils.modeling.mot import MoTTimestepEmbedder, route_select
 from omni_flow.examples.lance_pipeline.role_impl.vae_hook import LanceVaeEncoderHook
 from omni_flow.examples.lance_pipeline.role_impl import vae_hook as lance_vae_hook
 from omni_flow.examples.lance_pipeline.role_impl.lance_vae import build_wan_vae
@@ -265,21 +263,6 @@ def test_lance_vae_split_publishes_cross_role_bundle_on_cpu():
 
 
 def test_lance_i2v_uses_source_vae_as_fixed_target_first_frame():
-    class Tokenizer:
-        ids = {
-            "<|im_start|>": 1, "<|im_end|>": 2,
-            "<|vision_start|>": 3, "<|vision_end|>": 4,
-            "<|video_pad|>": 5,
-        }
-
-        def convert_tokens_to_ids(self, value):
-            return self.ids[value]
-
-        def encode(self, value, add_special_tokens=False):
-            assert add_special_tokens is False
-            return [100 + index for index, _ in enumerate(value.split(), 1)]
-
-    backend = object.__new__(LanceLlmBackend)
     request = {
         "task": "image2video",
         "messages": [{
@@ -293,14 +276,11 @@ def test_lance_i2v_uses_source_vae_as_fixed_target_first_frame():
             "height": 32, "width": 32, "num_frames": 9, "task": "i2v",
         },
     }
-    backend._messages_to_prompt_ids(
-        request["messages"], Tokenizer(), request=request,
-    )
-    assert request["_lance_segments"] == []
-    assert request["_lance_i2v_source_image"] == "/tmp/fox.png"
-    frame = backend._frame0_extra_fields(
-        req_obj=request, runs=[], session_id="session", req_id="request",
-    )
+    from omni_flow.examples.lance_pipeline.tests.test_lance_pipeline_native_request import native_frames
+    frames = native_frames(request)
+    assert len(frames) == 1
+    frame = frames[0]
+    assert json.loads(frame["lance_modality_kinds_json"])["kinds"] == []
     assert frame["init_vae_count"] == 1
     assert frame["vae_image"] == "/tmp/fox.png"
     encoder_request = json.loads(frame["lance_encoder_request_json"])
@@ -317,6 +297,7 @@ def test_lance_i2v_uses_source_vae_as_fixed_target_first_frame():
     )
     source = source.repeat_interleave(12, dim=-1)
     numerics = object.__new__(_LanceNumerics)
+    numerics.kv_planner = SimpleNamespace(forward=lambda plans, callback, **kwargs: callback(**kwargs))
     numerics.runtime = SimpleNamespace(device=torch.device("cpu"))
     values = {
         "token_frames": 3, "token_height": 2, "token_width": 2,
@@ -335,6 +316,7 @@ def test_lance_i2v_uses_source_vae_as_fixed_target_first_frame():
 
 def test_lance_edit_noise_matches_upstream_target_rng():
     numerics = object.__new__(_LanceNumerics)
+    numerics.kv_planner = SimpleNamespace(forward=lambda plans, callback, **kwargs: callback(**kwargs))
     numerics.runtime = SimpleNamespace(device=torch.device("cpu"))
     values = {
         "token_frames": 3, "token_height": 2, "token_width": 2,
@@ -393,6 +375,7 @@ def test_lance_non_edit_geometry_ignores_source_shape():
 
 def test_lance_zero_seed_is_deterministic():
     numerics = object.__new__(_LanceNumerics)
+    numerics.kv_planner = SimpleNamespace(forward=lambda plans, callback, **kwargs: callback(**kwargs))
     numerics.runtime = SimpleNamespace(device=torch.device("cpu"))
     values = {
         "token_frames": 1,
@@ -421,7 +404,7 @@ def test_lance_batch_forward_packs_distinct_requests_into_one_model_call(
         def __init__(self):
             self.calls = []
 
-        def forward(self, **kwargs):
+        async def forward_async(self, **kwargs):
             self.calls.append(kwargs)
             element_count = 1
             for dimension in kwargs["output_shape"]:
@@ -431,6 +414,9 @@ def test_lance_batch_forward_packs_distinct_requests_into_one_model_call(
             ).reshape(kwargs["output_shape"])
 
     numerics = object.__new__(_LanceNumerics)
+    async def forward_async(plans, callback, **kwargs):
+        return await callback(**kwargs)
+    numerics.kv_planner = SimpleNamespace(forward_async=forward_async)
     runtime = Runtime()
     numerics.runtime = runtime
     numerics._layouts = {}
@@ -498,9 +484,9 @@ def test_lance_batch_forward_packs_distinct_requests_into_one_model_call(
         lambda spec, value: SimpleNamespace(spec=spec, value=value),
     )
 
-    result = numerics.batch_forward(
+    result = asyncio.run(numerics.batch_forward_async(
         runtime, SimpleNamespace(batch_id="physical-c4", plans=(first, second))
-    )
+    ))
 
     # Only the first-step request contributes its two unconditional prefix
     # rows, then both requests (six CFG rows) share one packed model call.
@@ -609,46 +595,66 @@ def test_generation_graphs_use_global_cond_kv_and_compile():
             assert "init_latents" in source
         else:
             assert "init_latents" not in source
-        for redundant_edge in (
+        for current_edge in (
             "joined_input_ids",
             "joined_hash_ids",
             "joined_emb",
-            "history_extra_metadata",
+            "input_start_len",
             "lance_modality_codes",
             "lance_forward_position_ids",
         ):
-            assert redundant_edge not in source
+            assert current_edge in source
 
     understand = ROOT.joinpath("graph_understand.py").read_text()
-    for redundant_edge in (
-        "joined_input_ids",
-        "joined_hash_ids",
-        "joined_emb",
-        "history_extra_metadata",
-        "lance_modality_codes",
-        "lance_forward_position_ids",
-    ):
-        assert redundant_edge not in understand
+    assert '"assemble_input": True' in understand
+    assert "activate_by_count" in understand
+    assert "llm.generate" in understand
 
 
 def test_image_decoder_uses_local_accelerator_latent_replica():
     for graph in ("graph_image.py", "graph_video.py"):
-        graph_source = ROOT.joinpath(graph).read_text(encoding="utf-8")
-        assert 'latents.attr(device="accelerator")' in graph_source
+        parsed = GraphParser(str(ROOT / graph)).structured_graph
+        decoder = parsed.interface_nodes["vae_decoder.interface.decode"]
+        latent_inputs = [
+            dependency
+            for group in decoder.inputs_or
+            for dependency in group
+            if dependency.source_output == "latents"
+        ]
+        assert len(latent_inputs) == 1
+        # Shared transport follows the source allocation and selects a local
+        # replica; graphs must not force a host staging copy.
+        assert latent_inputs[0].device == "auto"
 
-    diffusion_source = ROOT.joinpath(
-        "role_impl/diffusion_backend.py"
-    ).read_text(encoding="utf-8")
-    assert "device=ACCELERATOR_REPLICAS_DEVICE" in diffusion_source
+    from omni_flow.examples.lance_pipeline.role_impl.diffusion_backend import LanceDiffusionBackend
+    from omni_flow.data_flow.client.types import ACCELERATOR_REPLICAS_DEVICE
+
+    # Residency is chosen during allocation, never by the output copy helper.
+    role = object.__new__(LanceDiffusionBackend)
+    role._prepared_graph_outputs = {}
+    allocations = []
+    async def allocate(method, **spec):
+        assert method == "create_output"
+        allocations.append(spec)
+        return torch.empty(spec["shape"], dtype=spec["dtype"])
+    role._call_memory_manager = allocate
+    product = SimpleNamespace(product_id="latents", shape=(1, 2, 3), dtype="float32")
+    from omni_flow.compute_flow.diffusion.identity import RequestGeneration, RequestKey
+    generation = RequestGeneration(RequestKey("session", "request"), 0)
+    request = SimpleNamespace(request_generation=generation, output=SimpleNamespace(products=(product,)))
+    asyncio.run(role._prepare_graph_outputs(SimpleNamespace(gc_id="request", session_id="session"), request))
+    assert allocations[0]["device"] == ACCELERATOR_REPLICAS_DEVICE
+    assert allocations[0]["shape"] == (2, 3)
+    assert role.prepared_graph_outputs(generation)["latents"].shape == (2, 3)
     resource_source = ROOT.joinpath("resource.yaml").read_text(encoding="utf-8")
-    assert "hbm_capacity_gb: [1, 1]" in resource_source
+    assert "hbm_capacity_gb:" not in resource_source
 
 
 def test_join_counts_vae_and_vit_wire_names_before_forward_rename():
     for graph in ("graph_image.py", "graph_video.py"):
         parsed = GraphParser(str(ROOT / graph)).structured_graph
         plan = compile_graph(parsed)
-        node = "llm.interface.join_input"
+        node = "llm.interface.generate"
         abc = plan.group_plan(node, ABC_MERGE_GROUP)
         assert dict(abc.count_thresholds) == {
             "image_emb": "vit_count",
@@ -664,6 +670,8 @@ def test_join_counts_vae_and_vit_wire_names_before_forward_rename():
 
 def test_pipeline_has_no_external_runtime_imports():
     for path in ROOT.rglob("*.py"):
+        if path.name == "vllm_omni_lance_benchmark.py":
+            continue
         tree = ast.parse(path.read_text())
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
@@ -718,52 +726,55 @@ def test_lance_route_and_position_cache_axes_are_input_only():
         "request_cache_output_names": [],
     }
 
-    def add_default(name, dtype, dim):
-        config["request_cache_name_dtype_dim"].append(f"{name},{dtype},{dim}")
-        config["request_cache_input_names"].append(name)
-        config["request_cache_output_names"].append(name)
-
-    backend._register_extra_request_cache_params(
+    backend._configure_request_cache_config(
         config,
-        add_default,
-        dtype="bfloat16",
-        hidden_size=2048,
-        emit_recompute_frame=True,
+        model_dtype="bfloat16",
+        model_hidden_size=2048,
     )
     for name in ("lance_modality_codes", "lance_forward_position_ids"):
         assert name in config["request_cache_input_names"]
         assert name not in config["request_cache_output_names"]
 
 
-def test_lance_join_rebuilds_token_modalities_from_compact_layout():
+def _call_lance_prompt(monkeypatch, request):
+    # Exercise the production byte-only native service ABI, preserving the
+    # original layout goldens after removal of Python business overrides.
+    monkeypatch.syspath_prepend(str(ROOT.parents[1] / "data_flow/tests/native_python"))
+    from native_service_probe import calls
     backend = object.__new__(LanceLlmBackend)
-    aux = backend._build_join_aux_inputs(
-        input_params={
+    declaration, service = backend._native_prompt_hook()
+    assert declaration["history_only"] is False
+    assert declaration["metadata_fields"] == ["prefill_atomic_ranges"]
+    result = json.loads(calls(service, [json.dumps(request).encode()])[0])
+    assert result["version"] == 1 and "error" not in result, result
+    return result
+
+
+def test_lance_join_rebuilds_token_modalities_from_compact_layout(monkeypatch):
+    result = _call_lance_prompt(monkeypatch, {
+        "version": 1,
+        "input_ids": list(range(9)),
+        "history_rows": 0,
+        "history_metadata": {},
+        "assembled": False,
+        "input_context": {"joined_ranges": [[[4, 7]]]},
+        "controls": {
             "lance_modality_kinds_json": {
-                "version": 1,
-                "system_end": 2,
-                "kinds": ["cond_vae_image"],
-                "text_ranges": [[6, 7]],
+                "version": 1, "system_end": 2,
+                "kinds": ["cond_vae_image"], "text_ranges": [[6, 7]],
             },
-            "modality_offset": [4],
-            "modality_source_length": [1],
-            "vae_spatial_shapes": [torch.tensor([1, 1, 3])],
+            "modality_offset": [4], "modality_source_length": [1],
+            "vae_spatial_shapes": [[1, 1, 3]],
         },
-        final_ids=list(range(9)),
-        final_ranges=[(4, 7)],
-        req_id="request",
-        session_id="session",
-    )
-    assert aux["lance_modality_codes"].reshape(-1).tolist() == [
-        -1, -1, -1, 2, 2, 2, 2, 2, 0,
-    ]
+    })
+    assert result["fields"]["lance_modality_codes"] == [-1, -1, -1, 2, 2, 2, 2, 2, 0]
     expected_positions = torch.tensor([
         [0, 0, 0], [1, 1, 1], [2, 2, 2], [3, 3, 3],
         [4, 4, 4], [4, 4, 5], [4, 4, 6], [7, 7, 7], [8, 8, 8],
     ])
-    torch.testing.assert_close(
-        aux["lance_forward_position_ids"], expected_positions, rtol=0, atol=0
-    )
+    torch.testing.assert_close(torch.tensor(result["fields"]["lance_forward_position_ids"]),
+                               expected_positions, rtol=0, atol=0)
+    assert result["metadata"]["prefill_atomic_ranges"] == [[3, 8]]
 
 
 def test_lance_vit_mrope_matches_qwen_merge_and_shift():
@@ -851,9 +862,19 @@ def test_lance_t2i_prompt_tokens_match_official_validation_dataset():
             "num_frames": 1,
         },
     }
-    ids = backend._messages_to_prompt_ids(
-        request["messages"], _OfficialT2ITokenizerFixture(), request=request,
-    )
+    from tokenizers import Tokenizer, models, normalizers, pre_tokenizers
+    from omni_flow.examples.lance_pipeline.tests.test_lance_pipeline_native_request import native_frames
+    # Export the same recorded official encodings as a Rust tokenizer fixture.
+    encoded = _OfficialT2ITokenizerFixture._encoded
+    vocab = {f"id{value}": value for row in encoded.values() for value in row}
+    vocab["unk"] = 0
+    tokenizer = Tokenizer(models.WordLevel(vocab, unk_token="unk"))
+    tokenizer.normalizer = normalizers.Sequence([
+        normalizers.Replace(text, " ".join(f"id{value}" for value in row))
+        for text, row in sorted(encoded.items(), key=lambda item: -len(item[0]))])
+    tokenizer.pre_tokenizer = pre_tokenizers.WhitespaceSplit()
+    frame = native_frames(request, tokenizer)[-1]
+    ids = frame["full_text_ids"]
     assert ids == [
         151644, 8948, 198, 74785, 279, 2168, 553, 44193, 279, 1894,
         11, 12194, 11, 1467, 11, 6083, 11, 1379, 11, 10434, 11,
@@ -861,8 +882,8 @@ def test_lance_t2i_prompt_tokens_match_official_validation_dataset():
         151644, 872, 198, 32, 2518, 38835, 11699, 304, 264, 89773,
         13638, 151645, 198, 151644, 77091, 198,
     ]
-    assert request["_lance_text_condition_ranges"] == [(34, 42)]
-    assert request["_lance_dynamic_input_ids"] == (
+    assert json.loads(frame["lance_modality_kinds_json"])["text_ranges"] == [[34, 42]]
+    assert json.loads(frame["dynamic_input_ids"])[0] == (
         [151652] + [151656] * 256 + [151653]
     )
 
@@ -887,9 +908,10 @@ def test_lance_dynamic_mrope_matches_official_qwen_grid_positions():
 def test_lance_sampling_defaults_match_official_model_config():
     backend = object.__new__(LanceLlmBackend)
     request = {"task": "text2img"}
-    backend._canonicalize_sampling_params(request)
-    assert request["diffusion_params"]["timestep_shift"] == 3.0
-    assert request["diffusion_params"]["cfg_interval"] == [0.4, 1.0]
+    from omni_flow.examples.lance_pipeline.tests.test_lance_pipeline_native_request import native_frames
+    diffusion = json.loads(native_frames(request)[-1]["diffusion_params"])
+    assert diffusion["timestep_shift"] == 3.0
+    assert diffusion["cfg_interval"] == [0.4, 1.0]
 
     schedule = build_lance_schedule(2)
     torch.testing.assert_close(
@@ -1069,27 +1091,24 @@ def test_lance_prefill_preserves_post_visual_text_mrope():
     assert buffers[LANCE_FORWARD_POSITIONS_KEY][-1].tolist() == [3, 3, 3]
 
 
-def test_lance_kv_match_rolls_back_from_inside_visual_block():
-    backend = object.__new__(LanceLlmBackend)
-    backend.server_args = SimpleNamespace(chunked_prefill_size=32)
-    metadata = {
-        "lance": {
-            "version": 1,
-            "blocks": [
-                {"start": 5, "end": 17, "attention": "full"},
-                {"start": 20, "end": 25, "attention": "full"},
-            ],
-        }
-    }
-    common = {
-        "meta": SimpleNamespace(),
-        "input_params": {"history_extra_metadata": metadata},
-        "history_hash_ids": list(range(30)),
-        "prefill_len": 30,
-    }
-    assert backend._adjust_matched_prefix_len(prefix_len=12, **common) == 5
-    assert backend._adjust_matched_prefix_len(prefix_len=17, **common) == 17
-    assert backend._adjust_matched_prefix_len(prefix_len=19, **common) == 19
+def test_lance_kv_match_rolls_back_from_inside_visual_block(monkeypatch):
+    import omni_flow_data_flow_v2_native as native
+    result = _call_lance_prompt(monkeypatch, {
+        "version": 1, "input_ids": [], "history_rows": 30,
+        "assembled": True, "controls": {},
+        "history_metadata": {"lance": {"version": 1, "blocks": [
+            {"start": 5, "end": 17, "attention": "full"},
+            {"start": 20, "end": 25, "attention": "full"},
+        ]}},
+    })
+    ranges = result["metadata"]["prefill_atomic_ranges"]
+    assert ranges == [[5, 17], [20, 25]]
+    # CausalPolicy's atomic-prefix planner delegates to this same shared Rust
+    # sequence kernel; a partial visual block must rewind to its start.
+    metadata = {"atomic_groups": [{"start": a, "end": b} for a, b in ranges]}
+    assert native.constrain_atomic_prefix(12, metadata) == 5
+    assert native.constrain_atomic_prefix(17, metadata) == 17
+    assert native.constrain_atomic_prefix(19, metadata) == 19
 
 
 def test_webui_covers_image_and_video_tasks():
@@ -1190,7 +1209,7 @@ def test_lance_start_allows_full_480p_video_runtime():
 
 def test_entry_and_native_request_use_common_graph_adapter():
     assert issubclass(Entry, EntryImpl)
-    assert Entry.WEBUI_API == "graph_ndjson"
+    assert Entry.WEBUI_API == "openai_chat"
     image = build_payload(task="text2img", prompt="a paper boat")
     assert image["name"] == "generate_image"
     video = build_payload(task="text2video", prompt="a paper boat", num_frames=61)
@@ -1212,3 +1231,40 @@ def test_entry_and_native_request_use_common_graph_adapter():
         source = ROOT.joinpath(relative).read_text()
         assert "_mot_entry" not in source
         assert "_mot_request_utils" not in source
+
+
+def test_path_only_dataset_materializes_already_read_media_bytes():
+    request, paths = _materialize_data_uri_media({"image": b"image-bytes", "video": memoryview(b"video-bytes")})
+    try:
+        assert Path(request["image"]).read_bytes() == b"image-bytes"
+        assert Path(request["video"]).read_bytes() == b"video-bytes"
+        assert Path(request["image"]).suffix == ".png"
+        assert Path(request["video"]).suffix == ".mp4"
+    finally:
+        for path in paths:
+            path.unlink(missing_ok=True)
+
+
+def test_materialized_media_is_cleaned_when_a_later_payload_is_invalid(tmp_path, monkeypatch):
+    import pytest
+    import tempfile
+    from omni_flow.examples.lance_pipeline.role_impl import source
+    original = tempfile.NamedTemporaryFile
+    monkeypatch.setattr(source.tempfile, "NamedTemporaryFile", lambda **kwargs: original(dir=tmp_path, **kwargs))
+    with pytest.raises(ValueError, match="invalid base64"):
+        _materialize_data_uri_media({"image": b"pixels", "video": "data:video/mp4;base64,!!!"})
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_materialized_media_is_cleaned_when_argument_construction_fails(tmp_path, monkeypatch):
+    import pytest
+    import tempfile
+    from omni_flow.examples.lance_pipeline.role_impl import source
+    original = tempfile.NamedTemporaryFile
+    monkeypatch.setattr(source.tempfile, "NamedTemporaryFile", lambda **kwargs: original(dir=tmp_path, **kwargs))
+    def fail(*args, **kwargs):
+        raise ValueError("invalid request geometry")
+    monkeypatch.setattr(source, "build_arguments", fail)
+    with pytest.raises(ValueError, match="invalid request geometry"):
+        source.build_request_batch("unused", {"image": b"pixels"}, object(), {})
+    assert list(tmp_path.iterdir()) == []

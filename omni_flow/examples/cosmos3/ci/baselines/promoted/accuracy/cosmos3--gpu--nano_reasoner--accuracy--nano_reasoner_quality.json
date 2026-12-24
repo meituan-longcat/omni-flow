@@ -1,0 +1,86 @@
+{
+  "baseline_key": "cosmos3--gpu--nano_reasoner--accuracy--nano_reasoner_quality",
+  "dimensions": {
+    "datasets": {
+      "mmmu": {
+        "checksum": null,
+        "content_files": {},
+        "limit": 12,
+        "receipt": ".omni-flow-source-receipt.json",
+        "revision": "98e6ac0cb9b7b2cd2c991b85a50762edc4aedc68",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/benchmark/MMMU"
+      },
+      "realworldqa": {
+        "checksum": null,
+        "content_files": {},
+        "limit": 12,
+        "receipt": ".omni-flow-source-receipt.json",
+        "revision": "17e7f75e092e47169732462ea3cdfebe911105dd",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/benchmark/RealWorldQA"
+      }
+    },
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "accuracy",
+    "model": "cosmos3",
+    "model_revision": "edge-9eff1178c4e6dcbed1e27c8113109a6cd6d3706e+nano-411f42a8fdfb8c5b2583cb8786e0938f49796eaa",
+    "platform": "gpu",
+    "run_ids": [
+      "mmmu",
+      "realworldqa"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "nano_reasoner_quality",
+    "topology": "nano_reasoner",
+    "variant": "nano_reasoner",
+    "workload_profile": "release"
+  },
+  "git_sha": "17554d4f7",
+  "kind": "accuracy",
+  "metadata": {
+    "materialized_from_passed_ci_result": true,
+    "source_git_sha": "17554d4f7",
+    "source_run_id": "ops-s6-cosmos3-reasoner",
+    "source_summary": "artifacts/ci/ops-s6-cosmos3-reasoner/summary.json",
+    "source_summary_sha256": "a1ea4f020422d3650a3afa7ef863ff44e53dad2e8e2639b36c1ecfbe443cb549"
+  },
+  "metric_policies": {
+    "mmmu_score": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "score"
+    },
+    "realworldqa_score": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "score"
+    }
+  },
+  "metrics": {
+    "mmmu_score": {
+      "count": 1,
+      "score": 0.6666666666666666
+    },
+    "realworldqa_score": {
+      "count": 1,
+      "score": 0.75
+    }
+  },
+  "schema_version": "2.0"
+}

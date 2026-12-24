@@ -285,6 +285,8 @@ class Qwen2_5_VisionRotaryEmbedding_Modified(nn.Module):
 class VisualEncoder(Qwen2_5_VisionTransformerPretrainedModel):
 
     def __init__(self, config):
+        from transformers.models.qwen2_5_vl.configuration_qwen2_5_vl import Qwen2_5_VLVisionConfig
+        config = Qwen2_5_VLVisionConfig(**config.to_dict())
         config._attn_implementation = 'flash_attention_2'
         super().__init__(config)
         self.rotary_pos_emb = Qwen2_5_VisionRotaryEmbedding_Modified(config.hidden_size // config.num_heads // 2)
@@ -343,13 +345,13 @@ class VisualEncoder(Qwen2_5_VisionTransformerPretrainedModel):
 
         hidden_states = self.patch_embed(hidden_states)
         rotary_pos_emb = self.rot_pos_emb(grid_thw)
-        window_index, cu_window_seqlens = self.get_window_index(grid_thw)
-        cu_window_seqlens = torch.tensor(
-            cu_window_seqlens,
+        from transformers.vision_utils import get_vision_window_index
+        window_index, cu_window_seqlens = get_vision_window_index(
+            grid_thw, spatial_merge_size=self.spatial_merge_size,
+            window_size=self.window_size, patch_size=self.patch_size)
+        cu_window_seqlens = cu_window_seqlens.to(
             device=hidden_states.device,
-            dtype=grid_thw.dtype if torch.jit.is_tracing() else torch.int32,
-        )
-        cu_window_seqlens = torch.unique_consecutive(cu_window_seqlens)
+            dtype=grid_thw.dtype if torch.jit.is_tracing() else torch.int32)
 
         seq_len, _ = hidden_states.size()
         hidden_states = hidden_states.reshape(seq_len // self.spatial_merge_unit, self.spatial_merge_unit, -1)

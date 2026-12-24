@@ -10,8 +10,8 @@ from omni_flow.compute_flow.decoder.audio_decoder import CodecChunk, StreamKey
 from omni_flow.compute_flow.llm.tts.test_support import (
     complete_tts_request_cache_config,
 )
-from omni_flow.control_flow.graph.graph_parser import GraphParser
-from omni_flow.control_flow.graph import compile_graph
+from omni_flow.control_flow.sdk.graph import GraphParser
+from omni_flow.control_flow.sdk.graph import compile_graph
 from omni_flow.examples.fish_speech_s2_pro.role_impl.decoder_hook import (
     FishSpeechS2ProAudioDecoderHook,
 )
@@ -91,7 +91,9 @@ def test_talker_request_cache_yaml_is_self_contained():
     )
 
     assert config["talker"]["backend_params"]["request_cache_config"] == (
-        complete_tts_request_cache_config(hidden_size=2560, audio_code_width=11)
+        complete_tts_request_cache_config(
+            hidden_size=2560, audio_code_width=11, prefill_cuda_graph=True
+        )
     )
 
 
@@ -201,11 +203,11 @@ def test_fish_graph_builds():
         plan = compile_graph(
             GraphParser(str(graph), cur_role=None).structured_graph
         )
-    assert len(plan.nodes) == 6
-    assert "talker.interface.parse_request" in plan.nodes
-    assert "talker.interface.prepare_conditioning" in plan.nodes
+    assert len(plan.nodes) == 4
+    assert "entry.interface.parse_request" in plan.nodes
+    assert "talker.interface.prepare_conditioning" not in plan.nodes
     assert "talker.interface.embedding_lookup" not in plan.nodes
-    assert "talker.interface.join_input" in plan.nodes
+    assert "talker.interface.join_input" not in plan.nodes
     assert "talker.interface.generate" in plan.nodes
 
 

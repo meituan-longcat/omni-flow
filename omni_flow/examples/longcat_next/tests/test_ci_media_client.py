@@ -1,3 +1,4 @@
+import base64
 import json
 import wave
 from pathlib import Path
@@ -7,7 +8,6 @@ from PIL import Image
 
 from omni_flow.ci.manifest import load_manifest
 from omni_flow.ci.planner import build_execution_plan
-from omni_flow.compute_flow.entry.stream_protocol import StreamProtocolError
 from omni_flow.examples.longcat_next.request import media_client as ci_media_client
 
 
@@ -15,14 +15,20 @@ ROOT = Path(__file__).parents[1]
 
 
 class _Response:
-    def __init__(self, frames):
-        self.frames = [(json.dumps(frame) + "\n").encode() for frame in frames]
+    elapsed_ms = 10.0
+    first_output_ms = 3.0
+
+    def __init__(self, payload):
+        self.payload = json.dumps(payload).encode()
 
     def __enter__(self):
-        return iter(self.frames)
+        return self
 
     def __exit__(self, *_args):
         return False
+
+    def read(self):
+        return self.payload
 
 
 def _write_wav(path: Path) -> None:
@@ -33,12 +39,13 @@ def _write_wav(path: Path) -> None:
         output.writeframes(b"\x00\x00" * 800)
 
 
-@pytest.mark.parametrize("kind,suffix,key", [
-    ("image", ".png", "image_file"),
-    ("audio", ".wav", "audio_file"),
+@pytest.mark.parametrize("kind,suffix,key,mime", [
+    ("image", ".png", "image_url", "image/png"),
+    ("audio", ".wav", "audio_url", "audio/wav"),
 ])
+@pytest.mark.parametrize("tokens", [None, 0, 324])
 def test_media_client_requires_and_decodes_generation_output(
-    kind, suffix, key, tmp_path, monkeypatch,
+    kind, suffix, key, mime, tokens, tmp_path, monkeypatch,
 ):
     source = tmp_path / f"service{suffix}"
     if kind == "image":
@@ -46,95 +53,61 @@ def test_media_client_requires_and_decodes_generation_output(
     else:
         _write_wav(source)
     monkeypatch.setattr(
-        ci_media_client.urllib.request,
-        "urlopen",
-        lambda _request: _Response([
-            {"kind": "wait", "data": {"output_tokens": [1]}},
-            {"kind": "wait", "data": {"output_tokens": [2]}},
-            {"kind": "finish", "data": {key: str(source)}},
-        ]),
+        ci_media_client,
+        "open_response",
+        lambda *request, **kwargs: _Response({
+            "usage": {"completion_tokens": tokens},
+            "choices": [{"message": {"content": [{
+                "type": key,
+                key: {"url": f"data:{mime};base64,{base64.b64encode(source.read_bytes()).decode()}"},
+            }]}}],
+        }),
     )
     destination = tmp_path / f"request/output{suffix}"
     report = ci_media_client.send(
-        url="http://unused/request",
-        payload={"name": "send_request"},
+        url="http://unused/v1/chat/completions",
+        payload={"meta": {}, "input_params": {"input_request": {"messages": []}}},
         media_kind=kind,
         output_media=destination,
     )
     assert report["passed"] is True
-    assert report["output_tokens"] == 2
-    assert report["tpot_ms"] >= 0
+    if tokens is None:
+        assert "output_tokens" not in report
+    else:
+        assert report["output_tokens"] == tokens
     assert destination.is_file()
     if kind == "audio":
         assert report["audio_duration_s"] == pytest.approx(0.1)
         assert report["audio_rtf"] > 0
 
 
-def test_media_client_rejects_terminal_frame_without_media(monkeypatch):
+def test_media_client_rejects_completion_without_media(monkeypatch):
     monkeypatch.setattr(
-        ci_media_client.urllib.request,
-        "urlopen",
-        lambda _request: _Response([{"kind": "finish", "data": {}}]),
+        ci_media_client,
+        "open_response",
+        lambda *_request, **kwargs: _Response({"choices": [{"message": {"content": ""}}]}),
     )
-    with pytest.raises(RuntimeError, match="without a image path"):
+    with pytest.raises(RuntimeError, match="without OpenAI image content"):
         ci_media_client.send(
-            url="http://unused/request",
-            payload={"name": "send_request"},
+            url="http://unused/v1/chat/completions",
+            payload={"meta": {}, "input_params": {"input_request": {"messages": []}}},
             media_kind="image",
             output_media=None,
         )
 
 
-def test_media_client_rejects_non_object_protocol_data(monkeypatch):
-    monkeypatch.setattr(
-        ci_media_client.urllib.request,
-        "urlopen",
-        lambda _request: _Response([
-            {"kind": "wait", "data": []},
-            {"kind": "finish", "data": {}},
-        ]),
-    )
-    with pytest.raises(StreamProtocolError, match="wait frame data must be an object"):
-        ci_media_client.send(
-            url="http://unused/request", payload={},
-            media_kind="image", output_media=None,
-        )
-
-
-def test_media_client_tpot_excludes_first_batch_and_terminal_delay(
-    tmp_path, monkeypatch,
-):
-    source = tmp_path / "service.png"
-    Image.new("RGB", (10, 9), "green").save(source)
-    monkeypatch.setattr(
-        ci_media_client.urllib.request,
-        "urlopen",
-        lambda _request: _Response([
-            {"kind": "wait", "data": {"output_tokens": [1, 2]}},
-            {"kind": "wait", "data": {"output_tokens": [3, 4, 5]}},
-            {
-                "kind": "finish",
-                "data": {
-                    "image_file": str(source),
-                    "full_output_tokens": [1, 2, 3, 4, 5],
-                },
-            },
-        ]),
-    )
-    clock = iter((100.0, 100.01, 100.07, 100.50))
-    monkeypatch.setattr(ci_media_client.time, "perf_counter", lambda: next(clock))
-
-    report = ci_media_client.send(
-        url="http://unused/request",
-        payload={},
-        media_kind="image",
-        output_media=None,
-    )
-
-    assert report["output_tokens"] == 5
-    assert report["tpot_ms"] == pytest.approx(20.0)
-    assert report["output_throughput_tokens_s"] == pytest.approx(50.0)
-    assert report["e2e_ms"] == pytest.approx(500.0)
+def test_openai_payload_selects_public_generation_model():
+    native = {
+        "meta": {"session_id": "session"},
+        "input_params": {"input_request": {
+            "messages": [{"role": "user", "content": "hello"}],
+            "sampling_params": {"sampling_seed": 7},
+        }},
+    }
+    payload = ci_media_client.openai_payload(native, "image")
+    assert payload["model"] == "longcat-next-image"
+    assert payload["metadata"] == {"session_id": "session"}
+    assert payload["sampling_params"]["sampling_seed"] == 7
 
 
 def test_image_and_tts_generation_coverage_and_warmup_contracts():
@@ -204,6 +177,11 @@ def test_image_and_tts_generation_coverage_and_warmup_contracts():
                     pairwise[evaluator.id] = evaluator
 
     performance_pairwise = pairwise["image_generation_perf_pairwise_judge"]
+    for suite in perf.suites:
+        if suite.suite.id == "media_generation_perf":
+            for run in suite.run_instances:
+                assert "--metric output_tokens=output_tokens" in run.command
+                assert run.performance.metrics["output_tokens"].path == "output_tokens"
     assert performance_pairwise.pairwise_sample_count == 16
     assert performance_pairwise.concurrency == 8
     assert performance_pairwise.all_media is True

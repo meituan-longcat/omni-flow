@@ -12,7 +12,7 @@
 # 使用流程:
 #   # 在两台机器上都 export
 #   export MODEL_PATH=/path/to/DeepSeek-V2-Lite
-#   export OMNI_FLOW_IB_DEVICE=mlx5_7          # 两侧各自的 NIC (可分别 export)
+#   # RDMA NIC 自动探测，可选用 OMNI_FLOW_IB_DEVICE 覆盖
 #   export PREFILL_HOST=10.10.10.10            # 机器 A IP
 #   export DECODE_HOST=10.238.31.192           # 机器 B IP
 #   export LB_HOST=${PREFILL_HOST}             # 默认与 prefill 同机
@@ -36,7 +36,10 @@ PID_DIR="${SCRIPT_DIR}/logs/pids"
 mkdir -p "${LOG_DIR}" "${PID_DIR}"
 
 MODEL_PATH="${MODEL_PATH:-${OMNI_FLOW_MODEL_ROOT:-}}"
-IB_DEVICE="${OMNI_FLOW_IB_DEVICE:-mlx5_7}"
+IB_DEVICE=""
+if [[ "${1:-}" == "prefill" || "${1:-}" == "decode" ]]; then
+  IB_DEVICE="$("${OMNI_FLOW_PYTHON_BIN:-python3}" "${SCRIPT_DIR}/ib_device.py")" || exit 1
+fi
 
 PREFILL_HOST="${PREFILL_HOST:-}"
 DECODE_HOST="${DECODE_HOST:-}"

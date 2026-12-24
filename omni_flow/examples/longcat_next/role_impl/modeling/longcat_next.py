@@ -24,8 +24,8 @@
 对 omni_flow 上层（sglang_backend / request_cache / generate flow）保持原签名：
   - ``forward(input_ids, positions, forward_batch) -> LogitsProcessorOutput``
   - ``sample(forward_batch, sample_func, text_logits_output)
-        -> (output_text_ids, {"multi_tokens", HISTORY_INPUT_HASH_IDS_KEY,
-                              HISTORY_INPUT_EMBS_KEY})``
+        -> (output_text_ids, {"multi_tokens", SEQUENCE_INPUT_HASH_IDS_KEY,
+                              SEQUENCE_INPUT_EMBS_KEY})``
   - ``EntryClass = [LongcatNextForCausalLM]``
 """
 
@@ -35,9 +35,9 @@ import torch
 from transformers import PretrainedConfig
 
 from sglang.srt.layers.logits_processor import LogitsProcessor, LogitsProcessorOutput
-from sglang.jit_kernel.ngram_embedding import update_token_table
-from sglang.srt.layers.n_gram_embedding import NgramEmbedding
-from sglang.srt.layers.ngram_ignore import (
+from sglang.kernels.ops.embeddings.ngram_embedding import update_token_table
+from sglang.srt.layers.n_gram_embedding import (
+    NgramEmbedding,
     compact_token_id_ranges,
     parse_ignore_token_ids,
 )
@@ -49,10 +49,10 @@ from sglang.srt.models.longcat_flash import (
     LongcatFlashConfig,
 )
 
-from omni_flow.compute_flow.utils.gen_page_ids import (
-    HISTORY_INPUT_IDS_KEY,
-    HISTORY_INPUT_HASH_IDS_KEY,
-    HISTORY_INPUT_EMBS_KEY,
+from omni_flow.data_flow.client.sequence.identity import (
+    SEQUENCE_INPUT_IDS_KEY,
+    SEQUENCE_INPUT_HASH_IDS_KEY,
+    SEQUENCE_INPUT_EMBS_KEY,
 )
 from omni_flow.compute_flow.llm.modeling_base import (
     MultimodalEmbeddingOverlayMixin,
@@ -173,7 +173,7 @@ class LongcatNextForCausalLM(
             # sample() has already converted the sampled text + multi-codebook
             # IDs into the exact embedding for the next decode step. Image and
             # audio generation cannot reconstruct this from input_ids alone.
-            input_embeds = cache_inputs[HISTORY_INPUT_EMBS_KEY]
+            input_embeds = cache_inputs[SEQUENCE_INPUT_EMBS_KEY]
         else:
             # For joined prefill, compute native text OE only after KV matching
             # and overlay the encoder-authored modality rows from history. The
@@ -184,6 +184,9 @@ class LongcatNextForCausalLM(
             )
             input_embeds = self.merge_request_cache_embeddings(
                 input_embeds, forward_batch
+            )
+            input_embeds = self._apply_replay_segments(
+                input_ids, input_embeds, forward_batch
             )
 
         forward_batch.capture_hidden_mode = CaptureHiddenMode.LAST
@@ -250,13 +253,117 @@ class LongcatNextForCausalLM(
         )
         return input_embeds
 
+    def _apply_replay_segments(
+        self,
+        input_ids: torch.Tensor,
+        input_embeds: torch.Tensor,
+        forward_batch: ForwardBatch,
+    ) -> torch.Tensor:
+        """Reconstruct exact visual/audio embeddings only for KV-missed replay rows.
+
+        When KV cache hits the full replay segment (`seg_end <= extend_start`),
+        this skips it in O(1) with zero GPU work. On KV eviction / cold recompute,
+        it runs the exact deterministic codebook lookup + bridge/audio projection
+        over the rows falling inside the current extend window.
+        """
+        reqs = getattr(forward_batch, "reqs", None)
+        if not reqs:
+            return input_embeds
+        extend_lens = getattr(forward_batch, "extend_seq_lens_cpu", None)
+        prefix_lens = getattr(forward_batch, "extend_prefix_lens_cpu", None)
+        if extend_lens is None:
+            t = getattr(forward_batch, "extend_seq_lens", None)
+            extend_lens = t.tolist() if t is not None else [int(input_ids.numel())]
+        if prefix_lens is None:
+            t = getattr(forward_batch, "extend_prefix_lens", None)
+            prefix_lens = t.tolist() if t is not None else [0] * len(reqs)
+
+        token_offset = 0
+        updated = None
+        device = input_embeds.device
+        processor = self.sampler.input_processor
+        for req, raw_prefix, raw_extend in zip(reqs, prefix_lens, extend_lens):
+            extend_start = int(raw_prefix)
+            extend_len = int(raw_extend)
+            extend_end = extend_start + extend_len
+            req_extra = getattr(req, "input_extra_infos", None) or {}
+            if isinstance(req_extra, str):
+                import json as _json
+                req_extra = _json.loads(req_extra)
+            segments = req_extra.get("longcat_replay_segments") if isinstance(req_extra, dict) else None
+            if segments and extend_len > 0:
+                for positioned in segments:
+                    seg = positioned["segment"]
+                    prefix_ids = seg.get("prefix_token_ids") or ()
+                    gen_start = int(positioned["offset"]) + len(prefix_ids)
+                    gen_tokens = seg["token_ids"]
+                    gen_end = gen_start + len(gen_tokens)
+                    # Hot KV hit: entire replay segment already resides in KV prefix.
+                    if gen_end <= extend_start or gen_start >= extend_end:
+                        continue
+                    codebook_rows = seg.get("codebook_rows") or ()
+                    if not codebook_rows:
+                        continue
+                    control_rows = seg.get("control_rows") or ()
+                    win_start = max(gen_start, extend_start)
+                    win_end = min(gen_end, extend_end)
+                    local_start = win_start - gen_start
+                    local_end = win_end - gen_start
+                    batch_start = token_offset + (win_start - extend_start)
+                    batch_end = token_offset + (win_end - extend_start)
+                    if updated is None:
+                        updated = input_embeds.clone()
+                    slice_ids = input_ids[batch_start:batch_end]
+                    slice_embeds = updated[batch_start:batch_end]
+                    multi_ids = torch.tensor(
+                        codebook_rows[local_start:local_end],
+                        dtype=torch.int64,
+                        device=device,
+                    )
+                    modality = seg.get("modality", "")
+                    if control_rows:
+                        modes = [int(row[0]) for row in control_rows[local_start:local_end]]
+                        ext_vals = [int(row[1]) for row in control_rows[local_start:local_end]]
+                    else:
+                        default_mode = 1 if modality == "image" else (2 if modality == "audio" else 0)
+                        modes = [default_mode] * (local_end - local_start)
+                        ext_vals = [0] * (local_end - local_start)
+
+                    img_idx = [i for i, m in enumerate(modes) if m == 1]
+                    aud_idx = [i for i, m in enumerate(modes) if m == 2]
+                    if img_idx:
+                        idx_t = torch.tensor(img_idx, dtype=torch.long, device=device)
+                        rebuilt = processor.get_visual_embed_given_tokens(
+                            slice_ids[idx_t],
+                            slice_embeds[idx_t],
+                            multi_ids[idx_t],
+                        )
+                        slice_embeds[idx_t] = rebuilt.to(slice_embeds.dtype)
+                    if aud_idx:
+                        idx_t = torch.tensor(aud_idx, dtype=torch.long, device=device)
+                        ext_t = torch.tensor(
+                            [ext_vals[i] for i in aud_idx],
+                            dtype=torch.long,
+                            device=device,
+                        )
+                        rebuilt = processor.get_audio_embeddings(
+                            slice_ids[idx_t],
+                            multi_ids[idx_t],
+                            slice_embeds[idx_t],
+                            ext_t,
+                        )
+                        slice_embeds[idx_t] = rebuilt.reshape(len(aud_idx), -1).to(slice_embeds.dtype)
+                    updated[batch_start:batch_end] = slice_embeds
+            token_offset += extend_len
+        return input_embeds if updated is None else updated
+
     def fill_input_buffer_decode(self, **kwargs):
         """Preserve the model-owned embedding emitted by ``sample``.
 
         ``MultimodalEmbeddingOverlayMixin`` defaults to clearing cached decode
         embeddings because its users normally recompute ordinary text rows.
         LongCat-Next's feedback also carries image/audio codebook semantics, so
-        RequestCache must retain the copied ``history_input_embs`` tensor.
+        RequestCache must retain the copied ``input_embs`` tensor.
         """
         del kwargs
         return {}
@@ -281,8 +388,8 @@ class LongcatNextForCausalLM(
 
         sampler 返回 ``(output_text_ids, {"output_multi_ids", "input_embedding"})``，
         omni_flow 这边 yaml 的 request_cache_output_names 写的是
-        ``["multi_tokens", "history_input_embs"]``，所以这里做一次 key 映射；
-        同时附上 ``HISTORY_INPUT_HASH_IDS_KEY`` （文本模态下取 text id 即可）。
+        ``["multi_tokens", "input_embs"]``，所以这里做一次 key 映射；
+        同时附上 ``SEQUENCE_INPUT_HASH_IDS_KEY`` （文本模态下取 text id 即可）。
         """
         output_text_ids, sampler_extra = self.sampler.sample(
             forward_batch, sample_func, text_logits_output
@@ -290,12 +397,15 @@ class LongcatNextForCausalLM(
 
         multi_tokens = sampler_extra["output_multi_ids"]
         hidden_states = sampler_extra["input_embedding"]
-        feedback_hash_ids = hash_audio_code_rows(output_text_ids, multi_tokens)
+        embedding_controls = sampler_extra["embedding_controls"].to(torch.int64)
+        feedback_hash_ids = hash_audio_code_rows(output_text_ids, torch.cat(
+            (multi_tokens, embedding_controls.to(multi_tokens)), dim=-1))
 
         return output_text_ids, {
             "multi_tokens": multi_tokens.to(torch.int64),
-            HISTORY_INPUT_HASH_IDS_KEY: feedback_hash_ids,
-            HISTORY_INPUT_EMBS_KEY: hidden_states,
+            "embedding_controls": embedding_controls,
+            SEQUENCE_INPUT_HASH_IDS_KEY: feedback_hash_ids,
+            SEQUENCE_INPUT_EMBS_KEY: hidden_states,
         }
 
     def capture_one_decode(

@@ -178,7 +178,7 @@ def select_discovered_stages(
     skip_suite_ids: Iterable[str] | None = None,
     tier: str | None = None,
     deployment_strategies: Iterable[str] | None = None,
-    workload_profile: str = "standard",
+    workload_profile: str = "release",
     run_by_default: bool = False,
     static_only: bool = False,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], str]:
@@ -221,7 +221,7 @@ def select_discovered_stages(
         raise DiscoveryError(
             f"unknown tier {tier!r}; expected one of {sorted(TIER_TRIGGERS)}"
         )
-    if workload_profile not in {"standard", "quick", "release"}:
+    if workload_profile not in {"quick", "release"}:
         raise DiscoveryError(f"unknown workload profile {workload_profile!r}")
 
     explicit = bool(
@@ -261,8 +261,11 @@ def select_discovered_stages(
         elif requested_suites and stage["suite"] not in requested_suites:
             reason = "not selected by --suite"
             skip_source = "selector"
+        elif not stage.get("enabled", True):
+            reason = str(stage.get("reason") or "disabled by exact discovery override")
+            skip_source = "config_override"
         elif (
-            workload_profile in {"quick", "release"}
+            not requested_suites
             and stage.get("profile_enabled", {}).get(workload_profile) is False
         ):
             reason = f"not included by the {workload_profile} workload profile"
@@ -276,9 +279,6 @@ def select_discovered_stages(
         elif tier and stage["trigger"] not in TIER_TRIGGERS[tier]:
             reason = f"suite trigger {stage['trigger']!r} is not compatible with tier {tier!r}"
             skip_source = "selector"
-        elif not stage.get("enabled", True):
-            reason = str(stage.get("reason") or "disabled by exact discovery override")
-            skip_source = "config_override"
         elif stage["name"] in skipped_models and stage["suite"] in skipped_suites:
             reason = "explicitly skipped by --skip-model and --skip-suite"
             skip_source = "cli_model_and_suite"

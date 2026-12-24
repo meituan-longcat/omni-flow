@@ -2,7 +2,7 @@
 # from sglang.global_config import global_config
 from .state_machine import StateEnum, StateMachine, StateMachineInput
 from .visual_emb import VisualEmbeddingBridge
-from transformers import AutoConfig
+from ..encoder.configuration_omni import OmniConfig
 from .special_token import init_spt, get_spt
 from glob import glob
 from safetensors import safe_open
@@ -39,14 +39,14 @@ def _move_module_to_device(module: torch.nn.Module, device: str):
         module.to(device)
     module.to(torch.bfloat16)
 from sglang.srt.model_executor.forward_batch_info import ForwardBatch, ForwardMode
-from sglang.srt.server_args import get_global_server_args
+from sglang.srt.runtime_context import get_exec
 
 class LongcatOOverEmbContext():
     def __init__(self, base_lm, config_dict):
         self.base_lm = base_lm
         self.model_path = os.environ.get("OMNI_FLOW_MODEL_ROOT", None)
         self.config_path = os.path.join(self.model_path, "nmm_infer")
-        self.config = AutoConfig.from_pretrained(self.config_path, trust_remote_code=True)
+        self.config = OmniConfig.from_pretrained(self.config_path)
         self.sm_dict = {}
         self.codebook_sizes = self.config.visual_quantizer_config.codebook_sizes
         self.audio_codebook_sizes = self.config.audio_config.vq_config.codebook_sizes
@@ -180,8 +180,11 @@ class LongcatOOverEmbContext():
         if self._inited_for_decode_graphs:
             return
         self._inited_for_decode_graphs = True
-        server_args = get_global_server_args()
-        self.cuda_graph_max_bs = server_args.cuda_graph_max_bs
+        from omni_flow.compute_flow.llm.backends.sglang.initialization import decode_graph_batch_sizes
+        batches = decode_graph_batch_sizes(get_exec().graph)
+        if not batches:
+            raise ValueError("decode graph capture requires resolved nonempty batch sizes")
+        self.cuda_graph_max_bs = max(batches)
         vocab_size = self.base_lm.config.vocab_size
         
         # ========== 公共 buffer ==========

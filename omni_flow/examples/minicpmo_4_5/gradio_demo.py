@@ -12,7 +12,8 @@ from typing import Any
 
 import gradio as gr
 import numpy as np
-import requests
+from omni_flow.utils.client.sync_http import open_response
+from omni_flow.utils.client.openai import graph_envelope_to_chat, iter_native_frames
 import soundfile as sf
 from PIL import Image
 
@@ -71,9 +72,8 @@ def request_once(endpoint: str, text: str, image: Any, audio: Any, reference: An
     text_parts: list[str] = []
     pcm_parts: list[np.ndarray] = []
     sample_rate = 24000
-    with requests.post(endpoint, json=body, stream=True, timeout=3600) as response:
-        response.raise_for_status()
-        for line in response.iter_lines():
+    with open_response(endpoint, graph_envelope_to_chat(body, endpoint), timeout=3600) as response:
+        for line in iter_native_frames(response):
             if not line:
                 continue
             record = json.loads(line)
@@ -82,7 +82,15 @@ def request_once(endpoint: str, text: str, image: Any, audio: Any, reference: An
             data = record.get("data") or {}
             if data.get("output_text"):
                 text_parts.append(str(data["output_text"]))
-            if data.get("audio_parts") is not None:
+            decoder_audio = data.get("audio") or {}
+            if decoder_audio.get("data"):
+                if decoder_audio.get("format") != "pcm_s16le":
+                    raise ValueError("unsupported decoder audio format")
+                channels = int(decoder_audio.get("channels", 1))
+                pcm = np.frombuffer(base64.b64decode(decoder_audio["data"], validate=True), dtype="<i2")
+                pcm_parts.append(pcm.reshape(-1, channels).astype(np.float32) / 32768)
+                sample_rate = int(decoder_audio.get("sample_rate", sample_rate))
+            elif data.get("audio_parts") is not None:
                 pcm_parts.append(np.asarray(data["audio_parts"], dtype=np.float32))
                 sample_rate = int(data.get("sample_rate", sample_rate))
     audio_output = (
@@ -93,7 +101,7 @@ def request_once(endpoint: str, text: str, image: Any, audio: Any, reference: An
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--endpoint", default="http://127.0.0.1:8183/request")
+    parser.add_argument("--endpoint", default="http://127.0.0.1:8183/v1/chat/completions")
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=7862)
     parser.add_argument("--ssl-certfile", default=None)

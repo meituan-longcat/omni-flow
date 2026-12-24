@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from omni_flow.compute_flow.utils.resource_program import resource_program
+from omni_flow.utils.native_runtime.calls import adapter_call, required_async_call
+
 import json
 import math
 from collections.abc import Mapping
@@ -11,23 +14,22 @@ from typing import Any
 import torch
 from torch.nn import functional as F
 
-from omni_flow.compute_flow.diffusion_v2.artifacts import LeaseRef
-from omni_flow.compute_flow.diffusion_v2.backends.sglang import (
+from omni_flow.compute_flow.diffusion.backends.sglang import (
     PagedKVBranch,
 )
-from omni_flow.compute_flow.diffusion_v2.backbone.protocol import (
+from omni_flow.compute_flow.diffusion.backbone.protocol import (
     BackboneForwardResult,
     BatchedBackboneForwardPlan,
     ForwardRowPlan,
 )
-from omni_flow.compute_flow.diffusion_v2.backends.torch.world_mrope import (
+from omni_flow.compute_flow.diffusion.backends.torch.world_mrope import (
     action_positions,
     vision_positions,
 )
-from omni_flow.compute_flow.diffusion_v2.backends.torch.cache_dit import (
-    build_cache_dit_metadata,
+from omni_flow.compute_flow.diffusion.backends.torch.cache_dit import (
+    build_batched_cache_dit_metadata,
 )
-from omni_flow.compute_flow.diffusion_v2.contracts import (
+from omni_flow.compute_flow.diffusion.contracts import (
     BranchInput,
     DiffusionRequest,
     DiffusionSamplingParams,
@@ -35,37 +37,46 @@ from omni_flow.compute_flow.diffusion_v2.contracts import (
     OutputModality,
     OutputProductSpec,
     OutputSpec,
-    PrefixCacheRef,
     PrefixMode,
     StreamPolicy,
 )
-from omni_flow.compute_flow.diffusion_v2.identity import (
+from omni_flow.compute_flow.diffusion.identity import (
     BatchRowKey,
     FrozenParams,
     stable_digest,
 )
-from omni_flow.compute_flow.diffusion_v2.program.interpreter import (
+from omni_flow.compute_flow.diffusion.program.interpreter import (
     OperationContext,
     OperationInvocation,
     OperationResult,
 )
-from omni_flow.compute_flow.diffusion_v2.runtime.admission import ResourceDemand
-from omni_flow.compute_flow.diffusion_v2.runtime.batch import BatchRowSpec
-from omni_flow.compute_flow.diffusion_v2.runtime.migration_runtime import (
+from omni_flow.compute_flow.diffusion.runtime.admission import ResourceDemand
+from omni_flow.compute_flow.diffusion.runtime.batch import BatchRowSpec
+from omni_flow.compute_flow.diffusion.runtime.migration_adapter import (
+    PagedSglangModelNumericsBase,
+)
+from omni_flow.compute_flow.diffusion.runtime.migration_runtime import (
+    build_external_prefix_ref,
     build_paged_sglang_runtime,
 )
-from omni_flow.compute_flow.diffusion_v2.runtime.graph_output import (
+from omni_flow.compute_flow.diffusion.runtime.request_utils import (
+    as_int_tuple,
+    unwrap_single,
+)
+from omni_flow.compute_flow.diffusion.runtime.tensor_outputs import (
     publish_graph_tensor,
+)
+from omni_flow.compute_flow.diffusion.runtime.graph_output import (
     resolve_single_final_tensor,
 )
-from omni_flow.compute_flow.diffusion_v2.runtime.orchestrator import LeafInvocationPlan
-from omni_flow.compute_flow.diffusion_v2.runtime.output import OutputFrame
-from omni_flow.compute_flow.diffusion_v2.runtime.role import DiffusionV2RoleBase
-from omni_flow.compute_flow.diffusion_v2.runtime.state import (
+from omni_flow.compute_flow.diffusion.runtime.orchestrator import LeafInvocationPlan
+from omni_flow.compute_flow.diffusion.runtime.output import OutputFrame
+from omni_flow.compute_flow.diffusion.runtime.role import DiffusionV2RoleBase
+from omni_flow.compute_flow.diffusion.runtime.state import (
     ArtifactValue,
     DiffusionRequestState,
 )
-from omni_flow.data_flow.tensor_meta import ACCELERATOR_REPLICAS_DEVICE
+from omni_flow.data_flow.client.types import ACCELERATOR_REPLICAS_DEVICE
 from .diffusion_v2_adapter import (
     MIGRATION_SPEC,
     build_cosmos3_decode_context,
@@ -88,19 +99,11 @@ from .unipc_v2 import CosmosUniPCSchedulerV2
 _MANIFEST_DIGEST = stable_digest("cosmos3/diffusion-v2", "1")
 
 
-def _one(value: Any) -> Any:
-    while isinstance(value, list) and len(value) == 1:
-        value = value[0]
-    return value
+_one = unwrap_single
 
 
 def _integer_tuple(value: Any) -> tuple[int, ...]:
-    value = _one(value)
-    if isinstance(value, str):
-        value = json.loads(value)
-    if isinstance(value, torch.Tensor):
-        value = value.detach().cpu().reshape(-1).tolist()
-    return tuple(int(item) for item in value)
+    return as_int_tuple(unwrap_single(value), field_name="Cosmos3 prefix_hash_ids")
 
 
 def _patchify(latents: torch.Tensor, patch: int = 2):
@@ -124,14 +127,12 @@ def _unpatchify(tokens, frames, height, width, channels=48, patch=2):
     return value[..., :height, :width]
 
 
-class _Cosmos3Numerics:
+class _Cosmos3Numerics(PagedSglangModelNumericsBase):
     model_id = MIGRATION_SPEC.model_id
 
     def __init__(self, runtime, kv_planner, model_root: Path) -> None:
-        self.runtime = runtime
-        self.kv_planner = kv_planner
+        super().__init__(runtime, kv_planner)
         self.model_root = model_root
-        self._slot_plans = {}
 
     def validate_request(self, request, graph_values) -> None:
         if request.model_manifest_digest != _MANIFEST_DIGEST:
@@ -211,6 +212,29 @@ class _Cosmos3Numerics:
             "raw_dim": raw_dim,
         }
 
+    def _forward_workspace_bounds(self, request, values, latent, plan):
+        from omni_flow.data_flow.client.forward.workspace import dense_layout_capacity
+        video_tokens, _, _ = _patchify(latent["video"])
+        video_count = int(video_tokens.shape[1])
+        action_count = 0 if latent["action"] is None else int(latent["action"].shape[1])
+        branches = len(request.branches)
+        tokens = branches * (video_count + action_count)
+        negative = len(_integer_tuple(values.get("negative_input_ids", ()))) if branches > 1 else 0
+        prefix = int(values["prefix_len"]) + negative
+        denoise = [((tokens,), torch.int32), ((tokens,), plan.slot_ids.dtype),
+            ((prefix,), plan.slot_ids.dtype), ((tokens,), torch.bool),
+            ((tokens,), torch.int32), ((tokens, 192), latent["video"].dtype),
+            ((tokens,), torch.float32), ((tokens,), torch.int64),
+            ((tokens, 3), torch.int64), ((tokens, 1), latent["video"].dtype),
+            ((tokens,), torch.int64)]
+        prefix_input = [((negative,), torch.int32), ((negative,), plan.slot_ids.dtype),
+                        ((negative,), plan.slot_ids.dtype)]
+        prediction = branches * (video_count * 192 + action_count * 64)
+        return max(dense_layout_capacity(denoise), dense_layout_capacity(prefix_input)), max(
+            dense_layout_capacity([((prediction, 1), torch.bfloat16)]),
+            dense_layout_capacity([((int(self.runtime.model_config["hidden_size"]), 1), torch.bfloat16)]))
+
+    @resource_program
     def execute_local(self, request, graph_values, state, context):
         kind = context.operation.kind
         if kind.endswith("normalize_condition"):
@@ -256,11 +280,17 @@ class _Cosmos3Numerics:
                         private_prefix_tokens=len(negative),
                     )
                 )
-            self._slot_plans[request.request_generation.digest] = self.kv_planner.allocate(
+            self._slot_plans[request.request_generation.digest] = (yield adapter_call(self.kv_planner, "allocate",
                 request.request_generation,
                 session_id=request.request_key.session_id,
                 branches=tuple(branches),
-            )
+            ))
+            slot_plan = self._slot_plans[request.request_generation.digest]
+            input_bytes, output_bytes = self._forward_workspace_bounds(request, graph_values, value, slot_plan)
+            yield adapter_call(self.kv_planner, "prepare_workspace",
+                request.request_generation, self.runtime, input_bytes, output_bytes, slot_plan)
+            yield required_async_call(self, "_prepare_negative_prefix",
+                                      request, graph_values, slot_plan)
         elif kind.endswith("guidance_combine"):
             predictions = context.inputs[0].value
             cond = predictions[0]
@@ -321,6 +351,9 @@ class _Cosmos3Numerics:
             context.operation.effects,
         )
 
+
+    execute_local_async = execute_local.asynchronous
+
     @staticmethod
     def _layout(latent, params, prefix_len, device):
         video = latent["video"]
@@ -358,16 +391,9 @@ class _Cosmos3Numerics:
             else 0
         )
         slot_plan = self._slot_plans[request.request_generation.digest]
-        negative_miss = (
-            slot_plan.prefix_misses[1]
-            if negative_len and invocation.context.iteration_index == 0
-            else None
-        )
-        current = [gen_count] + (
-            [gen_count + (0 if negative_miss is None else negative_miss.token_count)]
-            if negative_len
-            else []
-        )
+        # Prefix preparation has physically completed before this leaf is
+        # admitted; iterative rows contain only the generated suffix.
+        current = [gen_count] + ([gen_count] if negative_len else [])
         visible = [prefix_len + gen_count] + ([negative_len + gen_count] if negative_len else [])
         rows = []
         forward_rows = []
@@ -390,22 +416,23 @@ class _Cosmos3Numerics:
         latent_bytes = latent["video"].numel() * dtype_bytes
         if latent["action"] is not None:
             latent_bytes += latent["action"].numel() * dtype_bytes
-        miss_tokens = 0 if negative_miss is None else negative_miss.token_count
         private_pages = sum(
             math.ceil(gen_count / self.kv_planner.page_size) for _ in rows
-        ) + (0 if negative_miss is None else len(negative_miss.page_slots))
-        # Match BatchRowSpec.attention_work exactly.  On a cold CFG prefix the
-        # unconditional row executes both miss and generation tokens, and both
-        # attend the complete visible row (negative prefix + generation block).
+        ) + sum(
+            len(prefix.page_slots)
+            for prefix in slot_plan.prefix_misses
+            if prefix is not None
+        )
+        # Prepared private prefix pages stay resident throughout denoising,
+        # but their tokens are not executed again in an iterative leaf.
+        # Each suffix query attends its complete prefix + generation row.
         attention_work = sum(
             current_tokens * visible_tokens
             for current_tokens, visible_tokens in zip(current, visible, strict=True)
         )
         demand = ResourceDemand(
             current_tokens=sum(current),
-            # A cold negative-prefix suffix is executed inside the existing
-            # unconditional scheduler row.  It adds tokens/pages, not another
-            # physical row; LeafInvocationPlan requires exact row parity.
+            # Prefix preparation completes before iterative leaf admission.
             physical_rows=len(rows),
             private_kv_pages=private_pages,
             attention_work=attention_work,
@@ -428,18 +455,6 @@ class _Cosmos3Numerics:
             ),
         )
 
-    def consume_leaf_result(self, request, graph_values, state, invocation, result):
-        del request, graph_values, state
-        values = tuple(row.outputs[0].value for row in result.rows)
-        return OperationResult(
-            (ArtifactValue(invocation.context.operation.outputs[0], values),),
-            invocation.context.operation.effects,
-        )
-
-    def preview_value(self, request, graph_values, state, invocation, result):
-        del request, graph_values, state, invocation, result
-        return None
-
     def final_value(self, request, graph_values, state):
         del request
         latent = state.artifact("latent.final").value
@@ -448,10 +463,6 @@ class _Cosmos3Numerics:
             return latent["action"][0].contiguous()
         video = latent["video"]
         return video[0].permute(1, 2, 3, 0).reshape(-1, 48).contiguous()
-
-    def release_request(self, generation):
-        self._slot_plans.pop(generation.digest, None)
-        self.kv_planner.release_request(generation)
 
     @staticmethod
     def _model_extras(latent, timestep, positions, domain):
@@ -486,9 +497,52 @@ class _Cosmos3Numerics:
             "custom_mask_required": True,
         }
 
+    @resource_program
+    def _prepare_negative_prefix(self, request, graph_values, slot_plan):
+        if len(request.branches) != 2:
+            return
+        runtime = self.runtime
+        hidden_size = int(runtime.model_config["hidden_size"])
+        negative = torch.as_tensor(_integer_tuple(graph_values["negative_input_ids"]),
+                                   device=runtime.device, dtype=torch.int32)
+        negative_len = int(negative.numel())
+        uncond_prefix_slots = slot_plan.row_prefix_slot_ids[1]
+        @resource_program
+        def prefill_negative(miss, *, native_kv_capabilities=None, native_tensor_context=None,
+                             native_kv_slot_bindings=None, prepared_workspace=None, native_kv_retained=False):
+            (yield required_async_call(runtime, "forward",
+                input_ids=negative[miss.token_start : miss.token_stop],
+                seq_lens=[negative_len],
+                extend_prefix_lens=[miss.token_start],
+                extend_seq_lens=[miss.token_count],
+                slot_ids=miss.slot_ids,
+                req_pool_indices=[0],
+                # Prefix materialization only needs K/V.  The Cosmos
+                # backbone exposes the final hidden row flattened
+                # through the external-forward output channel.
+                output_shape=[hidden_size, 1],
+                output_dtype=torch.bfloat16,
+                prefix_slot_ids=(
+                    None
+                    if miss.token_start == 0
+                    else uncond_prefix_slots[: miss.token_start]
+                ),
+                rid=f"{request.request_generation.digest}:prefix-preparation",
+                native_kv_capabilities=native_kv_capabilities,
+                native_kv_slot_bindings=native_kv_slot_bindings,
+                native_tensor_context=native_tensor_context,
+                prepared_workspace=prepared_workspace,
+                native_kv_retained=native_kv_retained,
+            ))
+
+        yield adapter_call(self.kv_planner, "ensure_prefix_materialized",
+                                  slot_plan, "uncond", prefill_negative)
+
+    _prepare_negative_prefix_async = _prepare_negative_prefix.asynchronous
+
+    @resource_program
     def batch_forward(self, runtime, batch: BatchedBackboneForwardPlan):
         prepared = []
-        hidden_size = int(runtime.model_config["hidden_size"])
         for plan in batch.plans:
             inputs = {item.spec.name: item.value for item in plan.rows[0].inputs}
             graph_values = inputs["condition.ready"]
@@ -528,30 +582,6 @@ class _Cosmos3Numerics:
                 uncond_slots = slot_plan.slot_ids[gen_count:]
                 uncond_prefix_slots = slot_plan.row_prefix_slot_ids[1]
 
-                def prefill_negative(miss):
-                    runtime.forward(
-                        input_ids=negative[miss.token_start : miss.token_stop],
-                        seq_lens=[negative_len],
-                        extend_prefix_lens=[miss.token_start],
-                        extend_seq_lens=[miss.token_count],
-                        slot_ids=miss.slot_ids,
-                        req_pool_indices=[0],
-                        # Prefix materialization only needs K/V.  The Cosmos
-                        # backbone exposes the final hidden row flattened
-                        # through the external-forward output channel.
-                        output_shape=[hidden_size, 1],
-                        output_dtype=torch.bfloat16,
-                        prefix_slot_ids=(
-                            None
-                            if miss.token_start == 0
-                            else uncond_prefix_slots[: miss.token_start]
-                        ),
-                        rid=f"{batch.batch_id}:uncond-prefill",
-                    )
-
-                self.kv_planner.ensure_prefix_materialized(
-                    slot_plan, "uncond", prefill_negative
-                )
                 _, _, negative_positions = self._layout(
                     latent, params, negative_len, runtime.device
                 )
@@ -569,6 +599,7 @@ class _Cosmos3Numerics:
             prepared.append(
                 {
                     "plan": plan,
+                    "slot_plan": slot_plan,
                     "latent": latent,
                     "step_index": step_index,
                     "schedule": scheduler,
@@ -610,21 +641,13 @@ class _Cosmos3Numerics:
             )
         )
         packed_extras["custom_mask_required"] = True
-        if len(prepared) == 1:
-            item = prepared[0]
-            packed_extras.update(
-                build_cache_dit_metadata(
-                    runtime,
-                    state_key=(
-                        f"{item['plan'].request_generation.digest}:cfg"
-                    ),
-                    step_index=int(item["step_index"]),
-                    release_after_forward=(
-                        int(item["step_index"]) + 1
-                        >= len(item["schedule"].timesteps)
-                    ),
-                )
-            )
+        packed_extras.update(build_batched_cache_dit_metadata(runtime, (
+            dict(state_key=f"{item['plan'].request_generation.digest}:cfg",
+                 step_index=int(item["step_index"]),
+                 token_count=int(item["gen_count"]) * len(item["rows"]),
+                 release_after_forward=int(item["step_index"]) + 1 >= len(item["schedule"].timesteps))
+            for item in prepared
+        )))
         prefix_parts = tuple(
             row["prefix_slots"]
             for _item, row in physical_rows
@@ -632,7 +655,8 @@ class _Cosmos3Numerics:
         )
         extend_lens = [int(item["gen_count"]) for item, _row in physical_rows]
         prefix_lens = [int(row["prefix_len"]) for _item, row in physical_rows]
-        flat = runtime.forward(
+        flat = (yield adapter_call(self.kv_planner, "forward",
+            [item["slot_plan"] for item in prepared], runtime.forward_async,
             input_ids=torch.zeros(
                 sum(extend_lens), device=runtime.device, dtype=torch.int32
             ),
@@ -654,7 +678,7 @@ class _Cosmos3Numerics:
             extras=packed_extras,
             prefix_slot_ids=(torch.cat(prefix_parts) if prefix_parts else None),
             rid=batch.batch_id,
-        ).reshape(-1)
+        )).reshape(-1)
         results = {}
         offset = 0
         for item in prepared:
@@ -673,9 +697,13 @@ class _Cosmos3Numerics:
             raise ValueError("Cosmos3 packed output split did not consume every value")
         return results
 
+    batch_forward_async = batch_forward.asynchronous
+
 
 class Cosmos3DiffusionBackend(DiffusionV2RoleBase):
     """V2-owned Cosmos3 UniPC request, batching, cache and abort lifecycle."""
+
+    graph_output_layout = ("cosmos3.diffusion.", False, ACCELERATOR_REPLICAS_DEVICE)
 
     def __init__(self, name: str, graph_path: str, config: dict, **kwargs) -> None:
         self._bundle = None
@@ -711,6 +739,7 @@ class Cosmos3DiffusionBackend(DiffusionV2RoleBase):
         )
         return self._bundle.orchestrator
 
+    @resource_program
     def _project_diffusion_request(self, meta, values):
         graph_values = project_cosmos3_request_extras(values)
         graph_values["prefix_len"] = int(_one(values.get("prefix_len", 0)))
@@ -718,35 +747,16 @@ class Cosmos3DiffusionBackend(DiffusionV2RoleBase):
         generation = self._new_diffusion_generation(self._meta_key(meta))
         params = graph_values["diffusion_params"]
         do_cfg = float(params.get("guidance_scale", 1.0)) > 1.0
-        layout = stable_digest("cosmos3/und-kv-layout", "1")
-        prefix_ref = PrefixCacheRef(
-            cache_id=f"cosmos3-prefix:{generation.digest}",
-            owner=generation,
-            branch_id="cond",
+        prefix_ref = build_external_prefix_ref(
+            model_namespace="cosmos3",
+            generation=generation,
             prefix_length=graph_values["prefix_len"],
-            content_digest=stable_digest(
-                "cosmos3/prefix-content", graph_values["prefix_hash_ids"]
-            ),
-            prefix_token_ids_digest=stable_digest(
-                "cosmos3/prefix-hash-chain", graph_values["prefix_hash_ids"]
-            ),
-            semantic_layout_digest=layout,
-            source_layout_digest=layout,
-            source_topology_digest=stable_digest("cosmos3/source-topology", "1"),
-            component_identity_digest=stable_digest("cosmos3/backbone", "1"),
+            prefix_hashes=graph_values["prefix_hash_ids"],
             model_revision=_MANIFEST_DIGEST,
-            tokenizer_digest=stable_digest("cosmos3/tokenizer", "1"),
-            base_weight_epoch=0,
-            adapter_version="1",
-            quantization_identity="none",
-            kv_generation=0,
             page_size=self._bundle.adapter.numerics.kv_planner.page_size,
-            commit_rule_version="omniflow-page-hash-v1",
-            lease=LeaseRef(
-                f"cosmos3-prefix/{generation.digest}",
-                generation.generation,
-                "global-parameter",
-            ),
+            layout_key="und-kv-layout",
+            content_key="prefix-content",
+            topology_key="source-topology",
         )
         branches = [
             BranchInput("cond", prefix_mode=PrefixMode.EXTERNAL_KV, prefix_ref=prefix_ref)
@@ -787,24 +797,26 @@ class Cosmos3DiffusionBackend(DiffusionV2RoleBase):
                 ),
                 guidance_scale=float(params.get("guidance_scale", 1.0)),
             ),
-            OutputSpec((OutputProductSpec(output_id, modality, shape),)),
+            OutputSpec((OutputProductSpec(output_id, modality, shape, dtype="bfloat16"),)),
             stream=StreamPolicy(),
         )
         self._bundle.adapter.register_graph_values(generation, graph_values)
         return request
 
+        yield from ()
+
+    _project_diffusion_request_async = _project_diffusion_request.asynchronous
+
+    @resource_program
     def _project_diffusion_frame(self, meta, frame: OutputFrame):
         _handle, tensor = resolve_single_final_tensor(
             self._bundle.tensor_store, frame
         )
-        shared, _shape = publish_graph_tensor(
-            self.memory_manager,
-            session_id=meta.session_id,
-            request_id=meta.gc_id,
-            output_name=f"cosmos3.diffusion.{frame.output_id}",
+        shared, _shape = yield from publish_graph_tensor.steps(
+            output_name=f'cosmos3.diffusion.{frame.output_id}',
             tensor=tensor,
+            prepared_output=self.prepared_graph_outputs(frame.request_generation)[frame.output_id],
             flatten_last_dim=False,
-            device=ACCELERATOR_REPLICAS_DEVICE,
         )
         graph_values = self._bundle.adapter.graph_values(frame.request_generation)
         params = graph_values["diffusion_params"]
@@ -831,6 +843,9 @@ class Cosmos3DiffusionBackend(DiffusionV2RoleBase):
                 **common,
             }
         return values
+
+
+    _project_diffusion_frame_async = _project_diffusion_frame.asynchronous
 
 
 __all__ = ["Cosmos3DiffusionBackend"]

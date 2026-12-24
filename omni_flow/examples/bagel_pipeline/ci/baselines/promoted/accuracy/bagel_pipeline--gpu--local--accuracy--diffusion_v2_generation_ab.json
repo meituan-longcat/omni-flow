@@ -1,0 +1,74 @@
+{
+  "baseline_key": "bagel_pipeline--gpu--local--accuracy--diffusion_v2_generation_ab",
+  "dimensions": {
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.9",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "accuracy",
+    "model": "bagel_pipeline",
+    "model_revision": "unconfigured",
+    "platform": "gpu",
+    "run_ids": [
+      "text_to_image_c4_distinct"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 8,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "diffusion_v2_generation_ab",
+    "timing_identity": {
+      "text_to_image_c4_distinct": "rust-client-send-to-drain-v1"
+    },
+    "topology": "local",
+    "variant": "local",
+    "workload_profile": "release"
+  },
+  "git_sha": "17554d4f7",
+  "kind": "accuracy",
+  "metadata": {
+    "materialized_from_passed_ci_result": true,
+    "source_files": [
+      "cases/bagel_pipeline/local/quality/diffusion_v2_generation_ab/text_to_image_c4_distinct/iteration-001/case/metrics/evaluations.json"
+    ],
+    "source_git_sha": "17554d4f7",
+    "source_run_id": "ops-s6-bagel",
+    "source_summary": "artifacts/ci/ops-s6-bagel/summary.json",
+    "source_summary_sha256": "b7a27f980f347a3c86da030a19e174a3c07618073bd40cc68586f80aa6f40ec4"
+  },
+  "metric_policies": {
+    "bagel_generation_vision": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "score"
+    },
+    "bagel_image_ab": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "score"
+    }
+  },
+  "metrics": {
+    "bagel_generation_vision": {
+      "count": 1,
+      "score": 0.7
+    },
+    "bagel_image_ab": {
+      "count": 1,
+      "score": 0.5625
+    }
+  },
+  "schema_version": "2.0"
+}

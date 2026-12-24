@@ -69,6 +69,7 @@ def test_video_prepare_samples_during_decode_and_preserves_metadata(tmp_path):
             return {
                 "pixel_values_videos": torch.zeros(4, 3),
                 "video_grid_thw": torch.tensor([[1, 2, 2]]),
+                "input_ids": torch.tensor([[10, 11, 12, 13, 14]]),
             }
 
     hook = object.__new__(Qwen3VLVisionEncoderHook)
@@ -105,6 +106,7 @@ def test_video_prepare_samples_during_decode_and_preserves_metadata(tmp_path):
     assert "fps" not in calls[0]
     assert prepared.modality == "video"
     assert prepared.grid_thw.tolist() == [[1, 2, 2]]
+    assert prepared.token_ids.tolist() == [10, 11, 12, 13, 14]
 
 
 def test_sglang_video_preprocessor_closes_decoder_and_forwards_options():
@@ -157,8 +159,8 @@ def test_wrap_result_keeps_metadata_local_to_vision_hook():
         def has_local_tmp_pool(_device):
             return True
 
-        def create_output(self, _name, **kwargs):
-            return torch.empty(kwargs["shape"], dtype=kwargs["dtype"])
+        def create_outputs(self, specs):
+            return [torch.empty(spec["shape"], dtype=spec["dtype"]) for spec in specs]
 
         def wrap_output_for_return(self, frame):
             captured.update(frame)
@@ -278,7 +280,7 @@ def test_collate_builds_device_graph_inputs_and_keeps_grid_as_metadata():
     hook.spatial_merge_size = 2
     hook.visual = Visual()
     prepared = [
-        SimpleNamespace(
+        vision_module._PreparedQwen3VLItem(
             pixel_values=torch.zeros(4, 3),
             grid_thw=torch.tensor([[1, 2, 2]], dtype=torch.int32),
             modality="image",

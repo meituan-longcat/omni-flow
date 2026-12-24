@@ -1,0 +1,73 @@
+{
+  "baseline_key": "llm_only--npu--qwen3_8b_http_single_npu--accuracy--qwen3_8b_smoke_npu",
+  "dimensions": {
+    "datasets": {
+      "mmlu_pro": {
+        "checksum": "sha256:0e24a191921c2f453518a537a8b2117bd137e7714d4ef1565e9ba06c1ecb9ad8",
+        "content_files": {},
+        "limit": 16,
+        "receipt": null,
+        "revision": "b189ec765aa7ed75c8acfea42df31fdae71f97be",
+        "uri": "/log/npu-build/benchmark/MMLU-Pro/data/test-00000-of-00001.parquet"
+      }
+    },
+    "devices": [
+      {
+        "cann_version": "unknown",
+        "count": 1,
+        "cuda_version": null,
+        "device": "Ascend 910B2C",
+        "driver_version": null,
+        "dtype": null,
+        "machine_id": "npu-local",
+        "node": "service",
+        "platform": "npu",
+        "runtime_version": "npu-smi"
+      }
+    ],
+    "kind": "accuracy",
+    "model": "llm_only",
+    "model_revision": "b968826d9c46dd6066d109eabc6255188de91218",
+    "platform": "npu",
+    "run_ids": [
+      "mmlu_pro_accuracy",
+      "text_graph"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 8,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "qwen3_8b_smoke_npu",
+    "timing_identity": {
+      "mmlu_pro_accuracy": "rust-client-send-to-drain-v1"
+    },
+    "topology": "qwen3_8b_http_single_npu",
+    "variant": "qwen3_8b_http_single_npu",
+    "warmup_policy": {
+      "mmlu_pro_accuracy": {
+        "concurrency": 1,
+        "execution_schedule": "ordered",
+        "successes": 4
+      }
+    },
+    "workload_profile": "release"
+  },
+  "git_sha": "a1cadf57a4f2cbe1612a852eddd4cf0b546057bc",
+  "kind": "accuracy",
+  "metadata": {},
+  "metric_policies": {
+    "mmlu_pro_accuracy": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "score"
+    }
+  },
+  "metrics": {
+    "mmlu_pro_accuracy": {
+      "count": 1,
+      "score": 0.625
+    }
+  },
+  "schema_version": "2.0"
+}

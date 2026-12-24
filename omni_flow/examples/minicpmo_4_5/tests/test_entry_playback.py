@@ -1,27 +1,26 @@
 from __future__ import annotations
 
 import base64
+import asyncio
 import json
-import threading
 
 import pytest
 
 from omni_flow.compute_flow.entry import EntryImpl
+from omni_flow.control_flow.sdk.role import RoleImpl
 from omni_flow.examples.minicpmo_4_5.entry import MiniCPMO45Entry
 from omni_flow.examples.minicpmo_4_5.realtime_playback import MiniCPMPlaybackLedger
 
 
 def _entry() -> MiniCPMO45Entry:
     entry = object.__new__(MiniCPMO45Entry)
-    entry._playback_lock = threading.RLock()
-    entry._playback_states = {}
     return entry
 
 
 def test_realtime_system_message_matches_official_audio_assistant_prompt(tmp_path):
     reference = tmp_path / "voice.wav"
     reference.write_bytes(b"RIFF-official-reference")
-    message = MiniCPMO45Entry._official_system_message(
+    message = asyncio.run(MiniCPMO45Entry._official_system_message(
         {
             "system_prompt": {
                 "prefix": "模仿输入音频中的声音特征。",
@@ -29,7 +28,7 @@ def test_realtime_system_message_matches_official_audio_assistant_prompt(tmp_pat
                 "suffix": "你是由面壁智能开发的人工智能助手：面壁小钢炮。",
             }
         }
-    )
+    ))
 
     assert message["role"] == "system"
     assert message["content"][0]["text"] == "模仿输入音频中的声音特征。"
@@ -119,7 +118,7 @@ def test_start_graph_call_resolves_one_client_step_to_two_role_steps(monkeypatch
         )
         return "handle"
 
-    monkeypatch.setattr(EntryImpl, "start_graph_call", fake_start)
+    monkeypatch.setattr(RoleImpl, "start_graph_call", fake_start)
     request = {
         "messages": [{"role": "user", "content": "next"}],
         "played_step": checkpoint.playback_step,
@@ -160,3 +159,75 @@ def test_http_wait_payload_streams_compact_pcm_and_keeps_checkpoint():
     assert audio["format"] == "pcm_s16le"
     assert audio["sample_rate"] == 24000
     assert len(base64.b64decode(audio["data"])) == 6
+
+
+@pytest.mark.parametrize("nested", [False, True])
+def test_consumed_graph_call_resolves_playback_and_preserves_native_options(monkeypatch, nested):
+    import asyncio
+    entry = _entry()
+    checkpoint = entry.record_playback_checkpoint(
+        "session", thinker_step=123, talker_step=456,
+        generation_id="g", decoder_sequence_no=3,
+    )
+    request = {"messages": [{"role": "user", "content": "next"}]}
+    inputs = {"input_request": request}
+    (request if nested else inputs)["played_step"] = checkpoint.playback_step
+    original = json.loads(json.dumps(inputs))
+    callback, cancel, transport = object(), object(), object()
+    observed = {}
+
+    async def consume(self, name, session_id, input_params, on_result, **kwargs):
+        observed.update(inputs=input_params, callback=on_result, options=kwargs)
+        return "consumed"
+
+    monkeypatch.setattr(RoleImpl, "graph_call_with_cancel", consume)
+    result = asyncio.run(entry.graph_call_with_cancel(
+        "send_request", "session", inputs, callback,
+        timeout=30, on_cancel=cancel, transport=transport,
+    ))
+    assert result == "consumed"
+    assert inputs == original
+    assert observed["inputs"]["input_request"]["step"] == 123
+    assert observed["inputs"]["input_request"]["talker_step"] == 456
+    assert "played_step" not in observed["inputs"]
+    assert "played_step" not in observed["inputs"]["input_request"]
+    assert observed["callback"] is callback
+    assert observed["options"] == dict(timeout=30, on_cancel=cancel, transport=transport)
+
+
+def test_consumed_graph_call_rejects_conflicting_playback_before_native_start(monkeypatch):
+    import asyncio
+    entry = _entry()
+
+    async def unexpected(*args, **kwargs):
+        pytest.fail("invalid playback must not start a graph")
+
+    monkeypatch.setattr(RoleImpl, "graph_call_with_cancel", unexpected)
+    with pytest.raises(ValueError, match="conflicting played_step"):
+        asyncio.run(entry.graph_call_with_cancel(
+            "send_request", "session",
+            {"played_step": 1, "input_request": {"played_step": 2}}, object(),
+        ))
+
+
+def test_reference_audio_uses_native_async_file_io(tmp_path, monkeypatch):
+    from pathlib import Path
+    reference = tmp_path / "reference.wav"
+    reference.write_bytes(b"RIFF-native-reference")
+    def forbidden(*args, **kwargs):
+        raise AssertionError("reference audio must not use Python file IO")
+    monkeypatch.setattr(Path, "read_bytes", forbidden)
+    message = asyncio.run(MiniCPMO45Entry._official_system_message({
+        "system_prompt": {"reference_audio": str(reference)}}))
+    uri = message["content"][1]["audio_url"]["url"]
+    assert base64.b64decode(uri.split(",", 1)[1]) == b"RIFF-native-reference"
+
+
+def test_reference_audio_missing_file_fails_and_no_reference_uses_default_voice(tmp_path):
+    with pytest.raises(FileNotFoundError, match="reference audio"):
+        asyncio.run(MiniCPMO45Entry._official_system_message({
+            "system_prompt": {"reference_audio": str(tmp_path / "missing.wav")}}))
+    assert asyncio.run(MiniCPMO45Entry._official_system_message({})) is None
+    message = asyncio.run(MiniCPMO45Entry._official_system_message({
+        "system_prompt": {"suffix": "custom"}}))
+    assert message == {"role": "system", "content": "Use the <reserved_53> voice.custom"}

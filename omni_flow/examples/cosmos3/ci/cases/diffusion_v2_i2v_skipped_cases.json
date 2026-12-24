@@ -1,0 +1,49 @@
+{
+  "schema_version": "1.0",
+  "skipped_cases": [
+    {
+      "case": {
+        "id": "night_intersection_right_turn",
+        "video_asset": "example_action_id_av_1_input.mp4",
+        "frame_name": "night-intersection.png",
+        "prompt": {
+          "subjects": [
+            {
+              "description": "An ego vehicle waiting at a well-lit urban intersection at night",
+              "action": "It waits for cross traffic and then makes one smooth right turn",
+              "state_changes": "The forward-facing dashcam view rotates gradually to align with the destination lane"
+            },
+            {
+              "description": "Several ordinary passenger cars crossing beneath traffic lights",
+              "action": "They continue through their lanes with stable shapes and natural headlights"
+            }
+          ],
+          "background_setting": "A dark urban intersection with traffic signals, street lamps, road signs, lane markings, and low buildings",
+          "lighting": {
+            "conditions": "Natural nighttime street lighting with restrained headlight glare",
+            "shadows": "Stable low-light shadows without colored fantasy effects"
+          },
+          "cinematography": {
+            "camera_motion": "Smooth vehicle-mounted camera motion during a single right turn",
+            "framing": "Wide dashcam view preserving the road geometry and traffic lights"
+          },
+          "style_medium": "Photorealistic nighttime dashcam footage",
+          "actions": [
+            {
+              "time": "0:00-0:02",
+              "description": "The ego vehicle remains stopped while cross traffic passes"
+            },
+            {
+              "time": "0:02-0:05",
+              "description": "The ego vehicle turns right and settles into the nearest lane without cuts, hallucinated buildings, or neon visual effects"
+            }
+          ]
+        }
+      },
+      "replacement_id": "daylit_tabletop_gripper_approach",
+      "reason": "Nighttime wait/right-turn sequence is unstable under the pinned vision judge: the same video scored 0 with 8 frames and 0.6 with 16 frames; adding its conditioning image reverted to 0. This is a fixture replacement, not a passing result for the skipped case.",
+      "evidence": "artifacts/ci/performance-cause-audit-20260913/round4/REPORT.md",
+      "original_failed_run": "perf-cause-cosmos-quality-gate-r2-20260913"
+    }
+  ]
+}

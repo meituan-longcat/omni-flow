@@ -1,0 +1,202 @@
+{
+  "baseline_key": "longcat_next--gpu--local--performance--mixed_batch--selected_suites--image_quality",
+  "dimensions": {
+    "batch_parallel_runs": 3,
+    "batch_scope": [
+      "selected_suites",
+      "image_quality"
+    ],
+    "batch_suites": [
+      "image_quality"
+    ],
+    "batch_workload": [
+      {
+        "declared_samples": 12,
+        "iteration": 1,
+        "run": "combined_chain",
+        "suite": "image_quality"
+      },
+      {
+        "declared_samples": 12,
+        "iteration": 1,
+        "run": "plaque_language",
+        "suite": "image_quality"
+      },
+      {
+        "declared_samples": 64,
+        "iteration": 1,
+        "run": "voicebench_mmsu",
+        "suite": "image_quality"
+      }
+    ],
+    "datasets": {
+      "voicebench": {
+        "checksum": null,
+        "content_files": {
+          "mmsu/biology-00000-of-00001.parquet": "sha256:6f6f251c8340ebe8cd11ce69189615d7395a38084d4156e12e89e43f64e7a2cf",
+          "mmsu/business-00000-of-00001.parquet": "sha256:f3fa6ca3b2ebd0b87a0d60ffa57274368f3ec5cf659937a18c3c15b278085385",
+          "mmsu/chemistry-00000-of-00001.parquet": "sha256:78d92fef73d8ec3423eb6a842f325f6ba92d329b712fdcbed28acb56fdfc1b50",
+          "mmsu/economics-00000-of-00001.parquet": "sha256:622df7371aaa2dff22690c450e71f4ffb547a45f7c18df67d28c42e16dd6ab22",
+          "mmsu/engineering-00000-of-00001.parquet": "sha256:69826fbd9e910222a6844bc89cf8bc9c1829f914d31c00c478614a3ea9f234a3",
+          "mmsu/health-00000-of-00001.parquet": "sha256:9b528f0c9429ec00c747fd346fc5a53417382c43d75825e96f1749b5fb4915b7",
+          "mmsu/history-00000-of-00001.parquet": "sha256:5bbd84158f2a33dd0702275b6d328b86c0bb6f14fc8a7c05fc7b16f2ac2a9477",
+          "mmsu/law-00000-of-00001.parquet": "sha256:a1b8e19f5e1a26e098685b3bef54372d0c033ad07a16dc3cb04561e797398a9e",
+          "mmsu/other-00000-of-00001.parquet": "sha256:5b64c54dcb6bf0922be142bdc1752e18f2ee11eb0792eb06c8e9a2c6d00511c7",
+          "mmsu/philosophy-00000-of-00001.parquet": "sha256:45d344b5aa61e2f49d3d8c77dc927b850e4a46730037611987fe3f0813fc39df",
+          "mmsu/physics-00000-of-00001.parquet": "sha256:fece02c74a5ec052123298e307485a50014b30b62b7a100cd70829c984fe475c",
+          "mmsu/psychology-00000-of-00001.parquet": "sha256:3680e9b16bfcda8c7b1f2bd0e30e17d6229215635b51334b58d76e725f918c51"
+        },
+        "limit": 64,
+        "receipt": null,
+        "revision": "b02edcef1330480be3a11bd6f7434ac32f05ad08",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/mllminfer-hub/omni-flow/benchmark/VoiceBench"
+      }
+    },
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.9",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "longcat_next",
+    "model_revision": "mm_lite-20260320-125433",
+    "platform": "gpu",
+    "run_ids": [
+      "all_benchmarks"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 8,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "mixed_batch",
+    "timing_identity": {
+      "voicebench_mmsu": "rust-client-send-to-drain-v1"
+    },
+    "topology": "local",
+    "variant": "local",
+    "workload_profile": "release"
+  },
+  "git_sha": "8cff73bec",
+  "kind": "performance",
+  "metadata": {
+    "refresh_reason": "Refreshed timing_identity and mixed_batch metrics for VoiceBench MMSU N=64 at full C8.",
+    "run_instance_ids": [
+      "image_quality.plaque_language.001",
+      "image_quality.combined_chain.001",
+      "image_quality.voicebench_mmsu.001"
+    ],
+    "schedule": "execution/schedule.json",
+    "scope": "mixed_batch",
+    "source_aggregate_sha256": "68fbda1f9b2dbc2ca490b7361be40a45299f2ea4a3dcf2e420654ad6bb84ecbd",
+    "source_run_id": "cap-longcat-next-vb64"
+  },
+  "metric_policies": {
+    "mixed_batch_duration_ms": {
+      "direction": "lower",
+      "max_regression_ratio": 0.2,
+      "required": true,
+      "statistic": "p50"
+    },
+    "mixed_batch_output_throughput_tokens_s": {
+      "direction": "higher",
+      "max_regression_ratio": 0.2,
+      "required": false,
+      "statistic": "value"
+    },
+    "mixed_batch_output_token_requests": {
+      "direction": "neutral",
+      "required": false,
+      "statistic": "value"
+    },
+    "mixed_batch_output_tokens": {
+      "direction": "neutral",
+      "required": false,
+      "statistic": "value"
+    },
+    "mixed_batch_throughput_requests_s": {
+      "direction": "higher",
+      "max_regression_ratio": 0.2,
+      "required": true,
+      "statistic": "p50"
+    },
+    "success_rate": {
+      "direction": "neutral",
+      "minimum": 1.0,
+      "required": true,
+      "statistic": "value"
+    }
+  },
+  "metrics": {
+    "mixed_batch_duration_ms": {
+      "count": 1,
+      "max": 24695.653207600117,
+      "mean": 24695.653207600117,
+      "min": 24695.653207600117,
+      "p50": 24695.653207600117,
+      "p95": 24695.653207600117,
+      "p99": 24695.653207600117,
+      "value": 24695.653207600117
+    },
+    "mixed_batch_output_throughput_tokens_s": {
+      "count": 1,
+      "max": 14.051055749892468,
+      "mean": 14.051055749892468,
+      "min": 14.051055749892468,
+      "p50": 14.051055749892468,
+      "p95": 14.051055749892468,
+      "p99": 14.051055749892468,
+      "value": 14.051055749892468
+    },
+    "mixed_batch_output_token_requests": {
+      "count": 1,
+      "max": 64.0,
+      "mean": 64.0,
+      "min": 64.0,
+      "p50": 64.0,
+      "p95": 64.0,
+      "p99": 64.0,
+      "value": 64.0
+    },
+    "mixed_batch_output_tokens": {
+      "count": 1,
+      "max": 347.0,
+      "mean": 347.0,
+      "min": 347.0,
+      "p50": 347.0,
+      "p95": 347.0,
+      "p99": 347.0,
+      "value": 347.0
+    },
+    "mixed_batch_throughput_requests_s": {
+      "count": 1,
+      "max": 3.563380132537571,
+      "mean": 3.563380132537571,
+      "min": 3.563380132537571,
+      "p50": 3.563380132537571,
+      "p95": 3.563380132537571,
+      "p99": 3.563380132537571,
+      "value": 3.563380132537571
+    },
+    "success_rate": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    }
+  },
+  "schema_version": "2.0"
+}

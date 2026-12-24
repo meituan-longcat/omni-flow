@@ -16,8 +16,10 @@ resources:
         global_params_model_path: ${OMNI_FLOW_LONGCATNEXT_MODEL_ROOT}
         # Vision embeddings are explicitly published on the encoder GPU, so
         # both colocated devices need an HBM tmp pool for bundle storage.
-        hbm_capacity_gb: [4, 4]
         cpu_capacity_gb: 4
+        # Retained multimodal history includes host IDs and sequence metadata.
+        # This independent host budget does not change automatic GPU KV sizing.
+        native_session_retained_mb: 128
         global_params_cpu_radio: 0.0
         global_params_ssd_radio: 0.0
 
@@ -102,3 +104,6 @@ resources:
           ray_actor_options:
             env_vars:
               SERVING_APPKEY: "com.sankuai.llm.multimodal.worker"
+              # Entry owns the request parser and resolves the source LLM config.
+              OMNI_FLOW_MODEL_ROOT: "${OMNI_FLOW_LONGCATNEXT_MODEL_ROOT}"
+              OMNI_FLOW_ARCHITECTURES: "LongcatNextForCausalLM"

@@ -1,7 +1,9 @@
 # omni_flow / compute_flow × SGLang 技术报告
 
 通用入口节点位于 `entry/`：负责 Entry HTTP 生命周期、WebUI 配置发现、
-图调用 NDJSON 流式协议和可覆盖的业务 hooks。新增的语音计算子目录均带
+图调用 NDJSON 流式协议、单请求 `parse_request` 及可覆盖的业务 hooks。
+请求解析位于 `entry/preprocess/`，模型 tokenizer 与解析 hook 独立于 LLM 引擎初始化；
+encoder fan-in、输入拼装、history/KV 和 `generate` 保留在计算 worker。新增的语音计算子目录均带
 独立文档：`encoder/` 说明 audio/vision/text/VAE encoder 共用运行时、example 使用清单与
 扩展边界；`encoder/audio_encoder/` 负责批量音频与
 reference artifact 编码，`llm/tts/` 负责模型无关的 TTS 请求、talker 与 codec
@@ -43,17 +45,14 @@ NMM 给传统 LLM 推理框架带来的根本矛盾是：模型形态高度灵�
 
 把一次匹配拆成多帧的直接收益是**分段 prefill**：下游不必等整条序列准备完毕再一次性 prefill，而是每收到一帧就能把对应的那一段送入计算。配合下游的"或组（OR-group）"激活——重计算帧只在 `recompute_len>0` 时激活重建路径，正常路径则不触发——**不同段的准备与计算可以重叠流水**，逐段隐状态一边产出一边被消费，从而把单请求内的串行等待转化为段间的异步并行，缩短端到端延迟。这也是为什么汇总帧与重计算帧要严格区分信号字段：一旦字段串味，会让本不该激活的重建路径误触发、把长度账算错。
 
-### 2.3 重计算逻辑与统一输入抽象（history_info 存 CPU，比 KV 更省空间）
+### 2.3 统一直接输入抽象与多卡分片临时缓存（已移除 `history_info`）
 
-重计算是这套前缀缓存能"部分命中也不浪费"的核心机制，需要重点说明它依赖的存储设计。
+框架已移除历史 `history_info` GlobalParameter：所有前缀复用统一收口到 **`kv_cache`（含 GPU → CPU → SSD 三级分页存储）** 与 **Encoder / Tmp Buffer LRU 缓存**，输入组装直接以当前请求的 `input_ids` / `hash_ids` 与多模态隐状态张量进入 `generate`。
 
-**统一输入抽象存在 `history_info` 里，并放在 CPU 上。** 框架把每一帧的三类信息统一写入一个名为 `history_info` 的历史结构：真实/占位 token id、用于分页匹配的内容哈希、以及**统一后的输入隐状态 emb**。对文本帧，哈希直接复用 token id 自身，保证同样的 prompt 落到同样的 page、跨轮可复用；对非文本帧，长度以隐状态的真实形状为准（在解析阶段还无法知道，必须等 encoder 跑完才确定），并为占位 token 逐位扰动哈希，避免大量相同占位 id 撞成同一个 page。**这份统一输入抽象（尤其是 emb）整体存放在 CPU**。
+- **多卡下游分摊与按段复用**：当下游节点拥有多张加速卡 tmp 缓冲池时，Data Flow 统一按第 0 维将大张量切分（支持可选对齐 pad）并经多段并行 RDMA 落盘到各卡 tmp 池，避免单卡显存峰值；小张量优先复用本地缓存，miss 时择优落到当前最空闲 GPU 池；所有本地 tmp 缓存均使用 `key + part` 规范键，避免跨卡键冲突与拓扑错位，计算层通过统一局部读取接口按 prefill chunk 获取所需行。
+- **KV 未命中恢复**：当某段前缀的 KV 未在 GPU 命中时，优先从本地 CPU/SSD tier 或远端副本拉取 KV；若 KV 已被淘汰，则借助 Encoder / Tmp 缓存快速获取隐状态并重新 prefill 重建 KV。
 
-**为什么存 CPU、且空间远小于 KV-cache。** 这里有一个关键的体量差异：`history_info` 里存的是**模型每一层之前的、单份的输入隐状态**，而 KV-cache 存的是**注意力机制在所有层、所有头上展开的键值对**。后者的体量是层数 × 头维度量级的放大，远大于前者。因此把这份小得多的统一输入抽象放到 CPU 内存里，代价可接受，却换来了"GPU 上的 KV 可以被随时丢弃/驱逐而不丢失可恢复性"的能力——CPU 上的 emb 始终是可重算的底料。
-
-**重计算的触发与执行。** 前缀匹配先算出 KV 实际命中长度 `match_len` 与历史前缀总长 `base_offset`，二者之差即 `recompute_len`——这段历史虽然在逻辑前缀里、但其 KV 已不在 GPU 上（被驱逐、跨进程重启、或从未建立）。此时框架**不重新跑 encoder**（那昂贵且可能涉及外部输入），而是**直接从 CPU 上的 `history_info` 取出这段已经统一好的输入 emb，重新 prefill 一次，把缺口处的 KV 重建出来**。这正是 2.2 里"重计算帧"承载的语义。为了节省资源，承载 emb 的历史子池**只在确实需要重计算时才申请槽位**——若某个模型/角色明确关闭重计算能力，框架连这份 emb 的显存/历史子池都不会注册，输入路径也不写它。
-
-> **本节差异点小结**：① 匹配单位从 token id 升级为隐状态分页哈希（跨模态语义命中、消除冗余 encode）；② 模态长度来源分化为"服务端全算"与"客户端增量声明"；③ 前缀匹配 yield 多帧 → 分段 prefill → 段间异步并行；④ 重计算依托 CPU 上的统一输入抽象 `history_info`——它比 KV-cache 小一个数量级，因而能廉价地放在 CPU 做"可重算底料"，让 GPU 上的 KV 可被自由驱逐而不损失正确性。
+> **本节差异点小结**：① 匹配单位从 token id 升级为链式分页内容哈希（跨模态语义命中、跨进程/副本共享）；② 模态长度与增量边界按请求直接组装，不再维护独立的 `history_info` 权威；③ 多卡下游采用 Data Flow 统一第 0 维分片 + 多段并行 RDMA + `key+part` tmp 缓存，兼顾显存分摊与多轮复用。
 
 ---
 
@@ -81,6 +80,8 @@ SGLang 原生的 radix 树插入逻辑被整体旁路：前缀匹配不再查树
 
 ## 四、diffusion 直接复用 LLM 路径
 
+> **演进说明**：早期 DiT 原型直接复用 LLM 引擎栈；当前主线已沉淀为独立的 **Diffusion V2** 运行时（详见 [`diffusion/README.md`](diffusion/README.md)），与 LLM 共享底层的 Global Parameters / MM 生命周期、权重共享与 `utils/device.py`（`DeviceBackend` / `DeviceAdapter`）及 `utils/cuda_graph.py`（`capture_device_graph`）CUDA/NPU 统一硬件抽象，但拥有独立的 IR、调度与求解器边界。LLM 侧接入 `SGLang` 推理引擎（详见 [`llm/README.md`](llm/README.md)）。
+
 一个反直觉但关键的工程决策是：**diffusion（DiT）模块不走原生 diffusion runtime，而是直接复用 LLM 模块的全套基础设施**——同一套引擎与调度栈、同一套分页 KV、同一套共享权重机制。
 
 复用的形态是"共享基类 + 运行时插件选择"，而非 diffusion 类去继承 LLM 的实现：LLM 与 diffusion 各自独立继承同一个"共享 KV 与权重管理"基类，运行时由同一个环境开关选中各自的实现。DiT 的去噪步被组织成一段序列，跑在与 LLM 完全相同的分页注意力路径上，模型特有的图像、时间步等数据作为额外字段挂在前向批次上传入。
@@ -96,7 +97,7 @@ SGLang 原生的 radix 树插入逻辑被整体旁路：前缀匹配不再查树
 - **统一隐状态接口**：所有模态 encoder 统一产出隐状态，token-id 到隐状态的转换也被统一，使 LLM 保持单一前向路径、并支持跨模态推理。
 - **解耦生成接口**：采样移出 `model.forward`，配合 future 缓冲实现多步生成中的异步备料。
 - **共享内存 I/O 流水线**：隐状态与结果经共享内存通道传递、查表与计算重叠调度，迭代延迟大幅下降；前缀匹配多帧 yield → 分段 prefill 进一步把并行度推到段级。
-- **智能前缀缓存**：把 KV-cache 扩展为隐状态缓存——统一输入抽象 `history_info` 全量存 CPU（体量远小于 KV，可重算兜底）+ KV 机会复用（GPU 加速、可自由驱逐）+ encoder LRU，在消除冗余编码的同时保持语义级完美命中。
+- **智能前缀缓存**：以 `kv_cache` 三级分层（GPU/CPU/SSD）配合 Encoder LRU 及 Data Flow 多卡 `key+part` tmp 缓存，在消除冗余编码与重复跨机 RDMA 的同时保持语义级精确命中。
 
 ---
 
@@ -105,7 +106,7 @@ SGLang 原生的 radix 树插入逻辑被整体旁路：前缀匹配不再查树
 1. **前缀匹配单位从 token id 升级为隐状态分页链式哈希**——跨模态语义命中，消除冗余 encode，且天然可跨进程/副本共享。
 2. **全匹配与增量匹配双模式**——全匹配跑完 encoder 拼接各模态长度（encoder 带 LRU 省算），增量匹配靠客户端 step 只算增量、服务端不重算长度。
 3. **前缀匹配多帧 yield → 分段 prefill**——一次匹配按重计算帧、逐模态帧、汇总帧分批产出，下游段级流水、异步并行，化串行等待为段间重叠。
-4. **重计算依托 CPU 上的统一输入抽象**——`history_info` 统一存放各模态的输入 emb，体量比 KV-cache 小一个数量级、整体放 CPU；KV 未命中段不重跑 encoder，而是用这份 CPU 底料重新 prefill 重建 KV，从而允许 GPU 上的 KV 被自由驱逐而不损失正确性。
+4. **多卡分片与 `key+part` tmp 缓存收口在 Data Flow**——大张量按第 0 维均分（可 pad）并行多段 RDMA 分摊显存峰值，小张量择优落最空闲卡，计算面通过统一局部切片接口按 chunk 消费。
 5. **SGLang 被深度接管**——输入输出抽象成可声明接口在引擎进出、支持分块 prefill、KV 管理整体移交数据面、采样从前向中解耦。
 6. **diffusion 复用 LLM 路径**——因原生 diffusion 的并行策略不对齐、难共享权重与 KV，遂让 DiT 落到 LLM 的引擎栈与共享基类上以实现物理资源共享。
 Shared encoder/decoder model-definition utilities live in

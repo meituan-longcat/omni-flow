@@ -3,11 +3,22 @@
 
 from __future__ import annotations
 
+
+import sys
+from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+
 import argparse
 import json
-import urllib.request
+import os
 import uuid
-from pathlib import Path
+
+from omni_flow.examples.tools.openai_chat_client import graph_envelope_to_chat, iter_native_frames
+
+
+from omni_flow.utils.client.sync_http import open_response
 
 
 def build_payload(
@@ -27,7 +38,7 @@ def build_payload(
     session_id: str | None = None,
     max_chunks: int | None = None,
 ) -> dict[str, object]:
-    """Build the native ``POST /request`` graph envelope."""
+    """Build the internal graph fixture used to form a Chat request."""
 
     if task not in {"t2va", "fl2va", "ref2va"}:
         raise ValueError("task must be t2va, fl2va, or ref2va")
@@ -98,7 +109,9 @@ def build_payload(
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--url", default="http://127.0.0.1:8181/request")
+    parser.add_argument("--url", default=os.environ.get(
+        "OMNI_CI_SERVICE_ENDPOINT", "http://127.0.0.1:8181/v1/chat/completions"
+    ))
     parser.add_argument("--task", choices=("t2va", "fl2va", "ref2va"), default="t2va")
     prompt_group = parser.add_mutually_exclusive_group(required=True)
     prompt_group.add_argument("--prompt")
@@ -176,14 +189,9 @@ def main() -> None:
         session_id=args.session_id,
         max_chunks=args.max_chunks,
     )
-    request = urllib.request.Request(
-        args.url,
-        data=json.dumps(payload).encode(),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    with urllib.request.urlopen(request, timeout=24 * 3600) as response:
-        for line in response:
+    request = (args.url, graph_envelope_to_chat(payload, args.url))
+    with open_response(*request, timeout=24 * 3600) as response:
+        for line in iter_native_frames(response):
             print(line.decode().rstrip())
 
 

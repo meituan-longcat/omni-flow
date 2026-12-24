@@ -1,0 +1,84 @@
+{
+  "baseline_key": "smolvla--gpu--local--performance--diffusion_v2_action_perf--heterogeneous_c4",
+  "dimensions": {
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "smolvla",
+    "model_revision": "unconfigured",
+    "platform": "gpu",
+    "run_ids": [
+      "heterogeneous_c4"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 8,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "diffusion_v2_action_perf",
+    "timing_identity": {
+      "heterogeneous_c4": "rust-client-send-to-drain-v1"
+    },
+    "topology": "local",
+    "variant": "local",
+    "workload_profile": "release"
+  },
+  "git_sha": "d0263e2b2",
+  "kind": "performance",
+  "metadata": {
+    "materialized_from_passed_ci_result": true,
+    "source_aggregate": "sg100-v4-nvme-smolvla-30/aggregate/diffusion_v2_action_perf/performance.json",
+    "source_aggregate_sha256": "048fc0e8df522d93e92f3261ba7f268f8c92b8c75a99f1fc5b84f59a7566920d",
+    "source_git_sha": "d0263e2b2",
+    "source_run_id": "sg100-v4-nvme-smolvla-30",
+    "source_summary": "sg100-v4-nvme-smolvla-30.summary.json",
+    "source_summary_sha256": "5cdaa2b5ca97f17130de688eedbe68c925f8429da1f5de89c330ea6f90ce5a1c"
+  },
+  "metrics": {
+    "action_values": {
+      "count": 12,
+      "max": 300.0,
+      "mean": 300.0,
+      "min": 300.0,
+      "p50": 300.0,
+      "p95": 300.0,
+      "p99": 300.0,
+      "total": 3600.0,
+      "unit": "values"
+    },
+    "request_duration_ms": {
+      "count": 12,
+      "max": 724.840319,
+      "mean": 444.5365469166666,
+      "min": 173.501055,
+      "p50": 466.348939,
+      "p95": 614.2006579999999,
+      "p99": 702.7123868000001,
+      "unit": "ms"
+    },
+    "request_throughput_rps": {
+      "count": 1,
+      "max": 8.462551421891536,
+      "mean": 8.462551421891536,
+      "min": 8.462551421891536,
+      "p50": 8.462551421891536,
+      "p95": 8.462551421891536,
+      "p99": 8.462551421891536,
+      "value": 8.462551421891536
+    }
+  },
+  "schema_version": "2.0"
+}

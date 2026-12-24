@@ -108,8 +108,6 @@ def normalize_chat_request(body: Mapping[str, Any]) -> dict[str, Any]:
 
 def _content_payload(chunk: Mapping[str, Any], modality: str) -> Any:
     value = chunk.get(f"{modality}_url", chunk.get(modality))
-    if isinstance(value, Mapping):
-        value = value.get("url", value.get("data", value))
     if value is None:
         raise ValueError(f"{modality} content is missing its payload")
     return value
@@ -126,8 +124,10 @@ def messages_with_sentinels(
         if role not in {"system", "user", "assistant", "tool"}:
             raise ValueError(f"unsupported message role {role!r}")
         content = message.get("content", "")
+        if content is None and message.get("tool_calls"):
+            content = ""
         if isinstance(content, str):
-            rendered.append({"role": role, "content": content})
+            rendered.append({**message, "role": role, "content": content})
             continue
         if not isinstance(content, list):
             raise ValueError("message content must be a string or list")
@@ -155,7 +155,7 @@ def messages_with_sentinels(
                 )
             )
             parts.append(marker)
-        rendered.append({"role": role, "content": "".join(parts)})
+        rendered.append({**message, "role": role, "content": "".join(parts)})
     return rendered, tuple(media)
 
 
@@ -165,6 +165,7 @@ def build_prompt_layout(
     *,
     audio_enabled: bool,
     history_continuation: bool = False,
+    template_kwargs: Mapping[str, Any] | None = None,
 ) -> PromptLayout:
     """Render the chat template while replacing each medium with one source row.
 
@@ -178,8 +179,7 @@ def build_prompt_layout(
         sentinel_messages,
         tokenize=False,
         add_generation_prompt=True,
-        use_tts_template=audio_enabled,
-        enable_thinking=False,
+        **{**dict(template_kwargs or {}), "use_tts_template": audio_enabled, "enable_thinking": False},
     )
     if history_continuation:
         # Official streaming_prefill closes the generated assistant turn
@@ -223,6 +223,10 @@ def build_prompt_layout(
 
 
 def content_hash(payload: Any, *, modality: str) -> int:
+    from omni_flow.compute_flow.encoder.cache import normalize_cache_json_value, UNSUPPORTED_CACHE_VALUE
+    identity = normalize_cache_json_value(payload)
+    if identity is not UNSUPPORTED_CACHE_VALUE:
+        payload = identity
     if isinstance(payload, str):
         raw = payload.encode("utf-8")
     elif isinstance(payload, (bytes, bytearray, memoryview)):

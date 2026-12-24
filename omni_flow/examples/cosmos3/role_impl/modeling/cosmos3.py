@@ -19,24 +19,23 @@ from omni_flow.compute_flow.llm.modeling_base import (
     MULTIMODAL_FILL_MASK_KEY,
     MultimodalEmbeddingOverlayMixin,
 )
-from omni_flow.compute_flow.utils.gen_page_ids import (
-    HISTORY_INPUT_EMBS_KEY,
-    HISTORY_INPUT_HASH_IDS_KEY,
+from omni_flow.data_flow.client.sequence.identity import (
+    SEQUENCE_INPUT_EMBS_KEY,
+    SEQUENCE_INPUT_HASH_IDS_KEY,
 )
 
-from omni_flow.compute_flow.llm.modeling.modeling_mot import (
-    DualRouteModel,
-    MoTTimestepEmbedder,
+from omni_flow.compute_flow.diffusion.backends.torch.cache_dit_state import TorchCacheDitRegistry
+from omni_flow.compute_flow.utils.modeling.mot import (
+    DualRouteModel, MoTTimestepEmbedder,
 )
-from sglang.srt.distributed import get_pp_group
+from sglang.srt.runtime_context import get_parallel
 from sglang.srt.layers.logits_processor import LogitsProcessor, LogitsProcessorOutput
 from sglang.srt.layers.vocab_parallel_embedding import ParallelLMHead
-from sglang.srt.server_args import get_global_server_args
 from sglang.srt.layers.quantization.base_config import QuantizationConfig
 from sglang.srt.layers.utils import get_layer_id
 from sglang.srt.model_executor.forward_batch_info import ForwardBatch, PPProxyTensors
 from sglang.srt.model_loader.weight_utils import default_weight_loader
-from sglang.srt.utils import add_prefix
+from sglang.srt.layers.utils.common import add_prefix
 
 logger = logging.getLogger(__name__)
 
@@ -87,7 +86,7 @@ class Cosmos3ForCausalLM(nn.Module):
     ):
         super().__init__()
         self.config = config
-        self.pp_group = get_pp_group()
+        self.pp_group = get_parallel().pp_group
         if self.pp_group.world_size != 1:
             raise NotImplementedError("Cosmos3 native model currently supports PP=1")
         hidden_act = str(getattr(config, "hidden_act", "silu"))
@@ -107,7 +106,7 @@ class Cosmos3ForCausalLM(nn.Module):
         config.edge_und_k_norm_for_gen = self.is_edge and bool(
             getattr(config, "use_und_k_norm_for_gen", True)
         )
-        self.model = DualRouteModel(config, quant_config, add_prefix("model", prefix))
+        self.model = DualRouteModel(config, quant_config, add_prefix("model", prefix), execution_cache=TorchCacheDitRegistry())
         self._diffusion_enabled = (
             os.environ.get("OMNI_FLOW_DIFFUSION_USE_LLM_BACKBONE", "0") == "1"
         )
@@ -393,7 +392,7 @@ class Cosmos3ReasonerForCausalLM(MultimodalEmbeddingOverlayMixin, nn.Module):
     def __init__(self, config, quant_config=None, prefix: str = ""):
         nn.Module.__init__(self)
         self.config = config
-        self.pp_group = get_pp_group()
+        self.pp_group = get_parallel().pp_group
         if self.pp_group.world_size != 1:
             raise NotImplementedError("Cosmos3 Reasoner currently requires PP=1")
         hidden_act = str(getattr(config, "hidden_act", "silu"))
@@ -408,12 +407,12 @@ class Cosmos3ReasonerForCausalLM(MultimodalEmbeddingOverlayMixin, nn.Module):
         # The reasoner actor has an ordinary causal KV cache and never enters
         # the generator route. Keep raw UND keys, matching the root AR model.
         config.edge_und_k_norm_for_gen = False
-        self.model = DualRouteModel(config, quant_config, add_prefix("model", prefix))
+        self.model = DualRouteModel(config, quant_config, add_prefix("model", prefix), execution_cache=TorchCacheDitRegistry())
         self.lm_head = ParallelLMHead(
             config.vocab_size,
             config.hidden_size,
             quant_config=quant_config,
-            use_attn_tp_group=get_global_server_args().enable_dp_lm_head,
+            use_attn_tp_group=get_parallel().enable_dp_lm_head,
             prefix=add_prefix("lm_head", prefix),
         )
         self.logits_processor = LogitsProcessor(config)
@@ -481,17 +480,15 @@ class Cosmos3ReasonerForCausalLM(MultimodalEmbeddingOverlayMixin, nn.Module):
         destination = buffers.get("qwen3_vl_mrope_positions")
         if not isinstance(destination, torch.Tensor):
             raise RuntimeError("Cosmos3 Reasoner decode has no mRoPE input buffer")
-        steps = torch.arange(
-            generated_offset,
-            generated_offset + int(length),
-            device=destination.device,
-            dtype=torch.int64,
-        ).reshape(-1, 1)
-        base_tensor = torch.tensor(base, device=destination.device, dtype=torch.int64)
-        destination[buffer_offset : buffer_offset + length].copy_(
-            base_tensor.reshape(1, 3) + steps
+        from omni_flow.compute_flow.llm.positions import write_position_rows_
+        write_position_rows_(
+            destination,
+            base,
+            start=generated_offset,
+            row_offset=buffer_offset,
+            length=int(length),
         )
-        for key in (HISTORY_INPUT_EMBS_KEY, "input_deepstack_embeds"):
+        for key in (SEQUENCE_INPUT_EMBS_KEY, "input_deepstack_embeds"):
             value = buffers.get(key)
             if isinstance(value, torch.Tensor):
                 value[buffer_offset : buffer_offset + length].zero_()
@@ -515,10 +512,8 @@ class Cosmos3ReasonerForCausalLM(MultimodalEmbeddingOverlayMixin, nn.Module):
         if isinstance(packed_mrope, torch.Tensor):
             positions = packed_mrope.transpose(0, 1).contiguous()
         safe_ids = input_ids.clamp(min=0, max=self.config.vocab_size - 1)
-        cached = inputs.get(HISTORY_INPUT_EMBS_KEY)
-        if input_embeds is None and cached is not None:
-            native = self.model.embed_tokens(safe_ids)
-            input_embeds = self.merge_request_cache_embeddings(native, forward_batch)
+        if input_embeds is None:
+            input_embeds = self.resolve_prefill_embeddings(safe_ids, forward_batch)
         route = torch.zeros(input_ids.numel(), dtype=torch.bool, device=input_ids.device)
         hidden = self.model(
             safe_ids,
@@ -534,8 +529,8 @@ class Cosmos3ReasonerForCausalLM(MultimodalEmbeddingOverlayMixin, nn.Module):
         sampled = sample_func(logits_output, forward_batch)
         output_ids = sampled[0] if isinstance(sampled, tuple) else sampled
         outputs = {
-            HISTORY_INPUT_EMBS_KEY: self.model.embed_tokens(output_ids),
-            HISTORY_INPUT_HASH_IDS_KEY: output_ids,
+            SEQUENCE_INPUT_EMBS_KEY: self.model.embed_tokens(output_ids),
+            SEQUENCE_INPUT_HASH_IDS_KEY: output_ids,
         }
         packed = (getattr(forward_batch, "request_cache_input", {}) or {}).get(
             "qwen3_vl_mrope_positions"
@@ -596,16 +591,14 @@ def build_cosmos3_custom_mask(forward_batch, qo_indptr, bs, ctx):
     total_extend = int(qo_indptr[-1].item())
     if route.numel() != total_extend:
         raise RuntimeError("Cosmos3 route mask length does not match extend")
-    from omni_flow.compute_flow.utils.sglang_custom_mask import (
+    from omni_flow.compute_flow.utils.attention_masks import (
         CompactAttentionMask,
     )
 
     return CompactAttentionMask(route_mask=route)
 
 
-from omni_flow.compute_flow.utils.sglang_custom_mask import (
-    register_sglang_custom_mask,
-)
+from omni_flow.compute_flow.utils.attention_masks import register_custom_mask as register_sglang_custom_mask
 
 register_sglang_custom_mask("cosmos3_und_gen", build_cosmos3_custom_mask)
 

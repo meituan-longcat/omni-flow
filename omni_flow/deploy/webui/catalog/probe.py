@@ -4,7 +4,7 @@ import asyncio
 import time
 from typing import Any, Dict, Mapping, Set
 
-import aiohttp
+from omni_flow.utils.client import http as native_http
 
 from .types import ServiceDefinition
 
@@ -22,9 +22,9 @@ class ServiceStatusProbe:
         if not services:
             return {}
 
-        timeout = aiohttp.ClientTimeout(total=self.timeout_seconds)
-        connector = aiohttp.TCPConnector(limit=self.max_parallel, ssl=False)
-        async with aiohttp.ClientSession(timeout=timeout, connector=connector) as session:
+        timeout = native_http.ClientTimeout(total=self.timeout_seconds)
+        connector = native_http.TCPConnector(limit=self.max_parallel, ssl=False)
+        async with native_http.ClientSession(timeout=timeout, connector=connector) as session:
             tasks = [
                 self._probe_service(
                     session=session,
@@ -43,11 +43,10 @@ class ServiceStatusProbe:
     async def _probe_service(
         self,
         *,
-        session: aiohttp.ClientSession,
+        session: native_http.ClientSession,
         service: ServiceDefinition,
         expected_models: Set[str],
     ) -> Dict[str, Any]:
-        started_at = time.time()
         health_task = self._fetch_json(session, f"{service.base_url}/health")
         models_task = self._fetch_json(session, f"{service.base_url}/v1/models")
         health_result, models_result = await asyncio.gather(health_task, models_task)
@@ -68,6 +67,9 @@ class ServiceStatusProbe:
             status = "unhealthy"
 
         finished_at = time.time()
+        clocks = (health_result, models_result)
+        measured = all(row.get("started_ns") is not None and row.get("drained_ns") is not None for row in clocks)
+        elapsed_ms = (max(row["drained_ns"] for row in clocks)-min(row["started_ns"] for row in clocks))/1e6 if measured else None
         payload = {
             "id": service.service_id,
             "name": service.name or service.service_id,
@@ -75,7 +77,7 @@ class ServiceStatusProbe:
             "source": service.source,
             "status": status,
             "checked_at": finished_at,
-            "elapsed_ms": int((finished_at - started_at) * 1000),
+            "elapsed_ms": elapsed_ms,
             "health": health_result,
             "models": {
                 "ok": models_result["ok"],
@@ -93,9 +95,10 @@ class ServiceStatusProbe:
             payload["readme_path"] = service.readme_path
         return payload
 
-    async def _fetch_json(self, session: aiohttp.ClientSession, url: str) -> Dict[str, Any]:
+    async def _fetch_json(self, session: native_http.ClientSession, url: str) -> Dict[str, Any]:
+        request = session.get(url, allow_redirects=False)
         try:
-            async with session.get(url, allow_redirects=False) as response:
+            async with request as response:
                 result: Dict[str, Any] = {
                     "ok": response.status == 200,
                     "reachable": True,
@@ -110,25 +113,26 @@ class ServiceStatusProbe:
                         result["ok"] = False
                         result["error"] = f"invalid json: {exc}"
                 else:
-                    body = await response.text()
-                    result["error"] = f"http {response.status}: {body[:256]}"
-                return result
+                    result["error"] = f"http {response.status}"
         except asyncio.TimeoutError:
-            return {
+            result = {
                 "ok": False,
                 "reachable": False,
                 "status": None,
                 "error": "timeout",
                 "data": None,
             }
-        except aiohttp.ClientError as exc:
-            return {
+        except native_http.ClientError as exc:
+            result = {
                 "ok": False,
                 "reachable": False,
                 "status": None,
                 "error": str(exc),
                 "data": None,
             }
+        result.update(started_ns=request.started_ns, drained_ns=request.drained_ns,
+                      elapsed_ms=request.elapsed_ms)
+        return result
 
     @staticmethod
     def _extract_model_ids(payload: Any) -> Set[str]:

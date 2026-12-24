@@ -8,18 +8,18 @@ from typing import Any
 
 import torch
 
-from omni_flow.compute_flow.diffusion_v2.migration import (
+from omni_flow.compute_flow.diffusion.migration import (
     MigrationWave,
     ModelMigrationSpec,
     PrefixStrategy,
     build_migration_config,
     build_migration_program,
 )
-from omni_flow.compute_flow.utils.gen_page_ids import (
-    HISTORY_INPUT_EMBS_KEY,
-    HISTORY_INPUT_IDS_KEY,
+from omni_flow.data_flow.client.sequence.identity import (
+    SEQUENCE_INPUT_EMBS_KEY,
+    SEQUENCE_INPUT_IDS_KEY,
 )
-from omni_flow.compute_flow.diffusion_v2.solvers.flow_match import (
+from omni_flow.compute_flow.diffusion.solvers.flow_match import (
     build_flow_match_schedule,
 )
 
@@ -124,8 +124,8 @@ def lance_cfg_reduce(
 
 def lance_history_field_map() -> dict[str, str]:
     return {
-        HISTORY_INPUT_IDS_KEY: "joined_input_ids",
-        HISTORY_INPUT_EMBS_KEY: "joined_emb",
+        SEQUENCE_INPUT_IDS_KEY: "joined_input_ids",
+        SEQUENCE_INPUT_EMBS_KEY: "joined_emb",
         LANCE_MODALITY_CODES_KEY: "lance_modality_codes",
         LANCE_JOINED_POSITIONS_KEY: "lance_forward_position_ids",
     }

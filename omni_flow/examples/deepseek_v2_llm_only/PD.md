@@ -28,6 +28,9 @@ setting its client and server flags to `0`. Whether Ray is reused or created by
 the harness, both daemons inherit the repository root, the same Python overlay,
 and the same two Rust-ZMQ flags; setting these only in the later role resource
 environment is too late for runtime preflight and Memory Manager actor creation.
+The harness protects this cross-host Redis with a per-run random password. Set
+`OMNI_FLOW_PD_REDIS_PASSWORD` before `start` only when a fixed secret is needed;
+the secret is persisted only in the mode-0600 run state and passed to all clients.
 
 When the harness owns Ray (`OMNI_FLOW_PD_USE_EXISTING_RAY=0`), its object store
 is capped on both hosts by `OMNI_FLOW_PD_OBJECT_STORE_MEMORY_BYTES` (2 GiB by
@@ -35,13 +38,13 @@ default). Ray's automatic host-memory fraction is not an acceptable default on
 these nodes because plasma, the 4 GiB registration probe, and Memory Manager's
 L2 mappings all consume `/dev/shm`.
 
-The current four-GPU matrix always reserves two GPUs on each of two hosts:
+The current matrix keeps every model replica at TP1:
 
 | topology | prefill replicas × TP | decode replicas × TP | expected transform |
 |---|---:|---:|---|
-| `p1d1` | 1 × 2 | 1 × 2 | equal-shard remote copy |
-| `p1d2` | 1 × 2 | 2 × 1 | decode replica fan-out / TP2→TP1 |
-| `p2d1` | 2 × 1 | 1 × 2 | prefill gather / TP1→TP2 |
+| `p1d1` | 1 × 1 | 1 × 1 | equal-shard remote copy |
+| `p1d2` | 1 × 1 | 2 × 1 | decode replica fan-out |
+| `p2d1` | 2 × 1 | 1 × 1 | prefill replica fan-in |
 
 The historical 2026-08-17 artifacts used the older TP-only meaning of the
 P1D2/P2D1 labels; they are retained as historical evidence, not as baselines
@@ -68,7 +71,7 @@ the benchmark-facing summary:
 | `history_snapshot.py`: `HistoryPrefixMatch`, `HistorySessionPlan`, `HistorySnapshot` | typed provider coverage, storage-relative offsets, exact field/row validation and post-read plan recheck | model field mapping and content-hash derivation |
 | `upload_presence.py`: `UploadPresenceRegistry` | MM/SlotsManager typed per-page single-flight for an existing page's L2/L3/remote upload | transfer admission, priority donation, deadline, and rollback; it does not coalesce cold engine compute |
 | `capacity_admission.py`: `KeyedPageAdmission`, `PageAdmissionLease` | LLM/LongCat process-local keyed FIFO shared/private/COW permit accounting, move/release, oversize exclusivity, poison; it does not own MM slots | per-request demand construction; Diffusion currently uses an aggregate hard-cap instead |
-| `MemoryManagerClient` facade | strict allocation/readiness/history match+plan+snapshot; LLM/Diffusion use `allocate_page_intent`, history consumers use `read_history_snapshot`, and Preprocess does not allocate KV slots | LLM/Diffusion/Preprocess model semantics |
+| `MemoryManagerClient` facade | strict allocation/readiness/history match+metadata+range read; LLM/Diffusion use `allocate_pages`, history consumers use explicit `get_global_params` ranges, and Preprocess does not allocate KV slots | LLM/Diffusion/Preprocess model semantics |
 | `append_to_global_parameters` | unchanged history mutation signature/wire; callers complete the schema first, and success follows metadata ACK before notify | KV+history cross-object ordering and poison policy |
 
 The LLM compute-side `PageFillRegistry` has been removed. Cold duplicate
@@ -133,21 +136,18 @@ would approximately double wire bytes.
 - `run_pd.sh`: preflight/start/status/benchmark/analyze/stop orchestration.
 - `pd_preflight.py`, `pd_mr_probe.py`: static/runtime gates plus the isolated,
   production-shaped full-footprint Mooncake registration probe.
-- `pd_service_readiness.py`: fail-closed launcher, Entry, Redis discovery, and
-  direct role-status readiness gate.
+- [`omni_flow/ci/pd`](../../ci/pd/README.md): shared readiness, native ownership
+  drain, physical placement and sealed layout evidence. The example supplies
+  its role names, topology, model inputs and numerical/quality workloads.
 - `pd_ipc_path_guard.py`: startup-time validation of the exact derived Memory
   Manager AF_UNIX socket paths.
 - `benchmark_pd.py`: concurrent NDJSON client with lazy request claiming.
 - `analyze_pd_logs.py`: fatal-pattern and transfer-evidence gate.
 - `pd_owned_processes.py`, `pd_ray_owned_cleanup.py`: run-scoped cleanup helpers.
 - `pd.env.example`: exact environment template.
-- [PD_RESULTS_2026-08-16.md](PD_RESULTS_2026-08-16.md): frozen real6-real10 and
-  post-refactor after8/after1/after3 plus the final common-interface P1D2/P2D1
-  cold/warm evidence, phase attribution, fixed terminal/staging diagnoses, and
-  strict-mode acceptance for both TP directions.
-- [PD_RESULTS_2026-08-17.md](PD_RESULTS_2026-08-17.md): unified history/KV contract
-  qualification, exact P1D2/P2D1 cold/warm metrics, MR/source/stability gates,
-  commands, and the explicit watermark evidence boundary.
+- [PD_RESULTS.md](PD_RESULTS.md): consolidated 2026-08-16 / 2026-08-17 strict-mode
+  two-node P1D2/P2D1 qualification history, cold/warm metrics, safety gates, and
+  watermark evidence boundaries.
 
 ## Preflight
 
@@ -269,7 +269,7 @@ While it waits, run the client remotely:
 
 ```bash
 ssh hadoop-friday-llm@33.29.17.149 \
-  'cd /path/to/omni-flow && \
+  'cd /mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3 && \
    MC_GID_INDEX=11 python3 -m omni_flow.data_flow.test_transfer_engine_pair client \
      --bind-host 33.29.16.119 --server-host 10.245.0.216 \
      --ctrl-port 18888 --ib-device mlx5_1 --device cpu --buffer-mb 64'
@@ -285,13 +285,13 @@ fabric/GPUDirect reachability.
 Only one harness-owned application run is active at a time:
 
 ```bash
-# P1D1: prefill TP2 -> decode TP2
+# P1D1: prefill TP1 -> decode TP1
 bash omni_flow/examples/deepseek_v2_llm_only/run_pd.sh \
   start p1d1 deepseek-p1d1-real
 
 bash omni_flow/examples/deepseek_v2_llm_only/run_pd.sh stop
 
-# P1D2: prefill TP2 -> two decode TP1 replicas
+# P1D2: prefill TP1 -> two decode TP1 replicas
 bash omni_flow/examples/deepseek_v2_llm_only/run_pd.sh \
   start p1d2 deepseek-p1d2-real
 
@@ -308,7 +308,7 @@ bash omni_flow/examples/deepseek_v2_llm_only/run_pd.sh benchmark
 
 bash omni_flow/examples/deepseek_v2_llm_only/run_pd.sh stop
 
-# P2D1: two prefill TP1 replicas -> decode TP2, only after the first run stopped.
+# P2D1: two prefill TP1 replicas -> decode TP1, only after the first run stopped.
 bash omni_flow/examples/deepseek_v2_llm_only/run_pd.sh \
   start p2d1 deepseek-p2d1-real
 OMNI_FLOW_PD_REQUIRE_REMOTE_COPY_EVIDENCE=1 \
@@ -539,10 +539,10 @@ omni_flow/data_flow/global_params_memory_pool/test_capacity_admission.py
 omni_flow/data_flow/global_params_memory_pool/test_history_adapter_contract.py
 omni_flow/data_flow/test_memory_manager.py
 omni_flow/compute_flow/preprocess/test_join_mode.py
-omni_flow/compute_flow/llm/sglang_backend_test.py
-omni_flow/compute_flow/llm/test_kv_bookkeeper_residual_batch.py
-omni_flow/compute_flow/llm/test_sglang_generate_concurrency.py
-omni_flow/compute_flow/llm/test_sglang_prefix_admission.py
+omni_flow/compute_flow/llm/backends/tests/sglang_backend_test.py
+omni_flow/compute_flow/llm/backends/tests/test_kv_bookkeeper_residual_batch.py
+omni_flow/compute_flow/llm/backends/tests/test_sglang_generate_concurrency.py
+omni_flow/compute_flow/llm/backends/tests/test_sglang_prefix_admission.py
 omni_flow/compute_flow/diffusion/sglang_backend_test.py
 omni_flow/examples/longcat_next/tests/test_cfg_sibling_lifecycle.py
 ```

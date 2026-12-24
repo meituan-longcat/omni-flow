@@ -3,11 +3,9 @@
 from __future__ import annotations
 import copy
 import json
-import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any, Callable
-from .protocol import NDJSONClient, canonical_text
+from .protocol import NDJSONClient, canonical_text, native_spec, decode_native_response
 
 
 def run_concurrent(
@@ -32,53 +30,41 @@ def run_concurrent(
     if payloads is not None and len(payloads) != requests:
         raise ValueError("payload count must equal requests")
 
-    def one(index):
-        payload = copy.deepcopy(request_payloads[index])
-        marker = f"CI_SESSION_{index:05d}"
-        session = f"ci-session-{index:05d}"
-        payload.setdefault("meta", {})["session_id"] = session
-        payload["meta"]["ci_marker"] = marker
-        started = time.monotonic()
+    from omni_flow.utils.client import batch as native_client
+    prepared = []
+    for index, source in enumerate(request_payloads):
+        payload = copy.deepcopy(source)
+        payload.setdefault("meta", {}).update(session_id=f"ci-session-{index:05d}", ci_marker=f"CI_SESSION_{index:05d}")
+        prepared.append(payload)
+    raw = native_client.run_batch([native_spec(url,payload) for payload in prepared], [],
+        concurrency=concurrency, warmup_concurrency=1, timeout_s=timeout_s,
+        directory=native_client.invocation_directory(output.with_suffix(".native")))
+    results = []
+    for row in raw["requests"]:
+        index = int(row["id"].rsplit("-",1)[1])
+        payload = prepared[index]
+        item = dict(index=index, session_id=payload["meta"]["session_id"], marker=payload["meta"]["ci_marker"],
+            duration_ms=(row["drained_ns"]-row["start_ns"])/1e6, text="", token_count=0, finish=False,
+            timing_identity=native_client.TIMING_IDENTITY)
         try:
-            response = NDJSONClient().post(url, payload, timeout_s=timeout_s)
+            response = decode_native_response(row, raw)
             text, tokens = canonical_text(response)
             performance = response.performance
-            value = lambda name: performance[name]["value"]
             canonical = on_response(index, payload, response) if on_response else None
-            return {
-                "index": index,
-                "session_id": session,
-                "marker": marker,
-                "status": "passed",
-                "duration_ms": (time.monotonic() - started) * 1000,
-                "text": text,
-                "token_count": len(tokens),
-                "ttft_ms": value("ttft_ms"),
-                "tpot_ms": value("tpot_ms"),
-                "throughput_tokens_s": value("output_throughput_tokens_s"),
-                "finish": True,
-                "error": None,
-                "canonical": canonical,
-            }
+            item.update(status="passed", text=text, token_count=len(tokens), finish=True, error=None,
+                ttft_ms=performance["ttft_ms"]["value"], tpot_ms=performance["tpot_ms"]["value"],
+                throughput_tokens_s=performance["output_throughput_tokens_s"]["value"], canonical=canonical)
         except Exception as error:
-            return {
-                "index": index,
-                "session_id": session,
-                "marker": marker,
-                "status": "failed",
-                "duration_ms": (time.monotonic() - started) * 1000,
-                "text": "",
-                "token_count": 0,
-                "finish": False,
-                "error": str(error),
-            }
-
-    batch_started = time.monotonic()
-    with ThreadPoolExecutor(max_workers=concurrency) as pool:
-        futures = [pool.submit(one, i) for i in range(requests)]
-        results = [future.result() for future in as_completed(futures)]
-    results.sort(key=lambda item: item["index"])
-    elapsed_s = max(time.monotonic() - batch_started, 1e-9)
+            item.update(status="failed", error=str(error))
+        results.append(item)
+    received = {item["index"] for item in results}
+    for index in range(requests):
+        if index not in received:
+            results.append(dict(index=index,session_id=prepared[index]["meta"]["session_id"],
+                marker=prepared[index]["meta"]["ci_marker"],status="failed",text="",token_count=0,
+                finish=False,duration_ms=None,error="native request not admitted"))
+    results.sort(key=lambda item:item["index"])
+    elapsed_s = max(native_client.measured_wall_s(raw),1e-9)
     # Detect a strong form of cross-talk when another request marker appears in output.
     for item in results:
         foreign = [
@@ -88,6 +74,8 @@ def run_concurrent(
         if leaks:
             item["status"] = "failed"
             item["error"] = f"session cross-talk: {leaks}"
+    if not raw["passed"] and not any(item["status"] == "failed" for item in results):
+        results.append(dict(index=requests, status="failed", text="", error=str(raw["errors"])))
     deterministic_result = None
     if deterministic:
         copies = []
@@ -143,6 +131,10 @@ def run_concurrent(
             )
     summary = {
         "schema_version": "1.0",
+        "timing_identity": native_client.TIMING_IDENTITY,
+        "native_events_file": raw["raw_events_file"],
+        "native_passed": raw["passed"],
+        "lifecycle_errors": raw["errors"],
         "requests": requests,
         "concurrency": concurrency,
         "passed": sum(i["status"] == "passed" for i in results),

@@ -1,0 +1,436 @@
+{
+  "accuracy": {
+    "complete": true,
+    "kind": "absolute_and_judge_scores",
+    "scores": [
+      {
+        "artifact": "models/openvla/openvla-vanilla_local-8db776066d/four-model-release-openvla-20260902-r2.openvla-vanilla_local-8db776066d/cases/openvla/vanilla_local/quality/heterogeneous_action_ab/bridge_c4/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 1,
+        "blocking": true,
+        "error": null,
+        "kind": "direct_score",
+        "metric": "openvla_action_tensor_ab",
+        "model": "openvla",
+        "passed": true,
+        "run_id": "bridge_c4",
+        "run_instance_id": "heterogeneous_action_ab.bridge_c4.001",
+        "score": 1.0,
+        "source": "evaluator",
+        "stage_id": "model.openvla.heterogeneous_action_ab.49d2a89dea",
+        "suite": "heterogeneous_action_ab",
+        "threshold": null
+      }
+    ]
+  },
+  "audio_ab_accuracy": {
+    "applicable": false,
+    "complete": true,
+    "reason": "model does not generate audio"
+  },
+  "completeness": {
+    "benchmark_count": 7,
+    "performance_metric_count": 9,
+    "quality_score_count": 1,
+    "unexecuted_benchmark_count": 0
+  },
+  "hardware": {
+    "accelerator_count": 1,
+    "accelerator_model": "NVIDIA H20-3e",
+    "platform": "gpu",
+    "topology": "local"
+  },
+  "kind": "complete_current_model_baseline",
+  "model": "openvla",
+  "model_revision": "47a0ec7fc4ec123775a391911046cf33cf9ed83f",
+  "performance": {
+    "complete": true,
+    "kind": "all_aggregate_metrics",
+    "metrics": [
+      {
+        "artifact": "models/openvla/openvla-vanilla_local-8db776066d/four-model-release-openvla-20260902-r2.openvla-vanilla_local-8db776066d/aggregate/heterogeneous_action_perf/performance.json",
+        "baseline_key": "openvla--gpu--vanilla_local--performance--heterogeneous_action_perf--bridge_c4",
+        "benchmark_orders": [
+          3
+        ],
+        "blocking_regressed": false,
+        "metric": "action_values",
+        "model": "openvla",
+        "regressed": false,
+        "run_id": "bridge_c4",
+        "stage_id": "model.openvla.heterogeneous_action_perf.bd613e149a",
+        "statistics": {
+          "count": 16,
+          "max": 7.0,
+          "mean": 7.0,
+          "min": 7.0,
+          "p50": 7.0,
+          "p95": 7.0,
+          "p99": 7.0,
+          "total": 112.0,
+          "unit": "values"
+        },
+        "suite": "heterogeneous_action_perf"
+      },
+      {
+        "artifact": "models/openvla/openvla-vanilla_local-8db776066d/four-model-release-openvla-20260902-r2.openvla-vanilla_local-8db776066d/aggregate/heterogeneous_action_perf/performance.json",
+        "baseline_key": "openvla--gpu--vanilla_local--performance--heterogeneous_action_perf--bridge_c4",
+        "benchmark_orders": [
+          3
+        ],
+        "blocking_regressed": false,
+        "metric": "request_duration_ms",
+        "model": "openvla",
+        "regressed": false,
+        "run_id": "bridge_c4",
+        "stage_id": "model.openvla.heterogeneous_action_perf.bd613e149a",
+        "statistics": {
+          "count": 16,
+          "max": 566.7449906468391,
+          "mean": 528.849730733782,
+          "min": 365.6782656908035,
+          "p50": 566.008098423481,
+          "p95": 566.6933972388506,
+          "p99": 566.7346719652414
+        },
+        "suite": "heterogeneous_action_perf"
+      },
+      {
+        "artifact": "models/openvla/openvla-vanilla_local-8db776066d/four-model-release-openvla-20260902-r2.openvla-vanilla_local-8db776066d/aggregate/heterogeneous_action_perf/performance.json",
+        "baseline_key": "openvla--gpu--vanilla_local--performance--heterogeneous_action_perf--bridge_c4",
+        "benchmark_orders": [
+          3
+        ],
+        "blocking_regressed": false,
+        "metric": "request_throughput_rps",
+        "model": "openvla",
+        "regressed": false,
+        "run_id": "bridge_c4",
+        "stage_id": "model.openvla.heterogeneous_action_perf.bd613e149a",
+        "statistics": {
+          "count": 1,
+          "max": 6.920064866523516,
+          "mean": 6.920064866523516,
+          "min": 6.920064866523516,
+          "p50": 6.920064866523516,
+          "p95": 6.920064866523516,
+          "p99": 6.920064866523516,
+          "value": 6.920064866523516
+        },
+        "suite": "heterogeneous_action_perf"
+      },
+      {
+        "artifact": "models/openvla/openvla-vanilla_local-8db776066d/four-model-release-openvla-20260902-r2.openvla-vanilla_local-8db776066d/aggregate/vanilla_perf/performance.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          5
+        ],
+        "blocking_regressed": false,
+        "metric": "action_values",
+        "model": "openvla",
+        "regressed": false,
+        "run_id": "fixed_bridge_observation",
+        "stage_id": "model.openvla.vanilla_perf.3b145f8b5d",
+        "statistics": {
+          "count": 16,
+          "max": 7.0,
+          "mean": 7.0,
+          "min": 7.0,
+          "p50": 7.0,
+          "p95": 7.0,
+          "p99": 7.0,
+          "total": 112.0,
+          "unit": "values"
+        },
+        "suite": "vanilla_perf"
+      },
+      {
+        "artifact": "models/openvla/openvla-vanilla_local-8db776066d/four-model-release-openvla-20260902-r2.openvla-vanilla_local-8db776066d/aggregate/vanilla_perf/performance.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          5
+        ],
+        "blocking_regressed": false,
+        "metric": "request_duration_ms",
+        "model": "openvla",
+        "regressed": false,
+        "run_id": "fixed_bridge_observation",
+        "stage_id": "model.openvla.vanilla_perf.3b145f8b5d",
+        "statistics": {
+          "count": 16,
+          "max": 924.7371181845665,
+          "mean": 732.0949425920844,
+          "min": 365.9958988428116,
+          "p50": 666.4152778685093,
+          "p95": 923.9703137427568,
+          "p99": 924.5837572962046
+        },
+        "suite": "vanilla_perf"
+      },
+      {
+        "artifact": "models/openvla/openvla-vanilla_local-8db776066d/four-model-release-openvla-20260902-r2.openvla-vanilla_local-8db776066d/aggregate/vanilla_perf/performance.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          5
+        ],
+        "blocking_regressed": false,
+        "metric": "request_throughput_rps",
+        "model": "openvla",
+        "regressed": false,
+        "run_id": "fixed_bridge_observation",
+        "stage_id": "model.openvla.vanilla_perf.3b145f8b5d",
+        "statistics": {
+          "count": 1,
+          "max": 9.573262855037354,
+          "mean": 9.573262855037354,
+          "min": 9.573262855037354,
+          "p50": 9.573262855037354,
+          "p95": 9.573262855037354,
+          "p99": 9.573262855037354,
+          "value": 9.573262855037354
+        },
+        "suite": "vanilla_perf"
+      },
+      {
+        "artifact": "models/openvla/openvla-oft_local-f8819a8e2f/four-model-release-openvla-20260902-r2.openvla-oft_local-f8819a8e2f/aggregate/oft_perf/performance.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          7
+        ],
+        "blocking_regressed": false,
+        "metric": "action_values",
+        "model": "openvla",
+        "regressed": false,
+        "run_id": "fixed_libero_goal_observation",
+        "stage_id": "model.openvla.oft_perf.200b91807d",
+        "statistics": {
+          "count": 16,
+          "max": 56.0,
+          "mean": 56.0,
+          "min": 56.0,
+          "p50": 56.0,
+          "p95": 56.0,
+          "p99": 56.0,
+          "total": 896.0,
+          "unit": "values"
+        },
+        "suite": "oft_perf"
+      },
+      {
+        "artifact": "models/openvla/openvla-oft_local-f8819a8e2f/four-model-release-openvla-20260902-r2.openvla-oft_local-f8819a8e2f/aggregate/oft_perf/performance.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          7
+        ],
+        "blocking_regressed": false,
+        "metric": "request_duration_ms",
+        "model": "openvla",
+        "regressed": false,
+        "run_id": "fixed_libero_goal_observation",
+        "stage_id": "model.openvla.oft_perf.200b91807d",
+        "statistics": {
+          "count": 16,
+          "max": 5526.419870555401,
+          "mean": 4788.562957663089,
+          "min": 1117.8536787629128,
+          "p50": 5173.194952309132,
+          "p95": 5525.581149384379,
+          "p99": 5526.252126321197
+        },
+        "suite": "oft_perf"
+      },
+      {
+        "artifact": "models/openvla/openvla-oft_local-f8819a8e2f/four-model-release-openvla-20260902-r2.openvla-oft_local-f8819a8e2f/aggregate/oft_perf/performance.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          7
+        ],
+        "blocking_regressed": false,
+        "metric": "request_throughput_rps",
+        "model": "openvla",
+        "regressed": false,
+        "run_id": "fixed_libero_goal_observation",
+        "stage_id": "model.openvla.oft_perf.200b91807d",
+        "statistics": {
+          "count": 1,
+          "max": 1.4917499048091334,
+          "mean": 1.4917499048091334,
+          "min": 1.4917499048091334,
+          "p50": 1.4917499048091334,
+          "p95": 1.4917499048091334,
+          "p99": 1.4917499048091334,
+          "value": 1.4917499048091334
+        },
+        "suite": "oft_perf"
+      }
+    ],
+    "source": "examples_summary"
+  },
+  "promotion_eligible": false,
+  "promotion_note": "Complete current reference captured from a dirty reviewed worktree; a clean protected run must promote it before blocking master CI.",
+  "schema_version": "1.0",
+  "source": {
+    "accuracy": {
+      "examples_summary": {
+        "path": "artifacts/ci/four-model-release-openvla-20260902-r2/examples-summary.json",
+        "sha256": "d8e772039af1caff12792a4d6315e2fe8dcf3bddc52468d1bb2bc50a6f34c8b9",
+        "size_bytes": 73897
+      },
+      "git_sha": "3d75a18a0bde1281ee055c1edab22900309be9c5",
+      "pipeline_verdict": "passed",
+      "run_id": "four-model-release-openvla-20260902-r2",
+      "summary": {
+        "path": "artifacts/ci/four-model-release-openvla-20260902-r2/summary.json",
+        "sha256": "ef97bd53f5ce6778cfdd0e8c84f248840d40c302a1464e50e17ef92cadaffb36",
+        "size_bytes": 1637368
+      },
+      "workload_profile": "release"
+    },
+    "performance": {
+      "examples_summary": {
+        "path": "artifacts/ci/four-model-release-openvla-20260902-r2/examples-summary.json",
+        "sha256": "d8e772039af1caff12792a4d6315e2fe8dcf3bddc52468d1bb2bc50a6f34c8b9",
+        "size_bytes": 73897
+      },
+      "git_sha": "3d75a18a0bde1281ee055c1edab22900309be9c5",
+      "pipeline_verdict": "passed",
+      "run_id": "four-model-release-openvla-20260902-r2",
+      "summary": {
+        "path": "artifacts/ci/four-model-release-openvla-20260902-r2/summary.json",
+        "sha256": "ef97bd53f5ce6778cfdd0e8c84f248840d40c302a1464e50e17ef92cadaffb36",
+        "size_bytes": 1637368
+      },
+      "workload_profile": "release"
+    },
+    "phased": true
+  },
+  "status": "provisional_dirty_reference",
+  "workload_profile": "release",
+  "workloads": [
+    {
+      "artifact": "models/openvla/openvla-vanilla_local-8db776066d/four-model-release-openvla-20260902-r2.openvla-vanilla_local-8db776066d/cases/openvla/vanilla_local/quality/heterogeneous_action_ab/bridge_c4/iteration-001/case/case.json",
+      "case_type": "accuracy",
+      "dataset": null,
+      "duration_ms": 15160.199403762817,
+      "execution_order": 1,
+      "iteration": 1,
+      "level": "quality",
+      "model": "openvla",
+      "run_id": "bridge_c4",
+      "run_instance_id": "heterogeneous_action_ab.bridge_c4.001",
+      "stage_attempt_order": 1,
+      "stage_id": "model.openvla.heterogeneous_action_ab.49d2a89dea",
+      "suite": "heterogeneous_action_ab",
+      "synthetic": false,
+      "variant": "vanilla_local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/openvla/openvla-vanilla_local-8db776066d/four-model-release-openvla-20260902-r2.openvla-vanilla_local-8db776066d/cases/openvla/vanilla_local/quality/heterogeneous_action_functional/bridge_c4/iteration-001/case/case.json",
+      "case_type": "functional",
+      "dataset": null,
+      "duration_ms": 16719.878673553467,
+      "execution_order": 2,
+      "iteration": 1,
+      "level": "quality",
+      "model": "openvla",
+      "run_id": "bridge_c4",
+      "run_instance_id": "heterogeneous_action_functional.bridge_c4.001",
+      "stage_attempt_order": 2,
+      "stage_id": "model.openvla.heterogeneous_action_functional.0972ff4ef9",
+      "suite": "heterogeneous_action_functional",
+      "synthetic": false,
+      "variant": "vanilla_local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/openvla/openvla-vanilla_local-8db776066d/four-model-release-openvla-20260902-r2.openvla-vanilla_local-8db776066d/cases/openvla/vanilla_local/quality/heterogeneous_action_perf/bridge_c4/iteration-001/case/case.json",
+      "case_type": "performance",
+      "dataset": null,
+      "duration_ms": 6770.6451416015625,
+      "execution_order": 3,
+      "iteration": 1,
+      "level": "quality",
+      "model": "openvla",
+      "run_id": "bridge_c4",
+      "run_instance_id": "heterogeneous_action_perf.bridge_c4.001",
+      "stage_attempt_order": 3,
+      "stage_id": "model.openvla.heterogeneous_action_perf.bd613e149a",
+      "suite": "heterogeneous_action_perf",
+      "synthetic": true,
+      "variant": "vanilla_local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/openvla/openvla-vanilla_local-8db776066d/four-model-release-openvla-20260902-r2.openvla-vanilla_local-8db776066d/cases/openvla/vanilla_local/quality/vanilla_contract/one_observation/iteration-001/case/case.json",
+      "case_type": "functional",
+      "dataset": null,
+      "duration_ms": 13577.937126159668,
+      "execution_order": 4,
+      "iteration": 1,
+      "level": "quality",
+      "model": "openvla",
+      "run_id": "one_observation",
+      "run_instance_id": "vanilla_contract.one_observation.001",
+      "stage_attempt_order": 4,
+      "stage_id": "model.openvla.vanilla_contract.fc75097a9b",
+      "suite": "vanilla_contract",
+      "synthetic": false,
+      "variant": "vanilla_local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/openvla/openvla-vanilla_local-8db776066d/four-model-release-openvla-20260902-r2.openvla-vanilla_local-8db776066d/cases/openvla/vanilla_local/quality/vanilla_perf/fixed_bridge_observation/iteration-001/case/case.json",
+      "case_type": "performance",
+      "dataset": null,
+      "duration_ms": 15691.553115844727,
+      "execution_order": 5,
+      "iteration": 1,
+      "level": "quality",
+      "model": "openvla",
+      "run_id": "fixed_bridge_observation",
+      "run_instance_id": "vanilla_perf.fixed_bridge_observation.001",
+      "stage_attempt_order": 5,
+      "stage_id": "model.openvla.vanilla_perf.3b145f8b5d",
+      "suite": "vanilla_perf",
+      "synthetic": true,
+      "variant": "vanilla_local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/openvla/openvla-oft_local-f8819a8e2f/four-model-release-openvla-20260902-r2.openvla-oft_local-f8819a8e2f/cases/openvla/oft_local/smoke/oft_contract/one_observation/iteration-001/case/case.json",
+      "case_type": "functional",
+      "dataset": null,
+      "duration_ms": 8209.893941879272,
+      "execution_order": 6,
+      "iteration": 1,
+      "level": "smoke",
+      "model": "openvla",
+      "run_id": "one_observation",
+      "run_instance_id": "oft_contract.one_observation.001",
+      "stage_attempt_order": 6,
+      "stage_id": "model.openvla.oft_contract.cbf4511ded",
+      "suite": "oft_contract",
+      "synthetic": false,
+      "variant": "oft_local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/openvla/openvla-oft_local-f8819a8e2f/four-model-release-openvla-20260902-r2.openvla-oft_local-f8819a8e2f/cases/openvla/oft_local/smoke/oft_perf/fixed_libero_goal_observation/iteration-001/case/case.json",
+      "case_type": "performance",
+      "dataset": null,
+      "duration_ms": 20310.26029586792,
+      "execution_order": 7,
+      "iteration": 1,
+      "level": "smoke",
+      "model": "openvla",
+      "run_id": "fixed_libero_goal_observation",
+      "run_instance_id": "oft_perf.fixed_libero_goal_observation.001",
+      "stage_attempt_order": 7,
+      "stage_id": "model.openvla.oft_perf.200b91807d",
+      "suite": "oft_perf",
+      "synthetic": true,
+      "variant": "oft_local",
+      "verdict": "passed"
+    }
+  ]
+}

@@ -50,11 +50,15 @@ def _process_alive(pid: int) -> bool:
     return state != "Z"
 
 
+def _validate_marker(marker: str) -> None:
+    if not marker or len(marker) < 8:
+        raise ValueError("marker must contain at least 8 characters")
+
+
 def matching_processes(marker: str) -> list[dict[str, Any]]:
     """Return processes carrying the exact run-unique ownership marker."""
 
-    if not marker or len(marker) < 8:
-        raise ValueError("marker must contain at least 8 characters")
+    _validate_marker(marker)
     own_pid = os.getpid()
     parent_pid = os.getppid()
     matches = []
@@ -136,19 +140,32 @@ def terminate_owned(
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("list", "terminate"))
+    parser.add_argument("action", choices=("list", "check", "terminate"))
     parser.add_argument("--marker", required=True)
     parser.add_argument("--expected-pids", action="append", default=[])
+    parser.add_argument("--pids-only", action="store_true")
     parser.add_argument("--grace-s", type=float, default=15.0)
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    if args.action == "check":
+        _validate_marker(args.marker)
+        # Stability checks have an ownership snapshot from Ray startup. Probe
+        # its live PIDs directly so unrelated hosts' process counts do not
+        # affect the service gate.
+        expected = parse_expected_pids(args.expected_pids) - {os.getpid(), os.getppid()}
+        return 0 if any(_process_alive(pid) and _owns_marker(pid, args.marker)
+                        for pid in expected) else 1
     if args.action == "list":
+        processes = matching_processes(args.marker)
+        if args.pids_only:
+            print(",".join(str(item["pid"]) for item in processes))
+            return 0
         report: Any = {
             "marker": args.marker,
-            "processes": matching_processes(args.marker),
+            "processes": processes,
         }
     else:
         report = terminate_owned(

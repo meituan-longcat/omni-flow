@@ -1,0 +1,104 @@
+{
+  "active": [
+    {
+      "git_sha": "17554d4f7",
+      "key": "qwen3_asr--gpu--local--accuracy--asr_quality",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/qwen3_asr--gpu--local--accuracy--asr_quality.json",
+      "sha256": "ca289bb2186494738109bed3cdf5a2ff7d0fc65d58e6d192a47f49a77803facd"
+    },
+    {
+      "git_sha": "93f80b487cd5534d508d6331f21e344b89fec43e",
+      "key": "qwen3_asr--gpu--local--quick--accuracy--asr_quality",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/qwen3_asr--gpu--local--quick--accuracy--asr_quality.json",
+      "sha256": "3c5ca268f14142906b800a30947720afd3bacb92773c655e95db53adba2567d1"
+    },
+    {
+      "git_sha": "9b9ea526b37ad763a7b0407db7e42d4245e51b76",
+      "key": "qwen3_asr--gpu--local--performance--asr_perf--concurrent_audio",
+      "kind": "performance",
+      "path": "promoted/performance/qwen3_asr--gpu--local--performance--asr_perf--concurrent_audio.json",
+      "sha256": "405b35cd8f963d8e34a30023fcb4e9e498a65d7660309303d59d035f9baa767f"
+    },
+    {
+      "git_sha": "17554d4f7",
+      "key": "qwen3_asr--gpu--local--performance--asr_perf--concurrent_audio_nonstream_v1",
+      "kind": "performance",
+      "path": "promoted/performance/qwen3_asr--gpu--local--performance--asr_perf--concurrent_audio_nonstream_v1.json",
+      "sha256": "fd0b1baff73a95da1d2e85a14b531194288068469a4c01e70fc29c589acc0f14"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "qwen3_asr--gpu--local--performance--asr_quality--fleurs_en_zh",
+      "kind": "performance",
+      "path": "promoted/performance/qwen3_asr--gpu--local--performance--asr_quality--fleurs_en_zh.json",
+      "sha256": "511afc9c965118159d2a987f177c24589958279b16587f22e2eefe725951ef50"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "qwen3_asr--gpu--local--performance--asr_quality--librispeech_test_clean",
+      "kind": "performance",
+      "path": "promoted/performance/qwen3_asr--gpu--local--performance--asr_quality--librispeech_test_clean.json",
+      "sha256": "5a89172788cd2ecf6c5eb4bfdba05274c5d5fad0bafb3a33b9d47ec705dd26a9"
+    },
+    {
+      "git_sha": "17554d4f7",
+      "key": "qwen3_asr--gpu--local--performance--mixed_batch--selected_suites--asr_perf--asr_quality",
+      "kind": "performance",
+      "path": "promoted/performance/qwen3_asr--gpu--local--performance--mixed_batch--selected_suites--asr_perf--asr_quality.json",
+      "sha256": "e742040a83e47472a6d3ce26d64e535c661da5222b41909a4c8d2018e5300819"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "qwen3_asr--gpu--local--performance--mixed_batch--selected_suites--asr_quality",
+      "kind": "performance",
+      "path": "promoted/performance/qwen3_asr--gpu--local--performance--mixed_batch--selected_suites--asr_quality.json",
+      "sha256": "fb7c9a841223a7131e2d3c8579eb7d0a2e6e64753276a99d6cd500581250f970"
+    },
+    {
+      "git_sha": "d1afed87c1dd23dfe1e8b46ea7bce5e92c9747f6",
+      "key": "qwen3_asr--gpu--local--performance--mixed_batch--selected_suites--asr_smoke",
+      "kind": "performance",
+      "path": "promoted/performance/qwen3_asr--gpu--local--performance--mixed_batch--selected_suites--asr_smoke.json",
+      "sha256": "f4629c2ec2f82b3ee077a7b89b5a6215faf1aa22830fb09127a23ab073ea19ce"
+    },
+    {
+      "git_sha": "93f80b487cd5534d508d6331f21e344b89fec43e",
+      "key": "qwen3_asr--gpu--local--quick--performance--asr_perf--concurrent_audio",
+      "kind": "performance",
+      "path": "promoted/performance/qwen3_asr--gpu--local--quick--performance--asr_perf--concurrent_audio.json",
+      "sha256": "2500f57c2ff093e38ea3464be1790ae9673f8d89389b9c99592a86f72e07ddfd"
+    }
+  ],
+  "example": "qwen3_asr",
+  "planned": [],
+  "provisional": [
+    {
+      "artifact_root": "artifacts/ci/baseline-fill-20260819-qwen3-asr-quality-1",
+      "dirty_or_unverified_source": {
+        "code": "dirty_worktree_candidate",
+        "detail": "The real model run passed with an exact model revision, but the repository worktree was dirty. This immutable capture is provisional evidence only and cannot seed active/promoted baselines until reproduced from the same clean source SHA."
+      },
+      "files": {
+        "aggregate": {
+          "path": "models/qwen3_asr/qwen3_asr-b5a6112a2e/baseline-fill-20260819-qwen3-asr-quality-1.qwen3_asr-b5a6112a2e/aggregate/asr_quality/accuracy.json",
+          "sha256": "09d87b9af98484af0a71f19ae0d68ad5db49a632fe7d65b5c420ff05eddd2138"
+        },
+        "evaluation": {
+          "path": "models/qwen3_asr/qwen3_asr-b5a6112a2e/baseline-fill-20260819-qwen3-asr-quality-1.qwen3_asr-b5a6112a2e/cases/qwen3_asr/local/quality/asr_quality/librispeech_test_clean/iteration-001/case/metrics/evaluations.json",
+          "sha256": "76e5b6c4a5d18d6e169516e1d8128ed90cc9d2beb162806ccab9dbbb41514cf1"
+        },
+        "summary": {
+          "path": "summary.json",
+          "sha256": "b893879590bad8805cfddc4ff575a8033f7f47b38f1ee6dc08a82b5a2bf63c79"
+        }
+      },
+      "kind": "accuracy",
+      "run_id": "baseline-fill-20260819-qwen3-asr-quality-1",
+      "source_git_sha": "de082ee3c80939ed0f881fa53efdc20f586b0ea0",
+      "suite": "asr_quality"
+    }
+  ],
+  "schema_version": "1.0"
+}

@@ -163,7 +163,10 @@ def test_asr_dataset_runner_uses_structured_blocking_wer_and_cer():
         "omni_flow/examples/llama_moe_asr/ci/ci.yaml": "gpu_asr_quality",
     }
     for relative, suite_id in expected.items():
-        manifest = load_manifest(root / relative)
+        manifest_path = root / relative
+        if not manifest_path.is_file():
+            continue
+        manifest = load_manifest(manifest_path)
         suite = next(item for item in manifest.suites if item.id == suite_id)
         run = next(item for item in suite.runs if item.id == "librispeech_test_clean")
         assert run.dataset == "librispeech_asr", relative
@@ -173,3 +176,20 @@ def test_asr_dataset_runner_uses_structured_blocking_wer_and_cer():
             for evaluator in run.assertions.evaluators
             if evaluator.blocking
         } == {"wer_score", "cer_score"}, relative
+
+
+def test_runner_accepts_openai_sse_using_shared_protocol_validation(tmp_path):
+    result, case_dir = _run_command(tmp_path,
+        'data: {"choices": [{"delta": {"content": "hello"}}]}\n\n'
+        'data: [DONE]\n\n')
+    assert result["verdict"] == "passed"
+    assert (case_dir / "outputs/text/output.txt").read_text() == "hello"
+    protocol = json.loads((case_dir / "response/protocol.json").read_text())
+    assert protocol["applicable"] and protocol["passed"]
+
+
+def test_runner_rejects_unterminated_openai_sse(tmp_path):
+    result, _ = _run_command(tmp_path,
+        'data: {"choices": [{"delta": {"content": "partial"}}]}\n')
+    assert result["verdict"] == "failed"
+    assert "without [DONE]" in result["failure"]

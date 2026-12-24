@@ -1,0 +1,149 @@
+{
+  "baseline_key": "minimax_h3_pipeline--gpu--tp2_local--performance--mixed_batch--selected_suites--joint_av_ab--joint_av_perf",
+  "dimensions": {
+    "batch_parallel_runs": 2,
+    "batch_scope": [
+      "selected_suites",
+      "joint_av_ab",
+      "joint_av_perf"
+    ],
+    "batch_suites": [
+      "joint_av_ab",
+      "joint_av_perf"
+    ],
+    "batch_workload": [
+      {
+        "declared_samples": 4,
+        "iteration": 1,
+        "run": "t2va_c4_distinct",
+        "suite": "joint_av_ab"
+      },
+      {
+        "declared_samples": 4,
+        "iteration": 1,
+        "run": "t2va_c4_distinct",
+        "suite": "joint_av_perf"
+      }
+    ],
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "minimax_h3_pipeline",
+    "model_revision": "9ac0dd7aabc2c651fcf0ace4c00b2bffd9c8c8a6",
+    "platform": "gpu",
+    "run_ids": [
+      "all_benchmarks"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "mixed_batch",
+    "topology": "tp2_local",
+    "variant": "tp2_local",
+    "workload_profile": "release"
+  },
+  "git_sha": "d1afed87c1dd23dfe1e8b46ea7bce5e92c9747f6",
+  "kind": "performance",
+  "metadata": {
+    "git_sha_role": "import revision; execution SHA is unverified unless recorded separately",
+    "independent_regression_validated": false,
+    "initialization": "user_authorized_current_measurements",
+    "protected_master_eligible": false,
+    "source_files": {
+      "aggregate": {
+        "path": "artifacts/ci/visual-minimax-20260912/models/minimax_h3_pipeline/minimax_h3_pipeline-tp2_local-e4dade2c57/visual-minimax-20260912.minimax_h3_pipeline-tp2_local-e4dade2c57/aggregate/mixed_batch/tp2_local.json",
+        "sha256": "4633a6a0634779ce3b944f604a361f36b76d6992f5306085d8256c6fb2a15e05"
+      },
+      "evaluation_0": {
+        "path": "artifacts/ci/visual-minimax-20260912/models/minimax_h3_pipeline/minimax_h3_pipeline-tp2_local-e4dade2c57/visual-minimax-20260912.minimax_h3_pipeline-tp2_local-e4dade2c57/cases/minimax_h3_pipeline/tp2_local/quality/joint_av_ab/t2va_c4_distinct/iteration-001/case/metrics/evaluations.json",
+        "sha256": "67e585554e23fa45e5240eef1ae853da0c03f4f1f77b85eebf97f4b4c91422c7"
+      },
+      "evaluation_1": {
+        "path": "artifacts/ci/visual-minimax-20260912/models/minimax_h3_pipeline/minimax_h3_pipeline-tp2_local-e4dade2c57/visual-minimax-20260912.minimax_h3_pipeline-tp2_local-e4dade2c57/cases/minimax_h3_pipeline/tp2_local/quality/joint_av_perf/t2va_c4_distinct/iteration-001/case/metrics/evaluations.json",
+        "sha256": "6fcbe0d41c10e875f7321459194770ccfd1a064cd93113ae5679c72e98d3de7e"
+      },
+      "plan": {
+        "path": "artifacts/ci/visual-minimax-20260912/models/minimax_h3_pipeline/minimax_h3_pipeline-tp2_local-e4dade2c57/visual-minimax-20260912.minimax_h3_pipeline-tp2_local-e4dade2c57/plan.json",
+        "sha256": "ca9c4e485e153097d3b21a2477e96ff28d3f726552f0384a84106fe69d21ed9a"
+      },
+      "schedule": {
+        "path": "artifacts/ci/visual-minimax-20260912/models/minimax_h3_pipeline/minimax_h3_pipeline-tp2_local-e4dade2c57/visual-minimax-20260912.minimax_h3_pipeline-tp2_local-e4dade2c57/execution/schedule.json",
+        "sha256": "74c1c74881a245db925003c3ba749c940519a12a4d36d10f1420c0d241d16a39"
+      },
+      "summary": {
+        "path": "artifacts/ci/visual-minimax-20260912/models/minimax_h3_pipeline/minimax_h3_pipeline-tp2_local-e4dade2c57/visual-minimax-20260912.minimax_h3_pipeline-tp2_local-e4dade2c57/summary.json",
+        "sha256": "7925561403d952fca32c6c0456d6574f988e5b93e2d7959ed6e218408c4d36e0"
+      }
+    },
+    "source_git_sha": null,
+    "source_run_id": "visual-minimax-20260912.minimax_h3_pipeline-tp2_local-e4dade2c57",
+    "source_run_verdict": "passed",
+    "source_worktree_cleanliness": "unverified"
+  },
+  "metric_policies": {
+    "mixed_batch_duration_ms": {
+      "direction": "lower",
+      "required": true,
+      "statistic": "p50"
+    },
+    "mixed_batch_throughput_requests_s": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "p50"
+    },
+    "success_rate": {
+      "direction": "neutral",
+      "minimum": 1.0,
+      "required": true,
+      "statistic": "value"
+    }
+  },
+  "metrics": {
+    "mixed_batch_duration_ms": {
+      "count": 1,
+      "max": 221771.79735898972,
+      "mean": 221771.79735898972,
+      "min": 221771.79735898972,
+      "p50": 221771.79735898972,
+      "p95": 221771.79735898972,
+      "p99": 221771.79735898972,
+      "value": 221771.79735898972
+    },
+    "mixed_batch_throughput_requests_s": {
+      "count": 1,
+      "max": 0.03607311702961997,
+      "mean": 0.03607311702961997,
+      "min": 0.03607311702961997,
+      "p50": 0.03607311702961997,
+      "p95": 0.03607311702961997,
+      "p99": 0.03607311702961997,
+      "value": 0.03607311702961997
+    },
+    "success_rate": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    }
+  },
+  "schema_version": "2.0"
+}

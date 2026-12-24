@@ -1,0 +1,103 @@
+class Reference:
+    def __init__(self, backend: "LlmBackend", plan: "_HashPlan",
+                     session_id: str, rid: str, *, dependency_hash_rows=None):
+            self.be = backend
+            self.plan = plan
+            self.session_id = session_id
+            self.rid = rid
+            self.page_size = backend.kv_page_size
+            self.mm = backend.memory_manager
+            self.enable_kv_publish = plan.enable_kv_publish
+            self.enable_history_append = plan.enable_history_append
+            self.kv_content_lookahead = getattr(getattr(backend, '_engine_adapter', None), 'kv_content_lookahead', 0)
+            self._dependency_hash_rows = (list(plan.prepared_sequence.hash_ids
+                if dependency_hash_rows is None else dependency_hash_rows)
+                if self.kv_content_lookahead or dependency_hash_rows is not None else None)
+            if self._dependency_hash_rows is not None and len(self._dependency_hash_rows) != plan.prefill_len:
+                raise ValueError('sequence dependencies require complete native input hash rows')
+
+            # 已就绪 prefix plan 的本地发布状态
+            self.slots: List[int] = []
+            self.rank_slots_by_rank = None
+            self.slots_by_pool = None
+            self.all_full_paged_hash_ids: List[int] = []
+            self.match_full_pages: int = 0        # 已命中的全局 KV content 整页数
+            # 按页 publish 的活动游标（decode 循环 + 残页 flush 共用）
+            self.last_hash_ids: List[int] = []    # 待凑页的残余 hash（含历史前缀尾）
+            self.pending_prefill_pages: List[int] = []
+            self.last_page_id: Any = None
+            self.unmatch_slots: List[int] = []    # 待写入 slot（不含已命中整页）
+            self.next_unmatch_idx: int = 0
+            self.prefill_hash_prefix_len: int = 0  # last_hash_ids 中历史前缀长度
+            # session 绝对偏移：last_hash_ids[0] 对应 session 位置
+            self.kv_session_offset: int = 0        # BUG-41
+            self.history_write_cursor: int = 0     # BUG-48/49：下一次 append 的绝对位置
+            # decode tensor 累积（仅对应已经物化 KV 的 sampled token）。自回归最后一个
+            # sampled token 尚未作为输入 forward，只有 history、没有 KV，单独保留为 tail。
+            self.acc_tensor: Dict[str, Any] = {}
+            self.pending_history_hash: Optional[int] = None
+            self.pending_history_tensor: Dict[str, Any] = {}
+            self._io_lock = threading.RLock()
+            self._native_proof = None
+            self._native_proofs_by_slot = {}
+            self._native_imported_tickets = {}
+            self._native_prefill_seen = set()
+            self._terminal_publication_submitted = False
+            self._verified_kv_len = 0
+            # Expected logical endpoints are independent of submission cursors.
+            # A lost publication cannot shorten both sides of final validation.
+            self._expected_history_end = plan.prefill_len
+            self._expected_kv_end = plan.prefill_len
+            # 最后 sampled token 由 pending_history_* 隔离，天然不会进入 KV page ID；
+            # 因而不再需要 prefill 专属 publish-end 截断分支。
+            # Matching, allocation and ready acknowledgement belong to prefix
+            # preparation. This object only derives local publication bookkeeping.
+            self._set_allocation()
+    def _set_allocation(self):
+            p = self.plan
+            if not self.enable_kv_publish:
+                # No canonical token-page publication. Opaque engine arenas still
+                # carry real per-pool placements owned by the prepared native lease.
+                prepared = p.prepared_sequence
+                if prepared is not None and prepared.allocation_layout == "opaque_slots":
+                    self.slots_by_pool = prepared.slots_by_pool
+                self.last_hash_ids = []
+                self.kv_session_offset = p.prefill_len
+                self.history_write_cursor = p.prefill_len
+                self._verified_kv_len = self.kv_session_offset
+                return
+            prepared = p.prepared_sequence
+            if prepared is None or prepared.assignment is None:
+                raise RuntimeError("v2 prepare did not return a KV allocation")
+            assignment = prepared.assignment
+            read_slots = list(assignment.read_slots)
+            full_ids = list(prepared.content_page_ids[:p.prefill_len // self.page_size])
+            if len(full_ids) != p.prefill_len // self.page_size:
+                raise RuntimeError("native prepare omitted complete content page IDs")
+            allocation = (
+                list(assignment.position_slots), full_ids, len(read_slots),
+                list(p.hash_tail),
+                full_ids[len(read_slots)-1] if read_slots else None,
+                list(assignment.writable_slots),
+            )
+            (self.slots, self.all_full_paged_hash_ids, self.match_full_pages,
+             self.last_hash_ids, self.last_page_id, self.unmatch_slots) = allocation
+            self.pending_prefill_pages = full_ids[len(read_slots):]
+            if os.environ.get("OMNI_FLOW_SGLANG_TTFT_DIAGNOSTICS") == "1":
+                logger.info(
+                    "[ttft.kv.boundary] session=%s rid=%s prefix=%s kv_hit=%s prefill=%s read_pages=%s cow=%s writable=%s initial_hash_tail=%s kv_offset=%s",
+                    self.session_id, self.rid, p.prefix_len,
+                    prepared.kv_hit_len, p.prefill_len, len(read_slots),
+                    assignment.cow_slot, len(self.unmatch_slots),
+                    len(self.last_hash_ids),
+                    len(read_slots) * self.page_size,
+                )
+            if getattr(self.mm, "backend_version", None) == "v2":
+                self.rank_slots_by_rank, self.slots_by_pool = prepared.slots_by_rank, prepared.slots_by_pool
+            else:
+                self.rank_slots_by_rank = self.slots_by_pool = None
+            self.next_unmatch_idx = 0
+            self.prefill_hash_prefix_len = len(self.pending_prefill_pages) * self.page_size + len(self.last_hash_ids)
+            self.kv_session_offset = p.prefill_len - self.prefill_hash_prefix_len
+            self.history_write_cursor = p.prefill_len
+            self._verified_kv_len = self.kv_session_offset

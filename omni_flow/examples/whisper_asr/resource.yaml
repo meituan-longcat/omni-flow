@@ -4,7 +4,6 @@ resources:
       min_group_count: 1
       accelerator_kind: GPU
       memory_manager:
-        hbm_capacity_gb: [0]
         # A 30 s Whisper feature is 1500 x 1280 x fp16 (about 3.7 MiB).
         # Four GiB leaves ample room for the configured concurrency while
         # avoiding an unconditional 8 GiB /dev/shm reservation at startup.

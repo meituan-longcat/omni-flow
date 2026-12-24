@@ -1,0 +1,496 @@
+schema_version: "1.0"
+name: personaplex
+profiles:
+  # quick and release run the same suites; quick only reduces workload cost.
+  quick: {concurrency: 4, text_requests: 8, audio_requests: 8, image_requests: 6, video_requests: 4, diffusion_steps: 8, image_height: 1024, image_width: 1024, video_height: 256, video_width: 448, video_frames: 61}
+  release: {concurrency: 8, text_requests: 24, audio_requests: 16, image_requests: 12, video_requests: 4, diffusion_steps: 20, image_height: 1024, image_width: 1024, video_height: 480, video_width: 832, video_frames: 121}
+
+runtime:
+  model_revision: "${PERSONAPLEX_CI_MODEL_REVISION:-unconfigured}"
+  model_ready_checks:
+    - "${PERSONAPLEX_CI_MODEL_ROOT:-unconfigured}/tokenizer_spm_32k_3.model"
+    - "${PERSONAPLEX_CI_MODEL_ROOT:-unconfigured}/tokenizer-e351c8d8-checkpoint125.safetensors"
+datasets:
+  full_duplex_bench:
+    uri: "${OMNI_FLOW_BENCHMARK_DATA_ROOT}/FullDuplexBench"
+    format: directory
+    split: v1.0
+    revision: "3e799c45a045256f47d5f1c9cda90157e2d2ec9e"
+    receipt: .omni-flow-source-receipt.json
+    limit: "${PERSONAPLEX_CI_FULL_DUPLEX_LIMIT:-16}"
+deployments:
+  local:
+    ready_timeout_s: 1800
+    # Paced audio emits per-frame scheduler/cache diagnostics. Scan the
+    # complete owned log instead of failing at the generic 16 MiB ceiling.
+    log_analysis:
+      max_file_bytes: 134217728
+    required_environment:
+      - name: PERSONAPLEX_CI_MODEL_ROOT
+        kind: directory
+        required_files:
+          - tokenizer_spm_32k_3.model
+          - tokenizer-e351c8d8-checkpoint125.safetensors
+        description: PersonaPlex-only checkpoint root; never exported globally across manifests.
+      - name: PERSONAPLEX_CI_MODEL_WEIGHT_FILE
+        kind: file
+        description: Exact model*.safetensors shard verified before startup.
+    nodes:
+      - id: service
+        role: realtime_audio
+        service_ports: [8181]
+        start: >-
+          LOG_FILE="$OMNI_CI_ARTIFACT_DIR/service.log"
+          OMNI_FLOW_MODEL_ROOT="$PERSONAPLEX_CI_MODEL_ROOT"
+          bash omni_flow/examples/personaplex/start.sh --ray-address local
+        stop: "true"
+        ready: curl --fail --silent http://127.0.0.1:8181/health >/dev/null
+        background: true
+        background_shutdown_signal: INT
+        env:
+          OMNI_FLOW_SKIP_STALE_CLEANUP: "1"
+          OMNI_ROLE_KEY_TTL_FLOOR: "60"
+        resources:
+          accelerator_type: gpu
+          accelerator_count: 1
+          # 4 GiB temporary pool + ~16.3 GiB independently-sized history pages
+          # + Ray/plasma/model-staging headroom. The current fixed16 C8 replay
+          # intentionally retains the larger verified capacity as safety margin.
+          shared_memory_gb: 32
+platforms:
+  gpu:
+    status: supported
+    deployments: [local]
+    config: omni_flow/examples/personaplex/config.yaml
+    resource: omni_flow/examples/personaplex/resource.yaml
+  npu:
+    status: planned
+    reason: PersonaPlex has no checked-in NPU codec, streaming model, or WebSocket runtime profile.
+execution:
+  schedule: mixed
+  max_parallel_runs: 4
+  modality_weights: {image: 4, audio: 2, text: 2, video: 1, action: 1}
+  batch_performance:
+    baseline: "omni_flow/examples/personaplex/ci/baselines/promoted/performance/{baseline_key}.json"
+    blocking: true
+    missing_baseline: record
+    max_duration_increase_ratio: 0.20
+    max_throughput_drop_ratio: 0.20
+    absolute_slack_ms: 5000
+coverage:
+  tasks:
+    - id: realtime_audio_dialogue
+      support_status: supported
+      input_signature:
+        modalities: [text, audio]
+        cardinality:
+          text: {minimum: 1, maximum: 1}
+          audio: {minimum: 1, maximum: 1}
+      output_modalities: [text, audio]
+      output_cardinality: {text: 1, audio: 1}
+      audio_generation_profile: speech_response
+      required_metrics:
+        - request_throughput_rps
+        - request_duration_ms
+        - observed_frame_period_ms
+        - observed_frame_rate_hz
+      tiers:
+        accuracy:
+          status: planned
+          candidate_runs: [audio_ab_quality/generated_reply_fixed16_c8_distinct]
+          evidence: curated_fixture
+          data_sources: [asset:audio/speech-question, reference:workloads/personaplex-audio-ab-fixed16-c8-distinct-v1]
+          blocked_by: missing_evaluator
+          reason: The fixed16/C8 per-artifact ASR check covers text/audio intelligibility, but input provenance and an independent naturalness evaluator are still incomplete.
+        functional:
+          status: planned
+          candidate_runs: [realtime_quality/spoken_reply]
+          evidence: curated_fixture
+          data_sources: [asset:audio/speech-question]
+          blocked_by: missing_provenance
+          reason: The dialogue request is executable, but its fixed audio input is untracked and still has unresolved license and redistribution review.
+        performance:
+          status: planned
+          candidate_runs: [realtime_perf/websocket_roundtrip]
+          evidence: synthetic_workload
+          data_sources: [reference:workloads/personaplex-realtime-performance-v1, asset:audio/speech-question]
+          blocked_by: missing_provenance
+          reason: The micro workload is executable, but its fixed audio input is untracked and still has unresolved license and redistribution review.
+    - id: full_duplex_benchmark_fixed16
+      support_status: supported
+      input_signature:
+        modalities: [text, audio]
+        cardinality:
+          text: {minimum: 1, maximum: 1}
+          audio: {minimum: 1, maximum: 1}
+      output_modalities: [text, audio]
+      output_cardinality: {text: 1, audio: 16}
+      audio_generation_profile: speech_response
+      required_metrics: []
+      tiers:
+        accuracy:
+          status: planned
+          candidate_runs: [realtime_quality/full_duplex_bench_v1]
+          evidence: dataset
+          data_sources: [dataset:full_duplex_bench]
+          blocked_by: license_review
+          reason: The pinned FullDuplexBench v1.0 payload now has paced C8 fixed16 replay, audio-timing metrics, and per-output ASR coverage; its mixed CC-BY-NC provenance still requires approval before this candidate can gate accuracy.
+        functional:
+          status: not_applicable
+          reason: Single-request realtime functional coverage is declared on the realtime_audio_dialogue capability row.
+        performance:
+          status: not_applicable
+          reason: Saturated C8 realtime performance is declared on the realtime_audio_dialogue capability row.
+suites:
+  - id: realtime_quality
+    trigger: weekly
+    level: quality
+    deployment: local
+    restart_policy: per_run
+    runs:
+      - id: full_duplex_bench_v1
+        dataset: full_duplex_bench
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/examples/personaplex/full_duplex_bench.py
+          --dataset-root "${OMNI_FLOW_BENCHMARK_DATA_ROOT}/FullDuplexBench"
+          --output-dir "$OMNI_CI_OUTPUT_DIR/full_duplex_bench_v1"
+          --summary "$OMNI_CI_OUTPUT_DIR/full_duplex_bench_v1_summary.json"
+          --limit "${PERSONAPLEX_CI_FULL_DUPLEX_LIMIT:-16}"
+          --concurrency 8
+          --request-timeout 1200
+          --event-timing-v2
+        input_modalities: [text, audio]
+        input_cardinality: {text: 1, audio: 1}
+        input_transport: raw
+        output_modalities: [text, audio]
+        # The command emits one aggregate text report plus one WAV for each
+        # member of the fixed16 dataset slice.
+        output_cardinality: {text: 1, audio: 16}
+        case_type: accuracy
+        timeout_s: 7200
+        assertions:
+          text_nonempty: true
+          output_modalities: [audio]
+          audio_decodable: true
+          evaluators:
+            - id: full_duplex_bench_v1_audio_timing
+              kind: direct_score
+              metric: numeric
+              reference: FullDuplexBench v1.0 category-balanced fixed16 paced audio-timing profile
+              result_path: outputs/full_duplex_bench_v1_summary.json
+              score_field: fdb_v1_audio_timing_score
+              blocking: true
+              tolerance:
+                absolute_floor: "${PERSONAPLEX_CI_FULL_DUPLEX_FLOOR:-0.0}"
+                max_absolute_drop_pp: "${PERSONAPLEX_CI_MAX_ACCURACY_DROP_PP:-2.0}"
+                max_relative_regression: "${PERSONAPLEX_CI_MAX_ACCURACY_REGRESSION:-0.05}"
+            - id: full_duplex_bench_v1_transport_success
+              kind: direct_score
+              metric: numeric
+              reference: FullDuplexBench v1.0 fixed16 successful paced replay rate
+              result_path: outputs/full_duplex_bench_v1_summary.json
+              score_field: transport_success_rate
+              blocking: true
+              tolerance: {absolute_floor: 1.0}
+            - id: full_duplex_response_asr
+              kind: asr_judge
+              asr_language: English
+              metric: transcript_nonempty
+              all_media: true
+              concurrency: 8
+              blocking: true
+              tolerance: {absolute_floor: 1.0}
+      - id: spoken_reply
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py
+          --prepare omni_flow.examples.personaplex.native_benchmark:prepare
+          --requests "${PERSONAPLEX_CI_QUALITY_REQUESTS:-16}"
+          --concurrency 8
+          --warmup 0 --command-timeout-s 1200
+          --output "$OMNI_CI_OUTPUT_DIR/quality_concurrency.json"
+          --require-stdout --require-file "{request_dir}/reply.wav"
+          --env INPUT_WAV=omni_flow/ci/assets/audio/speech_question.wav
+          --env "OUTPUT_WAV={request_dir}/reply.wav" --
+          bash omni_flow/examples/personaplex/request.sh --require-text
+        input_modalities: [text, audio]
+        input_cardinality: {text: 1, audio: 1}
+        input_transport: raw
+        output_modalities: [text, audio]
+        output_cardinality: {text: 1, audio: 1}
+        timeout_s: 1200
+        assertions:
+          text_nonempty: true
+          output_modalities: [audio]
+          audio_decodable: true
+          evaluators:
+            - id: reply_asr_report
+              kind: asr_judge
+              asr_language: English
+              metric: transcript_nonempty
+              all_media: true
+              concurrency: 8
+              blocking: true
+              tolerance:
+                absolute_floor: 1.0
+  - id: realtime_perf
+    trigger: weekly
+    level: perf
+    deployment: local
+    restart_policy: per_run
+    runs:
+      - id: websocket_roundtrip
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py
+          --prepare omni_flow.examples.personaplex.native_benchmark:prepare
+          --requests "${PERSONAPLEX_CI_PERF_REQUESTS:-16}"
+          --concurrency 8
+          --warmup "${PERSONAPLEX_CI_PERF_WARMUP:-1}"
+          --min-duration-s "${PERSONAPLEX_CI_MIN_DURATION_S:-180}"
+          --command-timeout-s 1200
+          --output "$OMNI_CI_OUTPUT_DIR/performance.json"
+          --require-file "{request_dir}/reply.wav"
+          --metrics-file "{request_dir}/metrics.json"
+          --allow-partial-metrics
+          --metric audio_ttft_ms=audio_timing.audio_ttft_ms
+          --metric audio_request_mean_gap_ms=audio_timing.audio_request_mean_gap_ms
+          --metric audio_request_gap_p95_ms=audio_timing.audio_request_gap_p95_ms
+          --metric audio_request_gap_p99_ms=audio_timing.audio_request_gap_p99_ms
+          --metric audio_request_gap_max_ms=audio_timing.audio_request_gap_max_ms
+          --metric audio_chunk_count=audio_timing.chunk_count
+          --metric audio_interval_count=audio_timing.audio_interval_count
+          --metric audio_playback_stall_count=audio_timing.playback_stall_count
+          --metric audio_playback_stall_total_ms=audio_timing.playback_stall_total_ms
+          --metric audio_playback_stall_max_ms=audio_timing.playback_stall_max_ms
+          --metric ttfa_ms=metrics.ttfa_ms
+          --metric e2e_ms=metrics.e2e_ms
+          --metric audio_rtf=metrics.audio_rtf
+          --metric output_audio_duration_s=metrics.output_audio_duration_s
+          --metric output_audio_frames=metrics.output_audio_frames
+          --metric graph_frames_done=metrics.graph_frames_done
+          --metric observed_frame_period_ms=metrics.observed_frame_period_ms
+          --metric observed_frame_rate_hz=metrics.observed_frame_rate_hz
+          --metric input_frames_sent=metrics.input_frames_sent
+          --metric text_length_chars=metrics.text_length_chars
+          --env INPUT_WAV=omni_flow/ci/assets/audio/speech_question.wav
+          --env "OUTPUT_WAV={request_dir}/reply.wav" --env TAIL_SECONDS=2 --
+          bash omni_flow/examples/personaplex/request.sh
+          --require-text
+          --result-json "{request_dir}/metrics.json"
+        input_modalities: [text, audio]
+        input_cardinality: {text: 1, audio: 1}
+        input_transport: raw
+        output_modalities: [text, audio]
+        output_cardinality: {text: 1, audio: 1}
+        output_evidence_metrics: {text: text_length_chars}
+        case_type: performance
+        timeout_s: 3600
+        assertions:
+          output_modalities: [audio]
+          audio_decodable: true
+          audio_min_duration_s: 0.1
+          evaluators:
+            - id: perf_reply_asr_judge
+              kind: asr_judge
+              asr_language: English
+              metric: transcript_nonempty
+              all_media: true
+              concurrency: 8
+              blocking: true
+              tolerance: {absolute_floor: 1.0}
+        performance:
+          timing_identity: rust-client-send-to-drain-v1
+          baseline: "omni_flow/examples/personaplex/ci/baselines/promoted/performance/{baseline_key}.json"
+          blocking: true
+          missing_baseline: record
+          result_path: "${OMNI_CI_OUTPUT_DIR}/performance.json"
+          warmup: {minimum_successes: 1}
+          field_map:
+            request_throughput_rps: request_throughput_rps
+            request_duration_ms: request_duration_ms
+          metrics:
+            audio_ttft_ms:
+              path: audio_ttft_ms
+              unit: ms
+              required: false
+              direction: lower
+              percentiles: [p50, p95, p99]
+              minimum: 0.0
+            audio_request_mean_gap_ms:
+              path: audio_request_mean_gap_ms
+              unit: ms/chunk
+              required: false
+              direction: lower
+              percentiles: [p50, p95, p99]
+              minimum: 0.0
+            audio_request_gap_p95_ms:
+              path: audio_request_gap_p95_ms
+              unit: ms/chunk
+              required: false
+              direction: lower
+              percentiles: [p50, p95, p99]
+              minimum: 0.0
+            audio_request_gap_p99_ms:
+              path: audio_request_gap_p99_ms
+              unit: ms/chunk
+              required: false
+              direction: lower
+              percentiles: [p50, p95, p99]
+              minimum: 0.0
+            audio_request_gap_max_ms:
+              path: audio_request_gap_max_ms
+              unit: ms/chunk
+              required: false
+              direction: lower
+              percentiles: [p50, p95, p99]
+              minimum: 0.0
+            audio_chunk_count:
+              path: audio_chunk_count
+              unit: chunks
+              minimum: 0.0
+            audio_interval_count:
+              path: audio_interval_count
+              unit: intervals
+              minimum: 0.0
+            audio_playback_stall_count:
+              path: audio_playback_stall_count
+              unit: stalls
+              minimum: 0.0
+            audio_playback_stall_total_ms:
+              path: audio_playback_stall_total_ms
+              unit: ms
+              required: false
+              direction: lower
+              percentiles: [p50, p95, p99]
+              minimum: 0.0
+            audio_playback_stall_max_ms:
+              path: audio_playback_stall_max_ms
+              unit: ms
+              required: false
+              direction: lower
+              percentiles: [p50, p95, p99]
+              minimum: 0.0
+            ttfa_ms:
+              path: ttfa_ms
+              direction: lower
+              percentiles: [p50, p95, p99]
+              minimum: 0.0
+              maximum: "${PERSONAPLEX_CI_TTFA_MAX_MS:-600000}"
+              max_regression_ratio: "${PERSONAPLEX_CI_TTFA_REGRESSION:-0.15}"
+              absolute_slack: "${PERSONAPLEX_CI_TTFA_SLACK_MS:-100}"
+              unit: ms
+            e2e_ms:
+              path: e2e_ms
+              direction: lower
+              percentiles: [p50, p95, p99]
+              minimum: 0.0
+              maximum: "${PERSONAPLEX_CI_E2E_MAX_MS:-1200000}"
+              max_regression_ratio: "${PERSONAPLEX_CI_E2E_REGRESSION:-0.15}"
+              absolute_slack: "${PERSONAPLEX_CI_E2E_SLACK_MS:-200}"
+              unit: ms
+            audio_rtf:
+              path: audio_rtf
+              direction: lower
+              percentiles: [p50, p95, p99]
+              minimum: 0.0
+              # Saturated C8 availability boundary; retained baseline deltas
+              # below remain the tighter regression gate.
+              maximum: "${PERSONAPLEX_CI_AUDIO_RTF_MAX:-30.0}"
+              max_regression_ratio: "${PERSONAPLEX_CI_AUDIO_RTF_REGRESSION:-0.15}"
+              absolute_slack: "${PERSONAPLEX_CI_AUDIO_RTF_SLACK:-0.05}"
+              unit: x
+            output_audio_duration_s:
+              path: output_audio_duration_s
+              minimum: "${PERSONAPLEX_CI_OUTPUT_AUDIO_MIN_S:-0.1}"
+              maximum: "${PERSONAPLEX_CI_OUTPUT_AUDIO_MAX_S:-1200}"
+              unit: s
+            output_audio_frames:
+              path: output_audio_frames
+              minimum: 1.0
+              maximum: "${PERSONAPLEX_CI_OUTPUT_AUDIO_MAX_FRAMES:-15000}"
+              unit: frames
+            graph_frames_done:
+              path: graph_frames_done
+              minimum: 1.0
+              maximum: "${PERSONAPLEX_CI_GRAPH_MAX_FRAMES:-15000}"
+              unit: frames
+            observed_frame_period_ms:
+              path: observed_frame_period_ms
+              direction: lower
+              percentiles: [p50, p95, p99]
+              minimum: 0.0
+              maximum: "${PERSONAPLEX_CI_FRAME_PERIOD_MAX_MS:-2500}"
+              max_regression_ratio: "${PERSONAPLEX_CI_FRAME_PERIOD_REGRESSION:-0.15}"
+              absolute_slack: "${PERSONAPLEX_CI_FRAME_PERIOD_SLACK_MS:-5}"
+              unit: ms
+            observed_frame_rate_hz:
+              path: observed_frame_rate_hz
+              direction: higher
+              percentiles: [p50, p95, p99]
+              minimum: "${PERSONAPLEX_CI_FRAME_RATE_MIN_HZ:-0.4}"
+              max_regression_ratio: "${PERSONAPLEX_CI_FRAME_RATE_REGRESSION:-0.15}"
+              absolute_slack: "${PERSONAPLEX_CI_FRAME_RATE_SLACK_HZ:-0.5}"
+              unit: Hz
+            input_frames_sent:
+              path: input_frames_sent
+              minimum: 1.0
+              maximum: "${PERSONAPLEX_CI_INPUT_MAX_FRAMES:-15000}"
+              unit: frames
+            text_length_chars:
+              path: text_length_chars
+              minimum: 1.0
+              maximum: "${PERSONAPLEX_CI_TEXT_MAX_CHARS:-100000}"
+              unit: chars
+          max_regression_ratio: "${PERSONAPLEX_CI_PERF_DEFAULT_REGRESSION:-0.15}"
+          max_throughput_drop_ratio: "${PERSONAPLEX_CI_MAX_THROUGHPUT_DROP:-0.10}"
+          max_p50_increase_ratio: "${PERSONAPLEX_CI_MAX_P50_INCREASE:-0.10}"
+          max_p95_increase_ratio: "${PERSONAPLEX_CI_MAX_P95_INCREASE:-0.15}"
+          max_p99_increase_ratio: "${PERSONAPLEX_CI_MAX_P99_INCREASE:-0.20}"
+          absolute_slack: {request_duration_ms: 200.0, ttft_ms: 100.0}
+  - id: audio_ab_quality
+    trigger: weekly
+    level: quality
+    deployment: local
+    restart_policy: per_run
+    runs:
+      - id: generated_reply_fixed16_c8_distinct
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py
+          --prepare omni_flow.examples.personaplex.native_benchmark:prepare
+          --requests 16 --concurrency 8 --warmup 0 --command-timeout-s 1200
+          --output "$OMNI_CI_OUTPUT_DIR/audio_ab.json"
+          --require-file "{request_dir}/reply.wav"
+          --require-file "{request_dir}/prompt.txt"
+          --require-file "{request_dir}/reference.txt"
+          --env INPUT_WAV=omni_flow/ci/assets/audio/speech_question.wav
+          --env "OUTPUT_WAV={request_dir}/reply.wav" --env TAIL_SECONDS=2 --
+          bash omni_flow/examples/personaplex/request.sh
+          --persona-catalog omni_flow/examples/personaplex/ci/cases/audio_ab_personas.txt
+          --reference-from-output-text --require-text
+          --session-id "personaplex-audio-ab-{phase}-{request_id}"
+        input_modalities: [text, audio]
+        input_cardinality: {text: 1, audio: 1}
+        input_transport: raw
+        output_modalities: [text, audio]
+        output_cardinality: {text: 1, audio: 1}
+        case_type: accuracy
+        timeout_s: 3600
+        assertions:
+          text_nonempty: true
+          output_modalities: [audio]
+          audio_decodable: true
+          audio_min_duration_s: 0.1
+          evaluators:
+            - id: generated_reply_intelligibility
+              kind: asr_judge
+              asr_language: English
+              metric: cer
+              asr_reference_mode: artifact
+              all_media: true
+              # Open-ended replies can switch language within one utterance,
+              # while Qwen3-ASR requires one language hint. Keep the per-item
+              # CER floor, but tolerate one language-hint miss in fixed16.
+              media_min_pass_rate: 0.9375
+              media_score_quantile: 0.0625
+              concurrency: 8
+              blocking: true
+              tolerance: {absolute_floor: "${PERSONAPLEX_CI_AUDIO_INTELLIGIBILITY_FLOOR:-0.35}"}

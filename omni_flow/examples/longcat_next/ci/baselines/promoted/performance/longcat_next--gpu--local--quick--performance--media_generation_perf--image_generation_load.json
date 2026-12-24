@@ -1,0 +1,118 @@
+{
+  "baseline_key": "longcat_next--gpu--local--quick--performance--media_generation_perf--image_generation_load",
+  "dimensions": {
+    "datasets": {
+    },
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "longcat_next",
+    "model_ready_identity": {
+      "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/3A/multimodal/lichengjiang/debug_model_moe/hf_weight_dev/mm_lite-20260320-125433/config.json": {
+        "sha256": "18a56373b8faa9f47b01469dab673050c58cf826a57c967ce3e17c1091c4790c",
+        "size_bytes": 7086
+      }
+    },
+    "model_revision": "mm_lite-20260320-125433-index-7a68be6ac4e85fb9c0bf0993646d878828641369e2fff258452c352a3919ca72",
+    "platform": "gpu",
+    "run_ids": [
+      "image_generation_load"
+    ],
+    "strategy": "local",
+    "suite": "media_generation_perf",
+    "topology": "local",
+    "variant": "local",
+    "workload_profile": "quick"
+  },
+  "git_sha": "9b9ea526b37ad763a7b0407db7e42d4245e51b76-dirty-content-hash",
+  "kind": "performance",
+  "metadata": {
+    "hardware": [
+      {
+        "attributes": {
+          "accelerator_count": "2",
+          "accelerator_model": "NVIDIA H20-3e",
+          "accelerator_type": "gpu",
+          "cuda_version": "12.4",
+          "device_ids": "0,1",
+          "driver_version": "550.127.08",
+          "machine_id": "local-h20",
+          "pd": "supported",
+          "pool": "multimodal"
+        },
+        "host": "127.0.0.1",
+        "node": "service"
+      }
+    ],
+    "run_id": "image_generation_load",
+    "run_instance_ids": [
+      "media_generation_perf.image_generation_load.001"
+    ]
+  },
+  "metric_policies": {
+    "generated_media_bytes": {
+      "direction": "neutral",
+      "required": true,
+      "statistic": "p50"
+    },
+    "request_duration_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    },
+    "request_throughput_rps": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "p50"
+    }
+  },
+  "metrics": {
+    "generated_media_bytes": {
+      "count": 16,
+      "max": 496755.0,
+      "mean": 392325.0,
+      "min": 328389.0,
+      "p50": 376671.5,
+      "p95": 467191.5,
+      "p99": 490842.3,
+      "total": 6277200.0,
+      "unit": "bytes"
+    },
+    "request_duration_ms": {
+      "count": 16,
+      "max": 189232.72636532784,
+      "mean": 137693.15247004852,
+      "min": 77124.33194369078,
+      "p50": 144346.6850630939,
+      "p95": 177444.4267861545,
+      "p99": 186875.06644949317
+    },
+    "request_throughput_rps": {
+      "count": 1,
+      "max": 0.05093011894519392,
+      "mean": 0.05093011894519392,
+      "min": 0.05093011894519392,
+      "p50": 0.05093011894519392,
+      "p95": 0.05093011894519392,
+      "p99": 0.05093011894519392,
+      "value": 0.05093011894519392
+    }
+  },
+  "schema_version": "2.0"
+}

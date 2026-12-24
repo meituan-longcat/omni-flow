@@ -17,7 +17,6 @@ resources:
 
       memory_manager:
         global_params_model_path: ${OMNI_FLOW_MODEL_ROOT}
-        hbm_capacity_gb: [4, 4]      # 两张卡各自 4GB（llm→cuda:0, llm_prefill→cuda:1）
         cpu_capacity_gb: 4           # 与旧 --cpu-capacity-gb 4 一致
         # This 1P1D profile keeps prefill and decode on the same physical
         # machine and consumes their GPU L1 KV pages directly.  A CPU L2
@@ -25,16 +24,14 @@ resources:
         # host tensors with Mooncake and produced ret=-202 in real bring-up.
         global_params_cpu_radio: 0.0
         global_params_ssd_radio: 0.0
-        disaggregation_ib_device: ${OMNI_FLOW_IB_DEVICE}
         # Local 1P1D has the same multi-page planning/copy-launch latency as
         # the single-role profile under a mixed concurrent workload.  Do not
         # inherit the global 10 ms fail-fast SLA for this DeepSeek topology.
-        offload_timeout_s: 30
 
       roles:
         # LLM 角色：对应旧 start_one_role.sh
         - name: llm
-          role_class: omni_flow.compute_flow.llm.sglang_backend.SglangBackend
+          role_class: omni_flow.compute_flow.llm.llm_backend.LlmBackend
           resource:
             replicas: 1
             accelerator: 1
@@ -62,7 +59,7 @@ resources:
               SERVING_APPKEY: "com.sankuai.llm.multimodal.worker"
 
         - name: llm_prefill
-          role_class: omni_flow.compute_flow.llm.sglang_backend.SglangBackend
+          role_class: omni_flow.compute_flow.llm.llm_backend.LlmBackend
           resource:
             replicas: 1
             accelerator: 1

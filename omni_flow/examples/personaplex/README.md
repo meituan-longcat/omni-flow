@@ -27,17 +27,19 @@ truncates history and resets encoder/decoder state.
 
 ## One-position history layout
 
-Each live position has two independent RequestCache fields:
+Each live position has `history_input_ids` plus `moshi_user_codes` and
+`moshi_model_codes`. Sample first publishes raw codes in the pending tail row.
+When the next user frame arrives, join overwrites that same offset with the
+complete delayed input: previous sampled text/model codes, the new user cb0,
+and the previous user cb1..7. The first pending row uses initial tokens in the
+delayed codebooks. The tail cannot be reused as a KV prefix before this update.
 
-- `moshi_user_codes`: raw user row `U[n]` (kept separate from model output);
-- `moshi_model_codes`: the eight raw model acoustic codes at that position.
-
-The sampled text token remains `history_input_ids`, and `history_input_embs`
-contains the exact next temporal input: sampled text + raw agent codes + delayed
-user row `[U[n].cb0, U[n-1].cb1..7]`. These values share one temporal/KV
-position; user and model data are not appended as two tokens. The prior raw user
-row is compact per-session state, so the two logical streams never overwrite
-one another.
+Normal model forward reconstructs embeddings from these aligned IDs, identically
+for live input and historical replay. Sample no longer emits embeddings and live
+join does not issue an embedding lookup RPC. Continuous voice/persona prompt
+rows retain `history_input_embs`; their code fields use -1 as the prompt sentinel.
+The shared page layout still reserves all declared fields; this change removes
+redundant generated embedding computation, not that physical reservation.
 
 Agent audio has the inverse one-frame dependency. Receiving raw `A[n+1]`
 releases `[A[n].cb0, A[n+1].cb1..7]`, so the first call is text-only warm-up.
@@ -93,21 +95,33 @@ boundary; Mimi expands it only at the encoder preparation boundary, avoiding a
 `response.text.delta`, `response.audio.delta`
 (also base64 `pcm_f32le`) and `response.frame.done`. The queue is bounded to 16
 frames to provide backpressure instead of unbounded latency growth.
+`session.created.input_frame_window` advertises the maximum number of audio
+frames a client should keep in flight (currently 16). The request client waits
+for a non-flush `response.frame.done` before reusing a slot. Custom clients
+should follow the same window, including when sending without realtime pacing:
+filling the pending queue can block the socket reader from answering heartbeats
+while the first graph frame is still warming up. Commit does not consume an
+audio-frame slot, so it can flush a final partial PCM frame.
 
 ## Runtime configuration
 
-Start Redis, then launch the graph with the checkpoint directory:
+Start Redis, then launch the graph with the default Moshi checkpoint:
 
 ```bash
 bash omni_flow/deploy/start_redis.sh
-bash omni_flow/examples/personaplex/start.sh /path/to/personaplex-7b-v1
+bash omni_flow/examples/personaplex/start.sh
 ```
+
+The default checkpoint is
+`/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/kyutai/moshiko-pytorch-bf16`.
+Pass a checkpoint directory as the first argument or set `OMNI_FLOW_MODEL_ROOT`
+to override it; the first argument takes precedence.
 
 The repository-local external model package is selected automatically by
 `resource.yaml`. It uses native SGLang Llama paged-attention layers for the
 Helium temporal transformer and local eager code for the per-frame depformer.
 Its sample hook publishes `moshi_user_codes`, `moshi_model_codes`,
-`audio_codes`, `history_input_embs`, and `history_input_hash_ids`.
+`audio_codes` and `history_input_hash_ids`.
 
 Stream a PCM WAV while receiving model text/audio concurrently:
 
@@ -142,6 +156,66 @@ VAD disabled and does not expose a VAD control because the model consumes a
 continuous full-duplex audio clock. Microphone frames (including silence)
 continue to be sent, so browser speech detection cannot turn native full duplex
 into utterance-at-a-time serving.
+
+## Formal CI
+
+Prepare the weights, datasets and judge environment declared in `ci/ci.yaml`,
+then run from the repository root:
+
+```bash
+python -m omni_flow.ci examples --model personaplex \
+  --suite realtime_quality --suite realtime_perf --suite audio_ab_quality \
+  --tier manual --workload-profile release --defer-judges
+```
+
+The existing `realtime_perf` requests record actual nonempty PCM arrival times
+while producing the same WAVs used for ASR evaluation. Per-request `metrics.json`
+retains `audio_timing.chunks`, including arrivals, sample counts and PCM durations,
+plus audio TTFT, request-level gap means/quantiles and simulated playback stalls
+with no extra prebuffer. A single audio chunk has `null` TPOT; CI records interval
+coverage without inventing zero samples. Request-level quantiles are not pooled
+chunk quantiles. Existing text metrics and `observed_frame_period_ms` remain;
+the latter measures `response.frame.done`, not audio arrival intervals.
+
+Audio TTFT includes WebSocket setup and input delivery; the default 80 ms input
+pacing is unchanged. These audio metrics are diagnostic under release's mixed
+schedule, not independent blocking gates. Existing ASR quality thresholds remain.
+With `--defer-judges`, retain the WAVs and finish the standard deferred judge and
+resume-finalize steps before interpreting the final verdict. The final
+2026-09-13 flow passed all four generation cases and the original ASR gates for
+64 retained WAVs. FDB v1 timing score was 0.816667; an intermediate run scored
+0.950 but failed an ASR gate, so it was not selected for promotion. C8 roundtrip
+audio TTFT P95 was 1.73 s and pooled PCM interval P95 was 660 ms; all 16 requests
+still had simulated playback stalls. No Moshi baseline was updated, and these
+results do not establish realtime playback capacity or semantic quality parity.
+See [`INCREMENTAL_INPUTS_CI_PART_A.md`](../../ci/INCREMENTAL_INPUTS_CI_PART_A.md)
+for earlier runs and the retained measurement records.
+
+FDB CI also emits `event_timing_v2` with profile `fdb-v1-event-timing-v2`.
+It retains the original v1 score and gates. Pause observations use `pause.json`
+and the final word in `transcription.json`: a long turn must overlap an internal
+pause and last more than three seconds **before** the user finishes. A normal
+long answer after that point is excluded. This remains an acoustic proxy.
+For each interruption/turn-taking event, v2 separately records ongoing speech
+stopping, speech overlapping the event, speech continuing across its end, and
+new onsets during/after it. Missing onsets have null latency, not zero.
+VAD cannot establish topic change or answer correctness, so v2 does not produce
+a composite accuracy score or an automatic baseline promotion.
+
+Retained WAVs can be re-evaluated without starting a model service:
+
+```bash
+python omni_flow/examples/personaplex/full_duplex_bench.py \
+  --dataset-root /path/to/FullDuplexBench \
+  --rescore /path/to/original/full_duplex_bench_v1_summary.json \
+  --summary /path/to/new-comparison.json
+```
+
+The output includes both versions, coverage counts, annotation/WAV hashes and
+the source summary hash. Its destination must be new; existing reports are never
+overwritten. Stored throughput and elapsed time describe the original generation,
+not the offline scoring runtime. Missing/malformed annotations and output shorter
+than their covered interval fail validation instead of being counted as success.
 
 ## Implementation boundary
 

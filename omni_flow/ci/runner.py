@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import hashlib
 import os
 import re
@@ -12,23 +13,29 @@ import subprocess
 import time
 import xml.etree.ElementTree as ET
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from contextlib import contextmanager
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Mapping
 
+from omni_flow.utils.exception_notes import add_exception_note
 from omni_flow.compute_flow.llm.vla.contracts import (
     ActionResponse,
     VLAContractError,
 )
 
-from .artifacts import ArtifactStore
+from .artifacts import ArtifactStore, find_case_artifacts
 from .comparisons.artifacts import write_retained_case_manifest
 from .comparisons.consistency import evaluate_accuracy_consistency
 from .baseline import (
+    accuracy_failure_reason,
     BaselineStore,
     baseline_key,
     current_git_sha,
     finalize_prepared_updates,
+    mixed_batch_scope,
+    validate_mixed_batch_contract,
+    validate_timing_contract,
 )
 from .cases import load_benchmark_cases, render_case_request, split_case_metadata
 from .cleanup import cleanup_runtime, wait_for_local_ports_released
@@ -49,7 +56,9 @@ from .manifest import (
     validate_deployment_environment,
     validate_run_environment,
 )
-from .managed_redis import FORBIDDEN_REDIS_PORTS, ManagedRedis
+from omni_flow.utils.redis_management.owned import FORBIDDEN_REDIS_PORTS, ManagedRedis
+
+
 from .mixed_schedule import build_schedule
 from .manual_review import write_manual_review
 from .owned_ray_tmp import OwnedRayTempDirectory
@@ -90,6 +99,20 @@ from .planner import ExecutionPlan, RunInstance, SuitePlan, build_execution_plan
 from .workload_profile import profile_parallelism
 
 
+@contextmanager
+def _stop_senders_on_abort(request_queue: CIRequestQueue | None):
+    """Wake HTTP consumers before their enclosing executor joins on abort."""
+    try:
+        yield
+    except BaseException as error:
+        if request_queue is not None:
+            try:
+                request_queue.stop()
+            except Exception as cleanup_error:
+                add_exception_note(error, f"CI request queue abort cleanup failed: {cleanup_error}")
+        raise
+
+
 def _xml_safe_text(value: Any) -> str:
     """Return XML 1.0-safe diagnostic text without losing printable logs."""
 
@@ -116,354 +139,24 @@ class LogAnalysisFailure(RuntimeError):
     """A run-owned log exceeded its configured blocking allowance."""
 
 
-def _command_stress_report(case_dir: Path) -> tuple[Path, dict] | None:
-    """Return the unique structured command-stress report owned by a case."""
+from .client_report import (
+    _attach_generated_sample_metadata,
+    _command_stress_action_values,
+    _command_stress_media_request_count,
+    _command_stress_report,
+    _generated_media_batch,
+    _measured_media_request_count,
+    _nested_value,
+    _select_generated_batch_media_sources,
+    _validate_measured_client_report,
+    _validate_warmup_result,
+)
 
-    resolved_case = case_dir.resolve()
-    fixed_candidates = (
-        case_dir / "outputs/performance.json",
-        case_dir / "metrics/performance-source.json",
-        case_dir / "metrics/benchmark.json",
-    )
-    candidates = list(fixed_candidates)
-    outputs = case_dir / "outputs"
-    if outputs.is_dir():
-        candidates.extend(sorted(outputs.glob("*.json")))
-    sources: list[tuple[Path, dict]] = []
-    seen: set[Path] = set()
-    for candidate in candidates:
-        if candidate.is_symlink():
-            raise ValueError(
-                f"structured command report must not be a symlink: {candidate}"
-            )
-        source = candidate.resolve()
-        try:
-            source.relative_to(resolved_case)
-        except ValueError as error:
-            raise ValueError(
-                f"structured command report escapes its case: {source}"
-            ) from error
-        if source in seen or not source.is_file():
-            continue
-        seen.add(source)
-        try:
-            report = json.loads(source.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as error:
-            raise ValueError(
-                f"structured command report is unreadable: {source}"
-            ) from error
-        if (
-            isinstance(report, dict)
-            and report.get("tool") == "omni_flow_command_stress"
-        ):
-            sources.append((source, report))
-    if not sources:
-        return None
-    if any(report != sources[0][1] for _, report in sources[1:]):
-        raise ValueError(
-            "conflicting command-stress reports found for one case: "
-            + ", ".join(str(path) for path, _ in sources)
-        )
-    return sources[0]
+from .runner_gates import SuiteGateMixin
+from .runner_reporting import SuiteReportMixin
 
 
-def _command_stress_media_request_count(case_dir: Path) -> int | None:
-    """Return the closed command-stress measurement cardinality for a case.
-
-    Output cardinality in the manifest is a per-request API contract.  The
-    command-stress driver stores every measured request below one case, so its
-    structured report is the only authority allowed to scale that contract.
-    The stress driver is used by both accuracy and performance cases. Other
-    clients retain the historical single-response behavior.
-    """
-
-    located = _command_stress_report(case_dir)
-    if located is None:
-        return None
-    source, report = located
-
-    requests = report.get("requests")
-    policy = report.get("measurement_policy")
-    valid = (
-        type(requests) is int
-        and requests > 0
-        and report.get("passed") is True
-        and report.get("count") == requests
-        and report.get("success_count") == requests
-        and report.get("measured_failure_count") == 0
-        and isinstance(policy, dict)
-        and policy.get("warmup_excluded_from_samples") is True
-        and policy.get("warmup_excluded_from_wall_time") is True
-        and policy.get("measured_request_count") == requests
-    )
-    if not valid:
-        raise ValueError(
-            "command-stress media cardinality requires a complete, successful "
-            "measured-request report"
-        )
-    return requests
-
-
-def _measured_media_request_count(case_dir: Path) -> int:
-    """Compatibility wrapper for aggregate media-cardinality calculation."""
-
-    stress_count = _command_stress_media_request_count(case_dir)
-    if stress_count is not None:
-        return stress_count
-    generated_batch = _generated_media_batch(case_dir)
-    return generated_batch[0] if generated_batch is not None else 1
-
-
-def _generated_media_batch(
-    case_dir: Path,
-) -> tuple[int, list[Path], dict[Path, dict[str, Any]]] | None:
-    """Return measured outputs from a structured generation benchmark.
-
-    Dataset benchmarks retain one client copy and one service-owned source for
-    every response, plus warmup media. Their generated-samples manifest is the
-    authority for the measured set; filesystem discovery alone would count all
-    of those files as independent API outputs.
-    """
-
-    resolved_case = case_dir.resolve()
-    outputs = case_dir / "outputs"
-    if not outputs.is_dir():
-        return None
-    candidates: list[tuple[Path, dict]] = []
-    for path in sorted(outputs.rglob("summary.json")):
-        if path.is_symlink() or not path.is_file():
-            continue
-        try:
-            payload = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as error:
-            raise ValueError(
-                f"structured generation summary is unreadable: {path}"
-            ) from error
-        if not isinstance(payload, dict):
-            continue
-        if isinstance(payload.get("measurement_policy"), dict) and isinstance(
-            payload.get("generated_samples"), str
-        ):
-            candidates.append((path, payload))
-    if not candidates:
-        return None
-    if len(candidates) != 1:
-        raise ValueError(
-            "multiple structured generation summaries found for one case: "
-            + ", ".join(str(path) for path, _ in candidates)
-        )
-
-    summary_path, summary = candidates[0]
-    policy = summary["measurement_policy"]
-    count = policy.get("measured_request_count")
-    valid = (
-        type(count) is int
-        and count > 0
-        and policy.get("warmup_excluded_from_samples") is True
-        and policy.get("warmup_excluded_from_wall_time") is True
-        and summary.get("measured_request_count") == count
-        and summary.get("sample_count") == count
-        and summary.get("success_count") == count
-        and summary.get("failure_count") == 0
-    )
-    if not valid:
-        raise ValueError(
-            "generated-media cardinality requires a complete, successful "
-            f"measured benchmark summary: {summary_path}"
-        )
-
-    manifest_path = Path(summary["generated_samples"])
-    if not manifest_path.is_absolute():
-        manifest_path = summary_path.parent / manifest_path
-    manifest_path = manifest_path.resolve(strict=True)
-    try:
-        manifest_path.relative_to(resolved_case)
-    except ValueError as error:
-        raise ValueError(
-            f"generated-samples manifest escapes its case: {manifest_path}"
-        ) from error
-    if manifest_path.is_symlink():
-        raise ValueError(
-            f"generated-samples manifest must not be a symlink: {manifest_path}"
-        )
-
-    rows: list[dict] = []
-    for line_number, line in enumerate(
-        manifest_path.read_text(encoding="utf-8").splitlines(), 1
-    ):
-        if not line.strip():
-            continue
-        try:
-            row = json.loads(line)
-        except json.JSONDecodeError as error:
-            raise ValueError(
-                f"invalid generated-samples JSONL at {manifest_path}:{line_number}"
-            ) from error
-        if not isinstance(row, dict):
-            raise ValueError(
-                f"generated-samples row is not an object at {manifest_path}:{line_number}"
-            )
-        rows.append(row)
-    if len(rows) != count:
-        raise ValueError(
-            "generated-samples row count differs from measured_request_count: "
-            f"expected {count}, observed {len(rows)}"
-        )
-
-    selected: list[Path] = []
-    metadata_by_path: dict[Path, dict[str, Any]] = {}
-    identities: set[str] = set()
-    for row in rows:
-        identity = str(row.get("sample_id") or "").strip()
-        raw_path = row.get("path")
-        if not identity or identity in identities or not isinstance(raw_path, str):
-            raise ValueError(
-                "generated-samples rows require unique sample_id and string path"
-            )
-        media_path = Path(raw_path)
-        if not media_path.is_absolute():
-            media_path = manifest_path.parent / media_path
-        media_path = media_path.resolve(strict=True)
-        try:
-            media_path.relative_to(resolved_case)
-        except ValueError as error:
-            raise ValueError(
-                f"generated sample escapes its case: {media_path}"
-            ) from error
-        if media_path.is_symlink() or not media_path.is_file():
-            raise ValueError(f"generated sample is not a regular file: {media_path}")
-        identities.add(identity)
-        selected.append(media_path)
-        metadata = dict(row)
-        conditioning_media = []
-        raw_inputs = row.get("input_paths", [])
-        if not isinstance(raw_inputs, list) or any(
-            not isinstance(item, str) for item in raw_inputs
-        ):
-            raise ValueError("generated-samples input_paths must be a string list")
-        for raw_input in raw_inputs:
-            input_path = Path(raw_input)
-            if input_path.is_absolute():
-                raise ValueError(
-                    f"generated sample conditioning media must be relative: {raw_input}"
-                )
-            resolved_input = (manifest_path.parent / input_path).resolve(strict=True)
-            try:
-                resolved_input.relative_to(resolved_case)
-            except ValueError as error:
-                raise ValueError(
-                    "generated sample conditioning media escapes its case: "
-                    f"{resolved_input}"
-                ) from error
-            if resolved_input.is_symlink() or not resolved_input.is_file():
-                raise ValueError(
-                    "generated sample conditioning media is not a regular file: "
-                    f"{resolved_input}"
-                )
-            conditioning_media.append(
-                {
-                    "path": resolved_input.relative_to(resolved_case).as_posix(),
-                    "sha256": _streaming_file_sha256(resolved_input),
-                    "size_bytes": resolved_input.stat().st_size,
-                }
-            )
-        metadata["conditioning_media"] = conditioning_media
-        metadata_by_path[media_path] = metadata
-    if len(set(selected)) != count:
-        raise ValueError("generated-samples paths must be unique")
-    return count, selected, metadata_by_path
-
-
-def _select_generated_batch_media_sources(
-    case_dir: Path, media_sources: list[Path]
-) -> list[Path] | None:
-    """Select only measured benchmark outputs from the command media delta."""
-
-    batch = _generated_media_batch(case_dir)
-    if batch is None:
-        return None
-    _, expected, _ = batch
-    changed = {Path(path).resolve(): Path(path) for path in media_sources}
-    missing = [path for path in expected if path.resolve() not in changed]
-    if missing:
-        raise ValueError(
-            "generated benchmark manifest references media outside the command "
-            "delta: " + ", ".join(str(path) for path in missing)
-        )
-    return [changed[path.resolve()] for path in expected]
-
-
-def _attach_generated_sample_metadata(
-    case_dir: Path,
-    run_root: Path,
-    records: list[dict[str, Any]],
-) -> list[dict[str, Any]]:
-    """Attach dataset prompt/reference/edit inputs to canonical media records."""
-
-    batch = _generated_media_batch(case_dir)
-    if batch is None:
-        return records
-    _, _, metadata_by_path = batch
-    enriched = []
-    for record in records:
-        source = (run_root / str(record.get("source_path", ""))).resolve()
-        metadata = metadata_by_path.get(source)
-        if metadata is None:
-            raise ValueError(
-                "canonical generated media has no structured sample metadata: "
-                f"{source}"
-            )
-        prompt = metadata.get("prompt")
-        reference = metadata.get("reference")
-        if not isinstance(prompt, str) or not prompt.strip():
-            raise ValueError("generated sample prompt must be a nonempty string")
-        if not isinstance(reference, str) or not reference.strip():
-            raise ValueError("generated sample reference must be a nonempty string")
-        enriched.append(
-            {
-                **record,
-                "prompt": prompt,
-                "reference": reference,
-                "conditioning_media": metadata["conditioning_media"],
-            }
-        )
-    return enriched
-
-
-def _command_stress_action_values(case_dir: Path) -> list[Mapping[str, Any]]:
-    """Load one validated action payload for every measured stress request."""
-
-    located = _command_stress_report(case_dir)
-    if located is None:
-        return []
-    request_count = _command_stress_media_request_count(case_dir)
-    assert request_count is not None
-    report = located[1]
-    results = sorted(
-        report.get("results") or [], key=lambda item: int(item.get("request_id", -1))
-    )
-    if len(results) != request_count or [
-        int(item.get("request_id", -1)) for item in results
-    ] != list(range(request_count)):
-        raise ValueError(
-            "command-stress action extraction requires dense measured request IDs"
-        )
-    resolved_case = case_dir.resolve()
-    values = []
-    for result in results:
-        request_dir = Path(str(result.get("request_dir", ""))).resolve(strict=True)
-        request_dir.relative_to(resolved_case)
-        source = request_dir / "actions.json"
-        if source.is_symlink():
-            raise ValueError(f"command action payload must not be a symlink: {source}")
-        payload = json.loads(source.read_text(encoding="utf-8"))
-        if not isinstance(payload, Mapping):
-            raise ValueError(f"command action payload is not an object: {source}")
-        values.append(payload)
-    return values
-
-
-class SuiteRunner:
+class SuiteRunner(SuiteGateMixin, SuiteReportMixin):
     def __init__(
         self,
         manifest: Manifest,
@@ -479,7 +172,7 @@ class SuiteRunner:
         defer_model_judges: bool = False,
         defer_accuracy_consistency: bool = False,
         baseline_source_state: Mapping[str, object] | None = None,
-        workload_profile: str = "standard",
+        workload_profile: str = "release",
         git_sha: str | None = None,
     ) -> None:
         self.manifest = manifest
@@ -498,7 +191,7 @@ class SuiteRunner:
         if selected_mode in {"capture", "update"} and baseline_root is None:
             raise ValueError(f"baseline mode {selected_mode!r} requires baseline_root")
         self.baseline_mode = selected_mode
-        if workload_profile not in {"standard", "quick", "release"}:
+        if workload_profile not in {"quick", "release"}:
             raise ValueError(f"unsupported workload profile: {workload_profile!r}")
         self.workload_profile = workload_profile
         self.record_baselines = selected_mode == "capture"
@@ -564,7 +257,9 @@ class SuiteRunner:
                 "schedule": self.manifest.execution.schedule,
                 "max_parallel_runs": self.manifest.execution.max_parallel_runs,
                 "max_service_concurrency": (
-                    self.manifest.execution.max_service_concurrency
+                    self.manifest.resolved_max_service_concurrency(
+                        self.workload_profile
+                    )
                 ),
                 "modality_weights": dict(
                     sorted(self.manifest.execution.modality_weights.items())
@@ -714,6 +409,8 @@ class SuiteRunner:
             runtime_env = self._runtime_environment()
             self._runtime_setup(runtime_env=runtime_env)
             suite_results: list[dict] = []
+            # Keep completed evidence even if a later deployment/reset fails.
+            summary["suites"] = suite_results
             if reuse_deployments:
                 deployment_groups: list[list[SuitePlan]] = []
                 for suite in plan.suites:
@@ -739,8 +436,8 @@ class SuiteRunner:
                         previous = deployment_groups[group_index - 1][-1]
                         current = group[0]
                         if current.deployment.uses_managed_redis():
-                            reset = self._managed_redis.reset_database(
-                                boundary=(
+                            reset = self._reset_managed_redis(
+                                previous, boundary=(
                                     f"{previous.suite.deployment}->"
                                     f"{current.suite.deployment}"
                                 )
@@ -772,7 +469,7 @@ class SuiteRunner:
                         )
                         break
             else:
-                previous_managed_suite: str | None = None
+                previous_managed_suite: SuitePlan | None = None
                 for suite in plan.suites:
                     if (
                         previous_managed_suite is not None
@@ -781,14 +478,15 @@ class SuiteRunner:
                         # _run_suite has already stopped the preceding deployment.
                         # Clear its private control/session namespace before any
                         # process belonging to the next suite starts.
-                        reset = self._managed_redis.reset_database(
-                            boundary=f"{previous_managed_suite}->{suite.suite.id}"
+                        reset = self._reset_managed_redis(
+                            previous_managed_suite,
+                            boundary=f"{previous_managed_suite.suite.id}->{suite.suite.id}"
                         )
                         self._managed_redis_resets.append(reset)
                     result = self._run_suite(suite, fail_fast=fail_fast)
                     suite_results.append(result)
                     if suite.deployment.uses_managed_redis():
-                        previous_managed_suite = suite.suite.id
+                        previous_managed_suite = suite
                     if fail_fast and result["verdict"] == "failed":
                         suite_results.extend(
                             self._not_run_suite(
@@ -917,15 +615,19 @@ class SuiteRunner:
         suites_passed = all(
             suite.get("verdict") == "passed" for suite in summary.get("suites", [])
         )
+        complete_measurements=all(item.get("measurement_available", True)
+                                  for item in self._pending_baseline_captures)
         allowed = (
-            summary.get("verdict") == "passed"
+            complete_measurements
+            and summary.get("verdict") == "passed"
             and suites_passed
             and not failed_runs
             and cleanup_passed
             and infrastructure_stopped
         )
         deferred_judge_candidate = (
-            summary.get("verdict") == "planned"
+            complete_measurements
+            and summary.get("verdict") == "planned"
             and self.defer_model_judges
             and summary.get("judge_phase", {}).get("pending") is True
             and suites_passed
@@ -1194,10 +896,9 @@ class SuiteRunner:
             # never mark a candidate complete while any deferred evaluator is
             # still waiting to run.
             pending_deferred_judges = len(
-                list(
-                    self.store.run_root.glob(
-                        "cases/**/metrics/deferred-evaluations.json"
-                    )
+                find_case_artifacts(
+                    self.store.run_root / "cases",
+                    "metrics/deferred-evaluations.json",
                 )
             )
             if failed_judges:
@@ -1455,6 +1156,26 @@ class SuiteRunner:
                 f"model readiness checks failed; required files do not exist: {missing}"
             )
 
+    def _reset_managed_redis(self, previous: SuitePlan, *, boundary: str) -> dict:
+        # The launcher can exit before detached Triton/Ray descendants do.
+        # Stop only this run's configured local workers before clearing their
+        # namespace; otherwise surviving writers recreate keys after FLUSHDB.
+        if (
+            previous.deployment.strategy == "local"
+            and self.manifest.runtime.accelerator_cleanup
+        ):
+            cleanup = cleanup_runtime(
+                self.manifest.runtime.cleanup_patterns,
+                run_id=self.context.run_id,
+                cleanup_shm=False,
+            )
+            self.store.atomic_write_json(
+                self.store.run_root / "managed_redis"
+                / f"worker_cleanup_{len(self._managed_redis_resets)}.json",
+                {"boundary": boundary, "cleanup": cleanup},
+            )
+        return self._managed_redis.reset_database(boundary=boundary)
+
     def _runtime_cleanup(
         self,
         *,
@@ -1567,7 +1288,9 @@ class SuiteRunner:
                 )
                 self._request_queue = CIRequestQueue(
                     upstream_url,
-                    concurrency=self.manifest.execution.max_service_concurrency,
+                    concurrency=self.manifest.resolved_max_service_concurrency(
+                        self.workload_profile
+                    ),
                 )
                 self._request_queue.start()
                 self._write_request_queue_artifact(first.suite.deployment)
@@ -1617,7 +1340,26 @@ class SuiteRunner:
                         )
                         break
         except Exception as error:
-            results.append(self._failed_suite(first, error))
+            # Startup can fail before _run_suite owns the lifecycle. Preserve
+            # this deployment's logs before a later deployment reuses them,
+            # while keeping the startup exception as the primary failure.
+            failed = self._failed_suite(first, error)
+            reports: list[dict] = []
+            failures: list[str] = []
+            self._append_deployment_log_report(
+                first,
+                lifecycle,
+                scope="shared-deployment-failure",
+                spec=self._log_analysis_spec(first),
+                reports=reports,
+                failures=failures,
+            )
+            failed["log_analysis"] = reports
+            if failures:
+                failed["failure"] = "; ".join(
+                    [failed["failure"], *failures]
+                )
+            results.append(failed)
             results.extend(
                 self._not_run_suite(
                     plan, "deployment failed before benchmark execution"
@@ -1686,7 +1428,9 @@ class SuiteRunner:
                 )
                 self._request_queue = CIRequestQueue(
                     upstream_url,
-                    concurrency=self.manifest.execution.max_service_concurrency,
+                    concurrency=self.manifest.resolved_max_service_concurrency(
+                        self.workload_profile
+                    ),
                 )
                 self._request_queue.start()
                 self._write_request_queue_artifact(plan.suite.deployment)
@@ -1738,7 +1482,7 @@ class SuiteRunner:
             **stats,
             "deployment": deployment_id,
             "endpoint_url": endpoint_url,
-            "ownership": "ci_fifo_sender_workers",
+            "ownership": "rust_ci_fifo_owner",
         }
         self._request_queue_reports[deployment_id] = report
         self.store.atomic_write_json(
@@ -1772,11 +1516,7 @@ class SuiteRunner:
             mode="mixed",
             modality_weights=self.manifest.execution.modality_weights,
         )
-        profile_limit = (
-            self.manifest.execution.max_parallel_runs
-            if self.workload_profile == "standard"
-            else profile_parallelism(self.workload_profile)
-        )
+        profile_limit = profile_parallelism(self.workload_profile)
         workers = min(
             len(schedule),
             self.manifest.execution.max_parallel_runs,
@@ -1814,7 +1554,9 @@ class SuiteRunner:
                 "ordering": "stable_weighted_modality_fifo",
                 "max_parallel_runs": workers,
                 "max_service_concurrency": (
-                    self.manifest.execution.max_service_concurrency
+                    self.manifest.resolved_max_service_concurrency(
+                        self.workload_profile
+                    )
                 ),
                 "modality_weights": dict(
                     sorted(self.manifest.execution.modality_weights.items())
@@ -1852,7 +1594,7 @@ class SuiteRunner:
         halted = False
         batch_started_epoch_s = time.time()
         batch_started = time.monotonic()
-        with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+        with ThreadPoolExecutor(max_workers=max(1, workers)) as pool, _stop_senders_on_abort(self._request_queue):
             pending = {}
 
             def submit_next() -> bool:
@@ -1907,6 +1649,9 @@ class SuiteRunner:
         )
         declared_samples = sum(item.declared_samples for item in schedule)
         batch_timing = {
+            "measurement_scope": "ci_workflow",
+            "timing_identity": "ci-workflow-start-to-command-drain-v1",
+            "includes_client_preparation_and_analysis": True,
             "started_at_epoch_s": batch_started_epoch_s,
             "completed_at_epoch_s": time.time(),
             "duration_ms": batch_duration_ms,
@@ -1947,18 +1692,34 @@ class SuiteRunner:
             )
             for plan in plans
         ]
-        batch_result = self._evaluate_mixed_batch_performance(
-            plans,
-            schedule=schedule,
-            schedule_rows=schedule_rows,
-            inventory=inventory,
-            duration_ms=batch_duration_ms,
-        )
+        try:
+            batch_result = self._evaluate_mixed_batch_performance(
+                plans,
+                schedule=schedule,
+                schedule_rows=schedule_rows,
+                inventory=inventory,
+                duration_ms=batch_duration_ms,
+            )
+        except Exception as error:
+            # Missing metrics after a failed request must not discard the
+            # completed case evidence or masquerade as a startup failure.
+            completed[0]["verdict"] = "failed"
+            detail = f"mixed benchmark batch evaluation failed: {error}"
+            completed[0]["failure"] = "; ".join(
+                value for value in (completed[0].get("failure"), detail) if value
+            )
+            completed[0]["mixed_batch_performance"] = {
+                "status": "error", "error": str(error), "blocking_regressed": True,
+            }
+            return completed
         if batch_result is not None and completed:
             completed[0]["mixed_batch_performance"] = batch_result
             if batch_result["blocking_regressed"]:
                 completed[0]["verdict"] = "failed"
-                detail = "mixed benchmark batch performance regression exceeded threshold"
+                detail = (
+                    f"mixed benchmark batch comparison failed: {batch_result['error']}"
+                    if batch_result.get("comparison_failed") else
+                    "mixed benchmark batch performance regression exceeded threshold")
                 completed[0]["failure"] = "; ".join(
                     value for value in (completed[0].get("failure"), detail) if value
                 )
@@ -1977,20 +1738,33 @@ class SuiteRunner:
         spec = self.manifest.execution.batch_performance
         if spec is None or not schedule:
             return None
+        # The deployment-wide mixed-batch gate is a performance contract.  A
+        # single functional request is only a connectivity smoke check; it
+        # cannot reproduce the promoted mixed performance workload and must
+        # not be compared with that baseline.
+        if (
+            not spec.scope_by_suite_selection
+            and len(schedule) == 1
+            and schedule[0].instance.case_type == "functional"
+        ):
+            return None
 
         declared_samples = sum(item.declared_samples for item in schedule)
+        measured_samples = self._mixed_measured_request_count(schedule)
         successful_runs = sum(
             row["status"] in {"passed", "flaky"} for row in schedule_rows
         )
         success_rate = successful_runs / len(schedule_rows)
         throughput = (
-            declared_samples / (duration_ms / 1000) if duration_ms > 0 else 0.0
+            measured_samples / (duration_ms / 1000) if duration_ms > 0 else 0.0
         )
         metrics = {
             "mixed_batch_duration_ms": statistics([duration_ms]),
             "mixed_batch_throughput_requests_s": statistics([throughput]),
             "success_rate": statistics([success_rate]),
         }
+        if measured_samples != declared_samples:
+            metrics["mixed_batch_measured_requests"] = statistics([float(measured_samples)])
         output_tokens, output_token_requests = self._mixed_output_token_work(
             schedule
         )
@@ -2024,6 +1798,30 @@ class SuiteRunner:
         # not suite-scoped, so key it by the actual deployment variant to keep
         # P1D1/P1D2/P2D1 (and equivalent modes) from overwriting one another.
         dimensions["topology"] = dimensions["variant"]
+        if spec.scope_by_suite_selection:
+            batch_suites = sorted({plan.suite.id for plan in plans})
+            available_suites = [
+                suite.id for suite in self.manifest.suites
+                if suite.deployment == plans[0].suite.deployment
+            ]
+            profile = getattr(self.manifest.profiles, self.workload_profile, None)
+            dimensions["batch_scope"] = mixed_batch_scope(
+                batch_suites, available_suites,
+                profile.include_suites if profile is not None else None,
+            )
+            dimensions["batch_suites"] = batch_suites
+            dimensions["batch_parallel_runs"] = min(
+                len(schedule), self.manifest.execution.max_parallel_runs,
+                profile_parallelism(self.workload_profile),
+            )
+            dimensions["batch_workload"] = sorted(
+                [{"suite": item.plan.suite.id, "run": item.instance.run_id,
+                  "iteration": item.instance.iteration,
+                  "declared_samples": item.declared_samples,
+                  **({"min_duration_s": item.min_duration_s} if item.min_duration_s is not None else {})}
+                 for item in schedule],
+                key=lambda item: (item["suite"], item["run"], item["iteration"]),
+            )
         key = baseline_key(dimensions)
         aggregate_path = (
             self.store.run_root
@@ -2033,12 +1831,22 @@ class SuiteRunner:
         )
         aggregate = {
             "schema_version": "2.0",
+            "measurement_scope": "ci_workflow",
+            "timing_identity": "ci-workflow-start-to-command-drain-v1",
+            "includes_client_preparation_and_analysis": True,
             "baseline_key": key,
             "dimensions": dimensions,
             "metrics": metrics,
             "declared_samples": declared_samples,
             "scheduled_runs": len(schedule_rows),
             "successful_runs": successful_runs,
+            # Evidence membership is independent of baseline identity and
+            # remains complete even for legacy unscoped mixed-batch keys.
+            "run_instances": [
+                {"suite_id": item.plan.suite.id, "run_id": item.instance.run_id,
+                 "run_instance_id": item.instance.id, "iteration": item.instance.iteration,
+                 "deployment": item.plan.suite.deployment}
+                for item in schedule],
         }
         self.store.atomic_write_json(aggregate_path, aggregate)
 
@@ -2080,41 +1888,65 @@ class SuiteRunner:
                 "statistic": "value",
                 "max_regression_ratio": spec.max_throughput_drop_ratio,
             },
+            "mixed_batch_measured_requests": {
+                "direction": "neutral",
+                "required": False,
+                "statistic": "value",
+            },
         }
         contract = evaluate_metric_contracts(metrics, policies)
         contract["blocking"] = spec.blocking
         comparisons: list[dict[str, Any]] = []
-        if self.baseline_mode != "capture":
-            baseline_path = self._baseline_path(spec.baseline, key)
-            if baseline_path is not None:
-                if not baseline_path.is_file():
-                    comparisons.append(
-                        {
-                            "baseline": str(baseline_path),
-                            "status": (
-                                "record_only"
-                                if spec.missing_baseline == "record"
-                                else "missing"
-                            ),
-                            "regressed": spec.missing_baseline == "fail",
-                            "blocking": spec.blocking,
-                        }
-                    )
-                else:
-                    comparison = compare_performance_baseline(
-                        metrics,
-                        baseline_path,
-                        expected_key=key,
-                        default_ratio=spec.max_duration_increase_ratio,
-                        max_throughput_drop_ratio=spec.max_throughput_drop_ratio,
-                        max_p50_increase_ratio=spec.max_duration_increase_ratio,
-                        absolute_slack={
-                            "mixed_batch_duration_ms": spec.absolute_slack_ms
-                        },
-                        metric_policies=policies,
-                    )
-                    comparison["blocking"] = spec.blocking
-                    comparisons.append(comparison)
+        try:
+            if self.baseline_mode != "capture":
+                baseline_path = self._baseline_path(spec.baseline, key)
+                if baseline_path is not None:
+                    if baseline_path.is_file():
+                        validate_timing_contract(dimensions, json.loads(baseline_path.read_text(encoding="utf-8")))
+                    if not baseline_path.is_file():
+                        strict_missing = (
+                            spec.missing_baseline == "fail"
+                            or self.workload_profile == "release"
+                        )
+                        comparisons.append(
+                            {
+                                "baseline": str(baseline_path),
+                                "status": (
+                                    "missing"
+                                    if strict_missing
+                                    else "record_only"
+                                ),
+                                "regressed": strict_missing,
+                                "blocking": spec.blocking,
+                            }
+                        )
+                    else:
+                        validate_mixed_batch_contract(
+                            dimensions, json.loads(baseline_path.read_text(encoding="utf-8"))
+                        )
+                        comparison = compare_performance_baseline(
+                            metrics,
+                            baseline_path,
+                            expected_key=key,
+                            default_ratio=spec.max_duration_increase_ratio,
+                            max_throughput_drop_ratio=spec.max_throughput_drop_ratio,
+                            max_p50_increase_ratio=spec.max_duration_increase_ratio,
+                            absolute_slack={
+                                "mixed_batch_duration_ms": spec.absolute_slack_ms
+                            },
+                            metric_policies=policies,
+                        )
+                        comparison["blocking"] = spec.blocking
+                        comparisons.append(comparison)
+
+        except Exception as error:
+            return self._failed_performance_comparison(
+                error=error, aggregate_path=aggregate_path,
+                regression_path=self.store.run_root / "aggregate" / "mixed_batch" /
+                    f"{plans[0].suite.deployment}-regression.json",
+                details={"scope": "mixed_batch", "baseline_key": key,
+                         "dimensions": dimensions},
+                contracts=[contract], comparisons=comparisons)
 
         comparison_regressed = any(item["regressed"] for item in comparisons)
         blocking_regressed = spec.blocking and (
@@ -2164,6 +1996,39 @@ class SuiteRunner:
                 }
             )
         return result
+
+    def _mixed_measured_request_count(self, schedule: list) -> int:
+        """Return actual completed measured requests when sustained runs exceed declared_samples."""
+        total = 0
+        for item in schedule:
+            case_dir = self.store.case_dir(
+                item.instance.suite_id,
+                item.instance.run_id,
+                item.instance.iteration,
+            )
+            observed: int | None = None
+            output_root = case_dir / "outputs"
+            if output_root.is_dir():
+                for candidate in sorted(output_root.glob("*.json")):
+                    try:
+                        payload = json.loads(candidate.read_text(encoding="utf-8"))
+                    except (OSError, UnicodeError, json.JSONDecodeError):
+                        continue
+                    if not isinstance(payload, dict):
+                        continue
+                    policy = payload.get("measurement_policy")
+                    if isinstance(policy, dict) and isinstance(policy.get("measured_request_count"), int):
+                        count = int(policy["measured_request_count"])
+                    elif isinstance(payload.get("measured_request_count"), int):
+                        count = int(payload["measured_request_count"])
+                    elif isinstance(payload.get("kept_count"), int):
+                        count = int(payload["kept_count"])
+                    else:
+                        continue
+                    if observed is None or count > observed:
+                        observed = count
+            total += observed if observed is not None else item.declared_samples
+        return total
 
     def _mixed_output_token_work(self, schedule: list) -> tuple[float, int]:
         """Return exact measured output-token work exposed by run artifacts.
@@ -2308,6 +2173,8 @@ class SuiteRunner:
                             failures=failures,
                         )
                         print(f"{progress_prefix} failed: {error}", flush=True)
+                        if fail_fast:
+                            break
                         continue
                 try:
                     result = self._run_instance(
@@ -2356,8 +2223,8 @@ class SuiteRunner:
                             ):
                                 next_instance = plan.run_instances[run_index]
                                 try:
-                                    reset = self._managed_redis.reset_database(
-                                        boundary=(f"{instance.id}->{next_instance.id}")
+                                    reset = self._reset_managed_redis(
+                                        plan, boundary=(f"{instance.id}->{next_instance.id}")
                                     )
                                     self._managed_redis_resets.append(reset)
                                 except Exception as error:
@@ -2424,8 +2291,14 @@ class SuiteRunner:
     ) -> dict:
         """Evaluate one suite after ordered or mixed generation completes."""
         try:
-            regression = self._evaluate_suite_performance(plan, inventory)
-            if regression and regression.get(
+            regression = self._evaluate_suite_performance(plan, inventory, results=results)
+            comparison_errors = [
+                item["error"] for item in
+                (regression.get("runs", [regression]) if regression else [])
+                if item.get("comparison_failed")]
+            failures.extend(f"performance comparison failed: {error}"
+                            for error in comparison_errors)
+            if regression and not comparison_errors and regression.get(
                 "blocking_regressed",
                 regression["regressed"]
                 and any(
@@ -2440,7 +2313,7 @@ class SuiteRunner:
         try:
             accuracy = self._evaluate_suite_accuracy(plan, inventory)
             if accuracy and accuracy.get("regressed"):
-                failures.append("accuracy regression exceeded blocking threshold")
+                failures.append(accuracy_failure_reason(accuracy))
         except Exception as error:
             failures.append(str(error))
             accuracy = None
@@ -2560,6 +2433,24 @@ class SuiteRunner:
             self.store.atomic_write_json(output_path, report)
             return report
 
+        retained_logs = []
+        # The next deployment can truncate this shared launcher path. Scan
+        # the retained bytes so the gate and its evidence refer to one file.
+        # Leave unsafe paths untouched for analyze_logs to reject as before.
+        if (
+            conventional_service_log.is_file()
+            and not conventional_service_log.is_symlink()
+            and not self.store.run_root.is_symlink()
+            and conventional_service_log.resolve().parent == self.store.run_root.resolve()
+        ):
+            snapshot = self.store.import_file(
+                conventional_service_log, log_root / "service.log"
+            )
+            files = [
+                self.store.run_root / snapshot.path if path == conventional_service_log else path
+                for path in files
+            ]
+            retained_logs.append({"source": "service.log", **asdict(snapshot)})
         report = analyze_logs(
             self.store.run_root,
             log_directories=directories,
@@ -2567,6 +2458,7 @@ class SuiteRunner:
             config=_log_analysis_config(spec),
             output_path=output_path,
         )
+        report["retained_logs"] = retained_logs
         report.update(
             {
                 "enabled": True,
@@ -2577,651 +2469,6 @@ class SuiteRunner:
         )
         self.store.atomic_write_json(output_path, report)
         return report
-
-    def _evaluate_suite_accuracy(
-        self, plan: SuitePlan, inventory: Mapping[str, NodeBinding]
-    ) -> dict | None:
-        accuracy_instances = [
-            run
-            for run in plan.run_instances
-            if run.case_type == "accuracy" and not run.synthetic
-        ]
-        if not accuracy_instances:
-            return None
-        eligible_instances = [
-            run for run in accuracy_instances if run.accuracy_baseline_eligible
-        ]
-        excluded_runs = [
-            {
-                "run_instance_id": run.id,
-                "reason": run.accuracy_baseline_exclusion_reason,
-            }
-            for run in accuracy_instances
-            if not run.accuracy_baseline_eligible
-        ]
-
-        def evaluation_files(instances: list[RunInstance]) -> list[Path]:
-            return sorted(
-                {
-                    path
-                    for run in instances
-                    for path in self.store.case_dir(
-                        run.suite_id, run.run_id, run.iteration
-                    ).glob("**/metrics/evaluations.json")
-                }
-            )
-
-        if not eligible_instances:
-            # Keep executable candidate evidence visible without creating an
-            # accuracy aggregate that could later be mistaken for a baseline.
-            return {
-                "schema_version": "2.0",
-                "status": "excluded_from_baseline",
-                "baseline_eligible": False,
-                "excluded_from_baseline": True,
-                "excluded_runs": excluded_runs,
-                "raw_evaluation_files": [
-                    path.relative_to(self.store.run_root).as_posix()
-                    for path in evaluation_files(accuracy_instances)
-                ],
-                "capture": None,
-                "baseline": None,
-                "baseline_key": None,
-                "comparisons": [],
-                "regressed": False,
-            }
-        specs = {
-            spec.id: spec
-            for run in eligible_instances
-            for spec in run.assertions.evaluators
-        }
-        blocking_ids = {name for name, spec in specs.items() if spec.blocking}
-        blocking_expected_counts: dict[str, int] = {}
-        for run in eligible_instances:
-            for spec in run.assertions.evaluators:
-                if spec.blocking:
-                    blocking_expected_counts[spec.id] = (
-                        blocking_expected_counts.get(spec.id, 0) + 1
-                    )
-        files = evaluation_files(eligible_instances)
-        scores: dict[str, list[float]] = {}
-        for path in files:
-            value = json.loads(path.read_text(encoding="utf-8"))
-            for item in value.get("evaluations", []):
-                if not item.get("accuracy_eligible") or not isinstance(
-                    item.get("score"), (int, float)
-                ):
-                    continue
-                scores.setdefault(item["id"], []).append(float(item["score"]))
-        missing_current = sorted(
-            name
-            for name, expected_count in blocking_expected_counts.items()
-            if len(scores.get(name, ())) != expected_count
-        )
-        if missing_current:
-            deferred_kinds = {
-                "vision_judge",
-                "asr_judge",
-                "vision_pairwise_judge",
-                "asr_pairwise_judge",
-            }
-            deferred_ids = {
-                spec.id
-                for run in eligible_instances
-                for spec in run.assertions.evaluators
-                if spec.blocking and spec.kind in deferred_kinds
-            }
-            if self.defer_model_judges and set(missing_current) <= deferred_ids:
-                dimensions = {
-                    **self._baseline_dimensions(plan, inventory),
-                    "kind": "accuracy",
-                }
-                key = baseline_key(dimensions)
-                promoted = (
-                    self.baseline_store.promoted_path(kind="accuracy", key=key)
-                    if self.baseline_store
-                    else None
-                )
-                result = {
-                    "baseline_key": key,
-                    "capture": None,
-                    "baseline": str(promoted) if promoted else None,
-                    "baseline_eligible": True,
-                    "excluded_from_baseline": bool(excluded_runs),
-                    "excluded_runs": excluded_runs,
-                    "status": "pending_deferred_accuracy",
-                    "missing_baseline": bool(promoted and not promoted.is_file()),
-                    "comparisons": [],
-                    "regressed": False,
-                }
-                if self.baseline_mode in {"capture", "update"}:
-                    if not self.baseline_store:
-                        raise ValueError(
-                            "baseline capture/update requires baseline_root"
-                        )
-                    self._pending_baseline_captures.append(
-                        {
-                            "kind": "accuracy",
-                            "key": key,
-                            # Inline evaluator scores, if any, are retained now;
-                            # authenticated deferred scores are merged only in
-                            # deferred_finalize after the candidate is stopped.
-                            "metrics": {
-                                name: {
-                                    "score": sum(values) / len(values),
-                                    "count": len(values),
-                                }
-                                for name, values in sorted(scores.items())
-                            },
-                            "dimensions": dimensions,
-                            "metadata": {
-                                "deferred_accuracy_expected_counts": {
-                                    name: blocking_expected_counts[name]
-                                    for name in missing_current
-                                },
-                            },
-                            "metric_policies": {
-                                name: {
-                                    "direction": "higher",
-                                    "required": True,
-                                    "statistic": "score",
-                                }
-                                for name in sorted(blocking_ids)
-                            },
-                            "result": result,
-                        }
-                    )
-                return result
-            raise ValueError(
-                "current accuracy run is missing blocking evaluator metrics: "
-                + ", ".join(missing_current)
-            )
-        if not scores:
-            return None
-        metrics = {
-            name: {"score": sum(values) / len(values), "count": len(values)}
-            for name, values in sorted(scores.items())
-        }
-        dimensions = {**self._baseline_dimensions(plan, inventory), "kind": "accuracy"}
-        key = baseline_key(dimensions)
-        destination = (
-            self.store.run_root / "aggregate" / plan.suite.id / "accuracy.json"
-        )
-        payload = {
-            "schema_version": "1.0",
-            "baseline_key": key,
-            "dimensions": dimensions,
-            "metrics": metrics,
-            "source_files": [
-                str(path.relative_to(self.store.run_root)) for path in files
-            ],
-        }
-        self.store.atomic_write_json(destination, payload)
-        if self.baseline_mode in {"capture", "update"}:
-            if not self.baseline_store:
-                raise ValueError("baseline capture/update requires baseline_root")
-        promoted = (
-            self.baseline_store.promoted_path(kind="accuracy", key=key)
-            if self.baseline_store
-            else None
-        )
-        comparisons = []
-        missing = bool(promoted and not promoted.is_file())
-        if self.baseline_mode != "capture" and promoted and promoted.is_file():
-            baseline_data = json.loads(promoted.read_text(encoding="utf-8"))
-            baseline_key_value = baseline_data.get("baseline_key")
-            if baseline_key_value != key:
-                raise ValueError(
-                    f"baseline key mismatch: expected {key!r}, "
-                    f"found {baseline_key_value!r}"
-                )
-            baseline_metrics = baseline_data.get("metrics", {})
-            missing_baseline = sorted(blocking_ids - set(baseline_metrics))
-            if missing_baseline:
-                raise ValueError(
-                    "accuracy baseline is missing blocking evaluator metrics: "
-                    + ", ".join(missing_baseline)
-                )
-            for name, metric in metrics.items():
-                expected = baseline_metrics.get(name, {})
-                baseline_score = (
-                    expected.get("score") if isinstance(expected, dict) else expected
-                )
-                spec = specs.get(name)
-                if spec and isinstance(baseline_score, (int, float)):
-                    result = evaluate_accuracy_tolerance(
-                        metric["score"], spec.tolerance, baseline=float(baseline_score)
-                    )
-                    comparisons.append(
-                        {"id": name, **result, "blocking": spec.blocking}
-                    )
-        blocking_relative = any(
-            spec.blocking
-            and (
-                spec.tolerance.max_absolute_drop_pp is not None
-                or spec.tolerance.max_relative_regression is not None
-            )
-            for run in eligible_instances
-            for spec in run.assertions.evaluators
-        )
-        record_missing = all(
-            spec.missing_baseline == "record"
-            for run in eligible_instances
-            for spec in run.assertions.evaluators
-            if spec.blocking
-            and (
-                spec.tolerance.max_absolute_drop_pp is not None
-                or spec.tolerance.max_relative_regression is not None
-            )
-        )
-        regressed = any(item["blocking"] and not item["passed"] for item in comparisons)
-        if (
-            missing
-            and blocking_relative
-            and not record_missing
-            and self.baseline_mode == "compare"
-        ):
-            regressed = True
-        result = {
-            "baseline_key": key,
-            "capture": None,
-            "baseline": str(promoted) if promoted else None,
-            "baseline_eligible": True,
-            "excluded_from_baseline": bool(excluded_runs),
-            "excluded_runs": excluded_runs,
-            "status": (
-                "pending_capture"
-                if self.baseline_mode == "capture"
-                else (
-                    "pending_update"
-                    if self.baseline_mode == "update"
-                    else (
-                        ("record_only" if record_missing else "missing")
-                        if missing
-                        else "compared" if comparisons else "record_only"
-                    )
-                )
-            ),
-            "missing_baseline": missing,
-            "comparisons": comparisons,
-            "regressed": regressed,
-        }
-        if self.baseline_mode in {"capture", "update"}:
-            self._pending_baseline_captures.append(
-                {
-                    "kind": "accuracy",
-                    "key": key,
-                    "metrics": metrics,
-                    "dimensions": dimensions,
-                    "metadata": {},
-                    "metric_policies": {
-                        name: {
-                            "direction": "higher",
-                            "required": True,
-                            "statistic": "score",
-                        }
-                        for name in sorted(blocking_ids)
-                    },
-                    "result": result,
-                }
-            )
-        return result
-
-    def _evaluate_suite_performance(
-        self, plan: SuitePlan, inventory: Mapping[str, NodeBinding]
-    ):
-        performance_instances = [
-            run for run in plan.run_instances if run.performance is not None
-        ]
-        # Command duration metrics exist for every run, but only an explicit
-        # PerformanceSpec authorizes a performance comparison or capture.
-        if not performance_instances:
-            return None
-
-        workload_groups: dict[str, list[RunInstance]] = {}
-        for instance in performance_instances:
-            # ``repeat`` expands one manifest RunSpec into multiple iterations.
-            # Those iterations are samples of one workload, while distinct
-            # run IDs can represent unrelated modalities or request shapes.
-            workload_groups.setdefault(instance.run_id, []).append(instance)
-        per_run = [
-            self._evaluate_performance_workload(
-                plan,
-                tuple(instances),
-                inventory,
-                legacy_artifact_names=len(workload_groups) == 1,
-            )
-            for instances in workload_groups.values()
-        ]
-        if len(per_run) == 1:
-            return per_run[0]
-        return {
-            "schema_version": "2.0",
-            "scope": "suite",
-            # Capture/update state belongs to each run.  A constant roll-up
-            # status avoids becoming stale when the deferred baseline phase
-            # mutates those per-run result objects after cleanup gates pass.
-            "status": "per_run",
-            "regressed": any(item["regressed"] for item in per_run),
-            "blocking_regressed": any(item["blocking_regressed"] for item in per_run),
-            "baseline_keys": [
-                item["baseline_key"]
-                for item in per_run
-                if item.get("baseline_key") is not None
-            ],
-            "runs": per_run,
-        }
-
-    def _evaluate_performance_workload(
-        self,
-        plan: SuitePlan,
-        instances: tuple[RunInstance, ...],
-        inventory: Mapping[str, NodeBinding],
-        *,
-        legacy_artifact_names: bool,
-    ) -> dict[str, Any]:
-        """Aggregate repeat iterations of one manifest performance run."""
-
-        if not instances:
-            raise ValueError("performance workload cannot be empty")
-        run_id = instances[0].run_id
-        if any(instance.run_id != run_id for instance in instances):
-            raise ValueError("performance workload cannot mix distinct run IDs")
-        spec = instances[0].performance
-        if spec is None:
-            raise ValueError(f"run {run_id!r} has no performance contract")
-        if any(instance.performance != spec for instance in instances[1:]):
-            raise ValueError(
-                f"performance workload {run_id!r} has inconsistent contracts"
-            )
-        baseline_eligible = all(
-            instance.performance_baseline_eligible for instance in instances
-        )
-        if any(
-            instance.performance_baseline_eligible != baseline_eligible
-            for instance in instances
-        ):
-            raise ValueError(
-                f"performance workload {run_id!r} has inconsistent baseline "
-                "eligibility across repeats"
-            )
-        exclusion_reasons = sorted(
-            {
-                instance.performance_baseline_exclusion_reason
-                for instance in instances
-                if instance.performance_baseline_exclusion_reason
-            }
-        )
-        exclusion_reason = "; ".join(exclusion_reasons) or None
-        files, concurrent = self._performance_metric_files(list(instances))
-        aggregate_path = (
-            self.store.run_root / "aggregate" / plan.suite.id / "performance.json"
-            if legacy_artifact_names
-            else self.store.run_root
-            / "aggregate"
-            / plan.suite.id
-            / "performance"
-            / f"{run_id}.json"
-        )
-        aggregate = aggregate_performance(files, aggregate_path, concurrent)
-        if not aggregate["metrics"]:
-            raise ValueError(
-                f"performance workload {run_id!r} produced no performance metrics"
-            )
-        dimensions = (
-            {
-                **self._baseline_dimensions(
-                    plan, inventory, workload_instances=instances
-                ),
-                "kind": "performance",
-            }
-            if baseline_eligible
-            else None
-        )
-        key = baseline_key(dimensions) if dimensions is not None else None
-        aggregate["baseline_key"] = key
-        aggregate["dimensions"] = dimensions
-        aggregate["run_id"] = run_id
-        aggregate["run_instance_ids"] = [instance.id for instance in instances]
-        aggregate["baseline_eligible"] = baseline_eligible
-        aggregate["baseline_exclusion_reason"] = exclusion_reason
-        self.store.atomic_write_json(aggregate_path, aggregate)
-        comparisons = []
-        promotion_policies = _promotion_metric_policies([spec])
-        policies = {
-            name: policy.model_dump(mode="json")
-            for name, policy in spec.metrics.items()
-        }
-        contract = evaluate_metric_contracts(aggregate["metrics"], policies)
-        contract["blocking"] = spec.blocking
-        contracts = [contract]
-        blocking_contract_regression = spec.blocking and not contract["passed"]
-        # In mixed execution, completion timing changes how GPU capacity is
-        # distributed among individual streams even with a stable launch
-        # order.  Preserve each stream's metrics for diagnosis, but let the
-        # complete mixed-batch wall time/throughput own the blocking baseline.
-        comparison_blocking = spec.blocking and not (
-            self.manifest.execution.schedule == "mixed"
-            and self.manifest.execution.batch_performance is not None
-        )
-        # Capture runs create immutable candidates and never compare against an
-        # older promoted baseline.  This lets manifests safely use
-        # missing_baseline=fail in normal CI without making first capture
-        # impossible.
-        if baseline_eligible and self.baseline_mode != "capture":
-            assert key is not None
-            baseline_path = self._baseline_path(spec.baseline, key)
-            if baseline_path is not None:
-                if not baseline_path.is_file() and self.baseline_mode == "update":
-                    comparisons.append(
-                        {
-                            "baseline": str(baseline_path),
-                            "status": "bootstrap_pending",
-                            "regressed": False,
-                            "blocking": comparison_blocking,
-                        }
-                    )
-                elif not baseline_path.is_file() and spec.missing_baseline == "record":
-                    comparisons.append(
-                        {
-                            "baseline": str(baseline_path),
-                            "status": "record_only",
-                            "regressed": False,
-                            "blocking": comparison_blocking,
-                        }
-                    )
-                else:
-                    comparison = compare_performance_baseline(
-                        aggregate["metrics"],
-                        baseline_path,
-                        expected_key=key,
-                        default_ratio=spec.max_regression_ratio,
-                        max_throughput_drop_ratio=spec.resolved_throughput_drop(),
-                        max_p50_increase_ratio=spec.resolved_latency_increase("p50"),
-                        max_p95_increase_ratio=spec.resolved_latency_increase("p95"),
-                        max_p99_increase_ratio=spec.resolved_latency_increase("p99"),
-                        absolute_slack=spec.resolved_absolute_slack(),
-                        metric_policies=policies,
-                    )
-                    comparison["blocking"] = comparison_blocking
-                    comparisons.append(comparison)
-        if baseline_eligible and self.baseline_mode in {"capture", "update"}:
-            if self.baseline_store is None:
-                raise ValueError("baseline capture/update requires baseline_root")
-        comparison_regressed = any(item["regressed"] for item in comparisons)
-        blocking_comparison_regressed = any(
-            item["regressed"] and item.get("blocking", False) for item in comparisons
-        )
-        result = {
-            "schema_version": "2.0",
-            "scope": "run",
-            "run_id": run_id,
-            "run_instance_ids": [instance.id for instance in instances],
-            "iterations": [instance.iteration for instance in instances],
-            "aggregate": aggregate_path.relative_to(self.store.run_root).as_posix(),
-            "regressed": comparison_regressed or not contract["passed"],
-            "blocking_regressed": (
-                blocking_contract_regression or blocking_comparison_regressed
-            ),
-            "baseline_key": key,
-            "dimensions": dimensions,
-            "capture": None,
-            "baseline_eligible": baseline_eligible,
-            "excluded_from_baseline": not baseline_eligible,
-            "baseline_exclusion_reason": exclusion_reason,
-            "status": (
-                "excluded_from_baseline"
-                if not baseline_eligible
-                else (
-                    "pending_capture"
-                    if self.baseline_mode == "capture"
-                    else (
-                        "pending_update"
-                        if self.baseline_mode == "update"
-                        else "compared"
-                    )
-                )
-            ),
-            "baselines": comparisons,
-            "contracts": contracts,
-            "comparison_blocking": comparison_blocking,
-        }
-        regression_path = (
-            self.store.run_root / "aggregate" / plan.suite.id / "regression.json"
-            if legacy_artifact_names
-            else self.store.run_root
-            / "aggregate"
-            / plan.suite.id
-            / "regressions"
-            / f"{run_id}.json"
-        )
-        self.store.atomic_write_json(regression_path, result)
-        if baseline_eligible and self.baseline_mode in {"capture", "update"}:
-            assert key is not None
-            assert dimensions is not None
-            self._pending_baseline_captures.append(
-                {
-                    "kind": "performance",
-                    "key": key,
-                    "metrics": aggregate["metrics"],
-                    "dimensions": dimensions,
-                    "metadata": {
-                        "run_id": run_id,
-                        "run_instance_ids": [instance.id for instance in instances],
-                        "hardware": [
-                            {
-                                "node": node_id,
-                                "host": binding.host,
-                                "attributes": dict(binding.attributes),
-                            }
-                            for node_id, binding in sorted(inventory.items())
-                        ],
-                    },
-                    "metric_policies": promotion_policies,
-                    "result": result,
-                    "artifact_path": regression_path,
-                }
-            )
-        return result
-
-    def _baseline_path(self, configured: str | None, key: str) -> Path | None:
-        # The pipeline-level store is keyed by stable model/platform/topology/
-        # suite/run identity and is the authoritative source when configured.
-        # Per-manifest paths remain available for standalone/legacy runs.
-        if self.baseline_store:
-            return self.baseline_store.promoted_path(kind="performance", key=key)
-        if configured:
-            value = configured.replace("{baseline_key}", key)
-            path = Path(value)
-            return path / f"{key}.json" if path.is_dir() else path
-        return None
-
-    def _baseline_dimensions(
-        self,
-        plan: SuitePlan,
-        inventory: Mapping[str, NodeBinding],
-        *,
-        workload_instances: tuple[RunInstance, ...] | None = None,
-    ) -> dict:
-        if self.baseline_store and self.manifest.runtime.model_revision in {
-            None,
-            "",
-            "unknown",
-            "unconfigured",
-        }:
-            raise ValueError(
-                "keyed baseline comparison/capture requires runtime.model_revision"
-            )
-        accelerators = []
-        node_specs = {node.id: node for node in plan.deployment.nodes}
-        for node_id, binding in sorted(inventory.items()):
-            attributes = dict(binding.attributes)
-            requirement = (
-                node_specs.get(node_id).resources if node_id in node_specs else None
-            )
-            accelerators.append(
-                {
-                    "node": node_id,
-                    "platform": attributes.get(
-                        "accelerator_type",
-                        requirement.accelerator_type if requirement else "cpu",
-                    ),
-                    "device": attributes.get(
-                        "accelerator_model",
-                        requirement.accelerator_model if requirement else "cpu",
-                    )
-                    or "unknown",
-                    "count": int(
-                        attributes.get(
-                            "accelerator_count",
-                            requirement.accelerator_count if requirement else "0",
-                        )
-                        or 0
-                    ),
-                    "machine_id": attributes.get("machine_id", binding.host),
-                    "driver_version": attributes.get("driver_version"),
-                    "cuda_version": attributes.get("cuda_version"),
-                    "cann_version": attributes.get("cann_version"),
-                    "runtime_version": attributes.get("runtime_version"),
-                    "dtype": attributes.get("dtype"),
-                }
-            )
-        platforms = sorted({item["platform"] for item in accelerators})
-        selected_instances = (
-            plan.run_instances if workload_instances is None else workload_instances
-        )
-        return {
-            "model": self.manifest.name,
-            "suite": plan.suite.id,
-            "run_ids": sorted({run.run_id for run in selected_instances}),
-            "model_revision": self.manifest.runtime.model_revision,
-            "variant": self.context.variant,
-            "workload_profile": self.workload_profile,
-            "platform": "+".join(platforms) or "cpu",
-            "devices": accelerators,
-            "topology": (
-                plan.deployment.baseline_topology or plan.suite.deployment
-            ),
-            "strategy": plan.deployment.strategy,
-            "service_request_queue": {
-                "policy": "fifo",
-                "max_concurrency": (
-                    self.manifest.execution.max_service_concurrency
-                ),
-            },
-            "datasets": {
-                name: {
-                    "revision": spec.revision,
-                    "checksum": spec.checksum,
-                    "receipt": spec.receipt,
-                    "content_files": dict(sorted(spec.content_files.items())),
-                    "uri": spec.uri,
-                    "limit": spec.limit,
-                }
-                for name, spec in sorted(self.manifest.datasets.items())
-                if name in {run.dataset for run in selected_instances if run.dataset}
-            },
-        }
 
     def _run_instance(
         self,
@@ -3255,6 +2502,9 @@ class SuiteRunner:
             "OMNI_CI_SYNTHETIC": "1" if instance.synthetic else "0",
             # Infrastructure ownership wins over stale run-level defaults.
             **dict(runtime_env or {}),
+            # Shared example clients materialize inline media within this
+            # case's lifecycle; keep the response path ownership check strict.
+            "OMNI_FLOW_RESPONSE_MEDIA_DIR": str(case_dir / "outputs" / "client_media"),
         }
         started = time.time()
         attempts = []
@@ -3268,14 +2518,19 @@ class SuiteRunner:
                         self._run_request(instance, case_dir, inventory)
                     else:
                         media_roots = self._command_media_roots(case_dir)
-                        media_before = snapshot_media(media_roots)
+                        media_requested = self._instance_requests_media(instance)
+                        media_before = (
+                            snapshot_media(media_roots) if media_requested else {}
+                        )
                         rendered = render_node_variables(
                             instance.command or "", inventory
                         )
                         command_result = self.executor.run(
                             rendered, node=node, env=env, timeout_s=instance.timeout_s
                         )
-                        media_after = snapshot_media(media_roots)
+                        media_after = (
+                            snapshot_media(media_roots) if media_requested else {}
+                        )
                         media_changes = changed_media(media_before, media_after)
                         self._write_command_media_sources(
                             case_dir,
@@ -3292,8 +2547,6 @@ class SuiteRunner:
                         ) = self._write_command_artifacts(
                             instance, case_dir, command_result
                         )
-                        if not command_result.succeeded:
-                            raise CommandExecutionError("run", command_result)
                         self._assert_command_result(
                             instance,
                             case_dir,
@@ -3393,10 +2646,35 @@ class SuiteRunner:
                             key=lambda path: path.as_posix(),
                         )
                     )
+            # Only native owner markers identify client log directories.
+            # Response events, request bodies and media remain data: recursively
+            # scanning their contents as logs creates false fatal signatures.
+            for native_root in (case_dir / "outputs", case_dir / "metrics/native_judges"):
+                if not native_root.is_dir():
+                    continue
+                if (native_root / ".native-plan-owner").is_file():
+                    native_log = native_root / "native.log"
+                    if native_log.is_file():
+                        stress_logs.append(native_log)
+                    continue
+                for dirpath, dirnames, _filenames in os.walk(native_root):
+                    current = Path(dirpath)
+                    kept: list[str] = []
+                    for name in sorted(dirnames):
+                        child = current / name
+                        if child.is_symlink():
+                            continue
+                        if (child / ".native-plan-owner").is_file():
+                            native_log = child / "native.log"
+                            if native_log.is_file():
+                                stress_logs.append(native_log)
+                            continue
+                        kept.append(name)
+                    dirnames[:] = kept
             report = analyze_logs(
                 self.store.run_root,
                 log_directories=[case_dir / "logs"],
-                files=stress_logs,
+                files=sorted(set(stress_logs)),
                 config=_log_analysis_config(spec),
                 output_path=attempt_path,
             )
@@ -3410,6 +2688,17 @@ class SuiteRunner:
             "summary": report.get("summary", {}),
             "report_path": attempt_path.relative_to(self.store.run_root).as_posix(),
         }
+
+    @staticmethod
+    def _instance_requests_media(instance: RunInstance) -> bool:
+        output_modalities = set(
+            instance.output_modalities or instance.assertions.output_modalities
+        )
+        return bool({"image", "audio", "video"} & output_modalities) or bool(
+            instance.assertions.image_openable
+            or instance.assertions.audio_decodable
+            or instance.assertions.video_decodable
+        )
 
     def _command_media_roots(self, case_dir: Path) -> list[Path]:
         """Return run-owned roots, rejecting symlink replacement outside them."""
@@ -3486,6 +2775,11 @@ class SuiteRunner:
         )
         self.store.atomic_write_text(case_dir / "logs/stdout.txt", result.stdout)
         self.store.atomic_write_text(case_dir / "logs/stderr.txt", result.stderr)
+        # Preserve the initiating process failure before validating artifacts
+        # that it may never have produced. Case log analysis still runs in the
+        # caller, with the original stdout/stderr retained above.
+        if not result.succeeded:
+            raise CommandExecutionError("run", result)
         try:
             protocol_response = validate_command_stdout(
                 result.stdout,
@@ -3577,6 +2871,19 @@ class SuiteRunner:
             source = next((path for path in candidates if path.is_file()), None)
             if source:
                 value = json.loads(source.read_text(encoding="utf-8"))
+                declared_identity = instance.performance.timing_identity
+                observed_identity = value.get("timing_identity") if isinstance(value, dict) else None
+                if (declared_identity is not None or observed_identity is not None) and observed_identity != declared_identity:
+                    raise ValueError("performance result timing_identity does not match the declared measurement boundary")
+                # A timing label alone is not evidence. New native performance
+                # reports must carry the complete batch and physical IO clocks.
+                native_report = value if isinstance(value, dict) and value.get("client_contract") == "native-external-batch-v1" else value.get("native_client") if isinstance(value, dict) else None
+                if declared_identity == "rust-client-send-to-drain-v1" and not isinstance(native_report, dict):
+                    raise ValueError("native timing identity requires a complete native client report")
+                if isinstance(native_report, dict):
+                    if value.get("resumed_success_count", 0):
+                        raise ValueError("resumed dataset results cannot supply a fresh complete performance measurement")
+                    _validate_measured_client_report(native_report)
                 if instance.performance.warmup is not None:
                     warmup_report = _validate_warmup_result(
                         value, instance.performance.warmup
@@ -3615,9 +2922,17 @@ class SuiteRunner:
                     supplied = value.get("statistics", value.get("metrics", value))
                     if isinstance(supplied, dict):
                         statistics.update(supplied)
+                if isinstance(native_report, dict):
+                    # Every workload gets identical primary metrics, including
+                    # quality datasets whose old field maps omitted latency.
+                    # CI subprocess duration is retained only in case metadata.
+                    statistics["request_duration_ms"] = {**native_report["request_duration_ms"], "unit": "ms"}
+                    statistics["request_throughput_rps"] = {"value": native_report["request_throughput_rps"], "unit": "requests/s"}
                 self.store.import_file(
                     source, case_dir / "metrics/performance-source.json"
                 )
+            elif instance.performance.timing_identity == "rust-client-send-to-drain-v1":
+                raise ValueError("native performance measurement requires a structured native client artifact")
             elif instance.performance.warmup is not None:
                 raise ValueError(
                     "performance warmup contract requires a structured result artifact"
@@ -3626,6 +2941,8 @@ class SuiteRunner:
             case_dir / "metrics/performance.json",
             {
                 "schema_version": "1.0",
+                **({"timing_identity": instance.performance.timing_identity}
+                   if instance.performance is not None and instance.performance.timing_identity is not None else {}),
                 "statistics": statistics,
             },
         )
@@ -3947,9 +3264,7 @@ class SuiteRunner:
             assertions.append({"name": "text_nonempty", "passed": passed})
             if not passed:
                 raise ValueError("text output is empty")
-        media_requested = bool({"image", "audio", "video"} & output_modalities) or bool(
-            instance.assertions.image_openable or instance.assertions.audio_decodable
-        )
+        media_requested = self._instance_requests_media(instance)
         response_media = (
             materialize_response_media(
                 case_dir,
@@ -3962,7 +3277,9 @@ class SuiteRunner:
         # Request-template responses retain their historical discovery
         # behavior.  Command-backed runs pass an explicit delta, including an
         # empty list, so stale files can never satisfy a media assertion.
-        if media_sources is None:
+        if not media_requested:
+            roots = []
+        elif media_sources is None:
             roots = discover_media(case_dir, response_media)
         else:
             # Concurrent commands share the deployment's service output
@@ -4063,6 +3380,63 @@ class SuiteRunner:
                     case_dir / "outputs/action" / output_name, action_payload
                 )
                 action_records.append(action_payload)
+        state_records = []
+        state_request_count = 1
+        if "state" in output_modalities:
+            state_value = finish_data
+            if not isinstance(state_value, Mapping) and text.strip():
+                try:
+                    state_value = json.loads(text)
+                except json.JSONDecodeError:
+                    state_value = None
+            if not isinstance(state_value, Mapping):
+                raise ValueError("state output is missing from terminal response and command JSON")
+            if "state_response" in state_value and "state_responses" in state_value:
+                raise ValueError("state output must declare a single response or measured responses")
+            if "state_responses" in state_value:
+                state_records = state_value["state_responses"]
+                if not isinstance(state_records, list) or not state_records:
+                    raise ValueError("state_responses must be a nonempty list")
+            elif "state_response" in state_value:
+                state_records = [state_value["state_response"]]
+            else:
+                raise ValueError("state output is missing from terminal response and command JSON")
+            expected_shape = instance.output_shapes.get("state")
+            for value in state_records:
+                shape = _finite_state_shape(value)
+                if expected_shape is not None and shape != expected_shape:
+                    raise ValueError(
+                        "state output shape mismatch: expected "
+                        f"{list(expected_shape)}, observed {list(shape)}"
+                    )
+            evidence_metric = instance.output_evidence_metrics.get("state")
+            if evidence_metric is not None:
+                try:
+                    performance = json.loads(
+                        (case_dir / "metrics/performance.json").read_text()
+                    )
+                    metric = performance["statistics"].get(evidence_metric)
+                except (OSError, KeyError, TypeError, ValueError) as error:
+                    raise ValueError(
+                        "state evidence metric requires measured performance statistics"
+                    ) from error
+                count = metric.get("value") if isinstance(metric, Mapping) else metric
+                if (
+                    isinstance(count, bool)
+                    or not isinstance(count, (int, float))
+                    or not math.isfinite(count)
+                    or count < 1
+                    or int(count) != count
+                ):
+                    raise ValueError("state evidence metric must be a positive measured response count")
+                state_request_count = int(count)
+            self.store.atomic_write_json(
+                case_dir / "outputs/state/state.json",
+                {"state_responses": state_records, "measured_request_count": state_request_count},
+            )
+            assertions.append(
+                {"name": "state_output", "passed": True, "samples": len(state_records)}
+            )
         if instance.output_cardinality is not None:
             measured_request_count = _measured_media_request_count(case_dir)
             observed_cardinality = {
@@ -4071,15 +3445,19 @@ class SuiteRunner:
                 "audio": len(audio_records),
                 "video": len(video_records),
                 "action": len(action_records),
+                "state": len(state_records),
             }
             for modality, expected_count in instance.output_cardinality.items():
                 observed_count = observed_cardinality[modality]
                 # A command-stress case owns one aggregate case directory but
                 # writes one media artifact per measured request. Manifest
                 # cardinality remains the per-request API contract.
+                cardinality_request_count = (
+                    state_request_count if modality == "state" else measured_request_count
+                )
                 aggregate_expected = (
-                    expected_count * measured_request_count
-                    if modality in {"image", "audio", "video", "action"}
+                    expected_count * cardinality_request_count
+                    if modality in {"image", "audio", "video", "action", "state"}
                     else expected_count
                 )
                 passed = observed_count == aggregate_expected
@@ -4089,16 +3467,16 @@ class SuiteRunner:
                         "passed": passed,
                         "expected": aggregate_expected,
                         "expected_per_request": expected_count,
-                        "measured_request_count": measured_request_count,
+                        "measured_request_count": cardinality_request_count,
                         "actual": observed_count,
                     }
                 )
                 if not passed:
                     expected_message = str(aggregate_expected)
-                    if measured_request_count != 1:
+                    if cardinality_request_count != 1:
                         expected_message += (
                             f" ({expected_count} per request x "
-                            f"{measured_request_count})"
+                            f"{cardinality_request_count})"
                         )
                     raise ValueError(
                         f"{modality} output cardinality mismatch: expected "
@@ -4130,6 +3508,19 @@ class SuiteRunner:
                 None,
             ),
         }
+        has_pairwise = any(
+            spec.kind in {"vision_pairwise_judge", "asr_pairwise_judge"}
+            for spec in instance.assertions.evaluators
+        )
+        measured_request_count = (
+            _command_stress_media_request_count(case_dir)
+            if has_pairwise or image_records or video_records or audio_records
+            else None
+        )
+        if has_pairwise and measured_request_count is None:
+            raise ValueError(
+                "pairwise candidates require a complete command-stress measured report"
+            )
         retained_manifests = []
         for modality, records in (
             ("image", image_records),
@@ -4138,7 +3529,7 @@ class SuiteRunner:
         ):
             if not records:
                 continue
-            records = _attach_generated_sample_metadata(
+            records[:] = _attach_generated_sample_metadata(
                 case_dir, self.store.run_root, records
             )
             evaluator = evaluator_by_modality[modality]
@@ -4152,9 +3543,7 @@ class SuiteRunner:
                     evaluator.reference if evaluator and evaluator.reference else ""
                 ),
                 prompt=evaluator.prompt if evaluator and evaluator.prompt else "",
-                measured_only=(
-                    _command_stress_media_request_count(case_dir) is not None
-                ),
+                measured_only=measured_request_count is not None,
             )
             retained_manifests.append(
                 retained.relative_to(self.store.run_root).as_posix()
@@ -4198,13 +3587,18 @@ class SuiteRunner:
                 spec
                 for spec in instance.assertions.evaluators
                 if self.defer_model_judges
-                and spec.kind
-                in {
-                    "vision_judge",
-                    "asr_judge",
-                    "vision_pairwise_judge",
-                    "asr_pairwise_judge",
-                }
+                and (
+                    spec.deferred
+                    or (
+                        spec.kind
+                        in {
+                            "vision_judge",
+                            "asr_judge",
+                            "vision_pairwise_judge",
+                            "asr_pairwise_judge",
+                        }
+                    )
+                )
             ]
             inline_specs = [
                 spec
@@ -4292,145 +3686,6 @@ class SuiteRunner:
             "retained_artifact_manifests": retained_manifests,
         }
 
-    def _write_junit(self, summary: dict):
-        suites = summary.get("suites", [])
-        root = ET.Element("testsuite", name=self.manifest.name)
-        total = failures = 0
-        if summary.get("failure"):
-            total += 1
-            failures += 1
-            case = ET.SubElement(
-                root, "testcase", classname=self.manifest.name, name="harness"
-            )
-            failure = ET.SubElement(
-                case, "failure", message=summary.get("failure_category") or "failed"
-            )
-            failure.text = _xml_safe_text(summary["failure"])
-        for suite in suites:
-            if suite.get("failure") and not suite.get("runs"):
-                total += 1
-                failures += 1
-                case = ET.SubElement(
-                    root, "testcase", classname=suite["suite_id"], name="deployment"
-                )
-                failure = ET.SubElement(case, "failure", message="deployment")
-                failure.text = _xml_safe_text(suite["failure"])
-            for run in suite.get("runs", []):
-                total += 1
-                case = ET.SubElement(
-                    root,
-                    "testcase",
-                    classname=suite["suite_id"],
-                    name=run["run_instance_id"],
-                )
-                if run["verdict"] == "failed":
-                    failures += 1
-                    failure = ET.SubElement(
-                        case, "failure", message=run.get("failure_category") or "failed"
-                    )
-                    failure.text = _xml_safe_text(run.get("failure", "failed"))
-            for gate_name, gate in (
-                ("accuracy-regression", suite.get("accuracy_regression")),
-                ("performance-regression", suite.get("performance_regression")),
-            ):
-                if gate is None:
-                    continue
-                total += 1
-                case = ET.SubElement(
-                    root, "testcase", classname=suite["suite_id"], name=gate_name
-                )
-                if gate.get("regressed"):
-                    failures += 1
-                    failure = ET.SubElement(case, "failure", message=gate_name)
-                    failure.text = _xml_safe_text(
-                        json.dumps(gate, ensure_ascii=False, sort_keys=True)
-                    )
-            if (
-                suite.get("failure")
-                and suite.get("runs")
-                and not any(run.get("verdict") == "failed" for run in suite["runs"])
-            ):
-                # Lifecycle and suite-level gates can fail after every request
-                # case passed.  Preserve that failure in JUnit as its own case.
-                total += 1
-                failures += 1
-                case = ET.SubElement(
-                    root, "testcase", classname=suite["suite_id"], name="suite-gate"
-                )
-                failure = ET.SubElement(case, "failure", message="suite")
-                failure.text = _xml_safe_text(suite["failure"])
-        root.set("tests", str(total))
-        root.set("failures", str(failures))
-        root.set("time", f"{summary.get('duration_ms', 0) / 1000:.6f}")
-        ET.ElementTree(root).write(
-            self.store.run_root / "junit.xml", encoding="utf-8", xml_declaration=True
-        )
-
-    def _write_summary_markdown(self, summary: dict) -> None:
-        lines = [
-            f"# Omni-Flow CI: {self.manifest.name}",
-            "",
-            f"- Verdict: **{summary.get('verdict', 'unknown')}**",
-            f"- Run: `{summary.get('run_id')}`",
-            f"- Variant / level: `{summary.get('variant')}` / `{summary.get('level')}`",
-            f"- Duration: `{summary.get('duration_ms', 0):.1f} ms`",
-            "- Managed Redis: `{}{}; {}`".format(
-                summary.get("managed_redis", {}).get("host") or "n/a",
-                (
-                    f":{summary.get('managed_redis', {}).get('port')}"
-                    if summary.get("managed_redis", {}).get("port")
-                    else ""
-                ),
-                summary.get("managed_redis", {}).get("status", "not_required"),
-            ),
-            "- Owned shared memory: `{}; {}`".format(
-                summary.get("owned_shm", {}).get("path") or "n/a",
-                summary.get("owned_shm", {}).get("status", "not_required"),
-            ),
-            "- Generated media review: `{}` artifacts, `{}` pending; "
-            "machine judges `{}` (see `manual-review.md`)".format(
-                summary.get("manual_review", {}).get("artifact_count", 0),
-                summary.get("manual_review", {}).get("manual_pending_count", 0),
-                summary.get("manual_review", {}).get("judge_counts", {}),
-            ),
-            "",
-        ]
-        if summary.get("failure"):
-            lines.extend(["## Harness failure", "", str(summary["failure"]), ""])
-        lines.extend(
-            [
-                "## Suites",
-                "",
-                "| Suite | Verdict | Runs | Failure |",
-                "|---|---:|---:|---|",
-            ]
-        )
-        for suite in summary.get("suites", []):
-            failure = (
-                str(suite.get("failure") or "").replace("|", "\\|").replace("\n", " ")
-            )
-            lines.append(
-                f"| {suite['suite_id']} | {suite['verdict']} | {len(suite.get('runs', []))} | {failure} |"
-            )
-        lines.extend(
-            [
-                "",
-                "## Cases",
-                "",
-                "| Suite | Case | Verdict | Duration (ms) |",
-                "|---|---|---:|---:|",
-            ]
-        )
-        for suite in summary.get("suites", []):
-            for run in suite.get("runs", []):
-                lines.append(
-                    f"| {suite['suite_id']} | {run['run_instance_id']} | {run['verdict']} | "
-                    f"{run.get('duration_ms', 0):.1f} |"
-                )
-        self.store.atomic_write_text(
-            self.store.run_root / "summary.md", "\n".join(lines) + "\n"
-        )
-
     def _inventory_for(self, plan: SuitePlan) -> dict[str, NodeBinding]:
         inventory = dict(self.inventory)
         if self.resource_inventory is not None:
@@ -4512,577 +3767,25 @@ class SuiteRunner:
         return inventory
 
 
-def _failure_category(error: Exception | None) -> str | None:
-    if error is None:
-        return None
-    if isinstance(error, LogAnalysisFailure):
-        return "log"
-    name = type(error).__name__.lower()
-    if "protocol" in name:
-        return "protocol"
-    if "timeout" in name:
-        return "infra"
-    if "connection" in name or "urlerror" in name:
-        return "infra"
-    if "media" in name:
-        return "quality"
-    if isinstance(error, CommandExecutionError):
-        return "execution"
-    return "correctness"
 
-
-def _log_analysis_config(spec: LogAnalysisSpec) -> LogAnalysisConfig:
-    values = {
-        "ignore_patterns": tuple(spec.ignore_patterns),
-        "allowed_count": spec.allowed_count,
-        "fatal_blocking": spec.fatal_blocking,
-        "max_file_bytes": spec.max_file_bytes,
-        "truncation_policy": spec.truncation_policy,
-        "binary_policy": spec.binary_policy,
-        "missing_policy": spec.missing_policy,
-        "excerpt_chars": spec.excerpt_chars,
-        "binary_probe_bytes": spec.binary_probe_bytes,
-    }
-    if spec.rules:
-        values["rules"] = tuple(
-            LogRule(
-                id=rule.id,
-                pattern=rule.pattern,
-                allowed_count=rule.allowed_count,
-                fatal=rule.fatal,
-                ignore_case=rule.ignore_case,
-            )
-            for rule in spec.rules
-        )
-    return LogAnalysisConfig(**values)
-
-
-def _background_ownership(result: Mapping, run_id: str) -> dict | None:
-    if result.get("phase") != "start" or not isinstance(result.get("stdout"), str):
-        return None
-    try:
-        value = json.loads(result["stdout"])
-    except (json.JSONDecodeError, TypeError):
-        return None
-    if not isinstance(value, dict):
-        return None
-    if value.get("run_id") != run_id or not isinstance(value.get("log_path"), str):
-        return None
-    if value.get("node_id") != result.get("node_id"):
-        return None
-    return value
-
-
-def _git_source_state(root: Path) -> dict[str, object]:
-    status = subprocess.run(
-        ["git", "status", "--porcelain=v1", "-z", "--untracked-files=all"],
-        cwd=root,
-        capture_output=True,
-        check=False,
-    )
-    revision = subprocess.run(
-        ["git", "rev-parse", "HEAD"],
-        cwd=root,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if status.returncode != 0 or revision.returncode != 0:
-        raise ValueError("could not validate source worktree for baseline update")
-    entries = [value for value in status.stdout.split(b"\0") if value]
-    return {
-        "dirty": bool(entries),
-        "entry_count": len(entries),
-        "git_sha": revision.stdout.strip(),
-    }
-
-
-def _owned_log_candidate(run_root: Path, configured: str) -> Path | None:
-    """Accept only the executor's explicit run-owned background log namespace."""
-
-    root = run_root.resolve()
-    candidate = Path(configured)
-    if not candidate.is_absolute():
-        candidate = root / candidate
-    try:
-        relative = candidate.relative_to(root)
-    except ValueError:
-        return None
-    if relative.parts[:2] != ("logs", "nodes"):
-        return None
-    # Do not resolve here.  ``analyze_logs`` must see and reject a symlink or
-    # a ``..`` escape instead of silently following it.
-    return candidate
-
-
-def _safe_log_component(value: str) -> str:
-    return re.sub(r"[^A-Za-z0-9_.-]", "-", value)[:96] or "unknown"
-
-
-def _local_accelerator_runtime_identity() -> dict[str, str]:
-    """Collect stable local software identity without importing a model stack."""
-    nvidia_smi = shutil.which("nvidia-smi")
-    if nvidia_smi:
-        query = subprocess.run(
-            [
-                nvidia_smi,
-                "--query-gpu=name,driver_version",
-                "--format=csv,noheader,nounits",
-            ],
-            capture_output=True,
-            text=True,
-            timeout=15,
-            check=False,
-        )
-        rows = [
-            [part.strip() for part in line.split(",", 1)]
-            for line in query.stdout.splitlines()
-            if line.strip()
-        ]
-        details = subprocess.run(
-            [nvidia_smi],
-            capture_output=True,
-            text=True,
-            timeout=15,
-            check=False,
-        )
-        cuda = re.search(r"CUDA Version:\s*([0-9.]+)", details.stdout)
-        if query.returncode == 0 and rows and all(len(row) == 2 for row in rows):
-            models = sorted({row[0] for row in rows})
-            drivers = sorted({row[1] for row in rows})
-            return {
-                "platform": "gpu",
-                "accelerator_model": "+".join(models),
-                "driver_version": "+".join(drivers),
-                "cuda_version": cuda.group(1) if cuda else "unknown",
-            }
-    npu_smi = shutil.which("npu-smi")
-    if npu_smi:
-        result = subprocess.run(
-            [npu_smi, "info"],
-            capture_output=True,
-            text=True,
-            timeout=15,
-            check=False,
-        )
-        if result.returncode == 0:
-            version = os.environ.get("ASCEND_VERSION") or os.environ.get("CANN_VERSION")
-            return {
-                "platform": "npu",
-                "runtime_version": "npu-smi",
-                "cann_version": version or "unknown",
-            }
-    return {}
-
-
-def _plan_dict(plan: ExecutionPlan) -> dict:
-    return {
-        "model": plan.model,
-        "level": plan.level,
-        "suites": [
-            {
-                "id": suite.suite.id,
-                "restart_policy": suite.suite.restart_policy,
-                "managed_redis": suite.deployment.uses_managed_redis(),
-                "owned_shm": suite.deployment.strategy == "local",
-                "startup_waves": [
-                    [node.id for node in wave.nodes] for wave in suite.startup_waves
-                ],
-                "shutdown_waves": [
-                    [node.id for node in wave.nodes] for wave in suite.shutdown_waves
-                ],
-                "runs": [
-                    {
-                        **asdict(run),
-                        "assertions": run.assertions.model_dump(mode="json"),
-                        "required_environment": [
-                            item.model_dump(mode="json")
-                            for item in run.required_environment
-                        ],
-                        "concurrency": (
-                            run.concurrency.model_dump(mode="json")
-                            if run.concurrency
-                            else None
-                        ),
-                        "performance": (
-                            run.performance.model_dump(mode="json")
-                            if run.performance
-                            else None
-                        ),
-                        "instance_id": run.id,
-                    }
-                    for run in suite.run_instances
-                ],
-            }
-            for suite in plan.suites
-        ],
-    }
-
-
-def load_inventory(path: str | Path | None) -> dict[str, NodeBinding]:
-    if path is None:
-        return {}
-    raw = json.loads(os.path.expandvars(Path(path).read_text(encoding="utf-8")))
-    nodes = raw.get("nodes", raw)
-    result = {}
-    for node_id, value in nodes.items():
-        if not isinstance(value, dict):
-            raise ValueError(f"inventory node {node_id!r} must be an object")
-        if not value.get("host") and not value.get("ip"):
-            raise ValueError(f"inventory node {node_id!r} requires host or ip")
-        attributes = dict(value.get("attributes", {}))
-        for key in (
-            "ssh_user",
-            "ssh_port",
-            "ssh_options",
-            "machine_id",
-            "accelerator_type",
-            "accelerator_model",
-            "accelerator_count",
-            "device_ids",
-        ):
-            if key in value:
-                attributes[key] = str(value[key])
-        result[node_id] = NodeBinding(
-            id=node_id,
-            host=value.get("host", value.get("ip")),
-            workdir=value.get("workdir"),
-            attributes=attributes,
-            transport=value.get("transport", value.get("executor")),
-        )
-    return result
-
-
-def _json_hash(value) -> str:
-    encoded = json.dumps(
-        value, ensure_ascii=True, sort_keys=True, separators=(",", ":")
-    )
-    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
-
-
-def _output_token_stat_total(
-    metric: object, *, default_count: int
-) -> tuple[float, int] | None:
-    if not isinstance(metric, Mapping):
-        return None
-    count = metric.get("count")
-    if not isinstance(count, (int, float)) or count <= 0:
-        value = metric.get("value")
-        if isinstance(value, (int, float)) and value >= 0 and default_count > 0:
-            return float(value), int(default_count)
-        return None
-    for field in ("total", "sum"):
-        value = metric.get(field)
-        if isinstance(value, (int, float)) and value >= 0:
-            return float(value), int(count)
-    for field in ("avg", "mean", "value"):
-        value = metric.get(field)
-        if isinstance(value, (int, float)) and value >= 0:
-            return float(value) * int(count), int(count)
-    return None
-
-
-def _output_token_jsonl_total(path: Path) -> tuple[float, int] | None:
-    total = 0.0
-    count = 0
-    try:
-        with path.open(encoding="utf-8") as stream:
-            for raw in stream:
-                if not raw.strip():
-                    continue
-                row = json.loads(raw)
-                value = (
-                    row.get("output_tokens")
-                    if isinstance(row, Mapping)
-                    else None
-                )
-                if not isinstance(value, (int, float)) or value < 0:
-                    return None
-                total += float(value)
-                count += 1
-    except (OSError, UnicodeError, json.JSONDecodeError):
-        return None
-    return (total, count) if count else None
-
-
-def _collapse_declared_media_aliases(
-    case_dir: Path,
-    media_sources: list[Path],
-) -> list[Path]:
-    """Drop client copies that explicitly alias the same service output.
-
-    Generation clients commonly retain both the service-owned source file and
-    a requested ``OMNI_CI_OUTPUT_DIR`` copy.  They describe that relationship
-    as ``source_media``/``output_media`` in a structured result.  Counting both
-    paths as separate model outputs breaks the per-request cardinality contract.
-
-    Only an explicit pair whose two paths are already in the run-owned media
-    delta and whose bytes match is collapsed.  Equal outputs from independent
-    requests remain distinct.
-    """
-
-    selected = {Path(path).resolve(): Path(path) for path in media_sources}
-    aliases: set[Path] = set()
-
-    def resolve_selected(raw: object) -> Path | None:
-        if not isinstance(raw, str) or not raw:
-            return None
-        candidate = Path(raw)
-        if not candidate.is_absolute():
-            candidate = case_dir / candidate
-        resolved = candidate.resolve()
-        return resolved if resolved in selected else None
-
-    def visit(value: object) -> None:
-        if isinstance(value, dict):
-            source = resolve_selected(value.get("source_media"))
-            output = resolve_selected(value.get("output_media"))
-            if source is not None and output is not None and source != output:
-                if (
-                    source.stat().st_size == output.stat().st_size
-                    and _streaming_file_sha256(source) == _streaming_file_sha256(output)
-                ):
-                    aliases.add(output)
-            for nested in value.values():
-                visit(nested)
-        elif isinstance(value, list):
-            for nested in value:
-                visit(nested)
-
-    output_root = case_dir / "outputs"
-    if output_root.is_dir():
-        for result_path in sorted(output_root.rglob("*.json")):
-            if result_path.is_symlink() or not result_path.is_file():
-                continue
-            try:
-                visit(json.loads(result_path.read_text(encoding="utf-8")))
-            except (OSError, UnicodeError, json.JSONDecodeError):
-                continue
-    return [path for path in media_sources if Path(path).resolve() not in aliases]
-
-
-def _select_measured_media_sources(
-    case_dir: Path,
-    media_sources: list[Path],
-) -> list[Path]:
-    """Exclude command-stress warmup media from generated-media evidence.
-
-    The stress report owns immutable per-attempt directories and labels every
-    result as ``warmup`` or ``measured``.  Generated-media clients retain a
-    request-owned output copy and record it beside the service source.  Prefer
-    that copy because its path proves the exact request/phase association
-    needed by deferred pairwise judges.
-    """
-
-    located = _command_stress_report(case_dir)
-    if located is None:
-        return media_sources
-    report_path, report = located
-    results = report.get("results")
-    warmups = report.get("warmup_results")
-    if not isinstance(results, list) or not isinstance(warmups, list):
-        return media_sources
-
-    selected = {Path(path).resolve(): Path(path) for path in media_sources}
-    media_suffixes = {
-        ".png",
-        ".jpg",
-        ".jpeg",
-        ".webp",
-        ".wav",
-        ".mp4",
-        ".mov",
-        ".mkv",
-        ".webm",
-    }
-
-    def attempt_media(attempt: object) -> set[Path]:
-        if not isinstance(attempt, dict) or attempt.get("phase") != "measured":
-            return set()
-        request_dir_raw = attempt.get("request_dir")
-        if not isinstance(request_dir_raw, str):
-            return set()
-        request_dir = Path(request_dir_raw).resolve()
-        artifacts_dir = report.get("artifacts_dir")
-        allowed_root = (
-            Path(artifacts_dir).resolve()
-            if isinstance(artifacts_dir, str) and artifacts_dir
-            else report_path.with_suffix(".requests").resolve()
-        )
-        try:
-            allowed_root.relative_to((case_dir / "outputs").resolve())
-        except ValueError:
-            return set()
-        if not request_dir.is_relative_to(allowed_root) or not request_dir.is_dir():
-            return set()
-        found: set[Path] = set()
-        for media_path in sorted(request_dir.iterdir()):
-            if (
-                media_path.is_symlink()
-                or media_path.suffix.casefold() not in media_suffixes
-            ):
-                continue
-            resolved_media = media_path.resolve()
-            if resolved_media in selected:
-                found.add(resolved_media)
-        for payload_path in sorted(request_dir.glob("*.json")):
-            try:
-                payload = json.loads(payload_path.read_text(encoding="utf-8"))
-            except (OSError, UnicodeError, json.JSONDecodeError):
-                continue
-            if not isinstance(payload, dict):
-                continue
-            # This request-owned copy is stronger evidence than the service
-            # source. It is intentionally allowed even though it was not part
-            # of the service-output pre/post snapshot.
-            raw_output = payload.get("output_media")
-            if isinstance(raw_output, str) and raw_output:
-                output = Path(raw_output)
-                if not output.is_absolute():
-                    output = request_dir / output
-                if output.is_symlink():
-                    continue
-                try:
-                    resolved_output = output.resolve(strict=True)
-                    resolved_output.relative_to(request_dir)
-                except (FileNotFoundError, OSError, ValueError):
-                    continue
-                if (
-                    resolved_output.is_file()
-                    and resolved_output.suffix.casefold() in media_suffixes
-                ):
-                    found.add(resolved_output)
-                    continue
-            for key in ("source_media",):
-                raw = payload.get(key)
-                if not isinstance(raw, str) or not raw:
-                    continue
-                candidate = Path(raw)
-                if not candidate.is_absolute():
-                    candidate = request_dir / candidate
-                resolved = candidate.resolve()
-                if resolved in selected:
-                    found.add(resolved)
-        return found
-
-    measured = set().union(*(attempt_media(result) for result in results))
-    if not measured:
-        # Once a structured stress report exists, phase ownership is part of
-        # the evidence contract. Falling back to the unclassified delta could
-        # let a warmup artifact satisfy a measured-request assertion.
-        return []
-    return sorted(measured, key=lambda path: path.as_posix())
-
-
-def _streaming_file_sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        while chunk := handle.read(1024 * 1024):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
-def _promotion_metric_policies(specs: list) -> dict[str, dict[str, Any]]:
-    """Build one unambiguous promotion contract from blocking run specs."""
-
-    policies: dict[str, dict[str, Any]] = {}
-    for spec in specs:
-        if not spec.blocking:
-            continue
-        declared: dict[str, dict[str, Any]] = {}
-        for name in spec.field_map:
-            lower = name in LOWER_IS_BETTER
-            policy: dict[str, Any] = {
-                "direction": "lower" if lower else "higher",
-                "required": True,
-            }
-            if lower:
-                policy["percentiles"] = ["p50", "p95", "p99"]
-            else:
-                policy["statistic"] = "p50"
-            declared[name] = policy
-        for name, metric in spec.metrics.items():
-            policy = {
-                "direction": metric.direction,
-                # Promotion is stricter than runtime extraction: an optional
-                # metric cannot disappear and let a partial candidate win.
-                "required": True,
-            }
-            if metric.percentiles is not None:
-                policy["percentiles"] = list(metric.percentiles)
-            else:
-                policy["statistic"] = metric.statistic
-            declared[name] = policy
-        for name, policy in sorted(declared.items()):
-            previous = policies.get(name)
-            if previous is not None and previous != policy:
-                raise ValueError(
-                    f"blocking baseline metric {name!r} has conflicting declarations"
-                )
-            policies[name] = policy
-    return policies
-
-
-def _nested_value(value, path: str):
-    current = value
-    for part in path.split("."):
-        if not isinstance(current, dict) or part not in current:
-            raise KeyError(f"performance field not found: {path}")
-        current = current[part]
-    return current
-
-
-def _validate_warmup_result(value: dict, spec) -> dict[str, Any]:
-    """Fail closed unless warmup ran, succeeded, and was excluded from data."""
-
-    success = _nested_value(value, spec.success_path)
-    failures = _nested_value(value, spec.failure_path)
-    excluded = _nested_value(value, spec.excluded_path)
-    for label, selected in (("success", success), ("failure", failures)):
-        if isinstance(selected, bool) or not isinstance(selected, (int, float)):
-            raise ValueError(f"warmup {label} count must be numeric")
-        if float(selected) < 0 or not float(selected).is_integer():
-            raise ValueError(f"warmup {label} count must be a non-negative integer")
-    passed = (
-        int(success) >= spec.minimum_successes
-        and int(failures) == 0
-        and excluded is True
-    )
-    report = {
-        "schema_version": "1.0",
-        "passed": passed,
-        "minimum_successes": spec.minimum_successes,
-        "success_count": int(success),
-        "failure_count": int(failures),
-        "excluded_from_measurements": excluded is True,
-        "paths": {
-            "success": spec.success_path,
-            "failure": spec.failure_path,
-            "excluded": spec.excluded_path,
-        },
-    }
-    return report
-
-
-def _canonical_command_text(stdout: str) -> str:
-    frames = []
-    for line in stdout.splitlines():
-        try:
-            value = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if isinstance(value, dict) and isinstance(value.get("kind"), str):
-            frames.append(value)
-    finishes = [item for item in frames if item.get("kind") == "finish"]
-    if finishes and isinstance(finishes[-1].get("data"), dict):
-        data = finishes[-1]["data"]
-        if isinstance(data.get("full_output_text"), str):
-            return data["full_output_text"]
-        chunks = [
-            item.get("data", {}).get("output_text", "")
-            for item in frames
-            if isinstance(item.get("data"), dict)
-        ]
-        if any(chunks):
-            return "".join(chunks)
-    return stdout
+from .runner_helpers import (
+    LogAnalysisFailure,
+    _background_ownership,
+    _canonical_command_text,
+    _collapse_declared_media_aliases,
+    _failure_category,
+    _finite_state_shape,
+    _git_source_state,
+    _json_hash,
+    _local_accelerator_runtime_identity,
+    _log_analysis_config,
+    _output_token_jsonl_total,
+    _output_token_stat_total,
+    _owned_log_candidate,
+    _plan_dict,
+    _promotion_metric_policies,
+    _safe_log_component,
+    _select_measured_media_sources,
+    _streaming_file_sha256,
+    load_inventory,
+)

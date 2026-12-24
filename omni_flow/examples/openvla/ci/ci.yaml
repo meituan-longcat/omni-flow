@@ -1,0 +1,461 @@
+schema_version: "1.0"
+name: openvla
+profiles:
+  # quick and release run the same suites; quick only reduces workload cost.
+  quick: {concurrency: 4, text_requests: 8, audio_requests: 8, image_requests: 6, video_requests: 4, diffusion_steps: 8, image_height: 1024, image_width: 1024, video_height: 256, video_width: 448, video_frames: 61}
+  release: {concurrency: 8, text_requests: 24, audio_requests: 16, image_requests: 12, video_requests: 4, diffusion_steps: 20, image_height: 1024, image_width: 1024, video_height: 480, video_width: 832, video_frames: 121}
+
+runtime:
+  model_revision: "${OPENVLA_CI_MODEL_REVISION:-unconfigured}"
+  model_ready_checks:
+    - "${OPENVLA_CI_VANILLA_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/openvla/openvla-7b}/model.safetensors.index.json"
+    - "${OPENVLA_CI_VANILLA_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/openvla/openvla-7b}/tokenizer.model"
+    - "${OPENVLA_CI_VANILLA_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/openvla/openvla-7b}/tokenizer.json"
+    - "${OPENVLA_CI_OFT_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/moojink/openvla-7b-oft-finetuned-libero-goal}/model.safetensors.index.json"
+    - "${OPENVLA_CI_OFT_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/moojink/openvla-7b-oft-finetuned-libero-goal}/dataset_statistics.json"
+endpoint: {url: "http://127.0.0.1:8181/v1/chat/completions", timeout_s: 900}
+deployments:
+  vanilla_local:
+    ready_timeout_s: 1800
+    identity_files:
+      - omni_flow/examples/openvla/start.sh
+      - omni_flow/examples/openvla/graph.py
+      - omni_flow/examples/openvla/config.yaml
+      - omni_flow/examples/openvla/resource.yaml
+      - omni_flow/examples/openvla/sglang_config.json
+      - omni_flow/examples/openvla/request.py
+    nodes:
+      - id: service
+        role: policy
+        service_ports: [8181]
+        start: >-
+          LOG_FILE="$OMNI_CI_ARTIFACT_DIR/service.log"
+          OMNI_FLOW_MODEL_ROOT="${OPENVLA_CI_VANILLA_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/openvla/openvla-7b}"
+          OMNI_FLOW_OPENVLA_ASSETS="${OPENVLA_CI_VANILLA_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/openvla/openvla-7b}"
+          bash omni_flow/examples/openvla/start.sh --ray-address local
+        stop: "true"
+        ready: curl --fail --silent http://127.0.0.1:8181/health >/dev/null
+        background: true
+        background_shutdown_signal: INT
+        env: {OMNI_FLOW_SKIP_STALE_CLEANUP: "1"}
+        resources:
+          accelerator_type: gpu
+          accelerator_count: 1
+          shared_memory_gb: 19
+  oft_local:
+    ready_timeout_s: 1800
+    identity_files:
+      - omni_flow/examples/openvla/start_oft.sh
+      - omni_flow/examples/openvla/graph_oft.py
+      - omni_flow/examples/openvla/config_oft.yaml
+      - omni_flow/examples/openvla/resource_oft.yaml
+      - omni_flow/examples/openvla/sglang_config_oft.json
+      - omni_flow/examples/openvla/request_oft.py
+    nodes:
+      - id: service
+        role: policy
+        service_ports: [8181]
+        start: >-
+          LOG_FILE="$OMNI_CI_ARTIFACT_DIR/service.log"
+          OMNI_FLOW_MODEL_ROOT="${OPENVLA_CI_OFT_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/moojink/openvla-7b-oft-finetuned-libero-goal}"
+          OMNI_FLOW_OPENVLA_ASSETS="${OPENVLA_CI_VANILLA_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/openvla/openvla-7b}"
+          OMNI_FLOW_VLA_HTTP_PORT=8181
+          bash omni_flow/examples/openvla/start_oft.sh --ray-address local
+        stop: "true"
+        ready: curl --fail --silent http://127.0.0.1:8181/health >/dev/null
+        background: true
+        background_shutdown_signal: INT
+        env: {OMNI_FLOW_SKIP_STALE_CLEANUP: "1"}
+        resources:
+          accelerator_type: gpu
+          accelerator_count: 1
+          shared_memory_gb: 19
+platforms:
+  gpu:
+    status: supported
+    deployments: [vanilla_local, oft_local]
+    config: omni_flow/examples/openvla/config.yaml
+    resource: omni_flow/examples/openvla/resource.yaml
+  npu:
+    status: planned
+    reason: OpenVLA has no checked-in NPU vision, language, or action-head resource profile.
+execution:
+  schedule: mixed
+  max_parallel_runs: 4
+  modality_weights: {image: 4, audio: 2, text: 2, video: 1, action: 1}
+  batch_performance:
+    scope_by_suite_selection: true
+    baseline: "omni_flow/examples/openvla/ci/baselines/promoted/performance/{baseline_key}.json"
+    blocking: true
+    missing_baseline: record
+    max_duration_increase_ratio: 0.20
+    max_throughput_drop_ratio: 0.20
+    absolute_slack_ms: 5000
+coverage:
+  tasks:
+    - id: vanilla_bridge_policy
+      support_status: experimental
+      input_signature:
+        modalities: [text, image, state]
+        cardinality:
+          text: {minimum: 1, maximum: 1}
+          image: {minimum: 1, maximum: 1}
+          state: {minimum: 1, maximum: 1}
+        shapes:
+          state:
+            dimensions: [{minimum: 1, maximum: 64, label: dimension}]
+      output_modalities: [action]
+      output_cardinality: {action: 1}
+      output_shapes:
+        action:
+          dimensions:
+            - {minimum: 1, maximum: 1, label: horizon}
+            - {minimum: 7, maximum: 7, label: dimension}
+      required_metrics: [request_throughput_rps, request_duration_ms, action_values]
+      tiers:
+        accuracy:
+          status: planned
+          reason: A pinned BridgeData/OpenVLA reference set and boundary-parity evaluator have not been integrated.
+          blocked_by: missing_dataset
+        functional:
+          status: covered
+          runs: [vanilla_contract/one_observation]
+          evidence: synthetic_workload
+          data_sources: [reference:workloads/openvla-vanilla-one-observation]
+        performance:
+          status: covered
+          runs: [vanilla_perf/fixed_bridge_observation]
+          evidence: synthetic_workload
+          data_sources: [reference:workloads/openvla-vanilla-fixed-observation, reference:openvla/experiments/robot/bridge/run_bridgev2_eval.py]
+      reason: Vanilla OpenVLA accepts state in the public envelope but does not condition the upstream policy on it; the bounded state shape records that compatibility field without claiming proprioceptive sensitivity.
+    - id: oft_libero_goal_policy
+      support_status: experimental
+      input_signature:
+        modalities: [text, image, state]
+        cardinality:
+          text: {minimum: 1, maximum: 1}
+          image: {minimum: 2, maximum: 2}
+          state: {minimum: 1, maximum: 1}
+        shapes:
+          state:
+            dimensions: [{minimum: 8, maximum: 8, label: dimension}]
+      output_modalities: [action]
+      output_cardinality: {action: 1}
+      output_shapes:
+        action:
+          dimensions:
+            - {minimum: 8, maximum: 8, label: horizon}
+            - {minimum: 7, maximum: 7, label: dimension}
+      required_metrics: [request_throughput_rps, request_duration_ms, action_values]
+      tiers:
+        accuracy:
+          status: planned
+          reason: LIBERO Goal rollouts and the monolithic OpenVLA-OFT boundary reference are not yet wired into the CI evaluator.
+          blocked_by: missing_dataset
+        functional:
+          status: covered
+          runs: [oft_contract/one_observation]
+          evidence: synthetic_workload
+          data_sources: [reference:workloads/openvla-oft-one-observation]
+        performance:
+          status: covered
+          runs: [oft_perf/fixed_libero_goal_observation]
+          evidence: synthetic_workload
+          data_sources: [reference:workloads/openvla-oft-fixed-observation, reference:openvla/experiments/robot/libero/run_libero_eval.py]
+    - id: heterogeneous_bridge_policy_c4
+      support_status: experimental
+      allow_accuracy_performance_run_reuse: true
+      input_signature:
+        modalities: [text, image, state]
+        cardinality: {text: {minimum: 1, maximum: 1}, image: {minimum: 1, maximum: 1}, state: {minimum: 1, maximum: 1}}
+        shapes: {state: {dimensions: [{minimum: 1, maximum: 64, label: dimension}]}}
+      output_modalities: [action]
+      output_cardinality: {action: 1}
+      output_shapes: {action: {dimensions: [{minimum: 1, maximum: 1, label: horizon}, {minimum: 7, maximum: 7, label: dimension}]}}
+      required_metrics: [request_throughput_rps, request_duration_ms, action_values]
+      tiers:
+        accuracy:
+          status: covered
+          runs: [heterogeneous_action_ab/bridge_c4]
+          evidence: synthetic_workload
+          data_sources: [reference:openvla/BridgeData-policy-boundary]
+        functional:
+          status: covered
+          runs: [heterogeneous_action_functional/bridge_c4]
+          evidence: synthetic_workload
+          data_sources: [reference:openvla/BridgeData-policy-boundary]
+        performance:
+          status: covered
+          runs: [heterogeneous_action_ab/bridge_c4]
+          evidence: synthetic_workload
+          data_sources: [reference:openvla/BridgeData-policy-boundary]
+suites:
+  - id: vanilla_contract
+    trigger: nightly
+    level: smoke
+    deployment: vanilla_local
+    runs:
+      - id: one_observation
+        command: |
+          set -euo pipefail
+          fixture="$OMNI_CI_OUTPUT_DIR/inputs/openvla-primary.png"
+          mkdir -p "$(dirname "$fixture")"
+          OMNI_CI_FIXTURE="$fixture" ${OMNI_CI_PYTHON:-python3} - <<'PY'
+          import os
+          from PIL import Image
+          Image.new("RGB", (224, 224), (32, 96, 160)).save(os.environ["OMNI_CI_FIXTURE"])
+          PY
+          exec ${OMNI_CI_PYTHON:-python3} omni_flow/examples/openvla/request.py \
+            --image "$fixture" --state 0 \
+            --task "move the blue object to the left"
+        input_modalities: [text, image, state]
+        input_cardinality: {text: 1, image: 1, state: 1}
+        input_shapes: {state: [1]}
+        input_transport: raw
+        output_modalities: [action]
+        output_cardinality: {action: 1}
+        output_shapes: {action: [1, 7]}
+        timeout_s: 900
+  - id: oft_contract
+    trigger: nightly
+    level: smoke
+    deployment: oft_local
+    runs:
+      - id: one_observation
+        command: |
+          set -euo pipefail
+          input_dir="$OMNI_CI_OUTPUT_DIR/inputs"
+          mkdir -p "$input_dir"
+          OMNI_CI_FIXTURE_DIR="$input_dir" ${OMNI_CI_PYTHON:-python3} - <<'PY'
+          import os
+          from pathlib import Path
+          from PIL import Image
+          root = Path(os.environ["OMNI_CI_FIXTURE_DIR"])
+          Image.new("RGB", (224, 224), (32, 96, 160)).save(root / "primary.png")
+          Image.new("RGB", (224, 224), (160, 96, 32)).save(root / "wrist.png")
+          PY
+          exec ${OMNI_CI_PYTHON:-python3} omni_flow/examples/openvla/request_oft.py \
+            --image "$input_dir/primary.png" --image "$input_dir/wrist.png" \
+            --state 0 0 1 3 0 0 0.02 -0.02 \
+            --task "pick up the bowl and place it in the basket"
+        input_modalities: [text, image, state]
+        input_cardinality: {text: 1, image: 2, state: 1}
+        input_shapes: {state: [8]}
+        input_transport: raw
+        output_modalities: [action]
+        output_cardinality: {action: 1}
+        output_shapes: {action: [8, 7]}
+        timeout_s: 900
+  - id: vanilla_perf
+    trigger: nightly
+    level: perf
+    deployment: vanilla_local
+    runs:
+      - id: fixed_bridge_observation
+        command: |
+          set -euo pipefail
+          fixture="$OMNI_CI_OUTPUT_DIR/inputs/openvla-primary.png"
+          mkdir -p "$(dirname "$fixture")"
+          OMNI_CI_FIXTURE="$fixture" ${OMNI_CI_PYTHON:-python3} - <<'PY'
+          import os
+          from PIL import Image
+          Image.new("RGB", (224, 224), (32, 96, 160)).save(os.environ["OMNI_CI_FIXTURE"])
+          PY
+          exec ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.examples.openvla.request:prepare_native \
+            --requests "${OPENVLA_CI_PERF_REQUESTS:-16}" \
+            --concurrency 16 \
+            --warmup "${OPENVLA_CI_PERF_WARMUP:-2}" \
+            --min-duration-s "${OPENVLA_CI_MIN_DURATION_S:-180}" \
+            --command-timeout-s 900 --output "$OMNI_CI_OUTPUT_DIR/performance.json" \
+            --require-stdout --require-file "{request_dir}/actions.json" \
+            --metrics-file "{request_dir}/actions.json" --metric action_values=action_values -- \
+            ${OMNI_CI_PYTHON:-python3} omni_flow/examples/openvla/request.py \
+            --image "$fixture" --state 0 --task "move the blue object to the left" \
+            --result-json "{request_dir}/actions.json"
+        input_modalities: [text, image, state]
+        input_cardinality: {text: 1, image: 1, state: 1}
+        input_shapes: {state: [1]}
+        input_transport: raw
+        output_modalities: [action]
+        output_cardinality: {action: 1}
+        output_shapes: {action: [1, 7]}
+        output_evidence_metrics: {action: action_values}
+        case_type: performance
+        synthetic: true
+        timeout_s: 7200
+        performance:
+          warmup: {minimum_successes: 2}
+          timing_identity: rust-client-send-to-drain-v1
+          baseline: "omni_flow/examples/openvla/ci/baselines/reference/performance/vanilla_bridge.json"
+          blocking: true
+          missing_baseline: record
+          result_path: "${OMNI_CI_OUTPUT_DIR}/performance.json"
+          field_map:
+            request_throughput_rps: request_throughput_rps
+            request_duration_ms: request_duration_ms
+          metrics:
+            action_values: {path: action_values, direction: neutral, unit: values, minimum: 7}
+          max_throughput_drop_ratio: 0.10
+          max_p50_increase_ratio: 0.10
+          max_p95_increase_ratio: 0.15
+          max_p99_increase_ratio: 0.20
+          absolute_slack: {request_duration_ms: 25.0}
+  - id: heterogeneous_action_functional
+    trigger: pr
+    level: smoke
+    deployment: vanilla_local
+    runs:
+      - id: bridge_c4
+        # The promoted functional batch used 16 requests at concurrency 4.
+        # Preserve that release workload; quick still applies its usual bound.
+        profile_preserve_release_workload: true
+        command: |
+          set -euo pipefail
+          input_dir="$OMNI_CI_OUTPUT_DIR/inputs"
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/heterogeneous_fixtures.py --output-dir "$input_dir" --count 16
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.examples.openvla.request:prepare_native --prepare-options '{"catalog":true}' \
+            --requests 16 --concurrency 4 --warmup 0 --command-timeout-s 900 \
+            --output "$OMNI_CI_OUTPUT_DIR/functional.json" --require-stdout \
+            --require-file "{request_dir}/actions.json" --require-file "{request_dir}/prompt.txt" -- \
+            ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/catalog_command.py \
+            --prompt-catalog omni_flow/examples/openvla/ci/cases/heterogeneous_tasks.txt -- \
+            ${OMNI_CI_PYTHON:-python3} omni_flow/examples/openvla/request.py \
+            --image "$input_dir/image-{request_id}.png" --state "{request_id}" \
+            --task "{prompt}" --session-id "${OMNI_CI_RUN_INSTANCE_ID}-{phase}-{request_id}" \
+            --result-json "{request_dir}/actions.json"
+          ${OMNI_CI_PYTHON:-python3} -m omni_flow.ci.heterogeneous_batch \
+            --report "$OMNI_CI_OUTPUT_DIR/functional.json" --requests 16 --concurrency 4 \
+            --artifact-file actions.json --output "$OMNI_CI_OUTPUT_DIR/batch-isolation.json"
+        input_modalities: [text, image, state]
+        input_cardinality: {text: 1, image: 1, state: 1}
+        input_shapes: {state: [1]}
+        input_transport: raw
+        output_modalities: [action]
+        output_cardinality: {action: 1}
+        output_shapes: {action: [1, 7]}
+        case_type: functional
+        timeout_s: 7200
+  - id: heterogeneous_action_ab
+    trigger: nightly
+    level: quality
+    deployment: vanilla_local
+    runs:
+      - id: bridge_c4
+        command: |
+          set -euo pipefail
+          input_dir="$OMNI_CI_OUTPUT_DIR/inputs"
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/heterogeneous_fixtures.py --output-dir "$input_dir" --count 4
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.examples.openvla.request:prepare_native --prepare-options '{"catalog":true}' \
+            --requests 4 --concurrency 4 --warmup 2 --min-duration-s "${OPENVLA_CI_MIN_DURATION_S:-180}" --command-timeout-s 900 \
+            --output "$OMNI_CI_OUTPUT_DIR/stress.json" --require-stdout \
+            --require-file "{request_dir}/actions.json" --require-file "{request_dir}/prompt.txt" \
+            --metrics-file "{request_dir}/actions.json" --metric action_values=action_values -- \
+            ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/catalog_command.py \
+            --prompt-catalog omni_flow/examples/openvla/ci/cases/heterogeneous_tasks.txt -- \
+            ${OMNI_CI_PYTHON:-python3} omni_flow/examples/openvla/request.py \
+            --image "$input_dir/image-{request_id}.png" --state "{request_id}" \
+            --task "{prompt}" --session-id "${OMNI_CI_RUN_INSTANCE_ID}-{phase}-{request_id}" \
+            --result-json "{request_dir}/actions.json"
+          ${OMNI_CI_PYTHON:-python3} -m omni_flow.ci.heterogeneous_batch \
+            --report "$OMNI_CI_OUTPUT_DIR/stress.json" --requests 4 --concurrency 4 \
+            --artifact-file actions.json --output "$OMNI_CI_OUTPUT_DIR/batch-isolation.json"
+          ${OMNI_CI_PYTHON:-python3} -m omni_flow.ci.comparisons.action \
+            --stress-report "$OMNI_CI_OUTPUT_DIR/stress.json" \
+            --candidate-file actions.json \
+            --baseline "${OPENVLA_CI_ACTION_AB_BASELINE:-omni_flow/examples/openvla/ci/baselines/reference/actions/bridge/baseline.json}" \
+            --mode "${OMNI_CI_ACTION_BASELINE_MODE:-compare}" \
+            --minimum-cosine 0.999 --maximum-mae 0.01 \
+            --minimum-pass-ratio 0.75 \
+            --output "$OMNI_CI_OUTPUT_DIR/action-ab.json"
+        input_modalities: [text, image, state]
+        input_cardinality: {text: 1, image: 1, state: 1}
+        input_shapes: {state: [1]}
+        input_transport: raw
+        output_modalities: [action]
+        output_cardinality: {action: 1}
+        output_shapes: {action: [1, 7]}
+        output_evidence_metrics: {action: action_values}
+        case_type: accuracy
+        timeout_s: 7200
+        assertions:
+          evaluators:
+            - id: openvla_action_tensor_ab
+              kind: direct_score
+              metric: numeric
+              result_path: outputs/action-ab.json
+              score_field: score
+              blocking: true
+              tolerance: {absolute_floor: 0.75}
+        performance:
+          warmup: {minimum_successes: 2}
+          timing_identity: rust-client-send-to-drain-v1
+          baseline: "omni_flow/examples/openvla/ci/baselines/promoted/performance/{baseline_key}.json"
+          blocking: true
+          missing_baseline: record
+          result_path: "${OMNI_CI_OUTPUT_DIR}/stress.json"
+          field_map: {request_throughput_rps: request_throughput_rps, request_duration_ms: request_duration_ms}
+          metrics: {action_values: {path: action_values, direction: neutral, unit: values, minimum: 7}}
+          max_throughput_drop_ratio: 0.10
+          max_p50_increase_ratio: 0.10
+          max_p95_increase_ratio: 0.15
+          max_p99_increase_ratio: 0.20
+          absolute_slack: {request_duration_ms: 25.0}
+  - id: oft_perf
+    trigger: nightly
+    level: perf
+    deployment: oft_local
+    runs:
+      - id: fixed_libero_goal_observation
+        command: |
+          set -euo pipefail
+          input_dir="$OMNI_CI_OUTPUT_DIR/inputs"
+          mkdir -p "$input_dir"
+          OMNI_CI_FIXTURE_DIR="$input_dir" ${OMNI_CI_PYTHON:-python3} - <<'PY'
+          import os
+          from pathlib import Path
+          from PIL import Image
+          root = Path(os.environ["OMNI_CI_FIXTURE_DIR"])
+          Image.new("RGB", (224, 224), (32, 96, 160)).save(root / "primary.png")
+          Image.new("RGB", (224, 224), (160, 96, 32)).save(root / "wrist.png")
+          PY
+          exec ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.examples.openvla.request_oft:prepare_native \
+            --requests "${OPENVLA_OFT_CI_PERF_REQUESTS:-16}" \
+            --concurrency 16 \
+            --warmup "${OPENVLA_OFT_CI_PERF_WARMUP:-2}" \
+            --min-duration-s "${OPENVLA_OFT_CI_MIN_DURATION_S:-180}" \
+            --command-timeout-s 900 --output "$OMNI_CI_OUTPUT_DIR/performance.json" \
+            --require-stdout --require-file "{request_dir}/actions.json" \
+            --metrics-file "{request_dir}/actions.json" --metric action_values=action_values -- \
+            ${OMNI_CI_PYTHON:-python3} omni_flow/examples/openvla/request_oft.py \
+            --image "$input_dir/primary.png" --image "$input_dir/wrist.png" \
+            --state 0 0 1 3 0 0 0.02 -0.02 \
+            --task "pick up the bowl and place it in the basket" \
+            --result-json "{request_dir}/actions.json"
+        input_modalities: [text, image, state]
+        input_cardinality: {text: 1, image: 2, state: 1}
+        input_shapes: {state: [8]}
+        input_transport: raw
+        output_modalities: [action]
+        output_cardinality: {action: 1}
+        output_shapes: {action: [8, 7]}
+        output_evidence_metrics: {action: action_values}
+        case_type: performance
+        synthetic: true
+        timeout_s: 7200
+        performance:
+          warmup: {minimum_successes: 2}
+          timing_identity: rust-client-send-to-drain-v1
+          baseline: "omni_flow/examples/openvla/ci/baselines/reference/performance/oft_libero_goal.json"
+          blocking: true
+          missing_baseline: record
+          result_path: "${OMNI_CI_OUTPUT_DIR}/performance.json"
+          field_map:
+            request_throughput_rps: request_throughput_rps
+            request_duration_ms: request_duration_ms
+          metrics:
+            action_values: {path: action_values, direction: neutral, unit: values, minimum: 56}
+          max_throughput_drop_ratio: 0.10
+          max_p50_increase_ratio: 0.10
+          max_p95_increase_ratio: 0.15
+          max_p99_increase_ratio: 0.20
+          absolute_slack: {request_duration_ms: 25.0}

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Mapping
@@ -22,12 +23,12 @@ from omni_flow.compute_flow.encoder.vision_encoder.registry import (
     register_vision_encoder_hook,
 )
 from omni_flow.compute_flow.utils.modeling import (
-    PackedSequenceMetadata,
+    PackedAttention,
     TensorParallelContext,
     iter_safetensor_weights,
     load_named_weights,
 )
-from omni_flow.data_flow.media_blob import materialize_media_file
+from omni_flow.data_flow.client.media import materialize_media_file
 from omni_flow.examples.qwen3_vl.role_impl.qwen3_vl_vision import (
     Qwen3VLVisionModel,
     load_qwen3_vl_vision_weights,
@@ -43,6 +44,20 @@ ALIGNED_INPUT_IDS_KEY = "ext_input_ids"
 ALIGNED_HASH_IDS_KEY = "ext_hash_ids"
 ALIGNED_OFFSET_KEY = "ext_modality_offset"
 ALIGNED_SOURCE_LENGTH_KEY = "ext_modality_source_length"
+
+
+def _load_reasoner_vision_weights(model, root: Path, *, is_edge: bool):
+    if is_edge:
+        return load_named_weights(
+            model,
+            iter_safetensor_weights(
+                root / "vision_encoder",
+                prefixes="model.",
+                strip_prefix=True,
+            ),
+            strict=True,
+        )
+    return load_qwen3_vl_vision_weights(model, root / "vision_encoder")
 
 
 @dataclass
@@ -142,17 +157,16 @@ class _EdgeAttention(nn.Module):
         self.k_proj = nn.Linear(hidden_size, hidden_size, bias=True, **factory)
         self.v_proj = nn.Linear(hidden_size, hidden_size, bias=True, **factory)
         self.out_proj = nn.Linear(hidden_size, hidden_size, bias=True, **factory)
+        self.attention = PackedAttention(self.head_dim, device=device)
 
     def forward(self, hidden, lengths):
-        output = []
-        for value in hidden.split(tuple(int(x) for x in lengths)):
-            length = value.shape[0]
-            q = self.q_proj(value).view(length, self.heads, self.head_dim).transpose(0, 1)
-            k = self.k_proj(value).view(length, self.heads, self.head_dim).transpose(0, 1)
-            v = self.v_proj(value).view(length, self.heads, self.head_dim).transpose(0, 1)
-            attended = F.scaled_dot_product_attention(q, k, v, is_causal=False)
-            output.append(attended.transpose(0, 1).reshape(length, -1))
-        return self.out_proj(torch.cat(output, dim=0))
+        shape = (hidden.shape[0], self.heads, self.head_dim)
+        q = self.q_proj(hidden).view(shape)
+        k = self.k_proj(hidden).view(shape)
+        v = self.v_proj(hidden).view(shape)
+        # The shared backend supplies the batch axis required by fused SDPA
+        # and preserves packed sequence isolation, including graph metadata.
+        return self.out_proj(self.attention(q, k, v, lengths).reshape(hidden.shape))
 
 
 class _EdgeMLP(nn.Module):
@@ -289,8 +303,6 @@ class Cosmos3EdgeVisionModel(nn.Module):
 
     def forward_encoded(self, hidden, rotary_cos, rotary_sin, sequence_lengths):
         del rotary_cos, rotary_sin
-        if isinstance(sequence_lengths, PackedSequenceMetadata):
-            sequence_lengths = sequence_lengths.sequence_lengths
         for layer in self.visual.encoder.layers:
             hidden = layer(hidden, sequence_lengths)
         return self.projector(self.visual.post_layernorm(hidden))
@@ -313,7 +325,7 @@ class Cosmos3ReasonerVisionHook(Qwen3VLVisionEncoderHook):
         # The encoder owns video sampling and therefore also owns the exact
         # timestamp token sequence. Use SGLang's tokenizer boundary rather
         # than importing a second HF processor implementation here.
-        from sglang.srt.utils.hf_transformers_utils import get_tokenizer
+        from sglang.srt.hf_transformers import get_tokenizer
 
         self.timestamp_tokenizer = get_tokenizer(
             str(root), trust_remote_code=bool(self.config.get("trust_remote_code", True))
@@ -355,8 +367,8 @@ class Cosmos3ReasonerVisionHook(Qwen3VLVisionEncoderHook):
             max_pixels=video_size["longest_edge"],
             channel_last_patches=is_edge,
         )
-        torch.cuda.set_device(self.device)
-        context = TensorParallelContext.from_torch_distributed()
+        self.activate_device()
+        context = self.model_parallel_context
 
         def build_visual():
             if is_edge:
@@ -376,20 +388,8 @@ class Cosmos3ReasonerVisionHook(Qwen3VLVisionEncoderHook):
 
         visual = self.load_managed_model(
             build_model=build_visual,
-            load_weights=(
-                lambda model: load_named_weights(
-                    model,
-                    iter_safetensor_weights(
-                        root / "vision_encoder",
-                        prefixes="model.",
-                        strip_prefix=True,
-                    ),
-                    strict=True,
-                )
-                if is_edge
-                else lambda model: load_qwen3_vl_vision_weights(
-                    model, root / "vision_encoder"
-                )
+            load_weights=partial(
+                _load_reasoner_vision_weights, root=root, is_edge=is_edge
             ),
             postprocess=lambda model: model.eval(),
             weight_root=root / "vision_encoder",
@@ -513,6 +513,12 @@ class Cosmos3ReasonerVisionHook(Qwen3VLVisionEncoderHook):
         source_lengths = batch.metadata["source_lengths"]
         pad_ids = batch.metadata["pad_token_ids"]
         content_hashes = batch.metadata["content_hashes"]
+        # This adapter publishes its own complete token-aligned replacement
+        # through ext_input_ids/offset/length. The inherited Qwen video
+        # companions describe a different layout and may have no token_ids.
+        for result in results:
+            result.auxiliary.pop("modality_token_ids", None)
+            result.auxiliary.pop("modality_source_context", None)
         for (
             result,
             timestamp,

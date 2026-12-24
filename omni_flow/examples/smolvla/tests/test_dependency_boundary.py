@@ -10,9 +10,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 RUNTIME_PATHS = (
     ROOT / "compute_flow" / "llm" / "vla",
-    ROOT / "compute_flow" / "utils" / "modeling" / "gpt2_tokenizer.py",
-    ROOT / "compute_flow" / "utils" / "modeling" / "sentencepiece_tokenizer.py",
-    ROOT / "compute_flow" / "utils" / "modeling" / "vision_transformer.py",
     ROOT / "examples" / "smolvla" / "role_impl",
     ROOT / "examples" / "openvla" / "role_impl",
 )

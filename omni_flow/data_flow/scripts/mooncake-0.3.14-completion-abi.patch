@@ -1,0 +1,20 @@
+diff --git a/mooncake-transfer-engine/src/transfer_engine_c.cpp b/mooncake-transfer-engine/src/transfer_engine_c.cpp
+index 46c0677..cc6ff1e 100644
+--- a/mooncake-transfer-engine/src/transfer_engine_c.cpp
++++ b/mooncake-transfer-engine/src/transfer_engine_c.cpp
+@@ -26,6 +26,15 @@
+ 
+ using namespace mooncake;
+ 
++// Versioned native completion contract; event-driven reclamation is not enabled.
++extern "C" uint32_t omniFlowCompletionABI() {
++#ifdef USE_EVENT_DRIVEN_COMPLETION
++    return 0;
++#else
++    return 1;
++#endif
++}
++
+ transfer_engine_t createTransferEngine(const char *metadata_conn_string,
+                                        const char *local_server_name,
+                                        const char *ip_or_host_name,

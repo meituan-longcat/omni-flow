@@ -6,11 +6,7 @@ resources:
       min_group_count: 1
       accelerator_kind: GPU
       memory_manager:
-        hbm_capacity_gb: [16, 16]
         cpu_capacity_gb: 2
-        transfer_engine_chunk_size_limit_gb: 0.0625
-        offload_timeout_s: 30
-        disaggregation_ib_device: ${OMNI_FLOW_IB_DEVICE}
         global_params_cpu_radio: 0.0
         global_params_ssd_radio: 0.0
         global_params_model_path: ${OMNI_FLOW_MODEL_ROOT}

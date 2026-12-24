@@ -53,7 +53,9 @@ def get_sequence_mask(inputs, inputs_length):
     cache_key = (inputs.device.type, inputs.device.index, tgt_len)
     sequence_mask = cache.get(cache_key)
     if sequence_mask is None:
-        if inputs.is_cuda and torch.cuda.is_current_stream_capturing():
+        from omni_flow.compute_flow.utils.device import is_current_stream_capturing
+
+        if is_current_stream_capturing(inputs.device):
             raise RuntimeError(
                 f"sequence arange cache was not warmed for {cache_key!r}"
             )
@@ -180,9 +182,9 @@ class OmniWhisperTransformerLayer(nn.Module):
         hidden_states = self.fc2(hidden_states)
         hidden_states = residual + hidden_states
 
-        checking_finite_values = not (
-            hidden_states.is_cuda and torch.cuda.is_current_stream_capturing()
-        )
+        from omni_flow.compute_flow.utils.device import is_current_stream_capturing
+
+        checking_finite_values = not is_current_stream_capturing(hidden_states.device)
         if (
             checking_finite_values
             and hidden_states.dtype in (torch.float16, torch.bfloat16)
@@ -261,10 +263,12 @@ class OmniAudioEncoder(ParallelModule):
         )  # (bs, channels, frames // 2)
         inputs_embeds = inputs_embeds.permute(0, 2, 1)  # (bs, frams, channels)
         bsz, tgt_len, _ = inputs_embeds.size()
-        if tgt_len < self.positional_embedding.shape[0]:
+        if tgt_len <= self.positional_embedding.shape[0]:
             current_positional_embedding = self.positional_embedding[:tgt_len]
         else:
-            current_positional_embedding = self.positional_embedding
+            current_positional_embedding = sinusoids(
+                tgt_len, self.config.d_model
+            ).to(device=inputs_embeds.device, dtype=torch.float32)
         hidden_states = (
             inputs_embeds.to(torch.float32) + current_positional_embedding
         ).to(inputs_embeds.dtype)
@@ -501,10 +505,12 @@ class OmniAudioDecoder(nn.Module):
             audio_embed, input_length, output_dim=3
         )  # (b, l*2, d_model)
         _, tgt_len, _ = audio_embed.size()
-        if tgt_len < self.positional_embedding.shape[0]:
+        if tgt_len <= self.positional_embedding.shape[0]:
             current_positional_embedding = self.positional_embedding[:tgt_len]
         else:
-            current_positional_embedding = self.positional_embedding
+            current_positional_embedding = sinusoids(
+                tgt_len, self.config.d_model
+            ).to(device=audio_embed.device, dtype=torch.float32)
         hidden_states = (
             audio_embed.to(torch.float32) + current_positional_embedding
         ).to(audio_embed.dtype)

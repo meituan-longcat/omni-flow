@@ -1,0 +1,31 @@
+[package]
+name = "omni-flow-control"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "omni_flow_control"
+path = "bindings/lib.rs"
+crate-type = ["rlib", "cdylib"]
+
+[features]
+default = []
+python = ["dep:pyo3", "omni-native-runtime/python", "omni-flow-control-core/python", "omni-flow-realtime-media/python-affinity", "omni-flow-compute-entry/python"]
+extension-module = ["python", "pyo3/extension-module"]
+
+[dependencies]
+omni-flow-control-core = { path = "core" }
+omni-flow-compute-entry = { workspace = true }
+omni-flow-compute-entry-graph = { workspace = true }
+omni-flow-compute-entry-realtime = { workspace = true }
+omni-flow-realtime-media = { workspace = true }
+omni-native-runtime = { workspace = true, features = ["io"] }
+pyo3 = { workspace = true, optional = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+indexmap = { workspace = true, features = ["serde"] }
+num-bigint = { workspace = true }
+futures-util = { workspace = true, features = ["sink"] }
+redis = { workspace = true, default-features = false, features = ["script", "tokio-comp"] }

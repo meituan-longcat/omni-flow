@@ -1,0 +1,33 @@
+resources:
+  ray:
+    worker_ready_timeout_seconds: 1800
+  resource_groups:
+    - name: decode_group
+      min_group_count: 1
+      accelerator_kind: GPU
+      placement_strategy: PACK
+      cpu_affinity: {enabled: false}
+      memory_manager:
+        global_params_model_path: ${OMNI_FLOW_MODEL_ROOT}
+        global_params_namespace: ${OMNI_FLOW_GP_NAMESPACE}
+        metadata_mode: redis
+        cpu_capacity_gb: 4
+        global_params_cpu_radio: 0.5
+        global_params_ssd_radio: 2.0
+        global_params_ssd_path: ${OMNI_FLOW_SSD_TIER_PATH}
+        watermark_offload_enabled: true
+        watermark_trigger_free_ratio: 0.40
+        watermark_target_free_ratio: 0.65
+        watermark_interval_s: 0.10
+        watermark_max_slots_per_task: 64
+        omp_num_threads: 1
+      roles:
+        - name: llm
+          role_class: omni_flow.compute_flow.llm.llm_backend.LlmBackend
+          resource: {replicas: 1, accelerator: 1}
+        - name: entry
+          role_class: omni_flow.examples.llm_only.entry.Entry
+          resource: {replicas: 1, cpu: 2}
+        - name: llm_prefill
+          role_class: omni_flow.compute_flow.llm.llm_backend.LlmBackend
+          resource: {replicas: 1, accelerator: 1}

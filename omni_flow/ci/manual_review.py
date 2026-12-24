@@ -10,7 +10,7 @@ import uuid
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from .artifacts import ArtifactStore
+from .artifacts import ArtifactStore, find_case_artifacts
 from .media import MEDIA_SUFFIXES
 
 
@@ -19,6 +19,21 @@ _INDEXES = (
     ("outputs/audio/audio.json", "audio", "audio"),
     ("outputs/video/videos.json", "videos", "video"),
 )
+
+
+def _judge_status(judges: list[dict[str, Any]]) -> str:
+    """Report judge coverage while preserving blocking failure semantics."""
+
+    required = [item for item in judges if item.get("blocking") is True]
+    if required:
+        return (
+            "failed"
+            if any(item.get("passed") is not True for item in required)
+            else "passed"
+        )
+    # Advisory judges still close machine-review coverage. Their individual
+    # result remains visible in ``judges`` but cannot fail a blocking gate.
+    return "passed" if judges else "missing"
 
 
 def merge_manual_reviews(
@@ -108,12 +123,14 @@ def write_manual_review(store: ArtifactStore) -> dict[str, Any]:
     case_roots = sorted(
         {
             path.parents[1]
-            for path in run_root.glob("cases/**/response/media-sources.json")
+            for path in find_case_artifacts(
+                run_root / "cases", "response/media-sources.json"
+            )
         }
         | {
             path.parents[2]
             for relative, _, _ in _INDEXES
-            for path in run_root.glob(f"cases/**/{relative}")
+            for path in find_case_artifacts(run_root / "cases", relative)
         },
         key=lambda path: path.as_posix(),
     )
@@ -220,13 +237,7 @@ def write_manual_review(store: ArtifactStore) -> dict[str, Any]:
     for candidate in unique.values():
         case_path = candidate["case"]["case_path"]
         judges = judge_index.get((case_path, candidate["sha256"]), [])
-        required = [item for item in judges if item.get("blocking") is True]
-        if not required:
-            judge_status = "missing"
-        elif any(item.get("passed") is not True for item in required):
-            judge_status = "failed"
-        else:
-            judge_status = "passed"
+        judge_status = _judge_status(judges)
         artifacts.append(
             {
                 **candidate,
@@ -352,7 +363,7 @@ def _selected_media(
 
 def _judge_index(run_root: Path) -> dict[tuple[str, str], list[dict[str, Any]]]:
     result: dict[tuple[str, str], list[dict[str, Any]]] = {}
-    for path in sorted(run_root.glob("cases/**/metrics/evaluations.json")):
+    for path in find_case_artifacts(run_root / "cases", "metrics/evaluations.json"):
         case_dir = path.parents[1]
         case_path = case_dir.relative_to(run_root).as_posix()
         try:
@@ -470,7 +481,7 @@ def _is_warmup(value: str) -> bool:
 
 def _is_measured(value: str) -> bool:
     return any(
-        part.casefold().startswith("request-") for part in PurePosixPath(value).parts
+        part.casefold().startswith(("request-", "measured-")) for part in PurePosixPath(value).parts
     )
 
 

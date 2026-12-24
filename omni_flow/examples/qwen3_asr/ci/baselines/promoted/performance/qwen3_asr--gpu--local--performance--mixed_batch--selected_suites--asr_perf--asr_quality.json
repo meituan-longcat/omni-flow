@@ -1,0 +1,203 @@
+{
+  "baseline_key": "qwen3_asr--gpu--local--performance--mixed_batch--selected_suites--asr_perf--asr_quality",
+  "dimensions": {
+    "batch_parallel_runs": 3,
+    "batch_scope": [
+      "selected_suites",
+      "asr_perf",
+      "asr_quality"
+    ],
+    "batch_suites": [
+      "asr_perf",
+      "asr_quality"
+    ],
+    "batch_workload": [
+      {
+        "declared_samples": 16,
+        "iteration": 1,
+        "run": "concurrent_audio_nonstream_v1",
+        "suite": "asr_perf"
+      },
+      {
+        "declared_samples": 16,
+        "iteration": 1,
+        "run": "fleurs_en_zh",
+        "suite": "asr_quality"
+      },
+      {
+        "declared_samples": 16,
+        "iteration": 1,
+        "run": "librispeech_test_clean",
+        "suite": "asr_quality"
+      }
+    ],
+    "datasets": {
+      "fleurs_en_zh": {
+        "checksum": null,
+        "content_files": {
+          "data/cmn_hans_cn/audio/test.tar.gz": "sha256:09d19ad18f5d7e91076880807e866cd16abd924c7052b55f71cdae91714fc166",
+          "data/cmn_hans_cn/test.tsv": "sha256:5734461648f816181d7dab5fc79204b18c4b9bc2cd5138225b25c72d18385d21",
+          "data/en_us/audio/test.tar.gz": "sha256:d9c2e37b41aacd41bc283554a0a82b5476b36887049774ecb2819dcaaa55a356",
+          "data/en_us/test.tsv": "sha256:74c046239374deeb60fa63f258f907388093a32bcaa3140965f70ef05c79f7ca"
+        },
+        "limit": 16,
+        "receipt": null,
+        "revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/mllminfer-hub/omni-flow/benchmark/FLEURS-en-zh"
+      },
+      "librispeech_asr": {
+        "checksum": null,
+        "content_files": {
+          "clean/test/0000.parquet": "sha256:7113aa4c3cf963fb54697145719a7725f984c8836d1c494a554cbb9f1a017df0"
+        },
+        "limit": 16,
+        "receipt": null,
+        "revision": "71cacbfb7e2354c4226d01e70d77d5fca3d04ba1",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/mllminfer-hub/omni-flow/benchmark/LibriSpeech-ASR"
+      }
+    },
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 1,
+        "cuda_version": "12.9",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "qwen3_asr",
+    "model_revision": "unconfigured",
+    "platform": "gpu",
+    "run_ids": [
+      "all_benchmarks"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "mixed_batch",
+    "timing_identity": {
+      "concurrent_audio_nonstream_v1": "rust-client-send-to-drain-v1"
+    },
+    "topology": "local",
+    "variant": "local",
+    "workload_profile": "release"
+  },
+  "git_sha": "17554d4f7",
+  "kind": "performance",
+  "metadata": {
+    "materialized_from_passed_ci_result": true,
+    "source_aggregate": "artifacts/ci/ops-s6-q3asr/models/qwen3_asr/qwen3_asr-local-827807f558/ops-s6-q3asr.qwen3_asr-local-827807f558/aggregate/mixed_batch/local.json",
+    "source_aggregate_sha256": "4a6baa33fb000f85d8b7c07db78c88ca1143fcaf5c13786fccd2273c9c084342",
+    "source_git_sha": "17554d4f7",
+    "source_run_id": "ops-s6-q3asr",
+    "source_summary": "artifacts/ci/ops-s6-q3asr/summary.json",
+    "source_summary_sha256": "cd65519eb8717e4bb86b710d4c8dacc47ea2709129cf566cd61eebb9659da4ba"
+  },
+  "metric_policies": {
+    "mixed_batch_duration_ms": {
+      "direction": "lower",
+      "max_regression_ratio": 0.2,
+      "required": true,
+      "statistic": "p50"
+    },
+    "mixed_batch_output_throughput_tokens_s": {
+      "direction": "higher",
+      "max_regression_ratio": 0.2,
+      "required": false,
+      "statistic": "value"
+    },
+    "mixed_batch_output_token_requests": {
+      "direction": "neutral",
+      "required": false,
+      "statistic": "value"
+    },
+    "mixed_batch_output_tokens": {
+      "direction": "neutral",
+      "required": false,
+      "statistic": "value"
+    },
+    "mixed_batch_throughput_requests_s": {
+      "direction": "higher",
+      "max_regression_ratio": 0.2,
+      "required": true,
+      "statistic": "p50"
+    },
+    "success_rate": {
+      "direction": "neutral",
+      "minimum": 1.0,
+      "required": true,
+      "statistic": "value"
+    }
+  },
+  "metrics": {
+    "mixed_batch_duration_ms": {
+      "count": 1,
+      "max": 10929.295599460602,
+      "mean": 10929.295599460602,
+      "min": 10929.295599460602,
+      "p50": 10929.295599460602,
+      "p95": 10929.295599460602,
+      "p99": 10929.295599460602,
+      "value": 10929.295599460602
+    },
+    "mixed_batch_output_throughput_tokens_s": {
+      "count": 1,
+      "max": 116.10995314854779,
+      "mean": 116.10995314854779,
+      "min": 116.10995314854779,
+      "p50": 116.10995314854779,
+      "p95": 116.10995314854779,
+      "p99": 116.10995314854779,
+      "value": 116.10995314854779
+    },
+    "mixed_batch_output_token_requests": {
+      "count": 1,
+      "max": 48.0,
+      "mean": 48.0,
+      "min": 48.0,
+      "p50": 48.0,
+      "p95": 48.0,
+      "p99": 48.0,
+      "value": 48.0
+    },
+    "mixed_batch_output_tokens": {
+      "count": 1,
+      "max": 1269.0,
+      "mean": 1269.0,
+      "min": 1269.0,
+      "p50": 1269.0,
+      "p95": 1269.0,
+      "p99": 1269.0,
+      "value": 1269.0
+    },
+    "mixed_batch_throughput_requests_s": {
+      "count": 1,
+      "max": 4.391865840134195,
+      "mean": 4.391865840134195,
+      "min": 4.391865840134195,
+      "p50": 4.391865840134195,
+      "p95": 4.391865840134195,
+      "p99": 4.391865840134195,
+      "value": 4.391865840134195
+    },
+    "success_rate": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    }
+  },
+  "schema_version": "2.0"
+}

@@ -1,6 +1,6 @@
 // Browser-only segmentation VAD plus the lightweight barge-in fast gate.
 // Server-authoritative Qwen turn segmentation lives in
-// compute_flow/realtime/vad.py; the fast gate never commits an utterance.
+// compute_flow/entry/realtime/vad.py; the fast gate never commits an utterance.
 
 export class RealtimeBargeInGate {
   constructor(config = {}, onTrigger = null) {

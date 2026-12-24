@@ -1,0 +1,52 @@
+{
+  "transport": {"kind": "local"},
+  "socket": "/tmp/omni-data-flow-v2/service.sock",
+  "endpoint": "data-flow-v2-local",
+  "namespace": "data-flow-v2-demo",
+  "metadata_mode": "auto",
+  "redis_url_env": "OMNI_FLOW_V2_REDIS_URL",
+  "redis_timeout_ms": 500,
+  "heartbeat_ms": 1000,
+  "provider_ttl_ms": 30000,
+  "workers": 4,
+  "max_connections": 32,
+  "control_workers": 1,
+  "max_control_connections": 8,
+  "max_owner_connections": 128,
+  "max_frame_bytes": 1048576,
+  "io_timeout_ms": 5000,
+  "max_host_bytes": 67108864,
+  "tmp": {"capacity_bytes": 16777216, "max_owners": 1024, "max_outputs_per_owner": 128, "max_output_bytes": 65536, "max_cache_entries": 0},
+  "weights": {"capacity_bytes": 16777216, "max_weights": 1024, "max_weight_bytes": 65536},
+  "sessions": {"max_sessions": 1024, "max_streams": 320, "max_pages_per_session": 65536, "max_retained_pages": 262144, "max_publication_pages": 65536, "max_retained_bytes": 8388608},
+  "transfers": {"workers": 4,"capacity": 128,"reserved_demand": 16,"max_records": 1024,"max_active_bytes": 16777216,"aging_ms": 1000},
+  "resources": [
+    {
+      "name": "state",
+      "parameter": "example-state",
+      "revision": "v1",
+      "schema": "bytes-v1",
+      "layout": "full",
+      "components": ["data"]
+    }
+  ],
+  "pools": [
+    {
+      "name": "cpu",
+      "slots": 512,
+      "page_bytes": 8,
+      "storage": {"medium": "host"}
+    },
+    {
+      "name": "ssd",
+      "slots": 512,
+      "page_bytes": 8,
+      "storage": {
+        "medium": "file",
+        "directory": "/tmp/omni-data-flow-v2",
+        "volume": "local-ssd",
+        "durability": "sync_data"
+      }
+    }
+  ]
+}

@@ -904,7 +904,9 @@ def _load_provenance_catalogs(repository_root: Path) -> dict[str, Any]:
     asset_root = repository_root / "omni_flow/ci/assets"
     asset_manifest_path = asset_root / "manifest.yaml"
     ground_truth_path = asset_root / "labels/ground_truth.jsonl"
-    source_registry_path = repository_root / "omni_flow/examples/benchmark/sources.yaml"
+    source_registry_path = repository_root / "omni_flow/ci/benchmark/sources.yaml"
+    if not source_registry_path.exists():
+        source_registry_path = repository_root / "omni_flow/ci/benchmark/sources.yaml"
     assets: dict[str, dict[str, Any]] = {}
     ground_truth: list[dict[str, Any]] = []
     source_registry: dict[str, Any] | None = None
@@ -1107,7 +1109,7 @@ def _dataset_provenance_issues(
     receipt_status = "invalid"
     receipt_errors: list[str] = []
     try:
-        from omni_flow.examples.benchmark.dataset_manager import verify_source
+        from omni_flow.ci.benchmark.dataset_manager import verify_source
 
         source_state = (
             source_state_cache.get(dataset_id)
@@ -1386,8 +1388,11 @@ def _strict_manifest_issues(
                 intelligibility = any(
                     evaluator.kind == "asr_judge"
                     and evaluator.all_media
-                    and evaluator.metric in {"wer", "cer"}
-                    and bool(evaluator.reference and evaluator.reference.strip())
+                    and evaluator.metric in {"wer", "cer", "bilingual_wer_cer"}
+                    and (
+                        evaluator.reference_mode == "per_media"
+                        or bool(evaluator.reference and evaluator.reference.strip())
+                    )
                     and _has_blocking_tolerance(evaluator)
                     for evaluator in run.assertions.evaluators
                 )
@@ -1397,6 +1402,20 @@ def _strict_manifest_issues(
                         "requires a blocking all_media ASR WER/CER intelligibility "
                         "gate with reference and tolerance"
                     )
+                for evaluator in run.assertions.evaluators:
+                    if (
+                        evaluator.kind == "asr_judge"
+                        and evaluator.all_media
+                        and evaluator.reference_mode == "static"
+                    ):
+                        request_match = re.search(
+                            r"--requests\s+(?:\"[^\"]*:-)?(\d+)", run.command
+                        )
+                        if request_match and int(request_match.group(1)) > 1:
+                            issues.append(
+                                f"{context} accuracy run {reference}: multi-sample "
+                                "ASR must use reference_mode=per_media"
+                            )
                 naturalness = any(
                     evaluator.kind in registered_audio_quality_kinds
                     and evaluator.all_media

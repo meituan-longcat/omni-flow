@@ -1,0 +1,53 @@
+{
+  "baseline_key": "lance_pipeline--gpu--video_local--accuracy--diffusion_v2_video_generation_ab",
+  "dimensions": {
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.9",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "accuracy",
+    "model": "lance_pipeline",
+    "model_revision": "7395315758865e6f56ab87ad06a88c7ac172f056",
+    "platform": "gpu",
+    "run_ids": [
+      "text_to_video_c4_distinct"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "diffusion_v2_video_generation_ab",
+    "topology": "video_local",
+    "variant": "video_local",
+    "workload_profile": "release"
+  },
+  "git_sha": "f3afd34bc5bd61e76e340e7d06ffda5e0a81ccba",
+  "kind": "accuracy",
+  "metadata": {},
+  "metric_policies": {
+    "lance_video_ab": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "score"
+    }
+  },
+  "metrics": {
+    "lance_video_ab": {
+      "count": 1,
+      "score": 0.5
+    }
+  },
+  "schema_version": "2.0"
+}

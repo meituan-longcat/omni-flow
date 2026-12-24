@@ -10,7 +10,7 @@ runner, CUDA graph runtime, or ServerArgs compatibility layer.
 ```text
 HTTP request
   -> parse_request
-  -> prepare_conditioning (DynamicBatching)
+  -> prepare_conditioning (native Rust ConditioningFactory)
   -> join_input
   -> SglangBackend.generate
   -> audio_codes
@@ -70,8 +70,12 @@ model step; the decoder receives only discrete codec codes.
 
 `streaming.CodecFrameChunker` converts arbitrary SGLang output batches into a
 small optional first chunk followed by fixed-size codec chunks. A request-level
-`initial_codec_chunk_frames` overrides the configured first chunk; `0` starts
-with the steady chunk size. Decoder hooks own their model-specific left
+`initial_codec_chunk_frames` overrides the configured first chunk; `0` follows
+the configured value (which defaults to the steady chunk size). The optional
+backend setting `align_initial_codec_chunk_to_grid` preserves the original
+decoder boundaries: a first chunk of 8 with a steady size of 25 emits
+8/17/25/... instead of 8/25/25/.... It defaults to false in the shared backend
+and is enabled in the Qwen configuration. Decoder hooks own their model-specific left
 context/cache policy. Fish defaults to a 40-frame first chunk and 45-frame
 follow-up chunks with 20 frames of retained context.
 
@@ -79,6 +83,41 @@ Cross-role TTS frames are deliberately flat: codec/PCM tensors are allocated
 from the MemoryManager shared CPU pool, scalar control fields remain scalars,
 and model-specific decoder context or diagnostic metadata is encoded as JSON
 text. Nested dictionaries and tensor lists must not cross a Role boundary.
+
+## Request-level streaming
+
+For Qwen3-TTS and Fish Speech S2-Pro, the normalized request's `stream`
+controls progressive codec decoding, not only the HTTP response format:
+
+| Request | Codec delivery to the decoder |
+| --- | --- |
+| `stream: true` | Incremental chunks using the existing first/steady chunk sizes |
+| `stream: false` | Accumulate codec rows and emit one final frame when generation finishes |
+| Public API omits `stream` | The request parser defaults to `false`: final-only |
+| Legacy internal call omits TTS metadata or its `stream` field | Preserve the backend's `stream_audio_codes` setting |
+
+The backend's `stream_audio_codes: false` remains an upper-level disable:
+a request cannot enable codec chunking on that backend. Explicit `stream`
+values must be booleans; strings, numbers and null are rejected. Metadata can
+arrive as mappings or JSON strings. Missing, non-object or undecodable legacy
+metadata retains the backend default, as it did before this request override.
+The emitted `decoder_context.stream` always uses the same effective mode as
+the chunker. Mode is request-local; concurrent requests do not change backend
+configuration. Existing API validation (`stream=true` requires PCM) is unchanged.
+
+Final-only does not change Talker sampling or token limits. It changes when
+the decoder is called and retains codec rows until completion. It can reduce
+decoder work but delays audio availability; decoded waveforms need not be
+identical to chunked decoding because model-specific context boundaries differ.
+One final codec frame is emitted per generation, not necessarily per whole
+HTTP response when explicit sentence/clause splitting is used.
+
+Report streaming and final-only performance separately. For each model/mode,
+record concurrency, sample count, seed, token limits, chunk/context settings,
+wall time, request throughput, decoder calls, and latency. Include first-audio
+latency and chunk gaps for streaming. Do not present a mode switch as a pure
+compute speedup or combine the two modes into one throughput number. This PR
+adds behavior tests, not a full-model performance or audio-quality benchmark.
 
 ## Files
 
@@ -92,7 +131,7 @@ text. Nested dictionaries and tensor lists must not cross a Role boundary.
 - `segmentation.py`: sentence/clause splitting and long-segment size limits.
 - `compute_flow.entry.entry.TtsEntry`: `/v1/audio/speech`, segmentation and
   graph routing integrated into the common Entry implementation.
-- `compute_flow.utils.spawn_compat`: idempotent process-spawn environment
+- `compute_flow.llm.tts.spawn_compat`: idempotent process-spawn environment
   setup; each model keeps its own `sitecustomize.py` and registrations.
 
 `prepare_conditioning()` emits real prompt IDs and only the sparse

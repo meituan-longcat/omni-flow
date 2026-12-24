@@ -37,7 +37,6 @@ CASES_OK = {
             - name: decode_group
               memory_manager:
                 global_params_namespace: test-hunyuan
-                hbm_capacity_gb: [0,0]
                 cpu_capacity_gb: 8
               roles:
                 - name: llm
@@ -197,6 +196,46 @@ CASES_EXACT = {
             "role_local_ids": {"vision": [[[0]]], "decoder": [[[1]]]},
         },
     ),
+    "多机资源组内 CPU-only entry 优先跨机分散再机内分配": (
+        """
+        resources:
+          resource_groups:
+            - name: g
+              roles:
+                - name: prefill
+                  resource: { replicas: 1, accelerator: 4, nodes: 1, layer: 0, cpu: 4 }
+                - name: decode
+                  resource: { replicas: 1, accelerator: 4, nodes: 1, layer: 0, cpu: 4 }
+                - name: entry
+                  resource: { replicas: 3, cpu: 2 }
+        """,
+        {
+            "num_nodes": 2,
+            "role_slices": {
+                "prefill": [[0]],
+                "decode": [[1]],
+                "entry": [[0], [1], [0]],
+            },
+            "cpu_per_bundle": [8.0, 6.0],
+        },
+    ),
+    "纯 CPU 多机资源组按 nodes 分散 entry": (
+        """
+        resources:
+          resource_groups:
+            - name: g
+              roles:
+                - name: entry
+                  resource: { replicas: 2, nodes: 2, cpu: 2 }
+        """,
+        {
+            "num_nodes": 2,
+            "role_slices": {
+                "entry": [[0], [1]],
+            },
+            "cpu_per_bundle": [2.0, 2.0],
+        },
+    ),
 }
 
 CASES_BAD = {
@@ -336,7 +375,7 @@ CASES_BAD = {
                 - name: decode
                   resource: { replicas: 1, accelerator: 1, layer: 0 }
                 - name: kv
-                  resource: { replicas: 3, accelerator: 0.5, layer: 1 }
+                  resource: { replicas: 5, accelerator: 0.5, layer: 1 }
     """,
     "placement_strategy 非法值报错": """
         resources:
@@ -419,32 +458,16 @@ def main() -> int:
           resource_groups:
             - name: mm_options
               memory_manager:
-                transfer_engine_chunk_size_limit_gb: 4
-                disaggregation_ib_device: mlx5_5
                 disaggregation_gid_index: 7
                 global_params_cpu_radio: 2
-                offload_timeout_s: 45
-                upload_timeout_s: 50
-                offload_metadata_strict: true
-                offload_metadata_reconcile_timeout_s: 6
-                transfer_batch_window_ms: 3
-                offload_batch_window_ms: 5
-                upload_batch_window_ms: 7
-                remote_copy_batch_window_ms: 11
-                preload_max_concurrency: 6
-                preload_dispatch_batch_max: 24
-                preload_mailbox_max_pages: 123
-                notify_batch_window_ms: 8
-                remote_staging_buffer_mb: 128
-                remote_staging_chunk_mb: 8
-                remote_copy_timeout_s: 20
+                preload_feedback_tier: l3
                 watermark_offload_enabled: true
                 watermark_trigger_free_ratio: 0.15
                 watermark_target_free_ratio: 0.30
                 watermark_interval_s: 0.25
                 watermark_max_slots_per_task: 16
+                offload_timeout_ms: 3500
                 global_params_ssd_path: /local_nvme/omni-flow-test
-                log_level: debug
                 global_params_model_path: /models/hunyuan-image3
                 global_params_namespace: hunyuan-image3-v1
               roles:
@@ -454,25 +477,14 @@ def main() -> int:
     try:
         mm = parse_resource_config(path)["resources"]["resource_groups"][0]["memory_manager"]
         if (
-            mm["transfer_engine_chunk_size_limit_gb"] == 4
-            and mm["disaggregation_ib_device"] == "mlx5_5"
-            and mm["disaggregation_gid_index"] == 7
-            and mm["offload_timeout_s"] == 45
-            and mm["upload_timeout_s"] == 50
-            and mm["offload_metadata_strict"] is True
-            and mm["offload_metadata_reconcile_timeout_s"] == 6
-            and mm["preload_max_concurrency"] == 6
-            and mm["preload_dispatch_batch_max"] == 24
-            and mm["preload_mailbox_max_pages"] == 123
-            and mm["notify_batch_window_ms"] == 8
-            and mm["remote_staging_buffer_mb"] == 128
-            and mm["remote_staging_chunk_mb"] == 8
+            mm["disaggregation_gid_index"] == 7
+            and mm["preload_feedback_tier"] == "l3"
             and mm["watermark_offload_enabled"] is True
             and mm["watermark_trigger_free_ratio"] == 0.15
             and mm["watermark_target_free_ratio"] == 0.30
             and mm["watermark_max_slots_per_task"] == 16
+            and mm["offload_timeout_ms"] == 3500
             and mm["global_params_ssd_path"] == "/local_nvme/omni-flow-test"
-            and mm["log_level"] == "DEBUG"
             and mm["global_params_model_path"] == "/models/hunyuan-image3"
             and mm["global_params_namespace"] == "hunyuan-image3-v1"
         ):
@@ -498,9 +510,10 @@ def main() -> int:
     try:
         mm = parse_resource_config(path)["resources"]["resource_groups"][0]["memory_manager"]
         if (
-            mm["watermark_offload_enabled"] is False
-            and mm["offload_timeout_s"] is None
-            and mm["upload_timeout_s"] is None
+            mm["preload_feedback_tier"] == "l2"
+            and mm["watermark_offload_enabled"] is None
+            and mm["watermark_max_slots_per_task"] == 32
+            and mm["offload_timeout_ms"] is None
         ):
             print("  ✓ launcher 保留 runtime timeout/env fallback")
             n_pass += 1
@@ -527,8 +540,8 @@ def main() -> int:
         try:
             parse_resource_config(path)
         except Exception as exc:
-            if "offload_metadata_strict=true" in str(exc):
-                print("  ✓ non-strict watermark 被配置门禁拒绝")
+            if "offload_metadata_strict" in str(exc):
+                print("  ✓ 已移除的 v1 MM 字段被配置门禁拒绝")
                 n_pass += 1
             else:
                 print(f"  ✗ non-strict watermark 错误不明确: {exc}")
@@ -616,6 +629,8 @@ def main() -> int:
             for r, exp in expect.get("role_local_ids", {}).items():
                 if layout["role_local_ids"].get(r) != exp:
                     errs.append(f"{r}.local_ids={layout['role_local_ids'].get(r)} != {exp}")
+            if "cpu_per_bundle" in expect and layout.get("cpu_per_bundle") != expect["cpu_per_bundle"]:
+                errs.append(f"cpu_per_bundle={layout.get('cpu_per_bundle')} != {expect['cpu_per_bundle']}")
             if errs:
                 print(f"  ✗ {name}: " + " | ".join(errs))
                 n_fail += 1
@@ -630,6 +645,114 @@ def main() -> int:
 
     print()
     print("=" * 72)
+    for invalid in ("l1", "auto", 3):
+        try:
+            config_mod.MemoryManagerConfig(preload_feedback_tier=invalid)
+        except ValueError:
+            n_pass += 1
+        else:
+            n_fail += 1
+            print(f"  ✗ invalid feedback tier accepted: {invalid}")
+    valid_gb = config_mod.MemoryManagerConfig(
+        global_params_namespace="test-gb",
+        global_params_cpu_capacity_gb=16.5,
+        global_params_ssd_capacity_gb=128.0,
+        global_params_ssd_path="/tmp/ssd-cache",
+    )
+    assert valid_gb.global_params_cpu_capacity_gb == 16.5
+    assert valid_gb.global_params_ssd_capacity_gb == 128.0
+    n_pass += 1
+    valid_ratio = config_mod.MemoryManagerConfig(
+        global_params_namespace="test-ratio",
+        global_params_cpu_ratio=1.5,
+        global_params_ssd_ratio=4.0,
+        global_params_ssd_path="/tmp/ssd-cache",
+    )
+    assert valid_ratio.global_params_cpu_ratio == 1.5
+    assert valid_ratio.global_params_cpu_radio == 1.5
+    assert valid_ratio.global_params_ssd_ratio == 4.0
+    assert valid_ratio.global_params_ssd_radio == 4.0
+    n_pass += 1
+    for bad_kwargs in (
+        dict(global_params_namespace="x", global_params_cpu_radio=1.0, global_params_cpu_capacity_gb=8.0),
+        dict(global_params_namespace="x", global_params_ssd_radio=1.0, global_params_ssd_capacity_gb=8.0),
+        dict(global_params_namespace="x", global_params_cpu_ratio=1.0, global_params_cpu_capacity_gb=8.0),
+        dict(global_params_namespace="x", global_params_ssd_ratio=1.0, global_params_ssd_capacity_gb=8.0),
+        dict(global_params_namespace="x", global_params_cpu_ratio=1.0, global_params_cpu_radio=2.0),
+        dict(global_params_namespace="x", global_params_ssd_ratio=1.0, global_params_ssd_radio=2.0),
+        dict(global_params_namespace="x", global_params_cpu_capacity_gb=-1.0),
+        dict(global_params_namespace="x", global_params_ssd_capacity_gb=-0.5),
+    ):
+        try:
+            config_mod.MemoryManagerConfig(**bad_kwargs)
+        except ValueError:
+            n_pass += 1
+        else:
+            n_fail += 1
+            print(f"  ✗ invalid GB tier config accepted: {bad_kwargs}")
+
+    override_path = write_yaml("""
+        resources:
+          resource_groups:
+            - name: acc_group
+              accelerator_kind: GPU
+              memory_manager:
+                global_params_namespace: override-test
+                cpu_capacity_gb: 4
+              roles:
+                - name: llm
+                  resource: {replicas: 1, accelerator: 2}
+            - name: cpu_only_group
+              accelerator_kind: GPU
+              roles:
+                - name: entry
+                  resource: {replicas: 1, cpu: 2}
+    """)
+    saved_env = {
+        key: os.environ.get(key)
+        for key in ("OMNI_FLOW_ACCELERATOR_KIND", "OMNI_FLOW_ENABLE_NPU_DEVICE_POOLS")
+    }
+    try:
+        os.environ["OMNI_FLOW_ACCELERATOR_KIND"] = "npu"
+        os.environ["OMNI_FLOW_ENABLE_NPU_DEVICE_POOLS"] = "1"
+        parsed = parse_resource_config(override_path)
+        groups = parsed["resources"]["resource_groups"]
+        assert groups[0]["accelerator_kind"] == config_mod.AcceleratorKind.NPU
+        assert groups[0]["memory_manager"]["enable_npu_device_pools"] is True
+        assert groups[1]["accelerator_kind"] == config_mod.AcceleratorKind.GPU
+        n_pass += 1
+
+        for bad_env in (
+            {"OMNI_FLOW_ACCELERATOR_KIND": "FPGA", "OMNI_FLOW_ENABLE_NPU_DEVICE_POOLS": ""},
+            {"OMNI_FLOW_ACCELERATOR_KIND": "NPU", "OMNI_FLOW_ENABLE_NPU_DEVICE_POOLS": "maybe"},
+        ):
+            os.environ.update(bad_env)
+            try:
+                parse_resource_config(override_path)
+            except ValueError:
+                n_pass += 1
+            else:
+                n_fail += 1
+                print(f"  ✗ invalid accelerator env override accepted: {bad_env}")
+        os.environ["OMNI_FLOW_ACCELERATOR_KIND"] = "NPU"
+        os.environ.pop("OMNI_FLOW_ENABLE_NPU_DEVICE_POOLS", None)
+        os.environ["OMNI_FLOW_ENABLE_DEVICE_POOLS"] = "1"
+        cfg_generic = parse_resource_config(override_path)
+        mm_generic = cfg_generic["resources"]["resource_groups"][0]["memory_manager"]
+        if mm_generic["enable_device_pools"] is True and mm_generic["enable_npu_device_pools"] is True:
+            n_pass += 1
+        else:
+            n_fail += 1
+            print(f"  ✗ OMNI_FLOW_ENABLE_DEVICE_POOLS not propagated: {mm_generic}")
+        os.environ.pop("OMNI_FLOW_ENABLE_DEVICE_POOLS", None)
+    finally:
+        for key, value in saved_env.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+        os.unlink(override_path)
+
     print(f"summary: {n_pass} passed, {n_fail} failed")
     print("=" * 72)
     return 0 if n_fail == 0 else 1

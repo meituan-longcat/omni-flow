@@ -16,9 +16,9 @@ from omni_flow.compute_flow.llm.modeling_base import (
     MULTIMODAL_FILL_MASK_KEY,
     MultimodalEmbeddingOverlayMixin,
 )
-from omni_flow.compute_flow.utils.gen_page_ids import (
-    HISTORY_INPUT_EMBS_KEY,
-    HISTORY_INPUT_HASH_IDS_KEY,
+from omni_flow.data_flow.client.sequence.identity import (
+    SEQUENCE_INPUT_EMBS_KEY,
+    SEQUENCE_INPUT_HASH_IDS_KEY,
 )
 
 
@@ -42,30 +42,17 @@ class _MiniCPMThinkerMixin(MultimodalEmbeddingOverlayMixin):
         positions: torch.Tensor,
         forward_batch: ForwardBatch,
     ):
-        inputs = getattr(forward_batch, "request_cache_input", {}) or {}
-        cached = inputs.get(HISTORY_INPUT_EMBS_KEY)
-        fill_mask = inputs.get(MULTIMODAL_FILL_MASK_KEY)
         forward_batch.capture_hidden_mode = CaptureHiddenMode.LAST
         safe_ids = input_ids.clamp(min=0, max=self.config.vocab_size - 1)
-        if cached is None:
+        embeddings = self.resolve_prefill_embeddings(safe_ids, forward_batch)
+        if embeddings is None:
             hidden_states = self.model(safe_ids, positions, forward_batch)
-        elif fill_mask is None:
-            hidden_states = self.model(safe_ids, positions, forward_batch, cached)
         else:
-            native = self.model.embed_tokens(safe_ids)
-            embeddings = self.merge_request_cache_embeddings(native, forward_batch)
             hidden_states = self.model(safe_ids, positions, forward_batch, embeddings)
         if isinstance(hidden_states, tuple):
             hidden_states = hidden_states[0]
         return self.logits_processor(
             safe_ids, hidden_states, self.lm_head, forward_batch
-        )
-
-    def embedding_lookup(self, input_ids_list, device, kwargs):
-        del kwargs
-        ids = [token for row in input_ids_list for token in row]
-        return self.model.embed_tokens(
-            torch.tensor(ids, dtype=torch.long, device=device)
         )
 
     def sample(
@@ -83,8 +70,8 @@ class _MiniCPMThinkerMixin(MultimodalEmbeddingOverlayMixin):
             )
         hidden = hidden.reshape(output_ids.numel(), -1)
         return output_ids, {
-            HISTORY_INPUT_EMBS_KEY: self.model.embed_tokens(output_ids),
-            HISTORY_INPUT_HASH_IDS_KEY: output_ids,
+            SEQUENCE_INPUT_EMBS_KEY: self.model.embed_tokens(output_ids),
+            SEQUENCE_INPUT_HASH_IDS_KEY: output_ids,
             THINKER_HIDDEN_STATES_KEY: hidden,
         }
 

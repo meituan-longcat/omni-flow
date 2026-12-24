@@ -1,0 +1,59 @@
+{
+  "subjects": [
+    {
+      "description": "Blue-green ocean water next to a rocky coast, with white sea foam on the surface.",
+      "appearance_details": "Realistic translucent liquid water, irregular ripples and detailed white foam.",
+      "relationship": "Waves meet the rocky shoreline.",
+      "location": "Ocean fills most of the frame, with coastal rocks in the foreground.",
+      "action": "Waves roll toward the shore, break into white foam and wash around the rocks.",
+      "state_changes": "Foam patterns advance, spread and recede as successive waves arrive."
+    }
+  ],
+  "background_setting": "A natural rocky coast in daylight, with open ocean stretching to a distant level horizon. Dark rocks remain in fixed positions in the foreground.",
+  "lighting": {
+    "conditions": "Natural daylight",
+    "direction": "Soft sunlight from above",
+    "shadows": "Gentle shadows on the rocks"
+  },
+  "aesthetics": {
+    "composition": "A wide view of the coastal surf, with water motion clearly visible around fixed foreground rocks.",
+    "color_scheme": "Natural blue-green sea, white foam and dark brown rocks",
+    "mood_atmosphere": "Calm observation of coastal surf"
+  },
+  "cinematography": {
+    "camera_motion": "Static camera",
+    "framing": "Wide view of the shoreline and incoming waves",
+    "camera_angle": "Slightly elevated view",
+    "depth_of_field": "Deep",
+    "focus": "Clear water texture, sea foam and rocks"
+  },
+  "style_medium": "Live-action video",
+  "artistic_style": "Photorealistic natural landscape",
+  "context": "A short observation of continuous coastal wave motion.",
+  "actions": [
+    {
+      "time": "0:00-0:02",
+      "description": "Waves continuously roll toward the rocky shore and break into foam. White foam spreads around the fixed rocks, then recedes as the next wave arrives."
+    }
+  ],
+  "segments": [
+    {
+      "segment_index": 0,
+      "time_range": "0:00-0:02",
+      "description": "Continuous natural ocean surf seen from a stationary camera.",
+      "key_changes": "Moving wave fronts and changing foam patterns around fixed rocks.",
+      "camera": "Static wide view"
+    }
+  ],
+  "background_audio": "",
+  "text_and_signage_elements": [],
+  "transitions": [],
+  "resolution": {
+    "W": 256,
+    "H": 256
+  },
+  "aspect_ratio": "1,1",
+  "duration": "2s",
+  "fps": 24,
+  "temporal_caption": "From beginning to end, incoming waves roll toward the shore, break into white foam and flow around fixed coastal rocks. Foam patterns change and recede as new waves arrive. The camera remains stationary and the ocean horizon stays level."
+}

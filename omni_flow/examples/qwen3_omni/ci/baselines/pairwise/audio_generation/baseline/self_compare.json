@@ -1,0 +1,922 @@
+{
+  "baseline_manifest": {
+    "path": "omni_flow/examples/qwen3_omni/ci/baselines/pairwise/audio_generation/baseline/artifacts.json",
+    "sha256": "2c2a75760307c9eae86857ba03efba13a4b53018c6cd1ac2dc12fc1d271a1ff8"
+  },
+  "candidate_loss_rate": 0.0,
+  "candidate_manifest": {
+    "path": "omni_flow/examples/qwen3_omni/ci/baselines/pairwise/audio_generation/baseline/artifacts.json",
+    "sha256": "2c2a75760307c9eae86857ba03efba13a4b53018c6cd1ac2dc12fc1d271a1ff8"
+  },
+  "checks": {
+    "candidate_loss_rate": true,
+    "complete": true,
+    "order_consistency": true,
+    "position_bias": true
+  },
+  "decision_counts": {
+    "baseline": 0,
+    "candidate": 0,
+    "equal": 16,
+    "inconsistent": 0
+  },
+  "first_position_selection_rate": 0.5,
+  "judge": {
+    "endpoint": "http://127.0.0.1:8181/request",
+    "model": "Qwen3-ASR",
+    "model_revision": "7278e1e70fe206f11671096ffdd38061171dd6e5",
+    "prompt_contract": {
+      "allowed_decisions": [
+        "A",
+        "B",
+        "A==B"
+      ],
+      "config_path": "omni_flow/ci/comparisons/prompts.yaml",
+      "config_sha256": "8d99a6618eac7c49c195e80e3ec73f3a615f4f4e4b1bf0e35b11c8f71e2d56f3",
+      "decision_policy": "reference_error_rate",
+      "profile": "qwen_asr_pairwise_v1",
+      "template_sha256": "6f6b4a20fcf09a05ccd19ad4a261a212a5dbf0cf21ed138299b30e56b320ea0c"
+    },
+    "protocol": "omniflow"
+  },
+  "kind": "asr_pairwise_judge",
+  "order_consistency_rate": 1.0,
+  "passed": true,
+  "position_bias": 0.0,
+  "prerequisite_summary": null,
+  "sample_count": 16,
+  "samples": [
+    {
+      "baseline": {
+        "path": "files/000000-request-000000.wav",
+        "sha256": "e82343d8411de3a71f00b5c9fe78aa12e345ee905bedc5b740d0c8bd81ddc62a"
+      },
+      "candidate": {
+        "path": "files/000000-request-000000.wav",
+        "sha256": "e82343d8411de3a71f00b5c9fe78aa12e345ee905bedc5b740d0c8bd81ddc62a"
+      },
+      "duration_ms": 1.4830157160758972,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "e82343d8411de3a71f00b5c9fe78aa12e345ee905bedc5b740d0c8bd81ddc62a",
+          "metric": "cer",
+          "reference": "Audio baseline sample zero is ready.",
+          "second_sha256": "e82343d8411de3a71f00b5c9fe78aa12e345ee905bedc5b740d0c8bd81ddc62a"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Audio baseline sample zero is ready.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Audio baseline sample zero is ready."
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "Audio baseline sample zero is ready.",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "e82343d8411de3a71f00b5c9fe78aa12e345ee905bedc5b740d0c8bd81ddc62a",
+          "metric": "cer",
+          "reference": "Audio baseline sample zero is ready.",
+          "second_sha256": "e82343d8411de3a71f00b5c9fe78aa12e345ee905bedc5b740d0c8bd81ddc62a"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Audio baseline sample zero is ready.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Audio baseline sample zero is ready."
+        }
+      },
+      "sample_id": "request-000000",
+      "sequence": 0
+    },
+    {
+      "baseline": {
+        "path": "files/000001-request-000001.wav",
+        "sha256": "414a3a6056c6f1b47e8708d1a20dccadddf5a7abaf151386be6092b87edc0be0"
+      },
+      "candidate": {
+        "path": "files/000001-request-000001.wav",
+        "sha256": "414a3a6056c6f1b47e8708d1a20dccadddf5a7abaf151386be6092b87edc0be0"
+      },
+      "duration_ms": 0.7074251770973206,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "414a3a6056c6f1b47e8708d1a20dccadddf5a7abaf151386be6092b87edc0be0",
+          "metric": "cer",
+          "reference": "Audio baseline sample one is ready.",
+          "second_sha256": "414a3a6056c6f1b47e8708d1a20dccadddf5a7abaf151386be6092b87edc0be0"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Audio baseline sample one is ready.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Audio baseline sample one is ready."
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "Audio baseline sample one is ready.",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "414a3a6056c6f1b47e8708d1a20dccadddf5a7abaf151386be6092b87edc0be0",
+          "metric": "cer",
+          "reference": "Audio baseline sample one is ready.",
+          "second_sha256": "414a3a6056c6f1b47e8708d1a20dccadddf5a7abaf151386be6092b87edc0be0"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Audio baseline sample one is ready.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Audio baseline sample one is ready."
+        }
+      },
+      "sample_id": "request-000001",
+      "sequence": 1
+    },
+    {
+      "baseline": {
+        "path": "files/000002-request-000002.wav",
+        "sha256": "003ab904a6ac96a5e55b6c2c8cc0cc1579d0007d7c7d8d8b078712e4d1e3058f"
+      },
+      "candidate": {
+        "path": "files/000002-request-000002.wav",
+        "sha256": "003ab904a6ac96a5e55b6c2c8cc0cc1579d0007d7c7d8d8b078712e4d1e3058f"
+      },
+      "duration_ms": 1.3428106904029846,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "003ab904a6ac96a5e55b6c2c8cc0cc1579d0007d7c7d8d8b078712e4d1e3058f",
+          "metric": "cer",
+          "reference": "Audio baseline sample two is ready.",
+          "second_sha256": "003ab904a6ac96a5e55b6c2c8cc0cc1579d0007d7c7d8d8b078712e4d1e3058f"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Audio baseline sample two is ready.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Audio baseline sample two is ready."
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "Audio baseline sample two is ready.",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "003ab904a6ac96a5e55b6c2c8cc0cc1579d0007d7c7d8d8b078712e4d1e3058f",
+          "metric": "cer",
+          "reference": "Audio baseline sample two is ready.",
+          "second_sha256": "003ab904a6ac96a5e55b6c2c8cc0cc1579d0007d7c7d8d8b078712e4d1e3058f"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Audio baseline sample two is ready.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Audio baseline sample two is ready."
+        }
+      },
+      "sample_id": "request-000002",
+      "sequence": 2
+    },
+    {
+      "baseline": {
+        "path": "files/000003-request-000003.wav",
+        "sha256": "1688deae0e83f8d81182b262df8c265899c29f532ea2a63ab834f01f1d52f08d"
+      },
+      "candidate": {
+        "path": "files/000003-request-000003.wav",
+        "sha256": "1688deae0e83f8d81182b262df8c265899c29f532ea2a63ab834f01f1d52f08d"
+      },
+      "duration_ms": 0.2532154321670532,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "1688deae0e83f8d81182b262df8c265899c29f532ea2a63ab834f01f1d52f08d",
+          "metric": "cer",
+          "reference": "Audio baseline sample three is ready.",
+          "second_sha256": "1688deae0e83f8d81182b262df8c265899c29f532ea2a63ab834f01f1d52f08d"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Audio baseline sample three is ready.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Audio baseline sample three is ready."
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "Audio baseline sample three is ready.",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "1688deae0e83f8d81182b262df8c265899c29f532ea2a63ab834f01f1d52f08d",
+          "metric": "cer",
+          "reference": "Audio baseline sample three is ready.",
+          "second_sha256": "1688deae0e83f8d81182b262df8c265899c29f532ea2a63ab834f01f1d52f08d"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Audio baseline sample three is ready.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Audio baseline sample three is ready."
+        }
+      },
+      "sample_id": "request-000003",
+      "sequence": 3
+    },
+    {
+      "baseline": {
+        "path": "files/000004-request-000004.wav",
+        "sha256": "0d67cbdc84ad6e235f614f7c44d330b7314c9df7be669c7d1f2a886a8899ae67"
+      },
+      "candidate": {
+        "path": "files/000004-request-000004.wav",
+        "sha256": "0d67cbdc84ad6e235f614f7c44d330b7314c9df7be669c7d1f2a886a8899ae67"
+      },
+      "duration_ms": 1.4966204762458801,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "0d67cbdc84ad6e235f614f7c44d330b7314c9df7be669c7d1f2a886a8899ae67",
+          "metric": "cer",
+          "reference": "Audio baseline sample four is ready.",
+          "second_sha256": "0d67cbdc84ad6e235f614f7c44d330b7314c9df7be669c7d1f2a886a8899ae67"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Audio baseline sample four is ready.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Audio baseline sample four is ready."
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "Audio baseline sample four is ready.",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "0d67cbdc84ad6e235f614f7c44d330b7314c9df7be669c7d1f2a886a8899ae67",
+          "metric": "cer",
+          "reference": "Audio baseline sample four is ready.",
+          "second_sha256": "0d67cbdc84ad6e235f614f7c44d330b7314c9df7be669c7d1f2a886a8899ae67"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Audio baseline sample four is ready.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Audio baseline sample four is ready."
+        }
+      },
+      "sample_id": "request-000004",
+      "sequence": 4
+    },
+    {
+      "baseline": {
+        "path": "files/000005-request-000005.wav",
+        "sha256": "9b9e320f1d8d9bcba16a8f346b7889bf266bc8d78a362405f8bc0cfc7a614ad4"
+      },
+      "candidate": {
+        "path": "files/000005-request-000005.wav",
+        "sha256": "9b9e320f1d8d9bcba16a8f346b7889bf266bc8d78a362405f8bc0cfc7a614ad4"
+      },
+      "duration_ms": 0.2851709723472595,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "9b9e320f1d8d9bcba16a8f346b7889bf266bc8d78a362405f8bc0cfc7a614ad4",
+          "metric": "cer",
+          "reference": "Audio baseline sample five is ready.",
+          "second_sha256": "9b9e320f1d8d9bcba16a8f346b7889bf266bc8d78a362405f8bc0cfc7a614ad4"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Audio baseline sample five is ready.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Audio baseline sample five is ready."
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "Audio baseline sample five is ready.",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "9b9e320f1d8d9bcba16a8f346b7889bf266bc8d78a362405f8bc0cfc7a614ad4",
+          "metric": "cer",
+          "reference": "Audio baseline sample five is ready.",
+          "second_sha256": "9b9e320f1d8d9bcba16a8f346b7889bf266bc8d78a362405f8bc0cfc7a614ad4"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Audio baseline sample five is ready.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Audio baseline sample five is ready."
+        }
+      },
+      "sample_id": "request-000005",
+      "sequence": 5
+    },
+    {
+      "baseline": {
+        "path": "files/000006-request-000006.wav",
+        "sha256": "c03a602caa6ea1b035fb67b645aaee34850941ebd3ed185136177985f76309e6"
+      },
+      "candidate": {
+        "path": "files/000006-request-000006.wav",
+        "sha256": "c03a602caa6ea1b035fb67b645aaee34850941ebd3ed185136177985f76309e6"
+      },
+      "duration_ms": 0.23946911096572876,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "c03a602caa6ea1b035fb67b645aaee34850941ebd3ed185136177985f76309e6",
+          "metric": "cer",
+          "reference": "Audio baseline sample six is ready.",
+          "second_sha256": "c03a602caa6ea1b035fb67b645aaee34850941ebd3ed185136177985f76309e6"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Audio baseline sample six is ready.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Audio baseline sample six is ready."
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "Audio baseline sample six is ready.",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "c03a602caa6ea1b035fb67b645aaee34850941ebd3ed185136177985f76309e6",
+          "metric": "cer",
+          "reference": "Audio baseline sample six is ready.",
+          "second_sha256": "c03a602caa6ea1b035fb67b645aaee34850941ebd3ed185136177985f76309e6"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Audio baseline sample six is ready.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Audio baseline sample six is ready."
+        }
+      },
+      "sample_id": "request-000006",
+      "sequence": 6
+    },
+    {
+      "baseline": {
+        "path": "files/000007-request-000007.wav",
+        "sha256": "a5177f7a0ed4ffbdee7275fc6519d84fea386fed9e1a06c84c44323a4c39f1b2"
+      },
+      "candidate": {
+        "path": "files/000007-request-000007.wav",
+        "sha256": "a5177f7a0ed4ffbdee7275fc6519d84fea386fed9e1a06c84c44323a4c39f1b2"
+      },
+      "duration_ms": 0.2296939492225647,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "a5177f7a0ed4ffbdee7275fc6519d84fea386fed9e1a06c84c44323a4c39f1b2",
+          "metric": "cer",
+          "reference": "Audio baseline sample seven is ready.",
+          "second_sha256": "a5177f7a0ed4ffbdee7275fc6519d84fea386fed9e1a06c84c44323a4c39f1b2"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Audio baseline sample seven is ready.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Audio baseline sample seven is ready."
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "Audio baseline sample seven is ready.",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "a5177f7a0ed4ffbdee7275fc6519d84fea386fed9e1a06c84c44323a4c39f1b2",
+          "metric": "cer",
+          "reference": "Audio baseline sample seven is ready.",
+          "second_sha256": "a5177f7a0ed4ffbdee7275fc6519d84fea386fed9e1a06c84c44323a4c39f1b2"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Audio baseline sample seven is ready.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Audio baseline sample seven is ready."
+        }
+      },
+      "sample_id": "request-000007",
+      "sequence": 7
+    },
+    {
+      "baseline": {
+        "path": "files/000008-request-000008.wav",
+        "sha256": "049d7b835bc5289b4265015d331946e2f41c6196256f72af0183eebc3f93ba79"
+      },
+      "candidate": {
+        "path": "files/000008-request-000008.wav",
+        "sha256": "049d7b835bc5289b4265015d331946e2f41c6196256f72af0183eebc3f93ba79"
+      },
+      "duration_ms": 0.23586302995681763,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "049d7b835bc5289b4265015d331946e2f41c6196256f72af0183eebc3f93ba79",
+          "metric": "cer",
+          "reference": "Audio baseline sample eight is ready.",
+          "second_sha256": "049d7b835bc5289b4265015d331946e2f41c6196256f72af0183eebc3f93ba79"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Audio baseline sample eight is ready.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Audio baseline sample eight is ready."
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "Audio baseline sample eight is ready.",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "049d7b835bc5289b4265015d331946e2f41c6196256f72af0183eebc3f93ba79",
+          "metric": "cer",
+          "reference": "Audio baseline sample eight is ready.",
+          "second_sha256": "049d7b835bc5289b4265015d331946e2f41c6196256f72af0183eebc3f93ba79"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Audio baseline sample eight is ready.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Audio baseline sample eight is ready."
+        }
+      },
+      "sample_id": "request-000008",
+      "sequence": 8
+    },
+    {
+      "baseline": {
+        "path": "files/000009-request-000009.wav",
+        "sha256": "c26c3ff91630d894a2cd978a12b375fae9afe615b25b3e677350884ea1ca0d49"
+      },
+      "candidate": {
+        "path": "files/000009-request-000009.wav",
+        "sha256": "c26c3ff91630d894a2cd978a12b375fae9afe615b25b3e677350884ea1ca0d49"
+      },
+      "duration_ms": 1.3696476817131042,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "c26c3ff91630d894a2cd978a12b375fae9afe615b25b3e677350884ea1ca0d49",
+          "metric": "cer",
+          "reference": "Audio baseline sample nine is ready.",
+          "second_sha256": "c26c3ff91630d894a2cd978a12b375fae9afe615b25b3e677350884ea1ca0d49"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Audio baseline sample nine is ready.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Audio baseline sample nine is ready."
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "Audio baseline sample nine is ready.",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "c26c3ff91630d894a2cd978a12b375fae9afe615b25b3e677350884ea1ca0d49",
+          "metric": "cer",
+          "reference": "Audio baseline sample nine is ready.",
+          "second_sha256": "c26c3ff91630d894a2cd978a12b375fae9afe615b25b3e677350884ea1ca0d49"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Audio baseline sample nine is ready.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Audio baseline sample nine is ready."
+        }
+      },
+      "sample_id": "request-000009",
+      "sequence": 9
+    },
+    {
+      "baseline": {
+        "path": "files/000010-request-000010.wav",
+        "sha256": "79a286998dd73e2a7546024fec236d7b88c4e6032e34c5c4567a13138bbef77c"
+      },
+      "candidate": {
+        "path": "files/000010-request-000010.wav",
+        "sha256": "79a286998dd73e2a7546024fec236d7b88c4e6032e34c5c4567a13138bbef77c"
+      },
+      "duration_ms": 0.2423599362373352,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "79a286998dd73e2a7546024fec236d7b88c4e6032e34c5c4567a13138bbef77c",
+          "metric": "cer",
+          "reference": "Audio baseline sample 10 is ready.",
+          "second_sha256": "79a286998dd73e2a7546024fec236d7b88c4e6032e34c5c4567a13138bbef77c"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Audio baseline sample 10 is ready.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Audio baseline sample 10 is ready."
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "Audio baseline sample 10 is ready.",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "79a286998dd73e2a7546024fec236d7b88c4e6032e34c5c4567a13138bbef77c",
+          "metric": "cer",
+          "reference": "Audio baseline sample 10 is ready.",
+          "second_sha256": "79a286998dd73e2a7546024fec236d7b88c4e6032e34c5c4567a13138bbef77c"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Audio baseline sample 10 is ready.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Audio baseline sample 10 is ready."
+        }
+      },
+      "sample_id": "request-000010",
+      "sequence": 10
+    },
+    {
+      "baseline": {
+        "path": "files/000011-request-000011.wav",
+        "sha256": "fb0d97c98fdadca2a89bf4c08abfc357e774c05c5edb46787725e9c0928f9cee"
+      },
+      "candidate": {
+        "path": "files/000011-request-000011.wav",
+        "sha256": "fb0d97c98fdadca2a89bf4c08abfc357e774c05c5edb46787725e9c0928f9cee"
+      },
+      "duration_ms": 0.23361295461654663,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "fb0d97c98fdadca2a89bf4c08abfc357e774c05c5edb46787725e9c0928f9cee",
+          "metric": "cer",
+          "reference": "Audio baseline sample eleven is ready.",
+          "second_sha256": "fb0d97c98fdadca2a89bf4c08abfc357e774c05c5edb46787725e9c0928f9cee"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Audio baseline sample eleven is ready.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Audio baseline sample eleven is ready."
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "Audio baseline sample eleven is ready.",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "fb0d97c98fdadca2a89bf4c08abfc357e774c05c5edb46787725e9c0928f9cee",
+          "metric": "cer",
+          "reference": "Audio baseline sample eleven is ready.",
+          "second_sha256": "fb0d97c98fdadca2a89bf4c08abfc357e774c05c5edb46787725e9c0928f9cee"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Audio baseline sample eleven is ready.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Audio baseline sample eleven is ready."
+        }
+      },
+      "sample_id": "request-000011",
+      "sequence": 11
+    },
+    {
+      "baseline": {
+        "path": "files/000012-request-000012.wav",
+        "sha256": "58dc82b1e508a26008586cc08f797720347c93147518728850865d96ea79cbba"
+      },
+      "candidate": {
+        "path": "files/000012-request-000012.wav",
+        "sha256": "58dc82b1e508a26008586cc08f797720347c93147518728850865d96ea79cbba"
+      },
+      "duration_ms": 1.6770288348197937,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "58dc82b1e508a26008586cc08f797720347c93147518728850865d96ea79cbba",
+          "metric": "cer",
+          "reference": "Audio baseline sample 12 is ready.",
+          "second_sha256": "58dc82b1e508a26008586cc08f797720347c93147518728850865d96ea79cbba"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Audio baseline sample 12 is ready.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Audio baseline sample 12 is ready."
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "Audio baseline sample 12 is ready.",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "58dc82b1e508a26008586cc08f797720347c93147518728850865d96ea79cbba",
+          "metric": "cer",
+          "reference": "Audio baseline sample 12 is ready.",
+          "second_sha256": "58dc82b1e508a26008586cc08f797720347c93147518728850865d96ea79cbba"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Audio baseline sample 12 is ready.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Audio baseline sample 12 is ready."
+        }
+      },
+      "sample_id": "request-000012",
+      "sequence": 12
+    },
+    {
+      "baseline": {
+        "path": "files/000013-request-000013.wav",
+        "sha256": "74af98294a9b48bad39af00bb0319df79f91b28017ece84841e5769433e1fcaf"
+      },
+      "candidate": {
+        "path": "files/000013-request-000013.wav",
+        "sha256": "74af98294a9b48bad39af00bb0319df79f91b28017ece84841e5769433e1fcaf"
+      },
+      "duration_ms": 0.2680644392967224,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "74af98294a9b48bad39af00bb0319df79f91b28017ece84841e5769433e1fcaf",
+          "metric": "cer",
+          "reference": "Olduabaseline sample 13 is ready.",
+          "second_sha256": "74af98294a9b48bad39af00bb0319df79f91b28017ece84841e5769433e1fcaf"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Olduabaseline sample 13 is ready.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Olduabaseline sample 13 is ready."
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "Olduabaseline sample 13 is ready.",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "74af98294a9b48bad39af00bb0319df79f91b28017ece84841e5769433e1fcaf",
+          "metric": "cer",
+          "reference": "Olduabaseline sample 13 is ready.",
+          "second_sha256": "74af98294a9b48bad39af00bb0319df79f91b28017ece84841e5769433e1fcaf"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Olduabaseline sample 13 is ready.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Olduabaseline sample 13 is ready."
+        }
+      },
+      "sample_id": "request-000013",
+      "sequence": 13
+    },
+    {
+      "baseline": {
+        "path": "files/000014-request-000014.wav",
+        "sha256": "3a6f38ebac602be5be12fc1e55516275dd5ec3d5815374df1b94921cd0f7bb94"
+      },
+      "candidate": {
+        "path": "files/000014-request-000014.wav",
+        "sha256": "3a6f38ebac602be5be12fc1e55516275dd5ec3d5815374df1b94921cd0f7bb94"
+      },
+      "duration_ms": 0.33883750438690186,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "3a6f38ebac602be5be12fc1e55516275dd5ec3d5815374df1b94921cd0f7bb94",
+          "metric": "cer",
+          "reference": "Audio baseline sample 14 is ready.",
+          "second_sha256": "3a6f38ebac602be5be12fc1e55516275dd5ec3d5815374df1b94921cd0f7bb94"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Audio baseline sample 14 is ready.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Audio baseline sample 14 is ready."
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "Audio baseline sample 14 is ready.",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "3a6f38ebac602be5be12fc1e55516275dd5ec3d5815374df1b94921cd0f7bb94",
+          "metric": "cer",
+          "reference": "Audio baseline sample 14 is ready.",
+          "second_sha256": "3a6f38ebac602be5be12fc1e55516275dd5ec3d5815374df1b94921cd0f7bb94"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Audio baseline sample 14 is ready.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Audio baseline sample 14 is ready."
+        }
+      },
+      "sample_id": "request-000014",
+      "sequence": 14
+    },
+    {
+      "baseline": {
+        "path": "files/000015-request-000015.wav",
+        "sha256": "390c7ff730b2819b9f4be270da50b8b840871b25def6f1413ef31f0c8c78dfe8"
+      },
+      "candidate": {
+        "path": "files/000015-request-000015.wav",
+        "sha256": "390c7ff730b2819b9f4be270da50b8b840871b25def6f1413ef31f0c8c78dfe8"
+      },
+      "duration_ms": 0.2318248152732849,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "390c7ff730b2819b9f4be270da50b8b840871b25def6f1413ef31f0c8c78dfe8",
+          "metric": "cer",
+          "reference": "Audio baseline sample 15 is ready.",
+          "second_sha256": "390c7ff730b2819b9f4be270da50b8b840871b25def6f1413ef31f0c8c78dfe8"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Audio baseline sample 15 is ready.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Audio baseline sample 15 is ready."
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "Audio baseline sample 15 is ready.",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "390c7ff730b2819b9f4be270da50b8b840871b25def6f1413ef31f0c8c78dfe8",
+          "metric": "cer",
+          "reference": "Audio baseline sample 15 is ready.",
+          "second_sha256": "390c7ff730b2819b9f4be270da50b8b840871b25def6f1413ef31f0c8c78dfe8"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Audio baseline sample 15 is ready.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Audio baseline sample 15 is ready."
+        }
+      },
+      "sample_id": "request-000015",
+      "sequence": 15
+    }
+  ],
+  "schema_version": "1.0",
+  "successful_sample_count": 16,
+  "thresholds": {
+    "max_candidate_loss_rate": 0.05,
+    "max_position_bias": 0.05,
+    "min_order_consistency": 0.95,
+    "sample_count": 16
+  }
+}

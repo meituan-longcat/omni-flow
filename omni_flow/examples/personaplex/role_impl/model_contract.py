@@ -26,7 +26,6 @@ def validate_sample_tensors(
         USER_CODES_KEY: (batch_size, CODEBOOKS),
         MODEL_CODES_KEY: (batch_size, CODEBOOKS),
         AUDIO_CODES_KEY: (batch_size, CODEBOOKS),
-        "history_input_embs": (batch_size, hidden_size),
     }
     for name, shape in expected.items():
         tensor = values.get(name)
@@ -37,12 +36,12 @@ def validate_sample_tensors(
                 f"sample output {name!r} has shape {tuple(tensor.shape)}, "
                 f"expected {shape}"
             )
-    hashes = values.get("history_input_hash_ids")
+    hashes = values.get("sequence_hash_ids")
     if not isinstance(hashes, torch.Tensor):
-        raise TypeError("sample output 'history_input_hash_ids' must be a torch.Tensor")
+        raise TypeError("sample output 'sequence_hash_ids' must be a torch.Tensor")
     if hashes.numel() != batch_size:
         raise ValueError(
-            "sample output 'history_input_hash_ids' must contain one value per row"
+            "sample output 'sequence_hash_ids' must contain one value per row"
         )
 
 

@@ -1,0 +1,169 @@
+{
+  "baseline_key": "deepseek_v2_llm_only--gpu--local_single--quick--performance--mixed_batch--all_benchmarks",
+  "dimensions": {
+    "datasets": {
+      "gsm8k": {
+        "checksum": "sha256:ee7b8da9e381df27b9e3f7758a159ab2bdaa4dbaa910546cbbc47e0cb44e4f59",
+        "content_files": {},
+        "limit": 8,
+        "receipt": null,
+        "revision": "740312add88f781978c0658806c59bc2815b9866",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/benchmark/GSM8K/main/test-00000-of-00001.parquet"
+      },
+      "mmlu_pro": {
+        "checksum": "sha256:0e24a191921c2f453518a537a8b2117bd137e7714d4ef1565e9ba06c1ecb9ad8",
+        "content_files": {},
+        "limit": 8,
+        "receipt": null,
+        "revision": "b189ec765aa7ed75c8acfea42df31fdae71f97be",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/benchmark/MMLU-Pro/data/test-00000-of-00001.parquet"
+      }
+    },
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 1,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "pd-local-prefill",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "deepseek_v2_llm_only",
+    "model_ready_identity": {
+      "/mnt/hdfs/zw04mlnn01/checkpoint/llm_platform/model/DeepSeek-V2-Lite/config.json": {
+        "sha256": "f346286b0f1c8b044252fd54cb4fa78b9fab6472a6e8bebb9edfe03d414ea03d",
+        "size_bytes": 1522
+      }
+    },
+    "model_revision": "f346286b0f1c8b044252fd54cb4fa78b9fab6472a6e8bebb9edfe03d414ea03d",
+    "platform": "gpu",
+    "run_ids": [
+      "all_benchmarks"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "mixed_batch",
+    "topology": "local_single",
+    "variant": "local_single",
+    "workload_profile": "quick"
+  },
+  "git_sha": "93f80b487cd5534d508d6331f21e344b89fec43e-dirty-content-hash",
+  "kind": "performance",
+  "metadata": {
+    "run_instance_ids": [
+      "deterministic_accuracy.gsm8k_rule_accuracy.001",
+      "deterministic_accuracy.mmlu_pro_accuracy.001",
+      "deterministic_accuracy.non_pd_load.001"
+    ],
+    "schedule": "execution/schedule.json",
+    "scope": "mixed_batch"
+  },
+  "metric_policies": {
+    "mixed_batch_duration_ms": {
+      "direction": "lower",
+      "max_regression_ratio": 0.2,
+      "required": true,
+      "statistic": "p50"
+    },
+    "mixed_batch_output_throughput_tokens_s": {
+      "direction": "higher",
+      "max_regression_ratio": 0.2,
+      "required": false,
+      "statistic": "value"
+    },
+    "mixed_batch_output_token_requests": {
+      "direction": "neutral",
+      "required": false,
+      "statistic": "value"
+    },
+    "mixed_batch_output_tokens": {
+      "direction": "neutral",
+      "required": false,
+      "statistic": "value"
+    },
+    "mixed_batch_throughput_requests_s": {
+      "direction": "higher",
+      "max_regression_ratio": 0.2,
+      "required": true,
+      "statistic": "p50"
+    },
+    "success_rate": {
+      "direction": "neutral",
+      "minimum": 1.0,
+      "required": true,
+      "statistic": "value"
+    }
+  },
+  "metrics": {
+    "mixed_batch_duration_ms": {
+      "count": 1,
+      "max": 20556.972354650497,
+      "mean": 20556.972354650497,
+      "min": 20556.972354650497,
+      "p50": 20556.972354650497,
+      "p95": 20556.972354650497,
+      "p99": 20556.972354650497,
+      "value": 20556.972354650497
+    },
+    "mixed_batch_output_throughput_tokens_s": {
+      "count": 1,
+      "max": 225.9087534818527,
+      "mean": 225.9087534818527,
+      "min": 225.9087534818527,
+      "p50": 225.9087534818527,
+      "p95": 225.9087534818527,
+      "p99": 225.9087534818527,
+      "value": 225.9087534818527
+    },
+    "mixed_batch_output_token_requests": {
+      "count": 1,
+      "max": 24.0,
+      "mean": 24.0,
+      "min": 24.0,
+      "p50": 24.0,
+      "p95": 24.0,
+      "p99": 24.0,
+      "value": 24.0
+    },
+    "mixed_batch_output_tokens": {
+      "count": 1,
+      "max": 4644.0,
+      "mean": 4644.0,
+      "min": 4644.0,
+      "p50": 4644.0,
+      "p95": 4644.0,
+      "p99": 4644.0,
+      "value": 4644.0
+    },
+    "mixed_batch_throughput_requests_s": {
+      "count": 1,
+      "max": 1.16748709809743,
+      "mean": 1.16748709809743,
+      "min": 1.16748709809743,
+      "p50": 1.16748709809743,
+      "p95": 1.16748709809743,
+      "p99": 1.16748709809743,
+      "value": 1.16748709809743
+    },
+    "success_rate": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    }
+  },
+  "schema_version": "2.0"
+}

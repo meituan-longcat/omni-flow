@@ -70,7 +70,7 @@ def mark_parameter_shard(
     parameter._omni_flow_shard = spec
     parameter._omni_flow_tp_world_size = context.world_size
     parameter._omni_flow_tp_rank = context.rank
-    # SGLang uses these attributes and shared_weight_v2 already understands
+    # SGLang uses these attributes and shared_weight already understands
     # them.  Keeping the convention also makes custom checkpoint loaders work.
     if dim == 0:
         parameter.output_dim = dim

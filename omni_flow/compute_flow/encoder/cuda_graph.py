@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from threading import RLock
+from omni_flow.compute_flow.utils.cuda_graph import (
+    BoundedKeys, CapturedGraph as _CapturedGraph, capture_tensor_graph,
+    replay_tensor_graph, drain_graph, inputs_match, DeviceGraphCacheBase,
+)
+from omni_flow.compute_flow.utils.device import get_device_backend
+import traceback
 from typing import Any, Callable, Dict, Hashable, Iterator, Tuple
 
 import torch
@@ -10,18 +16,6 @@ import torch
 from omni_flow.utils import logging
 
 logger = logging.getLogger(__name__)
-
-
-def _clone_tree(value: Any) -> Any:
-    if isinstance(value, torch.Tensor):
-        return value.clone()
-    if isinstance(value, tuple):
-        return tuple(_clone_tree(item) for item in value)
-    if isinstance(value, list):
-        return [_clone_tree(item) for item in value]
-    if isinstance(value, dict):
-        return {key: _clone_tree(item) for key, item in value.items()}
-    raise TypeError(f"CUDA Graph output must be a tensor tree, got {type(value)!r}")
 
 
 def _tensor_leaves(
@@ -78,14 +72,7 @@ def _compare_tensor_trees(
     return True, f"max_abs_diff={max_diff:.6g}"
 
 
-@dataclass
-class _CapturedGraph:
-    graph: torch.cuda.CUDAGraph
-    inputs: Dict[str, torch.Tensor]
-    output: Any
-
-
-class EncoderCUDAGraphRunner:
+class EncoderCUDAGraphRunner(DeviceGraphCacheBase):
     """Capture one graph per static hook bucket and fall back per failing key."""
 
     def __init__(
@@ -94,30 +81,107 @@ class EncoderCUDAGraphRunner:
         enabled: bool = False,
         warmup_steps: int = 2,
         max_entries: int = 8,
+        min_hits_before_capture: int = 2,
         verify_replay: bool = False,
         verify_atol: float = 1e-2,
         verify_rtol: float = 1e-2,
     ) -> None:
-        self.enabled = bool(enabled)
-        self.warmup_steps = max(1, int(warmup_steps))
         self.max_entries = max(0, int(max_entries))
+        super().__init__(
+            enabled=enabled,
+            warmup_steps=warmup_steps,
+            disabled_capacity=max(1, self.max_entries),
+        )
+        self.min_hits_before_capture = max(1, int(min_hits_before_capture))
         self.verify_replay = bool(verify_replay)
         self.verify_atol = float(verify_atol)
         self.verify_rtol = float(verify_rtol)
-        self._graphs: Dict[Hashable, _CapturedGraph] = {}
-        self._disabled_keys: set[Hashable] = set()
+        self._seen_keys = BoundedKeys(max(64, self.max_entries * 8))
+        self._seen_counts: Dict[Hashable, int] = {}
 
     @staticmethod
     def supports_device(device: torch.device) -> bool:
-        """This runner is intentionally CUDA-specific."""
+        """Return whether the device backend supports graph capture/replay."""
 
-        return device.type == "cuda"
+        if device.type == "cpu":
+            return False
+        try:
+            return get_device_backend(device).supports_graph_capture()
+        except ValueError:
+            return False
 
-    @property
-    def captured_keys(self) -> tuple[Hashable, ...]:
-        return tuple(self._graphs)
+    def run(self, key, tensors, forward):
+        with self._lock:
+            return self._run_with_recovery(key, tensors, forward)
 
-    def run(
+    def clear(self):
+        with self._lock:
+            super().clear()
+            self._seen_keys.clear()
+            self._seen_counts.clear()
+
+    def _record_key_hit(self, key: Hashable) -> int:
+        if self.min_hits_before_capture <= 1:
+            return 1
+        if key in self._seen_keys:
+            hits = self._seen_counts.get(key, 1) + 1
+            self._seen_counts[key] = hits
+            return hits
+        if len(self._seen_keys) >= self._seen_keys.capacity:
+            oldest = next(iter(self._seen_keys))
+            self._seen_keys.discard(oldest)
+            self._seen_counts.pop(oldest, None)
+        self._seen_keys.add(key)
+        self._seen_counts[key] = 1
+        return 1
+
+    def _run_with_recovery(
+        self,
+        key: Hashable | None,
+        tensors: Dict[str, torch.Tensor],
+        forward: Callable[[Dict[str, torch.Tensor]], Any],
+    ) -> Any:
+        try:
+            return self._run(key, tensors, forward)
+        except Exception as exc:
+            if (
+                not self.enabled
+                or not tensors
+                or any(value.device.type == "cpu" for value in tensors.values())
+            ):
+                raise
+            primary_device = next(iter(tensors.values())).device
+            if not get_device_backend(primary_device).is_oom_error(exc):
+                raise
+            if not self._graphs and (key is None or key in self._disabled_keys):
+                raise
+            logger.warning(
+                "[encoder.cuda_graph.memory_pressure] key=%r cached_graphs=%d; "
+                "releasing graph pools and retrying eager once",
+                key,
+                len(self._graphs),
+            )
+
+        # Retry outside the except block: its traceback otherwise retains the
+        # failed capture/replay frame, including graph pools and intermediates.
+        devices = {value.device for value in tensors.values()}
+        devices.update(
+            value.device
+            for captured in self._graphs.values()
+            for value in captured.inputs.values()
+        )
+        for device in devices:
+            get_device_backend(device).synchronize(device)
+        while self._graphs:
+            drain_graph(self._graphs.popitem()[1])
+        if key is not None:
+            self._disabled_keys.add(key)
+        for device in devices:
+            get_device_backend(device).empty_cache_on(device)
+        # A genuine eager working-set OOM must still propagate to the caller.
+        return forward(tensors)
+
+    def _run(
         self,
         key: Hashable | None,
         tensors: Dict[str, torch.Tensor],
@@ -127,8 +191,18 @@ class EncoderCUDAGraphRunner:
             not self.enabled
             or key is None
             or key in self._disabled_keys
-            or not torch.cuda.is_available()
-            or any(value.device.type != "cuda" for value in tensors.values())
+            or not tensors
+            or any(value.device.type == "cpu" for value in tensors.values())
+        ):
+            return forward(tensors)
+        devices = {value.device for value in tensors.values()}
+        if len(devices) != 1:
+            return forward(tensors)
+        device = next(iter(devices))
+        backend = get_device_backend(device)
+        if (
+            not backend.supports_graph_capture()
+            or backend.is_current_stream_capturing(device)
         ):
             return forward(tensors)
 
@@ -145,6 +219,8 @@ class EncoderCUDAGraphRunner:
                     )
                 self._disabled_keys.add(key)
                 return forward(tensors)
+            if self._record_key_hit(key) < self.min_hits_before_capture:
+                return forward(tensors)
             logger.info(
                 "[encoder.cuda_graph.capture_start] key=%r inputs=%s warmup_steps=%d",
                 key,
@@ -159,52 +235,26 @@ class EncoderCUDAGraphRunner:
                 self._graphs[key] = captured
                 newly_captured = True
                 logger.info("[encoder.cuda_graph] captured key=%r", key)
-            except Exception:
+            except Exception as error:
+                if backend.is_oom_error(error):
+                    raise
                 logger.exception(
                     "[encoder.cuda_graph] capture failed; disabling key=%r and falling back to eager forward",
                     key,
                 )
+                traceback.clear_frames(error.__traceback__)
                 self._disabled_keys.add(key)
+            # Do not retain a failed capture's exception frames while eager
+            # computation uses the same request-owned inputs.
+            if captured is None:
                 return forward(tensors)
 
-        if set(captured.inputs) != set(tensors):
-            logger.warning(
-                "[encoder.cuda_graph] input names changed for key=%r; using eager forward",
-                key,
-            )
+        if not inputs_match(captured, tensors):
+            drain_graph(captured)
+            self._graphs.pop(key, None)
             self._disabled_keys.add(key)
             return forward(tensors)
-        for name, value in tensors.items():
-            static = captured.inputs[name]
-            if (
-                static.shape != value.shape
-                or static.dtype != value.dtype
-                or static.device != value.device
-            ):
-                logger.warning(
-                    "[encoder.cuda_graph] input metadata changed for key=%r name=%s; "
-                    "graph=%s/%s/%s eager=%s/%s/%s",
-                    key,
-                    name,
-                    tuple(static.shape),
-                    static.dtype,
-                    static.device,
-                    tuple(value.shape),
-                    value.dtype,
-                    value.device,
-                )
-                self._disabled_keys.add(key)
-                return forward(tensors)
-            static.copy_(value)
-        logger.debug(
-            "[encoder.cuda_graph.replay_start] key=%r stream=%s memory_allocated_mib=%.1f",
-            key,
-            torch.cuda.current_stream(),
-            torch.cuda.memory_allocated() / (1024 * 1024),
-        )
-        captured.graph.replay()
-        logger.debug("[encoder.cuda_graph.replay_done] key=%r", key)
-        graph_output = _clone_tree(captured.output)
+        graph_output = replay_tensor_graph(captured, tensors)
         if newly_captured and self.verify_replay:
             eager_output = forward(tensors)
             ok, detail = _compare_tensor_trees(
@@ -221,6 +271,7 @@ class EncoderCUDAGraphRunner:
                     detail,
                 )
                 self._disabled_keys.add(key)
+                drain_graph(captured)
                 self._graphs.pop(key, None)
                 return eager_output
             logger.info(
@@ -237,18 +288,5 @@ class EncoderCUDAGraphRunner:
         tensors: Dict[str, torch.Tensor],
         forward: Callable[[Dict[str, torch.Tensor]], Any],
     ) -> _CapturedGraph:
-        static_inputs = {name: value.clone() for name, value in tensors.items()}
-        stream = torch.cuda.Stream(device=next(iter(static_inputs.values())).device)
-        current = torch.cuda.current_stream(device=stream.device)
-        stream.wait_stream(current)
-        with torch.cuda.stream(stream):
-            for _ in range(self.warmup_steps):
-                forward(static_inputs)
-        current.wait_stream(stream)
-        torch.cuda.synchronize(stream.device)
-        graph = torch.cuda.CUDAGraph()
-        with torch.cuda.graph(graph, stream=stream):
-            output = forward(static_inputs)
-        list(_tensor_leaves(output))
-        current.wait_stream(stream)
-        return _CapturedGraph(graph=graph, inputs=static_inputs, output=output)
+        return capture_tensor_graph(tensors, forward, warmup_steps=self.warmup_steps,
+                                    error_mode="thread_local")

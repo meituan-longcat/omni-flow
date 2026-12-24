@@ -1,0 +1,138 @@
+{
+  "baseline_key": "longcat_next--gpu--local--quick--performance--media_generation_perf--voice_clone_tts_load",
+  "dimensions": {
+    "datasets": {
+    },
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "longcat_next",
+    "model_ready_identity": {
+      "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/3A/multimodal/lichengjiang/debug_model_moe/hf_weight_dev/mm_lite-20260320-125433/config.json": {
+        "sha256": "18a56373b8faa9f47b01469dab673050c58cf826a57c967ce3e17c1091c4790c",
+        "size_bytes": 7086
+      }
+    },
+    "model_revision": "mm_lite-20260320-125433-index-7a68be6ac4e85fb9c0bf0993646d878828641369e2fff258452c352a3919ca72",
+    "platform": "gpu",
+    "run_ids": [
+      "voice_clone_tts_load"
+    ],
+    "strategy": "local",
+    "suite": "media_generation_perf",
+    "topology": "local",
+    "variant": "local",
+    "workload_profile": "quick"
+  },
+  "git_sha": "9b9ea526b37ad763a7b0407db7e42d4245e51b76-dirty-content-hash",
+  "kind": "performance",
+  "metadata": {
+    "hardware": [
+      {
+        "attributes": {
+          "accelerator_count": "2",
+          "accelerator_model": "NVIDIA H20-3e",
+          "accelerator_type": "gpu",
+          "cuda_version": "12.4",
+          "device_ids": "0,1",
+          "driver_version": "550.127.08",
+          "machine_id": "local-h20",
+          "pd": "supported",
+          "pool": "multimodal"
+        },
+        "host": "127.0.0.1",
+        "node": "service"
+      }
+    ],
+    "run_id": "voice_clone_tts_load",
+    "run_instance_ids": [
+      "media_generation_perf.voice_clone_tts_load.001"
+    ]
+  },
+  "metric_policies": {
+    "audio_rtf": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    },
+    "generated_audio_duration_s": {
+      "direction": "neutral",
+      "required": true,
+      "statistic": "p50"
+    },
+    "request_duration_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    },
+    "request_throughput_rps": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "p50"
+    }
+  },
+  "metrics": {
+    "audio_rtf": {
+      "count": 16,
+      "max": 7.452208922466627,
+      "mean": 3.8227035067480757,
+      "min": 1.6324958879518172,
+      "p50": 3.600115253843824,
+      "p95": 6.729664563693555,
+      "p99": 7.307700050712013,
+      "total": 61.16325610796921,
+      "unit": "ratio"
+    },
+    "generated_audio_duration_s": {
+      "count": 16,
+      "max": 43.41,
+      "mean": 28.53375,
+      "min": 9.69,
+      "p50": 29.28,
+      "p95": 41.0925,
+      "p99": 42.94649999999999,
+      "total": 456.54,
+      "unit": "s"
+    },
+    "request_duration_ms": {
+      "count": 16,
+      "max": 217774.93915706873,
+      "mean": 105483.29519946128,
+      "min": 25152.838200330734,
+      "p50": 94924.44365099072,
+      "p95": 201893.99834536016,
+      "p99": 214598.75099472702
+    },
+    "request_throughput_rps": {
+      "count": 1,
+      "max": 0.04997766453819424,
+      "mean": 0.04997766453819424,
+      "min": 0.04997766453819424,
+      "p50": 0.04997766453819424,
+      "p95": 0.04997766453819424,
+      "p99": 0.04997766453819424,
+      "value": 0.04997766453819424
+    }
+  },
+  "schema_version": "2.0"
+}

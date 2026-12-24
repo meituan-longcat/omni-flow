@@ -17,17 +17,18 @@ import math
 import os
 import re
 import tempfile
-import time
 import unicodedata
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Literal
+from typing import Any, Literal
 
 from PIL import Image
 import yaml
 
-from ..evaluators import _judge_request, _omniflow_asr, _openai_audio
+from ..evaluators import (_judge_request_spec, _audio_request_spec,
+    _judge_response_text, _audio_response_text)
+from omni_flow.utils.client.batch import (run_sequences, invocation_directory,
+    measured_wall_s, TIMING_IDENTITY, executable)
 from ..manifest import EvaluatorSpec
 from ..media import sample_video_frames
 
@@ -150,46 +151,102 @@ def run_pairwise_judge(
             f"{len(prompts)} samples"
         )
 
-    def judge_one(sequence: int, sample_id: str) -> dict[str, Any]:
-        base = baseline_samples[sample_id]
-        test = candidate_samples[sample_id]
-        if base.reference != test.reference:
-            raise ValueError(f"sample {sample_id!r} has different immutable references")
-        started = time.monotonic()
-        if spec.kind == "vision_pairwise_judge":
-            result = _judge_vision_pair(effective_spec, base, test)
-        else:
-            result = _judge_asr_pair(effective_spec, base, test)
-        return {
-            "sequence": sequence,
-            "sample_id": sample_id,
-            "reference": base.reference,
-            "baseline": _sample_identity(base, baseline_manifest),
-            "candidate": _sample_identity(test, candidate_manifest),
-            "duration_ms": (time.monotonic() - started) * 1000.0,
-            **result,
-        }
-
     results: list[dict[str, Any] | None] = [None] * len(sample_ids)
-    with ThreadPoolExecutor(max_workers=min(spec.concurrency, len(sample_ids))) as pool:
-        futures = {
-            pool.submit(judge_one, sequence, sample_id): sequence
-            for sequence, sample_id in enumerate(sample_ids)
-        }
-        for future in as_completed(futures):
-            sequence = futures[future]
-            try:
-                results[sequence] = future.result()
-            except Exception as error:
-                results[sequence] = {
-                    "sequence": sequence,
-                    "sample_id": sample_ids[sequence],
-                    "passed": False,
-                    "error": str(error),
-                    "error_type": type(error).__name__,
-                }
+    workers = min(spec.concurrency, len(sample_ids))
+    worker_cap = os.environ.get("OMNI_CI_MEDIA_JUDGE_MAX_WORKERS")
+    if worker_cap is not None:
+        try:
+            parsed_cap = int(worker_cap)
+        except ValueError as error:
+            raise ValueError(
+                "OMNI_CI_MEDIA_JUDGE_MAX_WORKERS must be a positive integer"
+            ) from error
+        if parsed_cap < 1:
+            raise ValueError(
+                "OMNI_CI_MEDIA_JUDGE_MAX_WORKERS must be a positive integer"
+            )
+        workers = min(workers, parsed_cap)
+    prepared = []
+    for sequence,sample_id in enumerate(sample_ids):
+        base,test=baseline_samples[sample_id],candidate_samples[sample_id]
+        common=dict(sequence=sequence,sample_id=sample_id,reference=base.reference,
+            baseline=_sample_identity(base,baseline_manifest),candidate=_sample_identity(test,candidate_manifest))
+        try:
+            if base.reference != test.reference:
+                raise ValueError(f"sample {sample_id!r} has different immutable references")
+            if base.sha256==test.sha256:
+                value=(_judge_vision_pair(effective_spec,base,test) if spec.kind=="vision_pairwise_judge"
+                    else _judge_asr_pair(effective_spec,base,test))
+                results[sequence]=dict(common,duration_ms=0.0,duration_boundary="content identity; no judge IO",**value)
+                continue
+            if spec.kind=="vision_pairwise_judge":
+                context,requests=_vision_pair_inputs(effective_spec,base,test)
+            else:
+                _asr_metric(effective_spec,base)
+                context=None
+                requests=[_audio_request_spec(effective_spec,sample.path) for sample in (base,test)]
+            prepared.append(dict(sequence=sequence,common=common,baseline=base,candidate=test,
+                context=context,requests=requests))
+        except Exception as error:
+            results[sequence]=dict(common,passed=False,error=str(error),error_type=type(error).__name__)
+    native=None
+    evidence_directory=None
+    launch_failure=None
+    if prepared:
+        evidence_directory=invocation_directory(output_path.with_suffix(".native"))
+        evidence_directory.mkdir(parents=True,exist_ok=True)
+        lineage=dict(requested_count=sum(len(pair["requests"]) for pair in prepared),concurrency=workers,
+            timing_identity=TIMING_IDENTITY,executable=None,sha256=None)
+        try:
+            binary=executable()
+            lineage.update(executable=binary,sha256=hashlib.sha256(Path(binary).read_bytes()).hexdigest())
+        except Exception as error:
+            lineage["resolution_error"]=f"{type(error).__name__}: {error}"
+        _atomic_json(evidence_directory/"preparation.json",lineage)
+        try:
+            # One native owner schedules all pairs; each pair retains its causal
+            # two-request chain. Python evaluates only after every IO owner joins.
+            native=run_sequences([pair["requests"] for pair in prepared],[],concurrency=workers,
+                warmup_concurrency=1,timeout_s=spec.timeout_s,
+                directory=evidence_directory)
+            rows={int(row["id"].rsplit("-",1)[1]):row for row in native["requests"]}
+        except Exception as error:
+            launch_failure=f"{type(error).__name__}: {error}"
+            log=evidence_directory/"native.log"
+            if not log.exists():log.write_text("Native launch facade failed before the child produced a log: "+launch_failure+"\n")
+            for pair in prepared:
+                results[pair["sequence"]]=dict(pair["common"],passed=False,error=str(error),error_type=type(error).__name__)
+        else:
+            for index,pair in enumerate(prepared):
+                try:
+                    pair_rows=[rows.get(index*2+offset) for offset in range(2)]
+                    if any(row is None for row in pair_rows):
+                        failure=next((row["error"] for row in pair_rows if row and row.get("error")),None)
+                        raise RuntimeError(failure or "native pair chain did not start every request")
+                    responses=[]
+                    for row in pair_rows:
+                        if row.get("error"):raise RuntimeError(row["error"])
+                        value=json.loads(b"".join(base64.b64decode(event["data_base64"],validate=True) for event in row["events"]))
+                        responses.append((_judge_response_text if spec.kind=="vision_pairwise_judge" else _audio_response_text)(value))
+                    value=(_judge_vision_pair(effective_spec,pair["baseline"],pair["candidate"],responses,pair["context"])
+                        if spec.kind=="vision_pairwise_judge" else _judge_asr_pair(effective_spec,pair["baseline"],pair["candidate"],responses))
+                    duration=(pair_rows[-1]["drained_ns"]-pair_rows[0]["start_ns"])/1e6
+                    results[pair["sequence"]]=dict(pair["common"],duration_ms=duration,
+                        duration_boundary="Rust pair first send to final response drain",timing_identity=TIMING_IDENTITY,
+                        native_arrivals=[{key:row[key] for key in ("id","lane","start_ns","headers_ns","terminal_ns","drained_ns")} for row in pair_rows],**value)
+                except Exception as error:
+                    results[pair["sequence"]]=dict(pair["common"],passed=False,error=str(error),error_type=type(error).__name__)
     completed = [item for item in results if item is not None]
     report = _aggregate(spec, completed)
+    report["client_runtime"]="rust" if native is not None else "offline"
+    if evidence_directory is not None:report["native_evidence_directory"]=str(evidence_directory)
+    if launch_failure is not None:report["native_launch_failure"]=launch_failure
+    report["native_request_count"]=sum(len(pair["requests"]) for pair in prepared)
+    if native is not None:
+        report["native"]={key:native[key] for key in ("timing_identity","clock","arrival_schedule","client_sha256",
+            "raw_events_file","errors","not_started_request_count")}
+        report["native"]["wall_time_s"]=measured_wall_s(native)
+        report["passed"]=report["passed"] and native["passed"]
     report.update(
         {
             "schema_version": "1.0",
@@ -226,8 +283,16 @@ def _judge_vision_pair(
     spec: EvaluatorSpec,
     baseline: ArtifactSample,
     candidate: ArtifactSample,
+    responses: list[str] | None = None,
+    prepared: tuple | None = None,
 ) -> dict[str, Any]:
-    prompt = (spec.prompt or "").replace("{reference}", baseline.reference)
+    """Pure scoring over completed replies; never initiates request IO."""
+    reference = baseline.reference
+    if baseline.prompt.strip() != reference.strip():
+        # Joint media can retain a transcript separately from the generation
+        # request. Visual alignment must include that immutable request too.
+        reference = f"Generation prompt: {baseline.prompt}\nReference: {reference}"
+    prompt = (spec.prompt or "").replace("{reference}", reference)
 
     # A probabilistic vision model must not manufacture a preference between
     # byte-identical retained artifacts. Besides being logically exact, this
@@ -274,8 +339,10 @@ def _judge_vision_pair(
         result["identity_short_circuit"] = True
         return result
 
-    base_content = _vision_content(baseline.path, sample_size=spec.sample_size)
-    test_content = _vision_content(candidate.path, sample_size=spec.sample_size)
+    if prepared is None or responses is None or len(responses)!=2:
+        raise ValueError("changed vision pair requires prepared media and two completed replies")
+    prompt,base_content,test_content=prepared
+    replies=iter(responses)
 
     def invoke(
         *,
@@ -287,15 +354,7 @@ def _judge_vision_pair(
             else (test_content, base_content)
         )
         text = prompt
-        content: list[dict[str, Any]] = [
-            {"type": "text", "text": text},
-            {"type": "text", "text": "Output A:"},
-            *first,
-            {"type": "text", "text": "Output B:"},
-            *second,
-        ]
-        network_request = [{"role": "user", "content": content}]
-        raw = _judge_request(spec, network_request)
+        raw = next(replies)
         decision, parsed = _parse_decision(raw)
         first_sample, second_sample = (
             (baseline, candidate)
@@ -323,6 +382,21 @@ def _judge_vision_pair(
     forward = invoke(order="baseline_candidate")
     reverse = invoke(order="candidate_baseline")
     return _pair_result(forward, reverse)
+
+
+def _vision_pair_inputs(spec,baseline,candidate):
+    reference=baseline.reference
+    if baseline.prompt.strip()!=reference.strip():
+        reference=f"Generation prompt: {baseline.prompt}\nReference: {reference}"
+    prompt=(spec.prompt or "").replace("{reference}",reference)
+    base=_vision_content(baseline.path,sample_size=spec.sample_size)
+    test=_vision_content(candidate.path,sample_size=spec.sample_size)
+    requests=[]
+    for first,second in ((base,test),(test,base)):
+        content=[{"type":"text","text":prompt},{"type":"text","text":"Output A:"},*first,
+            {"type":"text","text":"Output B:"},*second]
+        requests.append(_judge_request_spec(spec,[{"role":"user","content":content}]))
+    return (prompt,base,test),requests
 
 
 def load_pairwise_prompt(
@@ -413,22 +487,23 @@ def load_pairwise_prompt(
     )
 
 
+def _asr_metric(spec,baseline):
+    if spec.protocol!="openai_audio":raise ValueError("ASR pairwise judge requires openai_audio")
+    metric=spec.metric or "wer"
+    if metric not in {"wer","cer"}:raise ValueError("ASR pairwise judge metric must be wer or cer")
+    if not baseline.reference.strip():
+        raise ValueError("ASR pairwise judge requires an immutable transcript reference")
+    return metric
+
+
 def _judge_asr_pair(
     spec: EvaluatorSpec,
     baseline: ArtifactSample,
     candidate: ArtifactSample,
+    responses: list[str] | None = None,
 ) -> dict[str, Any]:
-    if spec.protocol not in {"openai_audio", "omniflow", "ndjson"}:
-        raise ValueError(
-            "ASR pairwise judge requires openai_audio, omniflow, or ndjson"
-        )
-    metric = spec.metric or "wer"
-    if metric not in {"wer", "cer"}:
-        raise ValueError("ASR pairwise judge metric must be wer or cer")
-    if not baseline.reference.strip():
-        raise ValueError(
-            "ASR pairwise judge requires an immutable transcript reference"
-        )
+    """Pure ASR scoring; each completed artifact transcript is reused twice."""
+    metric=_asr_metric(spec,baseline)
 
     # Byte-identical content is an exact tie. Re-transcribing the same WAV
     # four times can otherwise turn decoder nondeterminism into a fabricated
@@ -468,26 +543,8 @@ def _judge_asr_pair(
         result["identity_short_circuit"] = True
         return result
 
-    def transcribe(sample: ArtifactSample) -> str:
-        if spec.protocol == "openai_audio":
-            return _openai_audio(spec, sample.path)
-        if spec.protocol == "omniflow":
-            return _omniflow_asr(spec, sample.path)
-        # NDJSON ASR compatibility is intentionally routed through a temporary
-        # evaluator request so the retained report contains no external path.
-        from ..protocol import NDJSONClient, canonical_text
-
-        payload = {
-            "model": spec.model,
-            "audio": {
-                "data": base64.b64encode(sample.path.read_bytes()).decode("ascii"),
-                "mime_type": "audio/wav",
-            },
-            "prompt": spec.prompt,
-        }
-        return canonical_text(
-            NDJSONClient().post(spec.endpoint or "", payload, timeout_s=spec.timeout_s)
-        )[0]
+    if responses is None or len(responses)!=2:
+        raise ValueError("changed ASR pair requires two completed transcripts")
 
     from ..quality import character_error_rate, word_error_rate
 
@@ -510,8 +567,7 @@ def _judge_asr_pair(
     # pairwise model.  Transcribe each immutable WAV exactly once and reuse the
     # result in both presentations.  Reissuing the same audio in the reverse
     # pass lets decode/batching nondeterminism fabricate an order inconsistency.
-    baseline_text = transcribe(baseline)
-    candidate_text = transcribe(candidate)
+    baseline_text,candidate_text = responses
     baseline_error = float(distance(baseline.reference, baseline_text))
     candidate_error = float(distance(baseline.reference, candidate_text))
 
@@ -880,7 +936,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--endpoint", required=True)
     parser.add_argument(
         "--protocol",
-        choices=("openai_chat", "openai_audio", "omniflow", "ndjson"),
+        choices=("openai_chat", "openai_audio"),
         required=True,
     )
     parser.add_argument("--model", required=True)

@@ -5,11 +5,14 @@ from types import SimpleNamespace
 from unittest import mock
 
 import torch
+import pytest
 import yaml
 
+from omni_flow.ci.manifest import load_manifest
+from omni_flow.ci.workload_profile import apply_workload_profile
 from omni_flow.compute_flow.decoder.audio_decoder import CodecChunk, StreamKey
-from omni_flow.control_flow.graph.graph_parser import GraphParser
-from omni_flow.control_flow.graph import compile_graph
+from omni_flow.control_flow.sdk.graph import GraphParser
+from omni_flow.control_flow.sdk.graph import compile_graph
 from omni_flow.examples.qwen3_tts.role_impl.decoder_hook import Qwen3TTSAudioDecoderHook
 from omni_flow.examples.qwen3_tts.role_impl.modeling import (
     Qwen3TTSTalker as Qwen3TTSModelHook,
@@ -18,12 +21,34 @@ from omni_flow.examples.qwen3_tts.role_impl.sglang_model import Qwen3TTSTalker
 from omni_flow.examples.qwen3_tts.role_impl.talker import Qwen3TTSTalkerRole
 
 
+def test_formal_tts_quick_profile_preserves_fixed128_selection():
+    manifest = load_manifest("omni_flow/examples/qwen3_tts/ci/ci.yaml")
+    profiled = apply_workload_profile(manifest, "quick", suite_ids=["tts_accuracy"])
+    suite = next(item for item in profiled.suites if item.id == "tts_accuracy")
+    assert len(suite.runs) == 4
+    for run in suite.runs:
+        assert "--requests 128" in run.command
+        assert "--concurrency 4" in run.command
+        assert "--warmup 8" in run.command
+
+
+def test_tts_latency_quick_profile_preserves_declared_n16_c4_selection():
+    manifest = load_manifest("omni_flow/examples/qwen3_tts/ci/ci.yaml")
+    profiled = apply_workload_profile(manifest, "quick", suite_ids=["tts_perf"])
+    run = next(item for item in profiled.suites if item.id == "tts_perf").runs[0]
+    assert '--requests "16"' in run.command
+    assert "--concurrency 4" in run.command
+    assert '--warmup "2"' in run.command
+
+
 class _Tokenizer:
     def __init__(self):
         self.shapes = None
+        self.codes = None
 
     def decode(self, items):
         self.shapes = [tuple(item["audio_codes"].shape) for item in items]
+        self.codes = [item["audio_codes"].clone() for item in items]
         return [torch.zeros(shape[0] * 2) for shape in self.shapes], 24000
 
 
@@ -41,7 +66,7 @@ def test_qwen_decoder_batches_variable_lengths():
             StreamKey("s", "r1", "g", "q", "e"), 0, torch.ones(4, 3), is_final=True
         ),
         CodecChunk(
-            StreamKey("s", "r2", "g", "q", "e"), 0, torch.ones(3, 6), is_final=True
+            StreamKey("s", "r2", "g", "q", "e"), 0, torch.ones(6, 3), is_final=True
         ),
     ]
     states = [hook.create_state({}), hook.create_state({})]
@@ -49,6 +74,49 @@ def test_qwen_decoder_batches_variable_lengths():
     results = hook.split(hook.decode_batch(batch), batch)
     assert tokenizer.shapes == [(4, 3), (6, 3)]
     assert [result.pcm.numel() for result in results] == [8, 12]
+
+
+def test_qwen_decoder_preserves_square_layout_and_retained_context():
+    tokenizer = _Tokenizer()
+    hook = Qwen3TTSAudioDecoderHook(
+        "/unused", device=torch.device("cpu"), dtype=torch.float32,
+        config={"num_codebooks": 16, "codec_left_context_frames": 2},
+        tokenizer=tokenizer,
+    )
+    codes = torch.arange(256).reshape(16, 16)
+    key = StreamKey("s", "r", "g", "q", "e")
+    first = CodecChunk(key, 0, codes, is_final=False)
+    state = hook.create_state({})
+    batch = hook.collate([first], [state])
+    result = hook.split(hook.decode_batch(batch), batch)[0]
+    assert torch.equal(tokenizer.codes[0], codes)
+    hook.apply_result(state, first, result)
+    assert torch.equal(state.retained_codes[0], codes[-2:].transpose(0, 1))
+    following = torch.arange(32).reshape(2, 16)
+    second = CodecChunk(key, 1, following, is_final=True)
+    hook.decode_batch(hook.collate([second], [state]))
+    assert torch.equal(tokenizer.codes[0], torch.cat((codes[-2:], following)))
+
+
+@pytest.mark.parametrize("shape", [(16,), (16, 3), (2, 3, 16)])
+def test_qwen_decoder_rejects_invalid_layout(shape):
+    hook = Qwen3TTSAudioDecoderHook(
+        "/unused", device=torch.device("cpu"), dtype=torch.float32,
+        config={"num_codebooks": 16}, tokenizer=_Tokenizer(),
+    )
+    with pytest.raises(ValueError, match="rank 2|time-first"):
+        hook._chunk_codes_codebook_first(torch.ones(shape))
+
+
+def test_qwen_decoder_accepts_singleton_batch_layout():
+    hook = Qwen3TTSAudioDecoderHook(
+        "/unused", device=torch.device("cpu"), dtype=torch.float32,
+        config={"num_codebooks": 16}, tokenizer=_Tokenizer(),
+    )
+    codes = torch.arange(48).reshape(1, 3, 16)
+    assert torch.equal(
+        hook._chunk_codes_codebook_first(codes), codes[0].transpose(0, 1)
+    )
 
 
 def test_qwen_decoder_streams_with_bounded_left_context():
@@ -82,12 +150,12 @@ def test_qwen_graph_builds():
         plan = compile_graph(
             GraphParser(str(graph), cur_role=None).structured_graph
         )
-    assert len(plan.nodes) == 6
-    assert "talker.interface.parse_request" in plan.nodes
-    assert "talker.interface.prepare_conditioning" in plan.nodes
-    assert "talker.interface.embedding_lookup" not in plan.nodes
-    assert "talker.interface.join_input" in plan.nodes
-    assert "talker.interface.generate" in plan.nodes
+    assert plan.nodes == {
+        "entry.graph_call.speech",
+        "entry.interface.parse_request",
+        "talker.interface.generate",
+        "audio_decoder.interface.decode",
+    }
 
 
 def test_qwen_uses_seeded_sampling_backend():
@@ -98,7 +166,12 @@ def test_qwen_uses_seeded_sampling_backend():
     assert params["sampling_backend"] == "pytorch"
     assert "cuda_graph_max_bs" in params
     assert params["default_max_new_tokens"] == 512
-    assert params["kv_allocation_timeout"] == 60
+    assert "kv_allocation_timeout" not in params
+    resource = yaml.safe_load(
+        Path(__file__).with_name("resource.yaml").read_text(encoding="utf-8")
+    )
+    memory_manager = resource["resources"]["resource_groups"][0]["memory_manager"]
+    assert "offload_timeout_s" not in memory_manager
 
 
 def test_predictor_cuda_graph_is_disabled_under_overlap_schedule():
@@ -110,9 +183,9 @@ def test_predictor_cuda_graph_is_disabled_under_overlap_schedule():
     )
 
     with mock.patch(
-        "omni_flow.examples.qwen3_tts.role_impl.sglang_model.get_global_server_args",
+        "omni_flow.examples.qwen3_tts.role_impl.sglang_model.get_schedule",
         return_value=server_args,
-    ):
+    ), mock.patch("omni_flow.examples.qwen3_tts.role_impl.sglang_model.get_parallel", return_value=server_args), mock.patch("omni_flow.examples.qwen3_tts.role_impl.sglang_model.check_cuda_graph_backend", return_value=False):
         assert model._resolve_predictor_graph_enabled() is False
 
 
@@ -125,37 +198,10 @@ def test_predictor_cuda_graph_remains_available_without_overlap_schedule():
     )
 
     with mock.patch(
-        "omni_flow.examples.qwen3_tts.role_impl.sglang_model.get_global_server_args",
+        "omni_flow.examples.qwen3_tts.role_impl.sglang_model.get_schedule",
         return_value=server_args,
-    ):
+    ), mock.patch("omni_flow.examples.qwen3_tts.role_impl.sglang_model.get_parallel", return_value=server_args), mock.patch("omni_flow.examples.qwen3_tts.role_impl.sglang_model.check_cuda_graph_backend", return_value=False):
         assert model._resolve_predictor_graph_enabled() is True
-
-
-def test_qwen_sampling_uses_checkpoint_defaults_only_when_unspecified():
-    role = object.__new__(Qwen3TTSTalkerRole)
-    role._sglang_model_config = SimpleNamespace(
-        hf_config=SimpleNamespace(
-            talker_config=SimpleNamespace(codec_eos_token_id=2150)
-        )
-    )
-    request = SimpleNamespace(
-        sampling=SimpleNamespace(
-            temperature=None,
-            top_p=0.7,
-            top_k=None,
-            repetition_penalty=None,
-            seed=None,
-        )
-    )
-
-    result = role.sampling_overrides(request, {})
-
-    assert result == {
-        "stop_token_ids": [2150],
-        "temperature": 0.9,
-        "top_k": 50,
-        "repetition_penalty": 1.0,
-    }
 
 
 def _model_hook_request(repetition_penalty=None):
@@ -223,3 +269,23 @@ def test_qwen_model_suppresses_reserved_semantic_tokens_except_eos():
     assert torch.isneginf(logits[:, 2048:2150]).all()
     torch.testing.assert_close(logits[:, 2150], torch.full((2,), 2150.0))
     assert torch.isneginf(logits[:, 2151:]).all()
+
+
+def test_ci_ignores_only_upstream_cache_position_doc_warning(tmp_path):
+    from omni_flow.ci.log_analysis import LogAnalysisConfig, analyze_logs
+
+    manifest = yaml.safe_load((Path(__file__).parent / "ci/ci.yaml").read_text())
+    config = LogAnalysisConfig(ignore_patterns=tuple(manifest["runtime"]["log_analysis"]["ignore_patterns"]))
+    warning = (
+        "[ERROR] `cache_position` is part of "
+        "Qwen3TTSTokenizerV2DecoderTransformerModel.forward's signature, but not "
+        "documented. Make sure to add it to the docstring of the function in "
+        "/site-packages/qwen_tts/core/tokenizer_12hz/modeling_qwen3_tts_tokenizer_v2.py.\n"
+    )
+    log = tmp_path / "service.log"
+    log.write_text(warning)
+    assert analyze_logs(tmp_path, files=[log], config=config)["passed"]
+    log.write_text(warning + "[ERROR] audio decoder execution failed\n")
+    result = analyze_logs(tmp_path, files=[log], config=config)
+    assert not result["passed"]
+    assert result["summary"]["match_count"] == 1

@@ -1,0 +1,92 @@
+llm:
+  sequence_checkpoint_stride: 64
+  max_running_requests: auto
+  preprocess:
+    threads: 4
+    template_mode: rust
+  backend_params:
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    tokenizer_path: ${OMNI_FLOW_MODEL_ROOT}/tokenizer-compat
+    json_model_override_args:
+      omni_architectures: ["OmniQwen4SplitForConditionalGeneration"]
+      language_model_only: true
+    tensor_parallel_size: 1
+    nnodes: 1
+    dp_size: 1
+    ep_size: 1
+    dtype: bfloat16
+    trust_remote_code: true
+    # Keep OE (over-embedding / PLE n-gram table, ~38 GiB) in pinned CPU memory
+    ple_offload_embedding: true
+    ple_offload_backend: pinned
+    context_length: 32768
+    max_running_requests: 16
+    max_total_tokens: 16384
+    max_mamba_cache_size: 64
+    chunked_prefill_size: 4096
+    page_size: 64
+    moe_runner_backend: triton
+    attention_backend: triton
+    disable_piecewise_cuda_graph: true
+    # MTP speculative decoding (1-layer full-attention QSA draft head in Qwen4-35B-A3B).
+    # Typed request-cache speculative verification currently runs eager + non-overlap.
+    speculative_algorithm: EAGLE
+    speculative_num_steps: 2
+    speculative_eagle_topk: 1
+    speculative_num_draft_tokens: 3
+    disable_cuda_graph: true
+    disable_overlap_schedule: true
+    request_cache_config:
+      request_cache_sparse_input_names: [input_embs]
+      request_cache_name_dtype_dim:
+        - "input_embs,bfloat16,2048"
+        - "qwen3_vl_mrope_positions,int64,3"
+      request_cache_input_names:
+        - input_embs
+        - qwen3_vl_mrope_positions
+      request_cache_output_names: []
+      request_cache_server_output_names: []
+
+llm_prefill:
+  __extends__: llm
+  max_running_requests: auto
+  backend_params:
+    tensor_parallel_size: 1
+
+llm_prefill_long:
+  __extends__: llm
+  max_running_requests: auto
+  backend_params:
+    tensor_parallel_size: 1
+
+vision_encoder:
+  max_running_requests: auto
+  processor_device: cpu
+  prepare_workers: 4
+  prepare_intraop_threads: 4
+  l1_prepare_cache_capacity: 256
+  l1_prepare_cache_ttl_s: 300.0
+  dynamic_batching:
+    encode:
+      max_batch_size: 8
+      max_wait_ms: 5
+      max_inflight_batches: 2
+  backend_params:
+    hook_class: omni_flow.examples.qwen4.role_impl.vision_encoder.Qwen4VisionEncoderHook
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    device: cpu
+    dtype: bfloat16
+    attention_backend: sdpa
+    output_name: image_emb
+    enable_cuda_graph: false
+    trust_remote_code: true
+
+entry:
+  max_running_requests: 64
+  preprocess:
+    processes: 0
+    threads: 4
+    template_mode: rust
+  attachments:
+    enabled: true
+    capacity_gb: 2

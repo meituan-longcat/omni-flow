@@ -1,0 +1,44 @@
+{
+  "modality": "image",
+  "sample_count": 4,
+  "samples": [
+    {
+      "path": "files/000000-request-000000-text-to-image.png",
+      "prompt": "A photorealistic portrait of a young woman",
+      "reference": "A photorealistic portrait of a young woman",
+      "sample_id": "request-000000",
+      "sha256": "fd915207b78f61eacd509600c3fe47d011b2e02c8f6efcd9f4a9de1653b808f6",
+      "size_bytes": 1163243,
+      "source_sha256": "fd915207b78f61eacd509600c3fe47d011b2e02c8f6efcd9f4a9de1653b808f6"
+    },
+    {
+      "path": "files/000001-request-000001-single-image-edit.png",
+      "prompt": "新年宠物海报，Q版圆润的可爱标题\"新年快乐汪\"，副标题\"HAPPY NEW YEAR\"。 鱼眼镜头，背景是房间门口，近景，上传的主体歪头笑，围着红色围巾，戴着红色毛线帽，高清，绒毛细节，面部特写。 宝丽莱相纸，超现实主义，写实主义，胶片摄影，打印颗粒感肌理。肌理，超写实，复古感。",
+      "reference": "新年宠物海报，Q版圆润的可爱标题\"新年快乐汪\"，副标题\"HAPPY NEW YEAR\"。 鱼眼镜头，背景是房间门口，近景，上传的主体歪头笑，围着红色围巾，戴着红色毛线帽，高清，绒毛细节，面部特写。 宝丽莱相纸，超现实主义，写实主义，胶片摄影，打印颗粒感肌理。肌理，超写实，复古感。",
+      "sample_id": "request-000001",
+      "sha256": "504a2803ecebffe7db4b1c2d29264f9c6f43fe8d85a091da5e2e99108f634dfc",
+      "size_bytes": 1508148,
+      "source_sha256": "504a2803ecebffe7db4b1c2d29264f9c6f43fe8d85a091da5e2e99108f634dfc"
+    },
+    {
+      "path": "files/000002-request-000002-two-image-fusion.png",
+      "prompt": "基于图一的logo，参考图二中冰箱贴的材质，制作一个新的冰箱贴",
+      "reference": "基于图一的logo，参考图二中冰箱贴的材质，制作一个新的冰箱贴",
+      "sample_id": "request-000002",
+      "sha256": "be9c664d8080073f87846f0c7a7cafebd8dbee8f69c72232e5b055201c93b082",
+      "size_bytes": 1927311,
+      "source_sha256": "be9c664d8080073f87846f0c7a7cafebd8dbee8f69c72232e5b055201c93b082"
+    },
+    {
+      "path": "files/000003-request-000003-three-image-composition.png",
+      "prompt": "让图1的猫咪与图2的猫咪自拍，图1的猫咪说:\"妈妈，我在乡下遇到了好朋喵\"，背景为图3。",
+      "reference": "让图1的猫咪与图2的猫咪自拍，图1的猫咪说:\"妈妈，我在乡下遇到了好朋喵\"，背景为图3。",
+      "sample_id": "request-000003",
+      "sha256": "50ef48d3421ee257d2f7c5b78fcdd68fdcf95fcf07e780e98cfe8af2134c2a8f",
+      "size_bytes": 2061300,
+      "source_sha256": "50ef48d3421ee257d2f7c5b78fcdd68fdcf95fcf07e780e98cfe8af2134c2a8f"
+    }
+  ],
+  "schema_version": "1.0",
+  "source_run_id": "hunyuan-image3-heterogeneous-ab-v35-20260826"
+}

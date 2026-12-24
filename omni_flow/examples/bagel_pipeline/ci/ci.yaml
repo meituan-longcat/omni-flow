@@ -1,0 +1,351 @@
+schema_version: "1.0"
+name: bagel_pipeline
+profiles:
+  # quick and release run the same suites; quick only reduces workload cost.
+  quick: {concurrency: 4, text_requests: 8, audio_requests: 8, image_requests: 6, video_requests: 4, diffusion_steps: 8, image_height: 768, image_width: 768, video_height: 256, video_width: 448, video_frames: 61}
+  release: {concurrency: 8, text_requests: 24, audio_requests: 16, image_requests: 12, video_requests: 4, diffusion_steps: 20, image_height: 768, image_width: 768, video_height: 480, video_width: 832, video_frames: 121}
+
+runtime:
+  model_revision: "${BAGEL_CI_MODEL_REVISION:-unconfigured}"
+  model_ready_checks:
+    - "${OMNI_FLOW_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/ByteDance-Seed/BAGEL-7B-MoT}/config.json"
+datasets:
+  realworldqa:
+    uri: "${OMNI_FLOW_BENCHMARK_DATA_ROOT}/RealWorldQA"
+    format: directory
+    split: test
+    revision: 17e7f75e092e47169732462ea3cdfebe911105dd
+    receipt: .omni-flow-source-receipt.json
+    limit: "${BAGEL_CI_REALWORLDQA_LIMIT:-100}"
+  mmmu:
+    uri: "${OMNI_FLOW_BENCHMARK_DATA_ROOT}/MMMU"
+    format: directory
+    split: validation
+    revision: 98e6ac0cb9b7b2cd2c991b85a50762edc4aedc68
+    receipt: .omni-flow-source-receipt.json
+    limit: "${BAGEL_CI_MMMU_LIMIT:-64}"
+  bagel_benchmark_prompts:
+    uri: "${OMNI_FLOW_BENCHMARK_DATA_ROOT}/BAGEL-Benchmark-Prompts"
+    format: directory
+    revision: a2fa77dd8caeefc41e6607ae0ec17408d3f4ee9f
+    receipt: .omni-flow-source-receipt.json
+  gedit_bench:
+    uri: "${OMNI_FLOW_BENCHMARK_DATA_ROOT}/GEdit-Bench"
+    format: directory
+    revision: 50766778e2a737474c7e9bdf84cdce82c3ea3f4f
+    receipt: .omni-flow-source-receipt.json
+endpoint: {url: "http://127.0.0.1:8181/v1/chat/completions", timeout_s: 1800}
+deployments:
+  local:
+    ready_timeout_s: 1800
+    # Ray workers can need slightly over the global 60-second default to
+    # release the HTTP listener after the owned supervisor is terminated.
+    cleanup_timeout_s: 90
+    nodes:
+      - id: service
+        role: bagel
+        service_ports: [8181]
+        start: >-
+          LOG_FILE="$OMNI_CI_ARTIFACT_DIR/service.log"
+          OMNI_FLOW_MOT_OUTPUT_DIR="$OMNI_CI_ARTIFACT_DIR/service_outputs"
+          bash omni_flow/examples/bagel_pipeline/start.sh --ray-address local
+        stop: "true"
+        ready: curl --fail --silent http://127.0.0.1:8181/health >/dev/null
+        background: true
+        background_shutdown_signal: INT
+        env:
+          OMNI_FLOW_SKIP_STALE_CLEANUP: "1"
+        resources:
+          accelerator_type: gpu
+          accelerator_count: 2
+          shared_memory_gb: 13
+platforms:
+  gpu:
+    status: supported
+    deployments: [local]
+    config: omni_flow/examples/bagel_pipeline/config.yaml
+    resource: omni_flow/examples/bagel_pipeline/resource.yaml
+    labels: {quality_boundary: understanding-only}
+  npu:
+    status: planned
+    reason: No BAGEL NPU resource configuration or validated backend exists yet.
+execution:
+  schedule: mixed
+  max_parallel_runs: 16
+  # Match the entry capacity: generation and understanding use separate GPUs.
+  max_service_concurrency: 8
+  modality_weights: {image: 4, audio: 2, text: 2, video: 1, action: 1}
+  batch_performance:
+    scope_by_suite_selection: true
+    baseline: "omni_flow/examples/bagel_pipeline/ci/baselines/promoted/performance/{baseline_key}.json"
+    blocking: true
+    missing_baseline: record
+    max_duration_increase_ratio: 0.20
+    max_throughput_drop_ratio: 0.20
+    absolute_slack_ms: 5000
+coverage:
+  tasks:
+    - id: image_understanding
+      support_status: supported
+      allow_accuracy_performance_run_reuse: true
+      input_signature:
+        modalities: [text, image]
+        cardinality: {text: {minimum: 1, maximum: 1}, image: {minimum: 1, maximum: 1}}
+      output_modalities: [text]
+      output_cardinality: {text: 1}
+      required_metrics: [request_throughput_rps, request_duration_ms, ttft_ms, tpot_ms, output_throughput_tokens_s]
+      tiers:
+        accuracy:
+          status: covered
+          runs: [image_understanding_quality/realworldqa_scored_subset, image_understanding_quality/mmmu_scored_subset]
+          evidence: dataset
+          data_sources: [dataset:realworldqa, dataset:mmmu]
+        functional:
+          status: planned
+          reason: No standalone functional image-understanding request case is declared.
+          blocked_by: missing_request_case
+        performance:
+          status: covered
+          runs: [image_understanding_quality/realworldqa_scored_subset, image_understanding_quality/mmmu_scored_subset]
+          evidence: dataset
+          data_sources: [dataset:realworldqa, dataset:mmmu]
+    - id: text_to_image
+      support_status: experimental
+      input_signature:
+        modalities: [text]
+        cardinality: {text: {minimum: 1, maximum: 1}}
+      output_modalities: [image]
+      output_cardinality: {image: 1}
+      tiers:
+        accuracy:
+          status: planned
+          evidence: dataset
+          data_sources: [dataset:bagel_benchmark_prompts]
+          reason: Exact upstream GenEval, WISE, and KRIS prompts are received; the OmniFlow generation path and immutable official evaluators still need certification.
+          blocked_by: missing_evaluator
+        functional: {status: planned, reason: No executable request case validates the real-checkpoint three-branch KV and denoise path., blocked_by: missing_request_case}
+        performance: {status: planned, reason: Performance cannot gate until the generation path is certified., blocked_by: uncertified_path}
+    - id: image_editing
+      support_status: experimental
+      input_signature:
+        modalities: [text, image]
+        cardinality: {text: {minimum: 1, maximum: 1}, image: {minimum: 1, maximum: 1}}
+      output_modalities: [image]
+      output_cardinality: {image: 1}
+      tiers:
+        accuracy:
+          status: planned
+          evidence: dataset
+          data_sources: [dataset:gedit_bench, dataset:bagel_benchmark_prompts]
+          reason: GEdit-Bench and the upstream BAGEL prompt banks are received; generation certification and the pinned VIEScore judge remain pending.
+          blocked_by: missing_evaluator
+        functional: {status: planned, reason: No executable image-editing request case exists for the uncertified generation backend., blocked_by: missing_request_case}
+        performance: {status: planned, reason: Performance cannot gate until the image-editing path is certified., blocked_by: uncertified_path}
+    - id: diffusion_v2_text_to_image_c4
+      support_status: experimental
+      allow_accuracy_performance_run_reuse: true
+      input_signature:
+        modalities: [text]
+        cardinality: {text: {minimum: 1, maximum: 1}}
+      output_modalities: [image]
+      output_cardinality: {image: 1}
+      required_metrics: [request_throughput_rps, request_duration_ms, generated_media_bytes]
+      tiers:
+        accuracy:
+          status: covered
+          runs: [diffusion_v2_generation_ab/text_to_image_c4_distinct]
+          evidence: synthetic_workload
+          data_sources: [reference:bagel/official-benchmark-prompts]
+        functional:
+          status: not_applicable
+          reason: The scored A/B batch also validates image integrity and the serving contract.
+        performance:
+          status: covered
+          runs: [diffusion_v2_generation_ab/text_to_image_c4_distinct]
+          evidence: synthetic_workload
+          data_sources: [reference:bagel/official-benchmark-prompts]
+suites:
+  - id: image_understanding_quality
+    trigger: nightly
+    level: quality
+    deployment: local
+    runs:
+      - id: realworldqa_scored_subset
+        command: >-
+          bash omni_flow/ci/benchmark/realworldqa/run.sh --backend openai
+          --graph-name understand --task img2text --mode img2text
+          --limit "${BAGEL_CI_REALWORLDQA_LIMIT:-100}" --concurrency 4
+          --prewarmup 2 --min-duration-s "${BAGEL_CI_MIN_DURATION_S:-180}"
+          --run-name candidate --resume
+          --output "$OMNI_CI_OUTPUT_DIR/realworldqa.jsonl"
+          --summary "$OMNI_CI_OUTPUT_DIR/realworldqa_summary.json"
+        input_modalities: [text, image]
+        input_cardinality: {text: 1, image: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        output_evidence_metrics: {text: output_throughput_tokens_s}
+        case_type: accuracy
+        dataset: realworldqa
+        timeout_s: 7200
+        assertions:
+          protocol_required: true
+          evaluators:
+            - id: realworldqa_score
+              kind: direct_score
+              metric: numeric
+              result_path: outputs/realworldqa_summary.json
+              blocking: true
+              tolerance:
+                absolute_floor: "${BAGEL_CI_REALWORLDQA_FLOOR:-0.0}"
+                max_absolute_drop_pp: "${BAGEL_CI_MAX_ACCURACY_DROP_PP:-1.0}"
+                max_relative_regression: "${BAGEL_CI_MAX_ACCURACY_REGRESSION:-0.03}"
+        # Reuse the scored RealWorldQA request batch for latency and throughput.
+        # The command's two prewarmup requests are excluded from both accuracy
+        # and performance samples.
+        performance: &bagel_understand_perf
+          timing_identity: rust-client-send-to-drain-v1
+          warmup: {minimum_successes: 2}
+          baseline: "omni_flow/examples/bagel_pipeline/ci/baselines/promoted/performance/{baseline_key}.json"
+          blocking: true
+          missing_baseline: record
+          result_path: "${OMNI_CI_OUTPUT_DIR}/realworldqa_summary.json"
+          field_map:
+            request_throughput_rps: request_throughput_rps
+            request_duration_ms: e2e_ms
+          metrics:
+            ttft_ms:
+              path: ttft_ms
+              direction: lower
+              percentiles: [p50, p95, p99]
+              max_regression_ratio: "${BAGEL_CI_MAX_TTFT_INCREASE:-0.15}"
+              absolute_slack: "${BAGEL_CI_TTFT_SLACK_MS:-100}"
+              unit: ms
+            tpot_ms:
+              path: tpot_ms
+              direction: neutral
+              percentiles: [p50, p95, p99]
+              max_regression_ratio: "${BAGEL_CI_MAX_TPOT_INCREASE:-0.15}"
+              absolute_slack: "${BAGEL_CI_TPOT_SLACK_MS:-2}"
+              unit: ms/token
+            output_throughput_tokens_s:
+              path: output_token_throughput_tps
+              direction: higher
+              max_regression_ratio: "${BAGEL_CI_MAX_TOKEN_THROUGHPUT_DROP:-0.10}"
+              unit: tokens/s
+          max_regression_ratio: "${BAGEL_CI_PERF_DEFAULT_REGRESSION:-0.15}"
+          max_throughput_drop_ratio: "${BAGEL_CI_MAX_THROUGHPUT_DROP:-0.10}"
+          max_p50_increase_ratio: "${BAGEL_CI_MAX_P50_INCREASE:-0.10}"
+          max_p95_increase_ratio: "${BAGEL_CI_MAX_P95_INCREASE:-0.15}"
+          max_p99_increase_ratio: "${BAGEL_CI_MAX_P99_INCREASE:-0.20}"
+          absolute_slack: {request_duration_ms: 250.0, ttft_ms: 100.0}
+      - id: mmmu_scored_subset
+        command: >-
+          bash omni_flow/ci/benchmark/mmmu/run.sh --backend openai
+          --graph-name understand --task img2text --mode img2text
+          --model-profile single_image
+          --limit "${BAGEL_CI_MMMU_LIMIT:-64}" --concurrency 4
+          --exclude-sample validation_Diagnostics_and_Laboratory_Medicine_6
+          --exclude-sample validation_Electronics_30
+          --prewarmup 2 --min-duration-s "${BAGEL_CI_MIN_DURATION_S:-180}"
+          --run-name candidate --resume
+          --output "$OMNI_CI_OUTPUT_DIR/mmmu.jsonl"
+          --summary "$OMNI_CI_OUTPUT_DIR/mmmu_summary.json"
+        input_modalities: [text, image]
+        input_cardinality: {text: 1, image: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        output_evidence_metrics: {text: output_throughput_tokens_s}
+        dataset: mmmu
+        case_type: accuracy
+        timeout_s: 7200
+        assertions:
+          protocol_required: true
+          evaluators:
+            - id: mmmu_score
+              kind: direct_score
+              metric: numeric
+              result_path: outputs/mmmu_summary.json
+              blocking: true
+              tolerance:
+                absolute_floor: "${BAGEL_CI_MMMU_FLOOR:-0.0}"
+                max_absolute_drop_pp: "${BAGEL_CI_MAX_ACCURACY_DROP_PP:-1.0}"
+                max_relative_regression: "${BAGEL_CI_MAX_ACCURACY_REGRESSION:-0.03}"
+        performance:
+          <<: *bagel_understand_perf
+          result_path: "${OMNI_CI_OUTPUT_DIR}/mmmu_summary.json"
+  - id: diffusion_v2_generation_ab
+    trigger: nightly
+    level: quality
+    deployment: local
+    runs:
+      - id: text_to_image_c4_distinct
+        # One N4/C4 batch supplies contract, accuracy and performance evidence
+        # for both profiles. The excluded warmup image uses only 2 steps.
+        profile_quick_requests: 4
+        profile_quick_concurrency: 4
+        profile_min_diffusion_steps: 30
+        command: |
+          set -euo pipefail
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.examples.bagel_pipeline.ci_request:prepare_native --prepare-options '{"catalog":true}' \
+            --requests 4 --concurrency 4 --warmup 1 --min-duration-s "${BAGEL_CI_MIN_DURATION_S:-180}" --command-timeout-s 3600 \
+            --output "$OMNI_CI_OUTPUT_DIR/stress.json" --protocol ndjson --require-stdout \
+            --require-file "{request_dir}/generated.png" \
+            --require-file "{request_dir}/client-result.json" \
+            --require-file "{request_dir}/prompt.txt" \
+            --metrics-file "{request_dir}/client-result.json" --metric generated_media_bytes=media_bytes -- \
+            ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/catalog_command.py \
+            --prompt-catalog omni_flow/examples/bagel_pipeline/ci/cases/diffusion_v2_prompts.txt -- \
+            ${OMNI_CI_PYTHON:-python3} omni_flow/examples/bagel_pipeline/ci_request.py \
+            --prompt "{prompt}" --seed "{request_id}" --steps 30 --warmup-steps 2 \
+            --height 768 --width 768 \
+            --output-media "{request_dir}/generated.png" \
+            --result-json "{request_dir}/client-result.json"
+          ${OMNI_CI_PYTHON:-python3} -m omni_flow.ci.heterogeneous_batch \
+            --report "$OMNI_CI_OUTPUT_DIR/stress.json" --requests 4 --concurrency 4 \
+            --artifact-file generated.png --output "$OMNI_CI_OUTPUT_DIR/batch-isolation.json"
+        input_modalities: [text]
+        input_cardinality: {text: 1}
+        input_transport: raw
+        output_modalities: [image]
+        output_cardinality: {image: 1}
+        output_evidence_metrics: {image: generated_media_bytes}
+        case_type: accuracy
+        timeout_s: 14400
+        assertions:
+          output_modalities: [image]
+          image_openable: true
+          image_reject_blank: true
+          evaluators:
+            - id: bagel_image_ab
+              kind: vision_pairwise_judge
+              prompt_profile: qwen_vl_pairwise_v1
+              baseline_manifest: "${BAGEL_CI_IMAGE_AB_BASELINE:-omni_flow/examples/bagel_pipeline/ci/baselines/pairwise/text_to_image/baseline/artifacts.json}"
+              pairwise_sample_count: 4
+              all_media: true
+              concurrency: 4
+              blocking: true
+              quality_dimensions: [prompt_alignment, visual_quality]
+            - id: bagel_generation_vision
+              kind: vision_judge
+              metric: numeric
+              all_media: true
+              concurrency: 4
+              blocking: true
+              quality_dimensions: [prompt_alignment, visual_quality]
+        performance:
+          warmup: {minimum_successes: 1}
+          timing_identity: rust-client-send-to-drain-v1
+          baseline: "omni_flow/examples/bagel_pipeline/ci/baselines/promoted/performance/{baseline_key}.json"
+          blocking: true
+          missing_baseline: record
+          result_path: "${OMNI_CI_OUTPUT_DIR}/stress.json"
+          field_map: {request_throughput_rps: request_throughput_rps, request_duration_ms: request_duration_ms}
+          metrics:
+            generated_media_bytes: {path: generated_media_bytes, direction: neutral, unit: bytes, minimum: 1}
+          max_throughput_drop_ratio: 0.10
+          max_p50_increase_ratio: 0.10
+          max_p95_increase_ratio: 0.15
+          max_p99_increase_ratio: 0.20
+          absolute_slack: {request_duration_ms: 250.0}

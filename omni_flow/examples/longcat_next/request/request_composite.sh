@@ -56,9 +56,7 @@ with open(sys.argv[1], "w", encoding="utf-8") as output:
     json.dump(payload, output, ensure_ascii=False)
 PY
 
-curl --fail-with-body --no-buffer --silent --show-error \
-    -X POST http://127.0.0.1:8181/request \
-    -H "Content-Type: application/json" \
-    --data-binary "@${TMPFILE}" | \
-    python3 "${SCRIPT_DIR}/../../tools/omniflow_stream_protocol.py"
+python3 "${SCRIPT_DIR}/../../tools/openai_chat_client.py" \
+    --url "${OMNI_CI_SERVICE_ENDPOINT:-http://127.0.0.1:8181/v1/chat/completions}" \
+    --input-file "${TMPFILE}"
 echo

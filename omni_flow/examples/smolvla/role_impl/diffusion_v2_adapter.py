@@ -8,14 +8,18 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from omni_flow.compute_flow.diffusion_v2.migration import (
+from omni_flow.compute_flow.diffusion.migration import (
     MigrationWave,
     ModelMigrationSpec,
     PrefixStrategy,
     build_migration_config,
     build_migration_program,
 )
-from omni_flow.compute_flow.diffusion_v2.solvers.flow_match import (
+from omni_flow.compute_flow.diffusion.runtime.request_utils import (
+    as_json_mapping,
+    unwrap_single,
+)
+from omni_flow.compute_flow.diffusion.solvers.flow_match import (
     build_flow_match_schedule,
 )
 
@@ -53,25 +57,11 @@ class SmolVLAActionChunkContract:
         return self.current_tokens
 
 
-def _one(value: Any) -> Any:
-    while isinstance(value, list) and len(value) == 1:
-        value = value[0]
-    return value
+_one = unwrap_single
 
 
 def _object(value: Any, field: str) -> dict[str, Any]:
-    value = _one(value)
-    if value is None:
-        return {}
-    if isinstance(value, Mapping):
-        return dict(value)
-    try:
-        parsed = json.loads(str(value))
-    except (TypeError, json.JSONDecodeError) as exc:
-        raise ValueError(f"{field} must be a JSON object") from exc
-    if not isinstance(parsed, dict):
-        raise ValueError(f"{field} must be a JSON object")
-    return parsed
+    return as_json_mapping(value, field_name=field)
 
 
 def build_smolvla_program():
@@ -105,17 +95,12 @@ def project_smolvla_request(
     prefix_len = int(_one(input_params.get("prefix_len", 0)))
     if prefix_len <= 0:
         raise ValueError("SmolVLA prefix_len must be positive")
-    raw_hashes = _one(input_params.get("prefix_hash_ids"))
-    if isinstance(raw_hashes, str):
-        raw_hashes = json.loads(raw_hashes)
-    if isinstance(raw_hashes, (str, bytes)) or not isinstance(raw_hashes, Sequence):
-        raise ValueError("SmolVLA prefix_hash_ids must be a sequence")
-    prefix_hash_ids = tuple(int(value) for value in raw_hashes)
-    if len(prefix_hash_ids) != prefix_len:
-        raise ValueError(
-            "SmolVLA prefix hash count mismatch: "
-            f"{len(prefix_hash_ids)} != {prefix_len}"
-        )
+    raw_pages = _one(input_params.get("prefix_page_ids"))
+    if isinstance(raw_pages, str):
+        raw_pages = json.loads(raw_pages)
+    if isinstance(raw_pages, (str, bytes)) or not isinstance(raw_pages, Sequence):
+        raise ValueError("SmolVLA prefix_page_ids must be a sequence")
+    prefix_page_ids = tuple(int(value) for value in raw_pages)
     raw_valid = _one(input_params.get("prefix_valid_mask"))
     if isinstance(raw_valid, str):
         raw_valid = json.loads(raw_valid)
@@ -135,7 +120,7 @@ def project_smolvla_request(
         raise ValueError("SmolVLA action shape must be positive")
     return {
         "prefix_len": prefix_len,
-        "prefix_hash_ids": prefix_hash_ids,
+        "prefix_page_ids": prefix_page_ids,
         "prefix_valid_mask": prefix_valid_mask,
         "action_seed": int(_one(input_params.get("action_seed", 0))),
         "num_steps": num_steps,
@@ -154,7 +139,7 @@ def plan_smolvla_prefix_branches(
             "name": "cond",
             "model_branch": "smolvla_action",
             "prefix_len": int(request["prefix_len"]),
-            "prefix_hash_ids": tuple(request["prefix_hash_ids"]),
+            "prefix_page_ids": tuple(request["prefix_page_ids"]),
             "session_id": session_id,
         },
     )

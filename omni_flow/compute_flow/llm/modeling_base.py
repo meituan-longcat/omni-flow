@@ -4,9 +4,9 @@ from typing import Any, Dict, Iterable, Optional, Tuple
 
 import torch
 
-from omni_flow.compute_flow.utils.gen_page_ids import (
-    HISTORY_INPUT_EMBS_KEY,
-    HISTORY_INPUT_IDS_KEY,
+from omni_flow.data_flow.client.sequence.identity import (
+    SEQUENCE_INPUT_EMBS_KEY,
+    SEQUENCE_INPUT_IDS_KEY,
 )
 
 
@@ -80,7 +80,7 @@ class MultimodalEmbeddingOverlayMixin:
         native_embeds: torch.Tensor,
         forward_batch: Any,
         *,
-        cached_key: str = HISTORY_INPUT_EMBS_KEY,
+        cached_key: str = SEQUENCE_INPUT_EMBS_KEY,
         mask_key: str = MULTIMODAL_FILL_MASK_KEY,
     ) -> torch.Tensor:
         """Merge RequestCache modality rows into already-computed embeddings.
@@ -99,6 +99,105 @@ class MultimodalEmbeddingOverlayMixin:
         return self.overlay_multimodal_embeddings(
             native_embeds, cached_embeds, fill_mask
         )
+
+    def _default_native_token_embeddings(self, input_ids: torch.Tensor) -> torch.Tensor:
+        """Compute CUDA-Graph-safe native token embeddings for standard LLMs."""
+        vocab_size = getattr(self, "vocab_size", None)
+        if vocab_size is None:
+            config = getattr(self, "config", None)
+            vocab_size = getattr(config, "vocab_size", None) if config is not None else None
+        safe_ids = (
+            input_ids.clamp(min=0, max=int(vocab_size) - 1)
+            if vocab_size is not None and int(vocab_size) > 0
+            else input_ids.clamp(min=0)
+        )
+        embed_getter = getattr(self, "get_embed_tokens", None) or getattr(
+            self, "get_input_embeddings", None
+        )
+        if callable(embed_getter):
+            return embed_getter()(safe_ids)
+        inner_model = getattr(self, "model", None)
+        embed_tokens = getattr(inner_model, "embed_tokens", None)
+        if callable(embed_tokens):
+            return embed_tokens(safe_ids)
+        raise AttributeError(
+            f"{type(self).__name__} must expose get_embed_tokens(), "
+            "get_input_embeddings(), or model.embed_tokens for native prefill embeddings"
+        )
+
+    def resolve_prefill_embeddings(
+        self,
+        input_ids: torch.Tensor,
+        forward_batch: Any,
+        *,
+        native_embed_fn: Optional[Any] = None,
+        cached_key: str = SEQUENCE_INPUT_EMBS_KEY,
+        mask_key: str = MULTIMODAL_FILL_MASK_KEY,
+        fallback_cached_key: Optional[str] = None,
+    ) -> Optional[torch.Tensor]:
+        """Compose CUDA-Graph-safe prefill embeddings from native tokens and RequestCache.
+
+        When ``native_embed_fn`` is provided, it is always used to build the base
+        embeddings (for example, packed text/codec token layouts). Otherwise,
+        returns ``None`` when no cached modality embeddings are present so the
+        underlying model can take its normal token-ID path.
+        """
+        inputs = getattr(forward_batch, "request_cache_input", {}) or {}
+        cached = inputs.get(cached_key)
+        if cached is None and fallback_cached_key is not None:
+            cached = inputs.get(fallback_cached_key)
+            if cached is not None:
+                cached_key = fallback_cached_key
+        if native_embed_fn is not None:
+            native = native_embed_fn(input_ids)
+            if cached is None:
+                return native
+            return self.merge_request_cache_embeddings(
+                native, forward_batch, cached_key=cached_key, mask_key=mask_key
+            )
+        if cached is None:
+            return None
+        fill_mask = inputs.get(mask_key)
+        if fill_mask is None or not self.get_multimodal_pad_token_ids():
+            return cached
+        native = self._default_native_token_embeddings(input_ids)
+        return self.merge_request_cache_embeddings(
+            native, forward_batch, cached_key=cached_key, mask_key=mask_key
+        )
+
+    def prepare_prefill_graph_body_inputs(
+        self,
+        input_ids: torch.Tensor,
+        positions: torch.Tensor,
+        forward_batch: Any,
+    ) -> Dict[str, Any]:
+        """Default prefill CUDA-Graph body-input adapter over static RequestCache views."""
+        del positions
+        embeddings = self.resolve_prefill_embeddings(input_ids, forward_batch)
+        if embeddings is None:
+            return {}
+        return {"input_embeds": embeddings}
+
+    @staticmethod
+    def select_token_features(features, input_ids, token_ids):
+        """Consume additive features only at their declared modality tokens.
+
+        Sparse history holes deliberately leave the input buffer untouched.
+        Fixed-shape selection suppresses stale values (including NaNs) without
+        mutating that buffer, and remains safe during CUDA graph replay.
+        """
+        if features is None:
+            return None
+        if features.shape[0] != input_ids.numel():
+            raise ValueError("feature rows must match the input token count")
+        valid_ids = tuple(int(token_id) for token_id in token_ids if token_id is not None)
+        if not valid_ids:
+            return torch.zeros_like(features)
+        mask = input_ids == valid_ids[0]
+        for token_id in valid_ids[1:]:
+            mask = mask | (input_ids == token_id)
+        mask = mask.reshape(-1, *([1] * (features.ndim - 1)))
+        return torch.where(mask, features, 0)
 
     @staticmethod
     def _zero_request_cache_rows(buffers, keys, buffer_offset: int, length: int):
@@ -121,8 +220,8 @@ class MultimodalEmbeddingOverlayMixin:
         self._zero_request_cache_rows(
             buffers,
             (
-                HISTORY_INPUT_IDS_KEY,
-                HISTORY_INPUT_EMBS_KEY,
+                SEQUENCE_INPUT_IDS_KEY,
+                SEQUENCE_INPUT_EMBS_KEY,
             ),
             buffer_offset,
             length,

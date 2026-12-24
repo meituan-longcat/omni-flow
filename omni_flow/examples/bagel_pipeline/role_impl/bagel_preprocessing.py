@@ -49,6 +49,8 @@ def pil_image_to_rgb(image: Image.Image) -> Image.Image:
         background = Image.new("RGB", image.size, color=(255, 255, 255))
         background.paste(image, mask=image.getchannel("A"))
         return background
+    if image.mode == "RGB":
+        return image
     return image.convert("RGB")
 
 
@@ -79,12 +81,7 @@ class MaxLongEdgeMinShortEdgeResize(torch.nn.Module):
             self._make_divisible(round(height * scale)),
         )
 
-    def forward(self, image, image_count: int = 1):
-        if isinstance(image, torch.Tensor):
-            height, width = image.shape[-2:]
-        else:
-            width, height = image.size
-
+    def target_size(self, width: int, height: int, image_count: int = 1) -> tuple[int, int]:
         scale = min(self.max_size / max(width, height), 1.0)
         scale = max(scale, self.min_size / min(width, height))
         new_width, new_height = self._scaled_size(width, height, scale)
@@ -96,6 +93,17 @@ class MaxLongEdgeMinShortEdgeResize(torch.nn.Module):
         if max(new_width, new_height) > self.max_size:
             scale = self.max_size / max(new_width, new_height)
             new_width, new_height = self._scaled_size(new_width, new_height, scale)
+        return new_width, new_height
+
+    def forward(self, image, image_count: int = 1):
+        if isinstance(image, torch.Tensor):
+            height, width = image.shape[-2:]
+        else:
+            width, height = image.size
+
+        new_width, new_height = self.target_size(width, height, image_count=image_count)
+        if (new_height, new_width) == (height, width):
+            return image
 
         return functional.resize(
             image,

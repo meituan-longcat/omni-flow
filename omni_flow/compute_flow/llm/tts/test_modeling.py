@@ -12,11 +12,11 @@ from omni_flow.compute_flow.llm.tts.modeling import (
 from omni_flow.compute_flow.llm.tts.test_support import (
     complete_tts_request_cache_config,
 )
-from omni_flow.compute_flow.utils.gen_page_ids import HISTORY_INPUT_EMBS_KEY
+from omni_flow.data_flow.client.sequence.identity import SEQUENCE_INPUT_EMBS_KEY
 
 
 def _batch(feedback=None):
-    cache = {} if feedback is None else {HISTORY_INPUT_EMBS_KEY: feedback}
+    cache = {} if feedback is None else {SEQUENCE_INPUT_EMBS_KEY: feedback}
     return SimpleNamespace(request_cache_input=cache)
 
 
@@ -68,7 +68,7 @@ def test_audio_feedback_hash_covers_every_codebook():
 
 
 def test_decode_rejects_missing_request_cache_feedback():
-    with pytest.raises(RuntimeError, match="requires history_input_embs"):
+    with pytest.raises(RuntimeError, match="requires input_embs"):
         resolve_decode_feedback_embeddings(
             torch.tensor([2150]), _batch(), hidden_size=4
         )
@@ -118,9 +118,9 @@ def _tts_schema_backend(*, audio_code_width=10):
     from omni_flow.compute_flow.llm.tts.backend import TtsSglangBackend
 
     backend = object.__new__(TtsSglangBackend)
-    backend.history_input_ids_key = "history_input_ids"
-    backend.history_input_hash_ids_key = "history_input_hash_ids"
-    backend.history_input_embs_key = "history_input_embs"
+    backend.sequence_input_ids_key = "sequence_input_ids"
+    backend.sequence_hash_ids_key = "sequence_hash_ids"
+    backend.input_embs_key = "input_embs"
     backend.audio_code_width = audio_code_width
     return backend
 
@@ -139,30 +139,13 @@ def test_tts_request_cache_schema_includes_token_and_embedding_feedback():
     assert config == expected
 
 
-@pytest.mark.parametrize(
-    "feedback",
-    [
-        None,
-        [],
-        ["audio_codes"],
-        ["history_input_embs", "audio_codes"],
-    ],
-    ids=("missing", "empty", "different-field", "extra-field"),
-)
-def test_tts_request_cache_schema_requires_exact_explicit_feedback(feedback):
+def test_tts_next_decode_fields_derive_without_extra_configuration():
+    from omni_flow.data_flow.client.protocol.sequence_schema import next_decode_input_names
     backend = _tts_schema_backend(audio_code_width=10)
-    config = complete_tts_request_cache_config(
-        hidden_size=2560, audio_code_width=10
-    )
-    if feedback is None:
-        config.pop("request_cache_feedback_names")
-    else:
-        config["request_cache_feedback_names"] = feedback
-
-    with pytest.raises(ValueError, match="request_cache_feedback_names"):
-        backend._configure_request_cache_config(
-            config, model_hidden_size=2560, model_dtype="bfloat16"
-        )
+    config = complete_tts_request_cache_config(hidden_size=2560, audio_code_width=10)
+    backend._configure_request_cache_config(
+        config, model_hidden_size=2560, model_dtype="bfloat16")
+    assert next_decode_input_names(config) == ("input_embs",)
 
 
 def test_tts_request_cache_schema_is_idempotent_for_exact_feedback():
@@ -189,12 +172,12 @@ def test_tts_schema_checks_raw_authoring_before_framework_history_injection():
         hidden_size=2560, audio_code_width=10
     )
     authored["request_cache_name_dtype_dim"].remove(
-        "history_input_hash_ids,int32,1"
+        "sequence_hash_ids,int32,1"
     )
-    authored["request_cache_output_names"].remove("history_input_hash_ids")
+    authored["request_cache_output_names"].remove("sequence_hash_ids")
     backend._authored_tts_request_cache_config = authored
 
-    with pytest.raises(ValueError, match="history_input_hash_ids"):
+    with pytest.raises(ValueError, match="sequence_hash_ids"):
         backend._configure_request_cache_config(
             runtime_config, model_hidden_size=2560, model_dtype="bfloat16"
         )
@@ -254,12 +237,12 @@ def test_tts_request_cache_schema_rejects_incomplete_or_mismatched_layout(defect
         config.pop("request_cache_server_output_names")
     elif defect == "missing-history-layout":
         config["request_cache_name_dtype_dim"].remove(
-            "history_input_hash_ids,int32,1"
+            "sequence_hash_ids,int32,1"
         )
     elif defect == "missing-input-field":
-        config["request_cache_input_names"].remove("history_input_embs")
+        config["request_cache_input_names"].remove("input_embs")
     elif defect == "missing-output-field":
-        config["request_cache_output_names"].remove("history_input_hash_ids")
+        config["request_cache_output_names"].remove("sequence_hash_ids")
     elif defect == "missing-audio-layout":
         config["request_cache_name_dtype_dim"].remove("audio_codes,int64,10")
     elif defect == "missing-audio-output":
@@ -268,11 +251,11 @@ def test_tts_request_cache_schema_rejects_incomplete_or_mismatched_layout(defect
         config["request_cache_server_output_names"].remove("audio_codes")
     elif defect == "embedding-dtype-mismatch":
         config["request_cache_name_dtype_dim"][2] = (
-            "history_input_embs,float16,2560"
+            "input_embs,float16,2560"
         )
     elif defect == "embedding-dim-mismatch":
         config["request_cache_name_dtype_dim"][2] = (
-            "history_input_embs,bfloat16,2559"
+            "input_embs,bfloat16,2559"
         )
     elif defect == "audio-dtype-mismatch":
         config["request_cache_name_dtype_dim"][3] = "audio_codes,int32,10"

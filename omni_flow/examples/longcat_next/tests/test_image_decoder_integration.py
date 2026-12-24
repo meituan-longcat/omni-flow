@@ -1,9 +1,10 @@
 import asyncio
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
 
 from PIL import Image
+from unittest.mock import AsyncMock
+
 import torch
 import yaml
 
@@ -12,6 +13,7 @@ from omni_flow.compute_flow.decoder.vae_decoder import (
     ImageDecoderRole,
     VaeDecoderRole,
 )
+from omni_flow.compute_flow.utils.compute_executor import ComputeExecutor
 from omni_flow.examples.longcat_next.decoder.omni_gen2_new.modular_longcat_next_visual import (
     VisionAttention,
 )
@@ -80,9 +82,9 @@ def _fake_role():
         run=lambda _key, tensors, forward: forward(tensors),
     )
     role._decoder_initialized = True
-    role._forward_executor = ThreadPoolExecutor(max_workers=1)
+    role._forward_executor = ComputeExecutor(1)
     role.memory_manager = SimpleNamespace(
-        get_real_tensor=lambda value, **_kwargs: value,
+        get_real_tensor_async=AsyncMock(side_effect=lambda value, **_kwargs: value),
     )
     role.codebooks = tuple(
         SimpleNamespace(embed=torch.zeros(8, 3)) for _ in range(2)
@@ -105,10 +107,10 @@ def test_longcat_decoder_batches_same_grid_and_preserves_request_order():
                 for index in range(len(batch.metadata["requests"]))]
 
     role._decode_batch = decode_batch
-    role._publish_result = lambda meta, result: {
+    role._publish_result = AsyncMock(side_effect=lambda meta, result: {
         "gc_id": meta.gc_id,
         "pixel": result.image.getpixel((0, 0))[0] if result else None,
-    }
+    })
     options = '{"gen_image":true,"token_h":2,"token_w":2}'
     tokens_a = torch.tensor([[0, 1], [1, 2], [2, 3], [3, 4]])
     tokens_b = torch.tensor([[4, 3], [3, 2], [2, 1], [1, 0]])
@@ -119,7 +121,7 @@ def test_longcat_decoder_batches_same_grid_and_preserves_request_order():
             "b": (meta("b"), {"mm_infos": options, "image_tokens": tokens_b}),
         }))
     finally:
-        role._forward_executor.shutdown(wait=True)
+        asyncio.run(role._forward_executor.close())
 
     assert calls == [(2, 4, 2)]
     assert output == {
@@ -133,7 +135,7 @@ def test_longcat_decoder_skips_non_image_finish_frame_without_model_call():
     role._decode_batch = lambda _batch: (_ for _ in ()).throw(
         AssertionError("non-image frame must not enter decoder")
     )
-    role._publish_result = lambda _meta, result: {"result": result}
+    role._publish_result = AsyncMock(side_effect=lambda _meta, result: {"result": result})
     meta = SimpleNamespace(gc_id="text", session_id="session")
     try:
         output = asyncio.run(role.decode({
@@ -143,7 +145,7 @@ def test_longcat_decoder_skips_non_image_finish_frame_without_model_call():
             ),
         }))
     finally:
-        role._forward_executor.shutdown(wait=True)
+        asyncio.run(role._forward_executor.close())
     assert output == {"text": {"result": None}}
 
 
@@ -163,7 +165,7 @@ def test_longcat_decoder_rejects_token_grid_mismatch():
     else:
         raise AssertionError("invalid LongCat token grid should fail")
     finally:
-        role._forward_executor.shutdown(wait=True)
+        asyncio.run(role._forward_executor.close())
 
 
 def test_longcat_batched_model_path_covers_vq_coarse_decoder_and_refiner():
@@ -225,7 +227,7 @@ def test_longcat_batched_model_path_covers_vq_coarse_decoder_and_refiner():
         batch = role._collate_decode_requests(requests)
         output = role._decode_batch(batch)
     finally:
-        role._forward_executor.shutdown(wait=True)
+        asyncio.run(role._forward_executor.close())
 
     assert len(output) == 2
     assert coarse_calls == [

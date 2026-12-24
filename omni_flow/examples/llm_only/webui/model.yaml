@@ -1,0 +1,116 @@
+service:
+  id: llm-only-local
+  name: LLM Only (Dense / Linear / SWA)
+models:
+  - id: gemma-4-e4b-it
+    family: gemma4
+    task: dialog
+    mode: chat
+    capabilities:
+      input_modalities: [text]
+      output_modalities: [text]
+      streaming: true
+      interrupt: true
+      multi_turn: true
+    realtime:
+      enabled: false
+      vad: {enabled: false}
+      video: {enabled: false}
+    constraints:
+      attachments:
+        image: {min: 0, max: 0}
+        audio: {min: 0, max: 0}
+        video: {min: 0, max: 0}
+        file: {min: 0, max: 0}
+    parameters:
+      - id: max_tokens
+        label: Max tokens
+        type: integer
+        default: 256
+        min: 1
+        max: 2048
+        request_path: max_tokens
+  - id: deepseek-v2-lite-chat
+    family: deepseek-v2
+    task: dialog
+    mode: chat
+    capabilities:
+      input_modalities: [text]
+      output_modalities: [text]
+      streaming: true
+      interrupt: true
+      multi_turn: true
+    realtime:
+      enabled: false
+      vad: {enabled: false}
+      video: {enabled: false}
+    constraints:
+      attachments:
+        image: {min: 0, max: 0}
+        audio: {min: 0, max: 0}
+        video: {min: 0, max: 0}
+        file: {min: 0, max: 0}
+    parameters:
+      - id: max_tokens
+        label: Max tokens
+        type: integer
+        default: 256
+        min: 1
+        max: 2048
+        request_path: max_tokens
+  - id: qwen3-6-35b-a3b
+    family: qwen3-6
+    task: dialog
+    mode: chat
+    capabilities:
+      input_modalities: [text]
+      output_modalities: [text]
+      streaming: true
+      interrupt: true
+      multi_turn: true
+    realtime:
+      enabled: false
+      vad: {enabled: false}
+      video: {enabled: false}
+    constraints:
+      attachments:
+        image: {min: 0, max: 0}
+        audio: {min: 0, max: 0}
+        video: {min: 0, max: 0}
+        file: {min: 0, max: 0}
+    parameters:
+      - id: max_tokens
+        label: Max tokens
+        type: integer
+        default: 256
+        min: 1
+        max: 2048
+        request_path: max_tokens
+  - id: qwen4-35b-a3b
+    family: qwen4
+    task: dialog
+    mode: chat
+    capabilities:
+      input_modalities: [text]
+      output_modalities: [text]
+      streaming: true
+      interrupt: true
+      multi_turn: true
+    realtime:
+      enabled: false
+      vad: {enabled: false}
+      video: {enabled: false}
+    constraints:
+      attachments:
+        image: {min: 0, max: 0}
+        audio: {min: 0, max: 0}
+        video: {min: 0, max: 0}
+        file: {min: 0, max: 0}
+    parameters:
+      - id: max_tokens
+        label: Max tokens
+        type: integer
+        default: 256
+        min: 1
+        max: 2048
+        request_path: max_tokens

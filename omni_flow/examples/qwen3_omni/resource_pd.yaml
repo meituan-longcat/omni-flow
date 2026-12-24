@@ -1,0 +1,71 @@
+resources:
+  ray:
+    worker_ready_timeout_seconds: 1800
+  resource_groups:
+    - name: ${OMNI_FLOW_QWEN3_OMNI_RESOURCE_GROUP}
+      min_group_count: 1
+      accelerator_kind: GPU
+      memory_manager:
+        metadata_mode: local
+        native_device_tmp_gb: 4
+        native_weight_capacity_gb: 1
+        native_session_retained_mb: 128
+        native_max_outputs_per_owner: 16384
+        cpu_capacity_gb: 12
+        global_params_cpu_radio: 0.0
+        global_params_ssd_radio: 0.0
+        global_params_model_path: ${OMNI_FLOW_MODEL_ROOT}
+      roles:
+        - name: thinker_prefill
+          role_class: omni_flow.examples.qwen3_omni.role_impl.thinker.Qwen3OmniThinkerRole
+          resource: {replicas: 1, accelerator: 1, layer: 0}
+          ray_actor_options:
+            env_vars:
+              OMNI_FLOW_MODEL_ROOT: ${OMNI_FLOW_MODEL_ROOT}
+              OMNI_FLOW_MODEL_HIDDEN_SIZE: ${OMNI_FLOW_MODEL_HIDDEN_SIZE}
+              OMNI_FLOW_DEEPSTACK_SIZE: ${OMNI_FLOW_DEEPSTACK_SIZE}
+              OMNI_FLOW_ARCHITECTURES: OmniQwen3OmniThinkerForCausalLM
+              SGLANG_EXTERNAL_MODEL_PACKAGE: omni_flow.examples.qwen3_omni.role_impl.modeling
+              OMNI_FLOW_SHARED_WEIGHT: "0"
+        - name: thinker
+          role_class: omni_flow.examples.qwen3_omni.role_impl.thinker.Qwen3OmniThinkerRole
+          resource: {replicas: 1, accelerator: 1, layer: 0}
+          ray_actor_options:
+            env_vars:
+              OMNI_FLOW_MODEL_ROOT: ${OMNI_FLOW_MODEL_ROOT}
+              OMNI_FLOW_MODEL_HIDDEN_SIZE: ${OMNI_FLOW_MODEL_HIDDEN_SIZE}
+              OMNI_FLOW_DEEPSTACK_SIZE: ${OMNI_FLOW_DEEPSTACK_SIZE}
+              OMNI_FLOW_ARCHITECTURES: OmniQwen3OmniThinkerForCausalLM
+              SGLANG_EXTERNAL_MODEL_PACKAGE: omni_flow.examples.qwen3_omni.role_impl.modeling
+              OMNI_FLOW_SHARED_WEIGHT: "0"
+        - name: vision_encoder
+          role_class: omni_flow.compute_flow.encoder.vision_encoder.role.BatchedVisionEncoderRole
+          resource: {replicas: 1, accelerator: 1, layer: 1}
+          ray_actor_options:
+            env_vars: {OMNI_FLOW_MODEL_ROOT: "${OMNI_FLOW_MODEL_ROOT}"}
+        - name: talker
+          role_class: omni_flow.examples.qwen3_omni.role_impl.talker.Qwen3OmniTalkerRole
+          resource: {replicas: 1, accelerator: 1, layer: 1}
+          ray_actor_options:
+            env_vars:
+              OMNI_FLOW_MODEL_ROOT: ${OMNI_FLOW_MODEL_ROOT}
+              OMNI_FLOW_ARCHITECTURES: OmniQwen3OmniTalkerForCausalLM
+              SGLANG_EXTERNAL_MODEL_PACKAGE: omni_flow.examples.qwen3_omni.role_impl.modeling
+              OMNI_FLOW_SHARED_WEIGHT: "0"
+        - name: audio_encoder
+          role_class: omni_flow.compute_flow.encoder.audio_encoder.role.BatchedAudioEncoderRole
+          resource: {replicas: 1, accelerator: 1, layer: 2}
+          ray_actor_options:
+            env_vars: {OMNI_FLOW_MODEL_ROOT: "${OMNI_FLOW_MODEL_ROOT}"}
+        - name: audio_decoder
+          role_class: omni_flow.compute_flow.decoder.audio_decoder.omni_role.TtsAudioDecoderRole
+          resource: {replicas: 1, accelerator: 1, layer: 2}
+          ray_actor_options:
+            env_vars: {OMNI_FLOW_MODEL_ROOT: "${OMNI_FLOW_MODEL_ROOT}"}
+        - name: entry
+          role_class: omni_flow.examples.qwen3_omni.entry.Qwen3OmniEntry
+          resource: {replicas: 1, cpu: 2}
+          ray_actor_options:
+            env_vars:
+              OMNI_FLOW_ENTRY_HOST: "0.0.0.0"
+              OMNI_FLOW_ENTRY_PORT: "8181"

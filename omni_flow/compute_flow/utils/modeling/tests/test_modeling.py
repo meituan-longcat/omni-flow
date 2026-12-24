@@ -31,7 +31,7 @@ from omni_flow.compute_flow.utils.modeling import (
     shared_weights_enabled,
 )
 from omni_flow.compute_flow.utils.modeling.loader import ModelLoadMixin
-from omni_flow.compute_flow.utils.shared_weight_v2 import make_shared_weight_name
+from omni_flow.compute_flow.utils.shared_weight import make_shared_weight_name
 
 
 def test_column_parallel_loads_rank_local_packed_parts():
@@ -122,7 +122,7 @@ def test_load_model_switch_routes_to_global_param_loader(monkeypatch):
         return "shared-model"
 
     monkeypatch.setattr(
-        "omni_flow.compute_flow.utils.shared_weight_v2.load_model_shared",
+        "omni_flow.compute_flow.utils.shared_weight.load_model_shared",
         fake_shared_loader,
     )
 
@@ -530,7 +530,7 @@ def test_rms_norm_can_round_before_weight_like_llama_reference():
 def test_rms_norm_uses_sglang_backend_when_available():
     from sglang.srt.layers.layernorm import RMSNorm as SGLangRMSNorm
 
-    assert issubclass(RMSNorm, SGLangRMSNorm)
+    assert isinstance(RMSNorm(8), SGLangRMSNorm)
     layer = RMSNorm(4, elementwise_affine=False)
     inputs = torch.tensor([[1.0, 2.0, 3.0, 4.0]])
     assert layer.state_dict() == {}
@@ -605,6 +605,20 @@ def test_rms_norm_fused_dispatch_is_limited_to_supported_dtypes():
     assert modeling_layers._requires_native_rms_norm(cuda_float)
 
 
+@pytest.mark.parametrize('mixed_field', ['residual', 'post_residual'])
+def test_rms_norm_mixed_residual_preserves_native_numerics(monkeypatch, mixed_field):
+    layer = RMSNorm(4).to(dtype=torch.bfloat16)
+    x = torch.tensor([[1., -2., 3., -4.]], dtype=torch.bfloat16)
+    residual = torch.full_like(x, 0.25).to(torch.float32 if mixed_field == 'residual' else x.dtype)
+    post = torch.full_like(x, 0.125).to(torch.float32 if mixed_field == 'post_residual' else x.dtype)
+    expected = layer.forward_native(x.clone(), residual.clone(), post.clone())
+    monkeypatch.setattr(modeling_layers, '_requires_native_rms_norm', lambda _: False)
+    layer._forward_method = lambda *args: pytest.fail('mixed dtypes cannot enter fused residual kernel')
+    actual = layer(x, residual, post)
+    for value, reference in zip(actual, expected):
+        torch.testing.assert_close(value, reference)
+
+
 @pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
 def test_rms_norm_flattens_fused_inputs_and_restores_residual_shape(
     monkeypatch, dtype
@@ -632,3 +646,135 @@ def test_rms_norm_flattens_fused_inputs_and_restores_residual_shape(
     assert residual_output.shape == hidden_states.shape
     torch.testing.assert_close(output, hidden_states + 3)
     torch.testing.assert_close(residual_output, residual + post_residual)
+
+
+@pytest.mark.parametrize("device", ["cpu", pytest.param("cuda", marks=pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required"))])
+@pytest.mark.parametrize("causal", [False, True])
+def test_sdpa_host_lengths_preserve_bound_metadata_and_gqa(monkeypatch, device, causal):
+    import omni_flow.compute_flow.utils.modeling.attention as attention_module
+    from dataclasses import replace
+
+    torch.manual_seed(29)
+    q = torch.randn(7, 4, 8, device=device)
+    k = torch.randn(7, 2, 8, device=device)
+    v = torch.randn_like(k)
+    lengths = (2, 2, 3)
+    metadata = materialize_packed_sequence_metadata(lengths, token_count=7, device=q.device)
+    attention = PackedAttention(8, backend="sdpa", device=device, causal=causal, scale=0.25)
+    expected = attention(q, k, v, metadata)
+
+    def unexpected_materialization(*args, **kwargs):
+        raise AssertionError("SDPA must not materialize unused device metadata")
+
+    monkeypatch.setattr(attention_module, "materialize_packed_sequence_metadata", unexpected_materialization)
+    torch.testing.assert_close(attention(q, k, v, lengths), expected, rtol=0, atol=0)
+    with attention_module.use_packed_sequence_metadata(metadata):
+        torch.testing.assert_close(attention(q, k, v, lengths), expected, rtol=0, atol=0)
+        with pytest.raises(ValueError, match="bound packed"):
+            attention(q, k, v, (3, 4))
+    with pytest.raises(ValueError, match="positive"):
+        attention(q, k, v, (0, 7))
+    with pytest.raises(ValueError, match="sum"):
+        attention(q, k, v, (2, 3))
+    with pytest.raises(ValueError, match="covers"):
+        attention(q, k, v, replace(metadata, token_count=8))
+    with pytest.raises(ValueError, match="metadata is on"):
+        attention(q, k, v, replace(metadata, cu_seqlens=torch.empty(4, device="meta")))
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required")
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
+@pytest.mark.parametrize("causal", [False, True])
+def test_packed_sdpa_native_flash_matches_math_and_gradients(dtype, causal):
+    from omni_flow.compute_flow.utils.modeling.attention import _packed_sdpa
+
+    torch.manual_seed(71)
+    # Fused projections produce noncontiguous Q/K/V views in real encoders.
+    packed = torch.randn(2, 7, 3 * 4 * 8, device="cuda", dtype=dtype, requires_grad=True)
+    q, k, v = [t.reshape(2, 7, 4, 8).transpose(1, 2) for t in packed.split(32, dim=-1)]
+    flags = (torch.backends.cuda.flash_sdp_enabled(), torch.backends.cuda.mem_efficient_sdp_enabled(), torch.backends.cuda.math_sdp_enabled(), torch.backends.cuda.cudnn_sdp_enabled())
+    actual = _packed_sdpa(q, k, v, causal=causal, scale=0.25)
+    scores = q.float() @ k.float().transpose(-2, -1) * 0.25
+    if causal:
+        scores = scores.masked_fill(torch.ones(7, 7, device="cuda", dtype=torch.bool).triu(1), float("-inf"))
+    expected = scores.softmax(-1) @ v.float()
+    tolerance = 0.02 if dtype == torch.bfloat16 else 0.005
+    torch.testing.assert_close(actual.float(), expected, rtol=tolerance, atol=tolerance)
+    actual_grad, = torch.autograd.grad(actual.float().square().mean(), packed, retain_graph=True)
+    expected_grad, = torch.autograd.grad(expected.square().mean(), packed)
+    torch.testing.assert_close(actual_grad.float(), expected_grad.float(), rtol=tolerance, atol=tolerance / 100)
+    assert flags == (torch.backends.cuda.flash_sdp_enabled(), torch.backends.cuda.mem_efficient_sdp_enabled(), torch.backends.cuda.math_sdp_enabled(), torch.backends.cuda.cudnn_sdp_enabled())
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required")
+def test_packed_sdpa_respects_disabled_flash_and_unaligned_head(monkeypatch):
+    from omni_flow.compute_flow.utils.modeling.attention import _packed_sdpa
+    from torch.nn.attention import sdpa_kernel, SDPBackend
+
+    def unexpected_flash(*args, **kwargs):
+        raise AssertionError("unsupported or disabled Flash must use SDPA fallback")
+
+    monkeypatch.setattr(torch.ops.aten, "_scaled_dot_product_flash_attention", unexpected_flash)
+    for dim in [7, 8]:
+        q = torch.randn(1, 2, 5, dim, device="cuda", dtype=torch.float16)
+        with sdpa_kernel(SDPBackend.MATH):
+            expected = F.scaled_dot_product_attention(q, q, q, scale=0.25)
+            actual = _packed_sdpa(q, q, q, causal=False, scale=0.25)
+            torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required")
+def test_packed_sdpa_compile_and_capture():
+    from omni_flow.compute_flow.utils.modeling.attention import _packed_sdpa
+
+    q = torch.randn(1, 2, 5, 8, device="cuda", dtype=torch.bfloat16)
+    compiled = torch.compile(_packed_sdpa, backend="eager", fullgraph=True)
+    expected = _packed_sdpa(q, q, q, causal=False, scale=0.25)
+    torch.testing.assert_close(compiled(q, q, q, causal=False, scale=0.25), expected)
+    stream = torch.cuda.Stream()
+    stream.wait_stream(torch.cuda.current_stream())
+    with torch.cuda.stream(stream):
+        for _ in range(3):
+            _packed_sdpa(q, q, q, causal=False, scale=0.25)
+    torch.cuda.current_stream().wait_stream(stream)
+    graph = torch.cuda.CUDAGraph()
+    with torch.cuda.graph(graph):
+        actual = _packed_sdpa(q, q, q, causal=False, scale=0.25)
+    graph.replay()
+    torch.testing.assert_close(actual, expected)
+
+
+def test_shared_layers_keep_sglang_numerics_and_pickle_under_tokenspeed_llm(monkeypatch):
+    import pickle
+    from sglang.srt.layers.layernorm import RMSNorm as SglangRMSNorm
+    monkeypatch.setenv('OMNI_FLOW_LLM_ENGINE', 'tokenspeed')
+    layer = RMSNorm(8)
+    assert isinstance(layer, SglangRMSNorm)
+    inputs = torch.randn(3, 8)
+    restored = pickle.loads(pickle.dumps(layer))
+    torch.testing.assert_close(restored(inputs), layer(inputs))
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason='CUDA kernel validation')
+@pytest.mark.parametrize('causal', [False, True])
+def test_sglang_packed_kernel_matches_sdpa_with_tokenspeed_llm(causal, monkeypatch):
+    from omni_flow.compute_flow.utils.modeling.attention import TritonPackedAttentionBackend
+    monkeypatch.setenv('OMNI_FLOW_LLM_ENGINE', 'tokenspeed')
+    backend = TritonPackedAttentionBackend()
+    device = torch.device('cuda:1' if torch.cuda.device_count() > 1 else 'cuda:0')
+    torch.manual_seed(17)
+    q = torch.randn(65, 2, 64, device=device, dtype=torch.bfloat16)
+    k = torch.randn(65, 1, 64, device=device, dtype=torch.bfloat16)
+    v = torch.randn_like(k)
+    torch.cuda.set_device(0)
+    actual = backend.forward(q, k, v, (33, 32), causal=causal, scale=64 ** -0.5)
+    reference = []
+    offset = 0
+    for count in (33, 32):
+        tensors = [t[offset:offset + count].float().transpose(0, 1)[None] for t in (q, k, v)]
+        tensors[1:] = [t.repeat_interleave(2, dim=1) for t in tensors[1:]]
+        out = torch.nn.functional.scaled_dot_product_attention(*tensors, is_causal=causal)
+        reference.append(out[0].transpose(0, 1))
+        offset += count
+    torch.testing.assert_close(actual.float(), torch.cat(reference), rtol=0.02, atol=0.01)
+    assert torch.cuda.current_device() == 0

@@ -2,59 +2,17 @@
 
 from __future__ import annotations
 
-from typing import Any, Optional, Tuple, Union
+from typing import Any, Optional
 
 import torch
 from torch import nn
 
 from omni_flow.compute_flow.utils.modeling import RMSNorm
-from omni_flow.compute_flow.llm.sglang_layers import (
-    MergedColumnParallelLinear,
-    ReplicatedLinear,
-    RowParallelLinear,
-    SiluAndMul,
-)
+from sglang.srt.layers.linear import MergedColumnParallelLinear, ReplicatedLinear, RowParallelLinear
+from sglang.srt.layers.activation import SiluAndMul
 from sglang.srt.model_loader.weight_utils import default_weight_loader
 from sglang.srt.models.qwen3 import Qwen3Attention
-from sglang.srt.utils import add_prefix
-
-
-_original_rms_norm_forward_cuda = RMSNorm.forward_cuda
-
-
-def _qwen3_tts_rms_norm_forward_cuda(
-    self: RMSNorm,
-    x: torch.Tensor,
-    residual: Optional[torch.Tensor] = None,
-    post_residual_addition: Optional[torch.Tensor] = None,
-    **kwargs,
-) -> Union[torch.Tensor, Tuple[torch.Tensor, torch.Tensor]]:
-    """Handle Qwen talker empty tensors and mixed residual dtypes safely."""
-    if x.numel() == 0:
-        return x
-    if (
-        getattr(self, "cast_x_before_out_mul", False)
-        or residual is not None and residual.dtype != x.dtype
-        or post_residual_addition is not None
-        and post_residual_addition.dtype != x.dtype
-    ):
-        return self.forward_native(
-            x,
-            residual,
-            post_residual_addition=post_residual_addition,
-            **kwargs,
-        )
-    return _original_rms_norm_forward_cuda(
-        self,
-        x,
-        residual,
-        post_residual_addition=post_residual_addition,
-        **kwargs,
-    )
-
-
-if RMSNorm.forward_cuda is not _qwen3_tts_rms_norm_forward_cuda:
-    RMSNorm.forward_cuda = _qwen3_tts_rms_norm_forward_cuda
+from sglang.srt.layers.utils.common import add_prefix
 
 
 def bind_default_weight_loaders(module: nn.Module) -> None:

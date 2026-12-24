@@ -28,7 +28,8 @@ def test_resource_provisions_hbm_for_declared_vision_outputs():
         (Path(__file__).parents[1] / "resource.yaml").read_text(encoding="utf-8")
     )
     group = resource["resources"]["resource_groups"][0]
-    assert group["memory_manager"]["hbm_capacity_gb"] == [4, 4]
+    assert "hbm_capacity_gb" not in group["memory_manager"]
+    assert group["memory_manager"]["cpu_capacity_gb"] > 0
 
 
 def test_vision_collate_and_split_preserve_request_boundaries():
@@ -71,3 +72,23 @@ def test_audio_collate_pads_segments_and_split_uses_bridge_lengths():
     results = hook.split(torch.arange(24).reshape(6, 4), batch)
     assert [result.token_count for result in results] == [2, 4]
     assert [tuple(result.embedding.shape) for result in results] == [(2, 4), (4, 4)]
+
+
+def test_audio_prepare_consumes_preloaded_bytes_and_removes_scratch(monkeypatch):
+    from omni_flow.examples.longcat_next.encoder import audio_encoder_helper
+    hook = object.__new__(LongcatNextAudioEncoderHook)
+    hook.audio_processor = object()
+    hook.hf_config = object()
+    paths = []
+
+    def preprocess(path, processor, config):
+        assert processor is hook.audio_processor and config is hook.hf_config
+        assert Path(path).read_bytes() == b"already-read-native-media"
+        paths.append(Path(path))
+        return torch.ones(1, 4, 3), [4], [2]
+
+    monkeypatch.setattr(audio_encoder_helper, "preprocess_audio_from_path", preprocess)
+    result = hook.prepare(b"already-read-native-media", {})
+    assert hook.media_payload_type == "bytes"
+    assert result.encoder_lengths == [4]
+    assert len(paths) == 1 and not paths[0].exists()

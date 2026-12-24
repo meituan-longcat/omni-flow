@@ -1,0 +1,80 @@
+resources:
+  ray:
+    worker_ready_timeout_seconds: 1800
+  cluster_allocation:
+    mode: manual
+    node_evict_grace_seconds: 30
+    reconcile_cooldown_seconds: 5
+  resource_groups:
+    - name: ${OMNI_FLOW_PD_DECODE_GROUP}
+      min_group_count: 1
+      target_ratio: 1
+      priority: 20
+      accelerator_kind: GPU
+      placement_strategy: PACK
+      label_selector:
+        omni_flow.role: decode
+      cpu_affinity: {enabled: false}
+      memory_manager:
+        cpu_capacity_gb: 16
+        native_max_host_gb: 256
+        native_weight_capacity_gb: 76
+        global_params_cpu_radio: 2
+        global_params_ssd_radio: 0.0
+        global_params_namespace: ${OMNI_FLOW_GP_NAMESPACE}
+        global_params_model_path: ${OMNI_FLOW_MODEL_ROOT}
+        disaggregation_gid_index: ${DECODE_MC_GID_INDEX}
+        omp_num_threads: 1
+      roles:
+        - name: llm
+          role_class: omni_flow.compute_flow.llm.llm_backend.LlmBackend
+          resource:
+            replicas: ${OMNI_FLOW_DECODE_REPLICAS}
+            accelerator: ${OMNI_FLOW_DECODE_TP}
+          ray_actor_options:
+            env_vars:
+              OMNI_FLOW_MODEL_ROOT: ${OMNI_FLOW_MODEL_ROOT}
+              OMNI_FLOW_TOKENIZER_PATH: ${OMNI_FLOW_MODEL_ROOT}/tokenizer-compat
+              MC_GID_INDEX: ${DECODE_MC_GID_INDEX}
+              OMNI_FLOW_SHARED_WEIGHT: "1"
+
+    - name: ${OMNI_FLOW_PD_PREFILL_GROUP}
+      min_group_count: 1
+      target_ratio: 1
+      priority: 10
+      accelerator_kind: GPU
+      placement_strategy: PACK
+      label_selector:
+        omni_flow.role: prefill
+      cpu_affinity: {enabled: false}
+      memory_manager:
+        cpu_capacity_gb: 16
+        native_max_host_gb: 256
+        native_weight_capacity_gb: 76
+        global_params_cpu_radio: 2
+        global_params_ssd_radio: 0.0
+        global_params_namespace: ${OMNI_FLOW_GP_NAMESPACE}
+        global_params_model_path: ${OMNI_FLOW_MODEL_ROOT}
+        disaggregation_gid_index: ${PREFILL_MC_GID_INDEX}
+        omp_num_threads: 1
+      roles:
+        - name: llm_prefill
+          role_class: omni_flow.compute_flow.llm.llm_backend.LlmBackend
+          resource:
+            replicas: ${OMNI_FLOW_PREFILL_REPLICAS}
+            accelerator: ${OMNI_FLOW_PREFILL_TP}
+          ray_actor_options:
+            env_vars:
+              OMNI_FLOW_MODEL_ROOT: ${OMNI_FLOW_MODEL_ROOT}
+              OMNI_FLOW_TOKENIZER_PATH: ${OMNI_FLOW_MODEL_ROOT}/tokenizer-compat
+              MC_GID_INDEX: ${PREFILL_MC_GID_INDEX}
+              OMNI_FLOW_SHARED_WEIGHT: "1"
+        - name: entry
+          role_class: omni_flow.examples.qwen4.entry.Entry
+          resource:
+            replicas: 1
+            cpu: 2
+          ray_actor_options:
+            env_vars:
+              OMNI_FLOW_ENTRY_HOST: "0.0.0.0"
+              OMNI_FLOW_ENTRY_PORT: ${ENTRY_PORT}

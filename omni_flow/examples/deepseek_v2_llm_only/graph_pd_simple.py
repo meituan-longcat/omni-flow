@@ -2,18 +2,14 @@
 
 The prefill role consumes the complete prompt and samples the handoff token.
 The decode role passes the complete prompt and handoff token directly to
-``generate``; SglangBackend concatenates them before engine execution.
+``generate``; its declared native input mapping concatenates their rows before
+the shared length, cache matching and resource preparation checks.
 """
 
-from omni_flow.control_flow.graph.graph_define import (
-    GlobalParameters,
-    Placeholder,
-    Role,
-    SessionLoadBalance,
-)
+from omni_flow.control_flow.sdk.graph import GlobalParameters, Placeholder, Role, SessionLoadBalance
 
 
-kv_cache = GlobalParameters(equivalent="kv_cache", recomputable=True)
+kv_cache = GlobalParameters(equivalent="kv_cache")
 
 llm = Role(launch_order=0, needs_kv_pool_barrier=True)
 llm_prefill = Role(launch_order=0, needs_kv_pool_barrier=True)
@@ -26,9 +22,16 @@ input_request = Placeholder()
     max_new_tokens,
     sampling_params,
     input_extra_infos,
-) = llm_prefill.parse_request(
+) = entry.parse_request(
     inputs_or=[[input_request]],
-    config={"join_mode": True},
+    config={
+        "join_mode": True,
+        "request_parser": {
+            "implementation": "entry.parse_text_request",
+            "class": "omni_flow.compute_flow.entry.preprocess.runtime.RequestParser",
+            "source_role": "llm_prefill",
+        },
+    },
 )
 
 (
@@ -39,6 +42,7 @@ input_request = Placeholder()
     decode_kv_prefix_len,
     prefill_remaining_tokens,
 ) = llm_prefill.generate(
+    config={"as_llm_prefill": True},
     inputs_or=[
         [
             full_text_ids,
@@ -61,10 +65,13 @@ input_request = Placeholder()
 )
 
 output_text, output_tokens, step = llm.generate(
+    config={"assembled_input_concat_map": {"input_ids": ["input_ids", "append_input_ids"]}},
     inputs_or=[
         [
             full_text_ids,
             prefill_output_tokens,
+            prefill_output_text,
+            prefill_step,
             decode_prefill_len,
             decode_kv_prefix_len,
             prefill_remaining_tokens,
@@ -88,11 +95,5 @@ entry._graph_call(
     inputs=[input_request],
     wait_outputs_or=[
         [output_text, output_tokens, step],
-        [prefill_output_text, prefill_output_tokens, prefill_step],
     ],
-    wait_output_name_map={
-        "prefill_output_text": "output_text",
-        "prefill_output_tokens": "output_tokens",
-        "prefill_step": "step",
-    },
 )

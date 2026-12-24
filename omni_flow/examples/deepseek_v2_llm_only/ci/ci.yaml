@@ -1,0 +1,1183 @@
+schema_version: "1.0"
+name: deepseek_v2_llm_only
+profiles:
+  # Accuracy and performance acceptance use the full release workload.
+  quick_enabled: false
+  quick: {concurrency: 4, text_requests: 8, audio_requests: 8, image_requests: 6, video_requests: 4, diffusion_steps: 8, image_height: 1024, image_width: 1024, video_height: 256, video_width: 448, video_frames: 61}
+  release: {concurrency: 8, text_requests: 24, audio_requests: 16, image_requests: 12, video_requests: 4, diffusion_steps: 20, image_height: 1024, image_width: 1024, video_height: 480, video_width: 832, video_frames: 121}
+
+runtime:
+  model_revision: "${DEEPSEEK_CI_MODEL_REVISION:-unconfigured}"
+  model_ready_checks:
+    - "${OMNI_FLOW_MODEL_ROOT:-/mnt/hdfs/zw04mlnn01/checkpoint/llm_platform/model/DeepSeek-V2-Lite}/config.json"
+endpoint: {url: "http://127.0.0.1:8181/v1/chat/completions", timeout_s: 900}
+accuracy_consistency:
+  - id: gsm8k_deployment_topologies
+    runs:
+      - deterministic_accuracy/gsm8k_rule_accuracy
+      - local_pd_concurrency/gsm8k_rule_accuracy
+      - remote_pd_p1d1/gsm8k_rule_accuracy
+      - remote_pd_p2dpa2_x2/gsm8k_rule_accuracy
+      - remote_pd_p1d2/gsm8k_rule_accuracy
+      - remote_pd_p2d1/gsm8k_rule_accuracy
+      - remote_pd_dpa2_to_cp2/gsm8k_rule_accuracy
+      - remote_pd_cp2_to_dpa2/gsm8k_rule_accuracy
+    result_path: outputs/gsm8k.jsonl
+    sample_id_field: sample_id
+    reference_field: reference
+    value_fields: [parsed_prediction, correct]
+    minimum_samples: 100
+    comparison_mode: aggregate_score
+    aggregate_score_field: correct
+    # Frozen from deepseek-fullchain-all-20260823 (0.69/0.71/0.70/0.68/0.68).
+    # Keep the historical 3.125-point topology tolerance after expanding the
+    # CI sample to 512; this is exactly 16/512 and avoids rounding it to 0.03.
+    max_score_spread: "${DEEPSEEK_CI_GSM8K_BASELINE_SPREAD:-0.03125}"
+    bootstrap_only: true
+  - id: mmlu_pro_deployment_topologies
+    runs:
+      - deterministic_accuracy/mmlu_pro_accuracy
+      - local_pd_concurrency/mmlu_pro_accuracy
+      - remote_pd_p1d1/mmlu_pro_accuracy
+      - remote_pd_p2dpa2_x2/mmlu_pro_accuracy
+      - remote_pd_p1d2/mmlu_pro_accuracy
+      - remote_pd_p2d1/mmlu_pro_accuracy
+      - remote_pd_dpa2_to_cp2/mmlu_pro_accuracy
+      - remote_pd_cp2_to_dpa2/mmlu_pro_accuracy
+    result_path: outputs/mmlu_pro.jsonl
+    sample_id_field: sample_id
+    reference_field: reference
+    value_fields: [parsed_prediction, correct]
+    minimum_samples: 100
+    comparison_mode: aggregate_score
+    aggregate_score_field: correct
+    # Frozen from deepseek-fullchain-all-20260823 (0.29/0.24/0.31/0.27/0.24).
+    max_score_spread: "${DEEPSEEK_CI_MMLU_PRO_BASELINE_SPREAD:-0.07}"
+    bootstrap_only: true
+datasets:
+  gsm8k:
+    uri: "${OMNI_FLOW_BENCHMARK_DATA_ROOT}/GSM8K/main/test-00000-of-00001.parquet"
+    format: parquet
+    split: test
+    revision: "740312add88f781978c0658806c59bc2815b9866"
+    checksum: "sha256:ee7b8da9e381df27b9e3f7758a159ab2bdaa4dbaa910546cbbc47e0cb44e4f59"
+    limit: "${DEEPSEEK_CI_GSM8K_LIMIT:-128}"
+  longwriter:
+    uri: "${OMNI_FLOW_BENCHMARK_DATA_ROOT}/LongWriter/evaluation/longbench_write.jsonl"
+    format: jsonl
+    split: quality
+    revision: "447539b356a8b09760b51eca876e19b6fc1f2dd7"
+    checksum: "sha256:1f6e99497cc24d65894d65e014062f398ba946ebdd254b7f8b339e48d3ab5779"
+  mmlu_pro:
+    uri: "${OMNI_FLOW_BENCHMARK_DATA_ROOT}/MMLU-Pro/data/test-00000-of-00001.parquet"
+    format: parquet
+    split: test
+    revision: "b189ec765aa7ed75c8acfea42df31fdae71f97be"
+    checksum: "sha256:0e24a191921c2f453518a537a8b2117bd137e7714d4ef1565e9ba06c1ecb9ad8"
+    limit: "${DEEPSEEK_CI_MMLU_PRO_LIMIT:-128}"
+deployments:
+  local_single:
+    ready_timeout_s: 1200
+    identity_files:
+      - omni_flow/examples/deepseek_v2_llm_only/start.sh
+      - omni_flow/examples/deepseek_v2_llm_only/graph_simple.py
+      - omni_flow/examples/deepseek_v2_llm_only/config_simple.yaml
+      - omni_flow/examples/deepseek_v2_llm_only/resource.yaml
+    nodes:
+      - id: service
+        role: decode
+        service_ports: [8181]
+        start: >-
+          LOG_FILE="$OMNI_CI_ARTIFACT_DIR/service.log"
+          bash omni_flow/examples/deepseek_v2_llm_only/start.sh --ray-address local
+        stop: "true"
+        ready: curl --fail --silent http://127.0.0.1:8181/health >/dev/null
+        background: true
+        background_shutdown_signal: INT
+        env:
+          OMNI_FLOW_SKIP_STALE_CLEANUP: "1"
+        resources:
+          accelerator_type: gpu
+          accelerator_count: 1
+          # 4 GiB MM tmp pool + 2 GiB Ray plasma + 1 GiB runtime headroom.
+          # Pipeline preflight adds its independent host safety reserve.
+          shared_memory_gb: 7
+  local_1p1d:
+    ready_timeout_s: 1500
+    identity_files:
+      - omni_flow/examples/deepseek_v2_llm_only/start_pd_1node.sh
+      - omni_flow/examples/deepseek_v2_llm_only/graph_pd_simple.py
+      - omni_flow/examples/deepseek_v2_llm_only/config_simple.yaml
+      - omni_flow/examples/deepseek_v2_llm_only/resource_1node.yaml
+    nodes:
+      - id: service
+        role: prefill_decode
+        service_ports: [8181]
+        start: >-
+          LOG_FILE="$OMNI_CI_ARTIFACT_DIR/service.log"
+          bash omni_flow/examples/deepseek_v2_llm_only/start_pd_1node.sh --ray-address local
+        stop: "true"
+        ready: curl --fail --silent http://127.0.0.1:8181/health >/dev/null
+        background: true
+        background_shutdown_signal: INT
+        env:
+          OMNI_FLOW_SKIP_STALE_CLEANUP: "1"
+          OMNI_CI_REQUIRE_OWNED_RAY: "1"
+        resources:
+          accelerator_type: gpu
+          accelerator_count: 2
+          # 4 GiB MM tmp pool + 2 GiB Ray plasma + 1 GiB runtime headroom.
+          # Pipeline preflight adds its independent host safety reserve.
+          shared_memory_gb: 7
+          labels: {pd: supported}
+  remote_pd_2node_4gpu: &remote_pd_2node_4gpu
+    strategy: distributed
+    # The owned remote PD harness starts its own isolated Redis on 27379.
+    managed_redis: false
+    ready_timeout_s: 1800
+    identity_files:
+      - omni_flow/examples/deepseek_v2_llm_only/run_pd.sh
+      - omni_flow/examples/deepseek_v2_llm_only/pd_preflight.py
+      - omni_flow/ci/pd/layout_evidence.py
+      - omni_flow/examples/deepseek_v2_llm_only/pd_kv_state_probe.py
+      - omni_flow/ci/pd/readiness.py
+      - omni_flow/ci/pd/actors.py
+      - omni_flow/ci/runtime_probe.py
+      - omni_flow/ci/ray_probe.py
+      - omni_flow/examples/deepseek_v2_llm_only/benchmark_pd.py
+      - omni_flow/examples/deepseek_v2_llm_only/analyze_pd_logs.py
+      - omni_flow/examples/deepseek_v2_llm_only/graph_pd_simple.py
+      - omni_flow/examples/deepseek_v2_llm_only/config_pd.yaml
+      - omni_flow/examples/deepseek_v2_llm_only/resource_pd.yaml
+      - omni_flow/examples/deepseek_v2_llm_only/ci/resources/remote_pd.env
+    required_environment:
+      - name: OMNI_CI_PD_RUN_ID
+        pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,23}$'
+        max_length: 24
+        description: Unique short identifier used by the owned PD harness.
+      - name: OMNI_CI_PD_KNOWN_HOSTS
+        max_length: 4096
+        description: Readable known-hosts file used by preflight and the PD harness.
+      - name: OMNI_CI_PD_SSH_IDENTITY
+        max_length: 4096
+        description: Readable SSH identity used by preflight and the PD harness.
+    nodes:
+      - &remote_pd_decode_node
+        id: remote_decode
+        role: decode
+        lifecycle: resource_only
+        # P1D1/P1D2/P2D1 use disjoint 300-port blocks. This prevents a Ray
+        # agent TCP teardown from making the next topology fail to bind.
+        service_ports:
+          - 26380
+          - 26680
+          - 26980
+          - 28031
+          - 28331
+          - 28631
+          - 29001
+          - 29002
+          - 29003
+          - 29004
+          - 29005
+          - 29006
+          - 29301
+          - 29302
+          - 29303
+          - 29304
+          - 29305
+          - 29306
+          - 29601
+          - 29602
+          - 29603
+          - 29604
+          - 29605
+          - 29606
+        resources:
+          accelerator_type: gpu
+          accelerator_count: 2
+          labels: {pd_role: decode}
+          exclusive: true
+          distinct_machines: true
+      - &remote_pd_orchestrator_node
+        id: orchestrator
+        role: prefill_orchestrator
+        depends_on: [remote_decode]
+        service_ports:
+          - 26380
+          - 26680
+          - 26980
+          - 27379
+          - 27679
+          - 27979
+          - 28031
+          - 28331
+          - 28631
+          - 28181
+          - 28481
+          - 28781
+          - 29001
+          - 29002
+          - 29003
+          - 29004
+          - 29005
+          - 29006
+          - 29301
+          - 29302
+          - 29303
+          - 29304
+          - 29305
+          - 29306
+          - 29601
+          - 29602
+          - 29603
+          - 29604
+          - 29605
+          - 29606
+        start: |
+          set -euo pipefail
+          export PATH="$PWD/omni_flow/ci/strict_ssh:$PATH"
+          harness="omni_flow/examples/deepseek_v2_llm_only/run_pd.sh"
+          export OMNI_FLOW_PD_RUN_ROOT="$OMNI_CI_DEPLOYMENT_ARTIFACT_DIR/pd_2node"
+          topology="${OMNI_CI_SUITE_ID#remote_pd_}"
+          ${OMNI_CI_PYTHON:-python3} -c 'import sys; from omni_flow.examples.deepseek_v2_llm_only.pd_preflight import topology; topology(sys.argv[1])' "$topology"
+          mkdir -p -- "$OMNI_FLOW_PD_RUN_ROOT"
+          state="$OMNI_FLOW_PD_RUN_ROOT/active.env"
+          if [ -r "$state" ]; then
+            actual="$(sed -n 's/^RUN_ID=//p' "$state")"
+            if [ "$actual" != "$OMNI_CI_PD_RUN_ID" ]; then
+              echo "refusing to replace PD state owned by run $actual" >&2
+              exit 3
+            fi
+            bash "$harness" stop
+          fi
+          set +e
+          bash "$harness" start "$topology" "$OMNI_CI_PD_RUN_ID"
+          rc=$?
+          set -e
+          if [ "$rc" -ne 0 ]; then
+            actual="$(sed -n 's/^RUN_ID=//p' "$state" 2>/dev/null || true)"
+            if [ "$actual" = "$OMNI_CI_PD_RUN_ID" ]; then
+              bash "$harness" stop || true
+            fi
+            exit "$rc"
+          fi
+        ready: |
+          set -euo pipefail
+          export PATH="$PWD/omni_flow/ci/strict_ssh:$PATH"
+          harness="omni_flow/examples/deepseek_v2_llm_only/run_pd.sh"
+          export OMNI_FLOW_PD_RUN_ROOT="$OMNI_CI_DEPLOYMENT_ARTIFACT_DIR/pd_2node"
+          topology="${OMNI_CI_SUITE_ID#remote_pd_}"
+          bash "$harness" ready "$topology" "$OMNI_CI_PD_RUN_ID"
+        stop: |
+          set -euo pipefail
+          export PATH="$PWD/omni_flow/ci/strict_ssh:$PATH"
+          harness="omni_flow/examples/deepseek_v2_llm_only/run_pd.sh"
+          export OMNI_FLOW_PD_RUN_ROOT="$OMNI_CI_DEPLOYMENT_ARTIFACT_DIR/pd_2node"
+          state="$OMNI_FLOW_PD_RUN_ROOT/active.env"
+          if [ ! -r "$state" ]; then
+            echo "no CI-owned active PD state remains"
+            exit 0
+          fi
+          test "$(sed -n 's/^RUN_ID=//p' "$state")" = "$OMNI_CI_PD_RUN_ID"
+          bash "$harness" stop
+        env: &remote_pd_environment
+          REMOTE_SSH: "${nodes.remote_decode.ssh_target}"
+          RAY_HEAD_IP: "${nodes.orchestrator.data_ip}"
+          DECODE_NODE_IP: "${nodes.remote_decode.data_ip}"
+          RAY_PORT: "26380"
+          REDIS_PORT: "27379"
+          ENTRY_PORT: "28181"
+          OMNI_FLOW_PD_RAY_CLIENT_PORT: "28031"
+          OMNI_FLOW_PD_NODE_MANAGER_PORT: "29001"
+          OMNI_FLOW_PD_OBJECT_MANAGER_PORT: "29002"
+          OMNI_FLOW_PD_DASHBOARD_AGENT_PORT: "29003"
+          OMNI_FLOW_PD_DASHBOARD_AGENT_GRPC_PORT: "29004"
+          OMNI_FLOW_PD_RUNTIME_ENV_AGENT_PORT: "29005"
+          OMNI_FLOW_PD_METRICS_PORT: "29006"
+          OMNI_FLOW_PD_MIN_WORKER_PORT: "30000"
+          OMNI_FLOW_PD_MAX_WORKER_PORT: "30199"
+          OMNI_FLOW_PD_TOPOLOGY_PORT_STRIDE: "300"
+          OMNI_FLOW_PD_USE_EXISTING_RAY: "0"
+          OMNI_FLOW_PD_SSH_KNOWN_HOSTS: "${OMNI_CI_PD_KNOWN_HOSTS}"
+          OMNI_FLOW_PD_SSH_IDENTITY: "${OMNI_CI_PD_SSH_IDENTITY}"
+          OMNI_FLOW_SKIP_STALE_CLEANUP: "1"
+        background: false
+        resources:
+          accelerator_type: gpu
+          accelerator_count: 2
+          labels: {pd_role: prefill}
+          exclusive: true
+          distinct_machines: true
+  # These topology modes require independent service lifecycles.  Keeping
+  # separate deployment IDs prevents shared-deployment scheduling from
+  # sending P1D2/P2D1 workloads to a still-running P1D1 service.
+  remote_pd_2node_4gpu_p2dpa2_x2:
+    <<: *remote_pd_2node_4gpu
+    nodes:
+      - <<: *remote_pd_decode_node
+        service_ports: [34480, 36131, 37101, 37102, 37103, 37104, 37105, 37106]
+      - <<: *remote_pd_orchestrator_node
+        service_ports: [34480, 35479, 36131, 36281, 37101, 37102, 37103, 37104, 37105, 37106]
+  remote_pd_2node_4gpu_p1d2:
+    <<: *remote_pd_2node_4gpu
+    baseline_topology: remote_pd_2node_4gpu
+  remote_pd_2node_4gpu_p2d1:
+    <<: *remote_pd_2node_4gpu
+    baseline_topology: remote_pd_2node_4gpu
+  remote_pd_2node_4gpu_pp2_to_dpa2:
+    <<: *remote_pd_2node_4gpu
+    nodes:
+      - <<: *remote_pd_decode_node
+        service_ports: [31180, 32831, 33801, 33802, 33803, 33804, 33805, 33806]
+      - <<: *remote_pd_orchestrator_node
+        service_ports: [31180, 32179, 32831, 32981, 33801, 33802, 33803, 33804, 33805, 33806]
+  remote_pd_2node_4gpu_dpa2_to_pp2:
+    <<: *remote_pd_2node_4gpu
+    nodes:
+      - <<: *remote_pd_decode_node
+        service_ports: [30280, 31931, 32901, 32902, 32903, 32904, 32905, 32906]
+      - <<: *remote_pd_orchestrator_node
+        service_ports: [30280, 31279, 31931, 32081, 32901, 32902, 32903, 32904, 32905, 32906]
+  remote_pd_2node_4gpu_pp2_to_pp2:
+    <<: *remote_pd_2node_4gpu
+    nodes:
+      - <<: *remote_pd_decode_node
+        service_ports: [31480, 33131, 34101, 34102, 34103, 34104, 34105, 34106]
+      - <<: *remote_pd_orchestrator_node
+        service_ports: [31480, 32479, 33131, 33281, 34101, 34102, 34103, 34104, 34105, 34106]
+  remote_pd_2node_4gpu_dpa2_to_cp2:
+    <<: *remote_pd_2node_4gpu
+    nodes:
+      - <<: *remote_pd_decode_node
+        service_ports: [32380, 34031, 35001, 35002, 35003, 35004, 35005, 35006]
+      - <<: *remote_pd_orchestrator_node
+        service_ports: [32380, 33379, 34031, 34181, 35001, 35002, 35003, 35004, 35005, 35006]
+  remote_pd_2node_4gpu_cp2_to_dpa2:
+    <<: *remote_pd_2node_4gpu
+    nodes:
+      - <<: *remote_pd_decode_node
+        service_ports: [33580, 35231, 36201, 36202, 36203, 36204, 36205, 36206]
+      - <<: *remote_pd_orchestrator_node
+        service_ports: [33580, 34579, 35231, 35381, 36201, 36202, 36203, 36204, 36205, 36206]
+platforms:
+  gpu:
+    status: supported
+    deployments:
+      - local_single
+      - local_1p1d
+      - remote_pd_2node_4gpu
+      - remote_pd_2node_4gpu_p1d2
+      - remote_pd_2node_4gpu_p2d1
+      - remote_pd_2node_4gpu_pp2_to_dpa2
+      - remote_pd_2node_4gpu_dpa2_to_pp2
+      - remote_pd_2node_4gpu_pp2_to_pp2
+      - remote_pd_2node_4gpu_dpa2_to_cp2
+      - remote_pd_2node_4gpu_cp2_to_dpa2
+    config: omni_flow/examples/deepseek_v2_llm_only/config_simple.yaml
+    resource: omni_flow/examples/deepseek_v2_llm_only/resource.yaml
+    labels: {pd: supported, ray_ownership: isolated-only}
+  npu:
+    status: planned
+    reason: DeepSeek-V2 has no checked-in NPU resource profile or validated backend.
+execution:
+  schedule: mixed
+  # Accuracy and performance share one model deployment. Run them serially so
+  # the performance sample is not contaminated by concurrent accuracy traffic.
+  max_parallel_runs: 1
+  max_service_concurrency: 8
+  modality_weights: {image: 4, audio: 2, text: 2, video: 1, action: 1}
+  batch_performance:
+    baseline: "omni_flow/examples/deepseek_v2_llm_only/ci/baselines/promoted/performance/{baseline_key}.json"
+    # The workloads run serially, so their summed wall time is not comparable
+    # with the historical concurrent mixed-batch baseline. Each performance
+    # run keeps its own blocking topology-specific comparison instead.
+    blocking: false
+    missing_baseline: record
+    max_duration_increase_ratio: 0.20
+    max_throughput_drop_ratio: 0.20
+    absolute_slack_ms: 5000
+coverage:
+  tasks:
+    - id: text_accuracy
+      support_status: supported
+      allow_accuracy_performance_run_reuse: true
+      input_signature:
+        modalities: [text]
+        cardinality: {text: {minimum: 1, maximum: 1}}
+      output_modalities: [text]
+      output_cardinality: {text: 1}
+      tiers:
+        accuracy:
+          status: covered
+          runs:
+            - deterministic_accuracy/gsm8k_rule_accuracy
+            - deterministic_accuracy/mmlu_pro_accuracy
+          evidence: dataset
+          data_sources: [dataset:gsm8k, dataset:mmlu_pro]
+        functional:
+          status: not_applicable
+          reason: The scored GSM8K run already exercises the text response protocol.
+        performance:
+          status: covered
+          runs:
+            - deterministic_accuracy/gsm8k_rule_accuracy
+            - deterministic_accuracy/mmlu_pro_accuracy
+            - deterministic_accuracy/non_pd_load
+          evidence: dataset
+          data_sources: [dataset:gsm8k, dataset:mmlu_pro, reference:workloads/deepseek-non-pd]
+      synthetic_allowed: false
+    - id: long_form_generation
+      support_status: supported
+      input_signature:
+        modalities: [text]
+        cardinality: {text: {minimum: 1, maximum: 1}}
+      output_modalities: [text]
+      output_cardinality: {text: 1}
+      tiers:
+        accuracy:
+          status: planned
+          evidence: dataset
+          data_sources: [dataset:longwriter]
+          reason: The pinned LongWriter prompts are available, but no adapter and immutable six-dimension judge policy are wired.
+          blocked_by: missing_evaluator
+        functional:
+          status: planned
+          reason: No request case explicitly asks for and verifies a long-form response length contract.
+          blocked_by: missing_request_case
+        performance:
+          status: planned
+          reason: No long-output workload records output length, token throughput, and latency together.
+          blocked_by: missing_request_case
+    - id: local_pd_generation
+      support_status: supported
+      input_signature:
+        modalities: [text]
+        cardinality: {text: {minimum: 1, maximum: 1}}
+      output_modalities: [text]
+      output_cardinality: {text: 1}
+      tiers:
+        accuracy:
+          status: covered
+          runs:
+            - local_pd_concurrency/gsm8k_rule_accuracy
+            - local_pd_concurrency/mmlu_pro_accuracy
+          evidence: dataset
+          data_sources: [dataset:gsm8k, dataset:mmlu_pro]
+        functional:
+          status: planned
+          reason: The local PD topology has no separate deterministic protocol case.
+          blocked_by: missing_request_case
+        performance:
+          status: covered
+          runs: [local_pd_concurrency/pd_load]
+          evidence: synthetic_workload
+          data_sources: [reference:workloads/deepseek-local-pd]
+      required_metrics: [request_throughput_rps, request_duration_ms, output_tokens, ttft_ms, tpot_ms, output_throughput_tokens_s, tpot_observed_requests, tpot_missing_requests]
+    - id: remote_pd_generation
+      support_status: supported
+      input_signature:
+        modalities: [text]
+        cardinality: {text: {minimum: 1, maximum: 1}}
+      output_modalities: [text]
+      output_cardinality: {text: 1}
+      tiers:
+        accuracy:
+          status: covered
+          runs:
+            - remote_pd_p1d1/gsm8k_rule_accuracy
+            - remote_pd_p2dpa2_x2/gsm8k_rule_accuracy
+            - remote_pd_p1d1/mmlu_pro_accuracy
+            - remote_pd_p2dpa2_x2/mmlu_pro_accuracy
+            - remote_pd_p1d2/gsm8k_rule_accuracy
+            - remote_pd_p1d2/mmlu_pro_accuracy
+            - remote_pd_p2d1/gsm8k_rule_accuracy
+            - remote_pd_dpa2_to_cp2/gsm8k_rule_accuracy
+            - remote_pd_cp2_to_dpa2/gsm8k_rule_accuracy
+            - remote_pd_p2d1/mmlu_pro_accuracy
+            - remote_pd_dpa2_to_cp2/mmlu_pro_accuracy
+            - remote_pd_cp2_to_dpa2/mmlu_pro_accuracy
+          evidence: dataset
+          data_sources: [dataset:gsm8k, dataset:mmlu_pro]
+        functional:
+          status: covered
+          runs:
+            - remote_pd_p1d1/kv_state_contract
+            - remote_pd_p2dpa2_x2/kv_state_contract
+            - remote_pd_p1d2/kv_state_contract
+            - remote_pd_p2d1/kv_state_contract
+            - remote_pd_dpa2_to_cp2/kv_state_contract
+            - remote_pd_cp2_to_dpa2/kv_state_contract
+          evidence: synthetic_workload
+          data_sources: [reference:workloads/deepseek-pd-native-lifecycle]
+        performance:
+          status: covered
+          runs:
+            - remote_pd_p1d1/pd_stress
+            - remote_pd_p2dpa2_x2/pd_stress
+            - remote_pd_p1d2/pd_stress
+            - remote_pd_p2d1/pd_stress
+            - remote_pd_dpa2_to_cp2/pd_stress
+            - remote_pd_cp2_to_dpa2/pd_stress
+          evidence: synthetic_workload
+          data_sources: [reference:workloads/deepseek-remote-pd]
+      required_metrics: [request_throughput_rps, e2e_ms, output_tokens, ttft_ms, tpot_ms, output_throughput_tokens_s, tpot_observed_requests, tpot_missing_requests]
+    - id: remote_pd_pipeline_generation
+      support_status: experimental
+      input_signature:
+        modalities: [text]
+        cardinality: {text: {minimum: 1, maximum: 1}}
+      output_modalities: [text]
+      output_cardinality: {text: 1}
+      tiers:
+        accuracy:
+          status: planned
+          blocked_by: uncertified_path
+          reason: External-MM pipeline admission, cancellation and physical completion are gated; preflight is not runtime qualification.
+          candidate_runs:
+            - remote_pd_pp2_to_dpa2/gsm8k_rule_accuracy
+            - remote_pd_pp2_to_dpa2/mmlu_pro_accuracy
+            - remote_pd_dpa2_to_pp2/gsm8k_rule_accuracy
+            - remote_pd_dpa2_to_pp2/mmlu_pro_accuracy
+            - remote_pd_pp2_to_pp2/gsm8k_rule_accuracy
+            - remote_pd_pp2_to_pp2/mmlu_pro_accuracy
+        functional:
+          status: planned
+          blocked_by: uncertified_path
+          reason: External-MM pipeline admission, cancellation and physical completion are gated; preflight is not runtime qualification.
+          candidate_runs:
+            - remote_pd_pp2_to_dpa2/kv_state_contract
+            - remote_pd_dpa2_to_pp2/kv_state_contract
+            - remote_pd_pp2_to_pp2/kv_state_contract
+        performance:
+          status: planned
+          blocked_by: uncertified_path
+          reason: External-MM pipeline admission, cancellation and physical completion are gated; preflight is not runtime qualification.
+          candidate_runs:
+            - remote_pd_pp2_to_dpa2/pd_stress
+            - remote_pd_dpa2_to_pp2/pd_stress
+            - remote_pd_pp2_to_pp2/pd_stress
+suites:
+  - id: deterministic_accuracy
+    trigger: merge
+    level: quality
+    deployment: local_single
+    runs:
+      - id: gsm8k_rule_accuracy
+        dataset: gsm8k
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/runner.py
+          --backend openai --dataset gsm8k
+          --model-profile deepseek_v2_base_8shot
+          --data-root "${OMNI_FLOW_BENCHMARK_DATA_ROOT}"
+          --url "${OMNI_CI_DEEPSEEK_ENDPOINT:-http://127.0.0.1:8181/v1/chat/completions}"
+          --limit "${DEEPSEEK_CI_GSM8K_LIMIT:-128}"
+          --concurrency "${DEEPSEEK_CI_GSM8K_CONCURRENCY:-8}"
+          --max-new-tokens "${DEEPSEEK_CI_GSM8K_MAX_NEW_TOKENS:-512}"
+          --prewarmup 2
+          --min-duration-s "${DEEPSEEK_CI_MIN_DURATION_S:-180}"
+          --request-attempts "${DEEPSEEK_CI_REQUEST_ATTEMPTS:-2}"
+          --resume
+          --output "$OMNI_CI_OUTPUT_DIR/gsm8k.jsonl"
+          --summary "$OMNI_CI_OUTPUT_DIR/gsm8k_summary.json"
+          --judge-sample-count "${DEEPSEEK_CI_JUDGE_SAMPLE_COUNT:-8}"
+          --judge-samples-output "$OMNI_CI_OUTPUT_DIR/gsm8k_judge_samples.jsonl"
+        input_modalities: [text]
+        input_cardinality: {text: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        output_evidence_metrics: {text: output_tokens}
+        case_type: accuracy
+        profile_preserve_release_workload: true
+        timeout_s: 3600
+        assertions:
+          text_nonempty: true
+          evaluators:
+            - id: gsm8k_accuracy
+              kind: direct_score
+              metric: numeric
+              reference: GSM8K rule accuracy
+              result_path: outputs/gsm8k_summary.json
+              blocking: true
+              tolerance:
+                absolute_floor: "${DEEPSEEK_CI_ACCURACY_FLOOR:-0.25}"
+                max_absolute_drop_pp: "${DEEPSEEK_CI_MAX_ACCURACY_DROP_PP:-8.0}"
+                max_relative_regression: "${DEEPSEEK_CI_MAX_ACCURACY_REGRESSION:-0.25}"
+        performance: &deepseek_dataset_perf
+          timing_identity: rust-client-send-to-drain-v1
+          baseline: "omni_flow/examples/deepseek_v2_llm_only/ci/baselines/promoted/performance/{baseline_key}.json"
+          missing_baseline: record
+          blocking: true
+          result_path: "${OMNI_CI_OUTPUT_DIR}/gsm8k_summary.json"
+          warmup: {minimum_successes: 2}
+          field_map:
+            request_throughput_rps: request_throughput_rps
+            output_throughput_tokens_s: output_token_throughput_tps
+            request_duration_ms: e2e_ms
+            ttft_ms: ttft_ms
+            tpot_ms: tpot_ms
+          metrics:
+            output_tokens: {path: output_tokens, direction: neutral, statistic: p50, minimum: 1, unit: tokens}
+          max_regression_ratio: "${DEEPSEEK_CI_PERF_DEFAULT_REGRESSION:-0.12}"
+          max_throughput_drop_ratio: "${DEEPSEEK_CI_MAX_THROUGHPUT_DROP:-0.08}"
+          max_p50_increase_ratio: "${DEEPSEEK_CI_MAX_P50_INCREASE:-0.10}"
+          max_p95_increase_ratio: "${DEEPSEEK_CI_MAX_P95_INCREASE:-0.15}"
+          max_p99_increase_ratio: "${DEEPSEEK_CI_MAX_P99_INCREASE:-0.20}"
+          absolute_slack: {request_duration_ms: 100.0, ttft_ms: 50.0, tpot_ms: 2.0}
+      - id: mmlu_pro_accuracy
+        dataset: mmlu_pro
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/runner.py
+          --backend openai --dataset mmlu_pro
+          --model-profile deepseek_v2_base_8shot
+          --data-root "${OMNI_FLOW_BENCHMARK_DATA_ROOT}"
+          --url "${OMNI_CI_DEEPSEEK_ENDPOINT:-http://127.0.0.1:8181/v1/chat/completions}"
+          --limit "${DEEPSEEK_CI_MMLU_PRO_LIMIT:-128}"
+          --concurrency "${DEEPSEEK_CI_MMLU_PRO_CONCURRENCY:-8}"
+          --max-new-tokens "${DEEPSEEK_CI_MMLU_PRO_MAX_NEW_TOKENS:-2048}"
+          --prewarmup 2
+          --min-duration-s "${DEEPSEEK_CI_MIN_DURATION_S:-180}"
+          --request-attempts "${DEEPSEEK_CI_REQUEST_ATTEMPTS:-2}"
+          --resume
+          --output "$OMNI_CI_OUTPUT_DIR/mmlu_pro.jsonl"
+          --summary "$OMNI_CI_OUTPUT_DIR/mmlu_pro_summary.json"
+        input_modalities: [text]
+        input_cardinality: {text: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        output_evidence_metrics: {text: output_tokens}
+        case_type: accuracy
+        profile_preserve_release_workload: true
+        timeout_s: 3600
+        assertions:
+          text_nonempty: true
+          evaluators:
+            - id: mmlu_pro_accuracy
+              kind: direct_score
+              metric: numeric
+              reference: MMLU-Pro category-balanced rule accuracy
+              result_path: outputs/mmlu_pro_summary.json
+              blocking: true
+              tolerance:
+                absolute_floor: "${DEEPSEEK_CI_MMLU_PRO_ACCURACY_FLOOR:-0.20}"
+                max_absolute_drop_pp: "${DEEPSEEK_CI_MAX_ACCURACY_DROP_PP:-8.0}"
+                max_relative_regression: "${DEEPSEEK_CI_MAX_ACCURACY_REGRESSION:-0.25}"
+        performance:
+          <<: *deepseek_dataset_perf
+          result_path: "${OMNI_CI_OUTPUT_DIR}/mmlu_pro_summary.json"
+      - id: non_pd_load
+        profile_preserve_release_workload: true
+        command: >-
+          ${OMNI_CI_PYTHON:-python3}
+          omni_flow/examples/deepseek_v2_llm_only/benchmark_client.py
+          --backend openai
+          --url "${OMNI_CI_DEEPSEEK_ENDPOINT:-http://127.0.0.1:8181/v1/chat/completions}"
+          --concurrency "${DEEPSEEK_CI_PERF_CONCURRENCY:-8}"
+          --num-requests "${DEEPSEEK_CI_PERF_REQUESTS:-512}"
+          --min-duration-s "${DEEPSEEK_CI_MIN_DURATION_S:-180}"
+          --max-new-tokens "${DEEPSEEK_CI_PERF_MAX_NEW_TOKENS:-128}"
+          --warmup 5 --prewarmup 8
+          --unique-request-suffix
+          --output "$OMNI_CI_OUTPUT_DIR/performance.json"
+        input_modalities: [text]
+        input_cardinality: {text: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        output_evidence_metrics: {text: output_tokens}
+        case_type: performance
+        timeout_s: 1800
+        performance:
+          timing_identity: rust-client-send-to-drain-v1
+          baseline: "omni_flow/examples/deepseek_v2_llm_only/ci/baselines/reference/performance/local_single.json"
+          # The first release after the mixed-run migration records a
+          # topology-matched baseline. Once promoted, comparison is blocking.
+          missing_baseline: record
+          blocking: true
+          result_path: "${OMNI_CI_OUTPUT_DIR}/performance.json"
+          warmup:
+            minimum_successes: 5
+            success_path: warmup.ok_count
+            failure_path: warmup.failure_count
+            excluded_path: warmup.excluded_from_measurement
+          field_map:
+            request_throughput_rps: throughput_req_per_s
+            output_throughput_tokens_s: throughput_out_tok_per_s
+            request_duration_ms: e2e_ms
+            ttft_ms: ttft_ms
+            tpot_ms: tpot_ms
+          metrics:
+            output_tokens:
+              path: output_tokens
+              direction: neutral
+              statistic: p50
+              minimum: 2
+              unit: tokens
+            tpot_observed_requests:
+              path: tpot_observed_count
+              direction: neutral
+              statistic: value
+              minimum: 1
+              unit: requests
+            tpot_missing_requests:
+              path: tpot_missing_count
+              direction: neutral
+              statistic: value
+              maximum: 0
+              unit: requests
+          max_regression_ratio: "${DEEPSEEK_CI_PERF_DEFAULT_REGRESSION:-0.12}"
+          max_throughput_drop_ratio: "${DEEPSEEK_CI_MAX_THROUGHPUT_DROP:-0.08}"
+          max_p50_increase_ratio: "${DEEPSEEK_CI_MAX_P50_INCREASE:-0.10}"
+          max_p95_increase_ratio: "${DEEPSEEK_CI_MAX_P95_INCREASE:-0.15}"
+          max_p99_increase_ratio: "${DEEPSEEK_CI_MAX_P99_INCREASE:-0.20}"
+          absolute_slack: {request_duration_ms: 50.0, ttft_ms: 30.0, tpot_ms: 2.0}
+  - id: local_pd_concurrency
+    trigger: nightly
+    level: perf
+    deployment: local_1p1d
+    runs:
+      - id: gsm8k_rule_accuracy
+        dataset: gsm8k
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/runner.py
+          --backend openai --dataset gsm8k
+          --model-profile deepseek_v2_base_8shot
+          --data-root "${OMNI_FLOW_BENCHMARK_DATA_ROOT}"
+          --url "${OMNI_CI_DEEPSEEK_ENDPOINT:-http://127.0.0.1:8181/v1/chat/completions}"
+          --limit "${DEEPSEEK_CI_GSM8K_LIMIT:-128}"
+          --concurrency "${DEEPSEEK_CI_GSM8K_CONCURRENCY:-8}"
+          --max-new-tokens "${DEEPSEEK_CI_GSM8K_MAX_NEW_TOKENS:-512}"
+          --prewarmup 2
+          --request-attempts "${DEEPSEEK_CI_REQUEST_ATTEMPTS:-2}"
+          --resume
+          --output "$OMNI_CI_OUTPUT_DIR/gsm8k.jsonl"
+          --summary "$OMNI_CI_OUTPUT_DIR/gsm8k_summary.json"
+          --judge-sample-count "${DEEPSEEK_CI_JUDGE_SAMPLE_COUNT:-8}"
+          --judge-samples-output "$OMNI_CI_OUTPUT_DIR/gsm8k_judge_samples.jsonl"
+        input_modalities: [text]
+        input_cardinality: {text: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        case_type: accuracy
+        profile_preserve_release_workload: true
+        timeout_s: 3600
+        assertions:
+          text_nonempty: true
+          evaluators:
+            - id: gsm8k_accuracy
+              kind: direct_score
+              metric: numeric
+              reference: GSM8K rule accuracy
+              result_path: outputs/gsm8k_summary.json
+              blocking: true
+              tolerance:
+                absolute_floor: "${DEEPSEEK_CI_ACCURACY_FLOOR:-0.25}"
+                max_absolute_drop_pp: "${DEEPSEEK_CI_MAX_ACCURACY_DROP_PP:-8.0}"
+                max_relative_regression: "${DEEPSEEK_CI_MAX_ACCURACY_REGRESSION:-0.25}"
+      - id: mmlu_pro_accuracy
+        dataset: mmlu_pro
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/runner.py
+          --backend openai --dataset mmlu_pro
+          --model-profile deepseek_v2_base_8shot
+          --data-root "${OMNI_FLOW_BENCHMARK_DATA_ROOT}"
+          --url "${OMNI_CI_DEEPSEEK_ENDPOINT:-http://127.0.0.1:8181/v1/chat/completions}"
+          --limit "${DEEPSEEK_CI_MMLU_PRO_LIMIT:-128}"
+          --concurrency "${DEEPSEEK_CI_MMLU_PRO_CONCURRENCY:-8}"
+          --max-new-tokens "${DEEPSEEK_CI_MMLU_PRO_MAX_NEW_TOKENS:-2048}"
+          --prewarmup 2
+          --request-attempts "${DEEPSEEK_CI_REQUEST_ATTEMPTS:-2}"
+          --resume
+          --output "$OMNI_CI_OUTPUT_DIR/mmlu_pro.jsonl"
+          --summary "$OMNI_CI_OUTPUT_DIR/mmlu_pro_summary.json"
+        input_modalities: [text]
+        input_cardinality: {text: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        case_type: accuracy
+        profile_preserve_release_workload: true
+        timeout_s: 3600
+        assertions:
+          text_nonempty: true
+          evaluators:
+            - id: mmlu_pro_accuracy
+              kind: direct_score
+              metric: numeric
+              reference: MMLU-Pro category-balanced rule accuracy
+              result_path: outputs/mmlu_pro_summary.json
+              blocking: true
+              tolerance:
+                absolute_floor: "${DEEPSEEK_CI_MMLU_PRO_ACCURACY_FLOOR:-0.20}"
+                max_absolute_drop_pp: "${DEEPSEEK_CI_MAX_ACCURACY_DROP_PP:-8.0}"
+                max_relative_regression: "${DEEPSEEK_CI_MAX_ACCURACY_REGRESSION:-0.25}"
+      - id: pd_load
+        profile_preserve_release_workload: true
+        command: >-
+          ${OMNI_CI_PYTHON:-python3}
+          omni_flow/examples/deepseek_v2_llm_only/benchmark_client.py
+          --backend openai
+          --url "${OMNI_CI_DEEPSEEK_ENDPOINT:-http://127.0.0.1:8181/v1/chat/completions}"
+          --concurrency "${DEEPSEEK_CI_PERF_CONCURRENCY:-8}"
+          --num-requests "${DEEPSEEK_CI_PERF_REQUESTS:-512}"
+          --max-new-tokens "${DEEPSEEK_CI_PERF_MAX_NEW_TOKENS:-128}"
+          --warmup 5 --prewarmup 8
+          --unique-request-suffix
+          --output "$OMNI_CI_OUTPUT_DIR/performance.json"
+        input_modalities: [text]
+        input_cardinality: {text: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        output_evidence_metrics: {text: output_tokens}
+        case_type: performance
+        timeout_s: 1800
+        performance:
+          timing_identity: rust-client-send-to-drain-v1
+          baseline: "omni_flow/examples/deepseek_v2_llm_only/ci/baselines/reference/performance/local_1p1d.json"
+          missing_baseline: record
+          blocking: true
+          result_path: "${OMNI_CI_OUTPUT_DIR}/performance.json"
+          warmup:
+            minimum_successes: 5
+            success_path: warmup.ok_count
+            failure_path: warmup.failure_count
+            excluded_path: warmup.excluded_from_measurement
+          field_map:
+            request_throughput_rps: throughput_req_per_s
+            output_throughput_tokens_s: throughput_out_tok_per_s
+            request_duration_ms: e2e_ms
+            ttft_ms: ttft_ms
+            tpot_ms: tpot_ms
+          metrics:
+            output_tokens:
+              path: output_tokens
+              minimum: 2
+              unit: tokens
+            tpot_observed_requests:
+              path: tpot_observed_count
+              statistic: value
+              minimum: 1
+              unit: requests
+            tpot_missing_requests:
+              path: tpot_missing_count
+              statistic: value
+              maximum: 0
+              unit: requests
+          max_regression_ratio: "${DEEPSEEK_CI_PERF_DEFAULT_REGRESSION:-0.12}"
+          max_throughput_drop_ratio: "${DEEPSEEK_CI_MAX_THROUGHPUT_DROP:-0.08}"
+          max_p50_increase_ratio: "${DEEPSEEK_CI_MAX_P50_INCREASE:-0.10}"
+          max_p95_increase_ratio: "${DEEPSEEK_CI_MAX_P95_INCREASE:-0.15}"
+          max_p99_increase_ratio: "${DEEPSEEK_CI_MAX_P99_INCREASE:-0.20}"
+          absolute_slack: {request_duration_ms: 50.0, ttft_ms: 30.0, tpot_ms: 2.0}
+  # Representative matrix; full topology catalog remains available in run_pd.sh.
+  # Selection and limitations: ../ci/README.md
+  - &remote_pd_suite
+    id: remote_pd_p1d1
+    trigger: weekly
+    level: perf
+    deployment: remote_pd_2node_4gpu
+    log_analysis:
+      # A 512-request PD run can emit about 68 MiB of structured transfer
+      # diagnostics. Keep fail-closed full-file scanning with bounded headroom.
+      max_file_bytes: 100663296
+      directories:
+        # The harness snapshots source/config beside its run logs for
+        # reproducibility.  Scan only emitted logs so words such as FATAL in
+        # analyzer source/templates cannot become false runtime signatures.
+        - pd_2node/${OMNI_CI_PD_RUN_ID}/logs
+    runs:
+      - id: kv_state_contract
+        node: orchestrator
+        command: |
+          set -euo pipefail
+          state="$OMNI_CI_DEPLOYMENT_ARTIFACT_DIR/pd_2node/active.env"
+          test -r "$state"
+          set -a
+          . "$state"
+          set +a
+          test "$RUN_ID" = "$OMNI_CI_PD_RUN_ID"
+          test "$RUN_STATUS" = running
+          test -n "$ENTRY_HOST"
+          state_rc=0
+          "${OMNI_CI_PYTHON:-python3}" -m omni_flow.examples.deepseek_v2_llm_only.pd_kv_state_probe \
+            --address "$RAY_HEAD_IP:$RAY_PORT" \
+            --prefill-group "$OMNI_FLOW_PD_PREFILL_GROUP" \
+            --decode-group "$OMNI_FLOW_PD_DECODE_GROUP" \
+            --topology "$TOPOLOGY" \
+            --url "http://$ENTRY_HOST:$ENTRY_PORT/v1/chat/completions" \
+            --timeout-s 300 --output "$OMNI_CI_OUTPUT_DIR/pd_kv_state.json" || state_rc=$?
+          integrity_rc=0
+          if [[ "${OMNI_FLOW_VERIFY_REMOTE_BYTES:-0}" == 1 ]]; then
+            export PATH="$PWD/omni_flow/ci/strict_ssh:$PATH"
+            export OMNI_FLOW_PD_RUN_ROOT="$OMNI_CI_DEPLOYMENT_ARTIFACT_DIR/pd_2node"
+            bash omni_flow/examples/deepseek_v2_llm_only/run_pd.sh analyze || integrity_rc=$?
+            if test -f "$RUN_DIR/analysis.json"; then
+              cp -- "$RUN_DIR/analysis.json" "$OMNI_CI_OUTPUT_DIR/pd_transfer_integrity.json"
+            fi
+          fi
+          if (( state_rc != 0 )); then exit "$state_rc"; fi
+          exit "$integrity_rc"
+        env: *remote_pd_environment
+        input_modalities: [text]
+        input_cardinality: {text: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        case_type: functional
+        profile_preserve_release_workload: true
+        timeout_s: 3600
+        assertions:
+          text_nonempty: true
+      - id: gsm8k_rule_accuracy
+        dataset: gsm8k
+        node: orchestrator
+        command: |
+          set -euo pipefail
+          state="$OMNI_CI_DEPLOYMENT_ARTIFACT_DIR/pd_2node/active.env"
+          test -r "$state"
+          set -a
+          . "$state"
+          set +a
+          test "$RUN_ID" = "$OMNI_CI_PD_RUN_ID"
+          test "$RUN_STATUS" = running
+          test -n "$ENTRY_HOST"
+          args=(
+            --backend openai --dataset gsm8k
+            --model-profile deepseek_v2_base_8shot
+            --data-root "${OMNI_FLOW_BENCHMARK_DATA_ROOT}"
+            --url "http://$ENTRY_HOST:$ENTRY_PORT/v1/chat/completions"
+            --limit "${DEEPSEEK_CI_GSM8K_LIMIT:-128}"
+            --concurrency "${DEEPSEEK_CI_GSM8K_CONCURRENCY:-8}"
+            --max-new-tokens "${DEEPSEEK_CI_GSM8K_MAX_NEW_TOKENS:-512}"
+            --prewarmup 2
+            --request-attempts "${DEEPSEEK_CI_REQUEST_ATTEMPTS:-2}"
+            --resume
+            --output "$OMNI_CI_OUTPUT_DIR/gsm8k.jsonl"
+            --summary "$OMNI_CI_OUTPUT_DIR/gsm8k_summary.json"
+            --judge-sample-count "${DEEPSEEK_CI_JUDGE_SAMPLE_COUNT:-8}"
+            --judge-samples-output "$OMNI_CI_OUTPUT_DIR/gsm8k_judge_samples.jsonl"
+          )
+          exec "${OMNI_CI_PYTHON:-python3}" omni_flow/ci/benchmark/runner.py "${args[@]}"
+        env: *remote_pd_environment
+        input_modalities: [text]
+        input_cardinality: {text: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        case_type: accuracy
+        profile_preserve_release_workload: true
+        timeout_s: 3600
+        assertions:
+          text_nonempty: true
+          evaluators:
+            - id: gsm8k_accuracy
+              kind: direct_score
+              metric: numeric
+              reference: GSM8K rule accuracy
+              result_path: outputs/gsm8k_summary.json
+              blocking: true
+              tolerance:
+                absolute_floor: "${DEEPSEEK_CI_ACCURACY_FLOOR:-0.25}"
+                max_absolute_drop_pp: "${DEEPSEEK_CI_MAX_ACCURACY_DROP_PP:-8.0}"
+                max_relative_regression: "${DEEPSEEK_CI_MAX_ACCURACY_REGRESSION:-0.25}"
+      - id: mmlu_pro_accuracy
+        dataset: mmlu_pro
+        node: orchestrator
+        command: |
+          set -euo pipefail
+          state="$OMNI_CI_DEPLOYMENT_ARTIFACT_DIR/pd_2node/active.env"
+          test -r "$state"
+          set -a
+          . "$state"
+          set +a
+          test "$RUN_ID" = "$OMNI_CI_PD_RUN_ID"
+          test "$RUN_STATUS" = running
+          test -n "$ENTRY_HOST"
+          args=(
+            --backend openai --dataset mmlu_pro
+            --model-profile deepseek_v2_base_8shot
+            --data-root "${OMNI_FLOW_BENCHMARK_DATA_ROOT}"
+            --url "http://$ENTRY_HOST:$ENTRY_PORT/v1/chat/completions"
+            --limit "${DEEPSEEK_CI_MMLU_PRO_LIMIT:-128}"
+            --concurrency "${DEEPSEEK_CI_MMLU_PRO_CONCURRENCY:-8}"
+            --max-new-tokens "${DEEPSEEK_CI_MMLU_PRO_MAX_NEW_TOKENS:-2048}"
+            --prewarmup 2
+            --request-attempts "${DEEPSEEK_CI_REQUEST_ATTEMPTS:-2}"
+            --resume
+            --output "$OMNI_CI_OUTPUT_DIR/mmlu_pro.jsonl"
+            --summary "$OMNI_CI_OUTPUT_DIR/mmlu_pro_summary.json"
+          )
+          exec "${OMNI_CI_PYTHON:-python3}" omni_flow/ci/benchmark/runner.py "${args[@]}"
+        env: *remote_pd_environment
+        input_modalities: [text]
+        input_cardinality: {text: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        case_type: accuracy
+        profile_preserve_release_workload: true
+        timeout_s: 3600
+        assertions:
+          text_nonempty: true
+          evaluators:
+            - id: mmlu_pro_accuracy
+              kind: direct_score
+              metric: numeric
+              reference: MMLU-Pro category-balanced rule accuracy
+              result_path: outputs/mmlu_pro_summary.json
+              blocking: true
+              tolerance:
+                absolute_floor: "${DEEPSEEK_CI_MMLU_PRO_ACCURACY_FLOOR:-0.20}"
+                max_absolute_drop_pp: "${DEEPSEEK_CI_MAX_ACCURACY_DROP_PP:-8.0}"
+                max_relative_regression: "${DEEPSEEK_CI_MAX_ACCURACY_REGRESSION:-0.25}"
+      - id: pd_stress
+        profile_preserve_release_workload: true
+        node: orchestrator
+        command: |
+          set -euo pipefail
+          export PATH="$PWD/omni_flow/ci/strict_ssh:$PATH"
+          harness="omni_flow/examples/deepseek_v2_llm_only/run_pd.sh"
+          export OMNI_FLOW_PD_RUN_ROOT="$OMNI_CI_DEPLOYMENT_ARTIFACT_DIR/pd_2node"
+          state="$OMNI_FLOW_PD_RUN_ROOT/active.env"
+          test "$(sed -n 's/^RUN_ID=//p' "$state")" = "$OMNI_CI_PD_RUN_ID"
+          topology="$(sed -n 's/^TOPOLOGY=//p' "$state")"
+          ${OMNI_CI_PYTHON:-python3} -c 'import sys; from omni_flow.examples.deepseek_v2_llm_only.pd_preflight import topology; topology(sys.argv[1])' "$topology"
+          # benchmark performs a fresh blocking service-readiness check.  Do
+          # not run the diagnostic `status` command here: its remote process
+          # inventory can keep SSH stdout open for minutes and prevent the
+          # actual warmup from starting.
+          measured_requests="${DEEPSEEK_CI_PERF_REQUESTS:-512}"
+          measured_concurrency="${DEEPSEEK_CI_PERF_CONCURRENCY:-8}"
+          prewarmup_count="${DEEPSEEK_CI_PERF_PREWARMUP:-8}"
+          warmup_count="${DEEPSEEK_CI_PERF_WARMUP:-5}"
+          max_new_tokens="${DEEPSEEK_CI_PERF_MAX_NEW_TOKENS:-128}"
+          export OMNI_FLOW_PD_WORKLOAD_PROFILE=local_1p1d
+          export OMNI_FLOW_PD_MAX_NEW_TOKENS="$max_new_tokens"
+          export OMNI_FLOW_PD_REQUEST_TIMEOUT="${DEEPSEEK_CI_PERF_TIMEOUT:-600}"
+          case "$prewarmup_count" in
+            ''|*[!0-9]*) echo "DEEPSEEK_CI_PERF_PREWARMUP must be an integer >= 0" >&2; exit 2 ;;
+          esac
+          case "$warmup_count" in
+            ''|*[!0-9]*) echo "DEEPSEEK_CI_PERF_WARMUP must be an integer >= 2" >&2; exit 2 ;;
+          esac
+          test "$warmup_count" -ge 2
+          # This CI deployment already ran accuracy before performance. Its
+          # cold requests may provide the only physical remote-copy evidence;
+          # later warmup and measurement can legitimately hit resident KV.
+          # Qualify the same owned deployment from its log start. Each benchmark
+          # still monitors fresh runtime errors from its own invocation offset.
+          analysis_log_offset=0
+          export OMNI_FLOW_PD_ANALYSIS_LOG_OFFSET="$analysis_log_offset"
+          if [ "$prewarmup_count" -gt 0 ]; then
+            export OMNI_FLOW_PD_REQUEST_INDEX_OFFSET="$((-prewarmup_count))"
+            export OMNI_FLOW_PD_REQUESTS="$prewarmup_count"
+            export OMNI_FLOW_PD_CONCURRENCY="$measured_concurrency"
+            bash "$harness" benchmark "$topology" "$OMNI_CI_PD_RUN_ID"
+            cp -- "$OMNI_FLOW_PD_RUN_ROOT/$OMNI_CI_PD_RUN_ID/benchmark.json" \
+              "$OMNI_FLOW_PD_RUN_ROOT/$OMNI_CI_PD_RUN_ID/prewarmup.json"
+          fi
+          export OMNI_FLOW_PD_REQUESTS="$warmup_count"
+          export OMNI_FLOW_PD_REQUEST_INDEX_OFFSET="$((-100000-warmup_count))"
+          if [ "$warmup_count" -lt "$measured_concurrency" ]; then
+            export OMNI_FLOW_PD_CONCURRENCY="$warmup_count"
+          else
+            export OMNI_FLOW_PD_CONCURRENCY="$measured_concurrency"
+          fi
+          bash "$harness" benchmark "$topology" "$OMNI_CI_PD_RUN_ID"
+          warmup_artifact="$OMNI_FLOW_PD_RUN_ROOT/$OMNI_CI_PD_RUN_ID/warmup.json"
+          cp -- "$OMNI_FLOW_PD_RUN_ROOT/$OMNI_CI_PD_RUN_ID/benchmark.json" "$warmup_artifact"
+          cp -- "$OMNI_FLOW_PD_RUN_ROOT/$OMNI_CI_PD_RUN_ID/analysis.json" \
+            "$OMNI_FLOW_PD_RUN_ROOT/$OMNI_CI_PD_RUN_ID/warmup-analysis.json"
+          export OMNI_FLOW_PD_REQUESTS="$measured_requests"
+          export OMNI_FLOW_PD_CONCURRENCY="$measured_concurrency"
+          export OMNI_FLOW_PD_REQUEST_INDEX_OFFSET=0
+          bash "$harness" benchmark "$topology" "$OMNI_CI_PD_RUN_ID"
+          mkdir -p -- "$OMNI_CI_OUTPUT_DIR"
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/warmup_merge.py \
+            --warmup "$warmup_artifact" \
+            --measured "$OMNI_FLOW_PD_RUN_ROOT/$OMNI_CI_PD_RUN_ID/benchmark.json" \
+            --minimum-successes 2 \
+            --require-distribution-coverage \
+              tpot:summary.tpot_ms:summary.success_count \
+            --output "$OMNI_CI_OUTPUT_DIR/performance.json"
+          cp -- "$OMNI_FLOW_PD_RUN_ROOT/$OMNI_CI_PD_RUN_ID/analysis.json" "$OMNI_CI_OUTPUT_DIR/analysis.json"
+        env: *remote_pd_environment
+        input_modalities: [text]
+        input_cardinality: {text: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        output_evidence_metrics: {text: output_tokens}
+        case_type: performance
+        timeout_s: 3600
+        assertions:
+          text_nonempty: true
+        performance:
+          timing_identity: rust-client-send-to-drain-v1
+          missing_baseline: record
+          blocking: true
+          result_path: "${OMNI_CI_OUTPUT_DIR}/performance.json"
+          warmup:
+            minimum_successes: 5
+          field_map:
+            request_throughput_rps: summary.request_throughput_rps
+            output_throughput_tokens_s: summary.approx_output_tokens_per_s
+            e2e_ms: summary.e2e_ms
+            ttft_ms: summary.ttft_ms
+            tpot_ms: summary.tpot_ms
+          metrics:
+            output_tokens:
+              path: summary.approx_output_tokens
+              statistic: value
+              minimum: 1
+              unit: approximate_tokens
+            tpot_observed_requests:
+              path: distribution_coverage.tpot.observed_count
+              statistic: value
+              minimum: 1
+              unit: requests
+            tpot_missing_requests:
+              path: distribution_coverage.tpot.missing_count
+              statistic: value
+              maximum: 0
+              unit: requests
+          throughput_max_drop: 0.08
+          latency_max_increase: {p50: 0.10, p95: 0.15, p99: 0.20}
+          absolute_slack_ms:
+            e2e_ms: 50.0
+            ttft_ms: 30.0
+            tpot_ms: 2.0
+  - <<: *remote_pd_suite
+    id: remote_pd_p1d2
+    deployment: remote_pd_2node_4gpu_p1d2
+  - <<: *remote_pd_suite
+    id: remote_pd_p2d1
+    deployment: remote_pd_2node_4gpu_p2d1
+  - <<: *remote_pd_suite
+    id: remote_pd_pp2_to_dpa2
+    deployment: remote_pd_2node_4gpu_pp2_to_dpa2
+    execution_mode: preflight_only
+    reason: External-MM pipeline admission, cancellation and physical completion are gated; preflight is not runtime qualification.
+  - <<: *remote_pd_suite
+    id: remote_pd_dpa2_to_pp2
+    deployment: remote_pd_2node_4gpu_dpa2_to_pp2
+    execution_mode: preflight_only
+    reason: External-MM pipeline admission, cancellation and physical completion are gated; preflight is not runtime qualification.
+  - <<: *remote_pd_suite
+    id: remote_pd_pp2_to_pp2
+    deployment: remote_pd_2node_4gpu_pp2_to_pp2
+    execution_mode: preflight_only
+    reason: External-MM pipeline admission, cancellation and physical completion are gated; preflight is not runtime qualification.
+  - <<: *remote_pd_suite
+    id: remote_pd_dpa2_to_cp2
+    deployment: remote_pd_2node_4gpu_dpa2_to_cp2
+  - <<: *remote_pd_suite
+    id: remote_pd_cp2_to_dpa2
+    deployment: remote_pd_2node_4gpu_cp2_to_dpa2
+  - <<: *remote_pd_suite
+    id: remote_pd_p2dpa2_x2
+    deployment: remote_pd_2node_4gpu_p2dpa2_x2

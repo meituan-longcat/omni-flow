@@ -120,47 +120,53 @@ class MiniCPMO45AudioDecoderHook(AudioDecoderHook):
             n_timesteps=n_timesteps,
         )
         # Token2wav exposes request caches as mutable attributes on one shared
-        # model facade.  create_state runs on the role event-loop thread while
-        # decode_batch runs on the scheduler worker, so cache swapping must be
-        # one critical section or a concurrent begin can replace a decoder's
-        # prompt cache with None.
+        # model facade. The role queues initialization on the decoder worker,
+        # but direct engine.begin callers can still initialize from another
+        # thread. Keep cache swapping atomic for those callers as well.
         self._runtime_lock = threading.RLock()
+        self._default_conditioning = None
+
+    async def materialize_context_media(self, context: Mapping[str, Any]) -> Mapping[str, Any]:
+        from omni_flow.data_flow.client.media import is_media_uri, read_media_bytes_async
+        prepared = dict(context)
+        reference = prepared.get("reference_audio")
+        source = reference.get("url") if isinstance(reference, Mapping) else reference
+        if is_media_uri(source):
+            prepared["reference_audio"] = await read_media_bytes_async(source)
+        return prepared
 
     def create_state(self, context: Mapping[str, Any]) -> _DecoderState:
         reference = context.get("reference_audio")
         temp = None
         prompt_path = self.default_prompt
-        if reference is not None:
-            temp = tempfile.TemporaryDirectory(prefix="minicpmo45-ref-")
-            prompt_path = str(Path(temp.name) / "reference.wav")
-            waveform = load_audio(reference, sample_rate=self.prompt_sample_rate)
-            max_prompt_samples = round(
-                self.max_prompt_seconds * self.prompt_sample_rate
-            )
-            if len(waveform) > max_prompt_samples:
-                logger.warning(
-                    "MiniCPM reference audio is %.2fs; trimming to %.2fs for "
-                    "Token2Wav's fixed prompt cache",
-                    len(waveform) / self.prompt_sample_rate,
-                    self.max_prompt_seconds,
+        try:
+            if reference is not None:
+                temp = tempfile.TemporaryDirectory(prefix="minicpmo45-ref-")
+                prompt_path = str(Path(temp.name) / "reference.wav")
+                waveform = load_audio(reference, sample_rate=self.prompt_sample_rate)
+                max_prompt_samples = round(
+                    self.max_prompt_seconds * self.prompt_sample_rate
                 )
-                waveform = waveform[:max_prompt_samples]
-            sf.write(
-                prompt_path,
-                torch.as_tensor(waveform).cpu().numpy(),
-                self.prompt_sample_rate,
+                if len(waveform) > max_prompt_samples:
+                    logger.warning(
+                        "MiniCPM reference audio is %.2fs; trimming to %.2fs for "
+                        "Token2Wav's fixed prompt cache",
+                        len(waveform) / self.prompt_sample_rate,
+                        self.max_prompt_seconds,
+                    )
+                    waveform = waveform[:max_prompt_samples]
+                sf.write(
+                    prompt_path,
+                    torch.as_tensor(waveform).cpu().numpy(),
+                    self.prompt_sample_rate,
+                )
+            prompt_cache, stream_cache, hift_cache = self._initial_conditioning(
+                prompt_path, use_default=reference is None,
             )
-        with self._runtime_lock:
-            previous_stream = getattr(self.token2wav, "stream_cache", None)
-            previous_hift = getattr(self.token2wav, "hift_cache_dict", None)
-            previous_prompt = getattr(self.token2wav, "cache", None)
-            try:
-                stream_cache, hift_cache = self.token2wav.set_stream_cache(prompt_path)
-                prompt_cache = self.token2wav.cache
-            finally:
-                self.token2wav.cache = previous_prompt
-                self.token2wav.stream_cache = previous_stream
-                self.token2wav.hift_cache_dict = previous_hift
+        except BaseException:
+            if temp is not None:
+                temp.cleanup()
+            raise
         return _DecoderState(
             prompt_cache=prompt_cache,
             stream_cache=stream_cache,
@@ -169,6 +175,41 @@ class MiniCPMO45AudioDecoderHook(AudioDecoderHook):
             token_buffer=[self.silence_token_id] * self.pre_lookahead,
             temporary_dir=temp,
         )
+
+    @staticmethod
+    def _clone_conditioning(conditioning):
+        prompt, stream, hift = conditioning
+        return (
+            tuple(value.detach().clone() for value in prompt),
+            {name: value.detach().clone() for name, value in stream.items()},
+            {name: value.detach().clone() for name, value in hift.items()},
+        )
+
+    def _initial_conditioning(self, prompt_path, *, use_default):
+        with self._runtime_lock:
+            if use_default and self._default_conditioning is not None:
+                return self._clone_conditioning(self._default_conditioning)
+            previous_stream = getattr(self.token2wav, "stream_cache", None)
+            previous_hift = getattr(self.token2wav, "hift_cache_dict", None)
+            previous_prompt = getattr(self.token2wav, "cache", None)
+            try:
+                stream_cache, hift_cache = self.token2wav.set_stream_cache(prompt_path)
+                # The vendor's estimator caches alias its shared scratch
+                # buffers. Snapshot them before another stream initializes.
+                conditioning = self._clone_conditioning(
+                    (self.token2wav.cache, stream_cache, hift_cache)
+                )
+                if use_default:
+                    # The configured reference and model rand_noise are fixed.
+                    # Retain only this initial speaker conditioning, with no
+                    # generated audio/history. Every request gets private copies.
+                    self._default_conditioning = conditioning
+                    return self._clone_conditioning(conditioning)
+                return conditioning
+            finally:
+                self.token2wav.cache = previous_prompt
+                self.token2wav.stream_cache = previous_stream
+                self.token2wav.hift_cache_dict = previous_hift
 
     def batch_key(self, chunk: CodecChunk, state: _DecoderState):
         plan, _ = self._window_plan(state, chunk)
@@ -302,7 +343,7 @@ class MiniCPMO45AudioDecoderHook(AudioDecoderHook):
                             ],
                         ],
                         dim=2,
-                    ).clone(),
+                    ),
                     "estimator_att_cache": torch.cat(
                         [
                             cache["estimator_att_cache"][:, :, index : index + 1],
@@ -311,7 +352,7 @@ class MiniCPMO45AudioDecoderHook(AudioDecoderHook):
                             ],
                         ],
                         dim=2,
-                    ).clone(),
+                    ),
                 }
             )
         return outputs
@@ -355,6 +396,24 @@ class MiniCPMO45AudioDecoderHook(AudioDecoderHook):
                     if isinstance(att_cache, torch.Tensor)
                     else 0
                 )
+                # Every returned element is overwritten below. Size scratch
+                # for this window and its actual Euler steps, not the vendor's
+                # B=1, 16-step, 1000-frame capacity; no zero-fill is needed.
+                end = previous_length + x.shape[2]
+                steps = len(t_span) - 1
+                for buffer_owner, name, key, batch_axis in (
+                    (decoder, "cnn_cache_buffer", "cfm_cnn", 2),
+                    (decoder, "att_cache_buffer", "cfm_att", 2),
+                    (estimator, "cnn_cache_buffer", "dit_cnn", 1),
+                    (estimator, "att_cache_buffer", "dit_att", 1),
+                ):
+                    shape = list(saved[key].shape)
+                    shape[batch_axis] = 2 * batch_size
+                    if buffer_owner is decoder:
+                        shape[0] = steps
+                    if name == "att_cache_buffer":
+                        shape[-2] = end
+                    setattr(buffer_owner, name, saved[key].new_empty(shape))
                 mu_cfg = torch.cat([mu, torch.zeros_like(mu)], dim=0)
                 spks_cfg = torch.cat([spks, torch.zeros_like(spks)], dim=0)
                 cond_cfg = torch.cat([cond, torch.zeros_like(cond)], dim=0)
@@ -378,7 +437,6 @@ class MiniCPMO45AudioDecoderHook(AudioDecoderHook):
                     if step < len(t_span) - 1:
                         dt = t_span[step + 1] - timestep[0]
                     decoder.cnn_cache_buffer[step - 1].copy_(next_cnn)
-                    end = previous_length + x.shape[2]
                     decoder.att_cache_buffer[step - 1, ..., :end, :].copy_(
                         next_att
                     )
@@ -390,18 +448,6 @@ class MiniCPMO45AudioDecoderHook(AudioDecoderHook):
 
             decoder.solve_euler_chunk = MethodType(solve_euler_chunk, decoder)
             decoder.rand_noise = saved["noise"].expand(batch_size, -1, -1)
-            cfm_cnn_shape = list(saved["cfm_cnn"].shape)
-            cfm_cnn_shape[2] = 2 * batch_size
-            decoder.cnn_cache_buffer = saved["cfm_cnn"].new_zeros(cfm_cnn_shape)
-            cfm_att_shape = list(saved["cfm_att"].shape)
-            cfm_att_shape[2] = 2 * batch_size
-            decoder.att_cache_buffer = saved["cfm_att"].new_zeros(cfm_att_shape)
-            dit_cnn_shape = list(saved["dit_cnn"].shape)
-            dit_cnn_shape[1] = 2 * batch_size
-            estimator.cnn_cache_buffer = saved["dit_cnn"].new_zeros(dit_cnn_shape)
-            dit_att_shape = list(saved["dit_att"].shape)
-            dit_att_shape[1] = 2 * batch_size
-            estimator.att_cache_buffer = saved["dit_att"].new_zeros(dit_att_shape)
             yield
         finally:
             decoder.solve_euler_chunk = saved["solve"]
@@ -475,9 +521,9 @@ class MiniCPMO45AudioDecoderHook(AudioDecoderHook):
 
             speech = fade_in_out(speech, hift["speech"], runtime.speech_window)
         next_hift = {
-            "mel": mel[..., -runtime.mel_cache_len :].detach().clone(),
-            "source": source[..., -runtime.source_cache_len :].detach().clone(),
-            "speech": speech[..., -runtime.source_cache_len :].detach().clone(),
+            "mel": mel[..., -runtime.mel_cache_len :].detach(),
+            "source": source[..., -runtime.source_cache_len :].detach(),
+            "speech": speech[..., -runtime.source_cache_len :].detach(),
         }
         published = speech if last_chunk else speech[:, : -runtime.source_cache_len]
 
@@ -488,10 +534,10 @@ class MiniCPMO45AudioDecoderHook(AudioDecoderHook):
                 name: value[index : index + 1].clone()
                 for name, value in next_hift.items()
             }
-        return [
-            published[index].detach().float().cpu().reshape(-1)
-            for index in range(batch_size)
-        ]
+        # One device-to-host transfer for the batch; request-owned GPU caches
+        # above still take independent snapshots before the next decode.
+        published = published.detach().float().cpu()
+        return [published[index].reshape(-1) for index in range(batch_size)]
 
     def _legacy_decode_window(
         self, tokens: Sequence[int], state: _DecoderState, last_chunk: bool

@@ -1,0 +1,65 @@
+{
+  "baseline_key": "qwen3_omni--gpu--local--accuracy--omnibench",
+  "dimensions": {
+    "datasets": {
+      "omnibench": {
+        "checksum": null,
+        "content_files": {},
+        "limit": null,
+        "receipt": ".omni-flow-source-receipt.json",
+        "revision": "84dc3923e0f64b3c5926b32d2b08066cf67b3d15",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/mllminfer-hub/omni-flow/benchmark/OmniBench"
+      }
+    },
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.9",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "accuracy",
+    "model": "qwen3_omni",
+    "model_revision": "26291f793822fb6be9555850f06dfe95f2d7e695",
+    "platform": "gpu",
+    "run_ids": [
+      "image_audio"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 16,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "omnibench",
+    "timing_identity": {
+      "image_audio": "rust-client-send-to-drain-v1"
+    },
+    "topology": "local",
+    "variant": "local",
+    "workload_profile": "release"
+  },
+  "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+  "kind": "accuracy",
+  "metadata": {},
+  "metric_policies": {
+    "omnibench_accuracy": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "score"
+    }
+  },
+  "metrics": {
+    "omnibench_accuracy": {
+      "count": 1,
+      "score": 0.5383966244725739
+    }
+  },
+  "schema_version": "2.0"
+}

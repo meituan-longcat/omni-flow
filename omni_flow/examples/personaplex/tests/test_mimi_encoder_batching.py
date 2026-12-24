@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import threading
+from copy import deepcopy
+from types import SimpleNamespace
 
 import pytest
 import torch
@@ -10,6 +12,47 @@ from omni_flow.examples.personaplex.role_impl.mimi import (
     _PreparedAudio,
 )
 from omni_flow.examples.personaplex.role_impl.protocol import CODEBOOKS, FRAME_SAMPLES
+
+
+def test_mimi_encoder_warmup_reuses_graph_after_stream_reset(monkeypatch):
+    from omni_flow.compute_flow.encoder.audio_encoder.role import BatchedAudioEncoderRole
+    from omni_flow.examples.personaplex.role_impl import mimi
+    from omni_flow.examples.personaplex.role_impl.modeling.streaming_mimi import _MimiStreamingTransformer
+
+    tower = _MimiStreamingTransformer(num_layers=1, dim=8, num_heads=2, context=8).eval()
+    for parameter in tower.parameters():
+        torch.nn.init.normal_(parameter, std=0.03)
+    tower.requires_grad_(False)
+    eager = deepcopy(tower)
+    installed = []
+    graphs = []
+    codec = SimpleNamespace(
+        encoder_transformer=tower, streaming_init=tower.streaming_init,
+        reset_streaming=tower.reset_streaming,
+        install_encoder_transformer_step=installed.append,
+    )
+    monkeypatch.setattr(mimi, "_load_managed_codec", lambda *_args, **_kwargs: codec)
+    hook = PersonaPlexMimiEncoderHook("unused", device="cpu", dtype=torch.float32)
+
+    def backend(graph, _inputs):
+        graphs.append(graph)
+        return graph.forward
+
+    role = SimpleNamespace(device=torch.device("cpu"), hook=hook)
+    BatchedAudioEncoderRole._initialize_compile_runtime(
+        role, {"enabled": True, "backend": backend, "fullgraph": True, "fallback_to_eager": False}, {},
+    )
+    warmed_graphs = len(graphs)
+    assert warmed_graphs > 0
+    conv = torch.nn.Conv1d(1, 8, 1).eval().requires_grad_(False)
+    with torch.inference_mode():
+        for _stream in range(2):
+            tower.streaming_init(1)
+            eager.streaming_init(1)
+            for _frame in range(3):
+                hidden = conv(torch.randn(1, 1, 2)).transpose(1, 2)
+                torch.testing.assert_close(installed[0](hidden), eager.step(hidden))
+                assert len(graphs) == warmed_graphs, "stream reset recompiled the warmed transformer"
 
 
 class _FakeRing:

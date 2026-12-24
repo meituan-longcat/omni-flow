@@ -1,6 +1,6 @@
 # from mllminfer.src.core.utils.singleton import Singleton
 import os
-from transformers import AutoConfig
+from ..encoder.configuration_omni import OmniConfig
 class Singleton:
 
     _instances = {}
@@ -33,7 +33,7 @@ class SpecialTokens:
     def __init__(self, hf_path):
         print(f"{hf_path=}")
         try:
-            config = AutoConfig.from_pretrained(hf_path, trust_remote_code=True)
+            config = OmniConfig.from_pretrained(hf_path)
         except Exception as e:
             print(f"加载配置失败: {e}")
             raise

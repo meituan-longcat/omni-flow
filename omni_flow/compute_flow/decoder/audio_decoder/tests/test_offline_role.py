@@ -23,11 +23,11 @@ class _MemoryManager:
         self.real_tensor_calls = 0
         self.wrap_calls = 0
 
-    def get_real_tensor(self, value):
+    async def get_real_tensor_async(self, value):
         self.real_tensor_calls += 1
         return value
 
-    def wrap_output_for_return(self, value):
+    async def wrap_output_for_return_async(self, value):
         self.wrap_calls += 1
         return {"wrapped": value}
 
@@ -52,15 +52,13 @@ class _BatchedTestOfflineRole(_TestOfflineRole):
 
 
 def _role(tmp_path, result=None):
+    from omni_flow.compute_flow.utils.compute_executor import ComputeExecutor
     role = _TestOfflineRole.__new__(_TestOfflineRole)
     role.memory_manager = _MemoryManager()
     role.output_name = "audio_file"
     role.output_dir = str(tmp_path)
     role.decode_result = result
-    role._forward_executor = concurrent.futures.ThreadPoolExecutor(
-        max_workers=1,
-        thread_name_prefix="test-offline-audio-decode",
-    )
+    role._forward_executor = ComputeExecutor(1)
     return role
 
 
@@ -110,7 +108,7 @@ def test_offline_role_resolves_default_and_explicit_output_paths(tmp_path):
             _meta(), OfflineAudioDecoderOutput(path=str(tmp_path / "existing.wav"))
         )
     finally:
-        role._forward_executor.shutdown(wait=True)
+        asyncio.run(role._forward_executor.close())
 
     assert default_path == str((tmp_path / "session_23456789.wav").resolve())
     assert named_path == str((tmp_path / "chosen.wav").resolve())
@@ -130,15 +128,15 @@ def test_offline_role_decode_runs_in_executor_and_publishes_waveform(tmp_path):
     try:
         output = asyncio.run(role.decode(_meta(), params))
     finally:
-        role._forward_executor.shutdown(wait=True)
+        asyncio.run(role._forward_executor.close())
 
     path = str((tmp_path / "decoded.wav").resolve())
-    assert output == {"wrapped": {"audio_file": path}}
+    assert output == {"audio_file": path}
     assert os.path.isfile(path)
     assert role.decoded_params is params
-    assert role.decode_thread.startswith("test-offline-audio-decode")
+    assert role.decode_thread != threading.current_thread().name
     assert role.memory_manager.real_tensor_calls == 1
-    assert role.memory_manager.wrap_calls == 1
+    assert role.memory_manager.wrap_calls == 0
 
 
 def test_offline_role_publishes_existing_path_and_custom_output_name(tmp_path):
@@ -146,31 +144,31 @@ def test_offline_role_publishes_existing_path_and_custom_output_name(tmp_path):
     existing.write_bytes(b"already-decoded")
     role = _role(tmp_path)
     try:
-        output = role._publish_result(
+        output = asyncio.run(role._publish_result(
             _meta(),
             OfflineAudioDecoderOutput(
                 path=str(existing), output_name="generated_audio"
             ),
-        )
+        ))
     finally:
-        role._forward_executor.shutdown(wait=True)
+        asyncio.run(role._forward_executor.close())
 
-    assert output == {"wrapped": {"generated_audio": str(existing.resolve())}}
+    assert output == {"generated_audio": str(existing.resolve())}
 
 
 def test_offline_role_rejects_missing_output(tmp_path):
     role = _role(tmp_path)
     try:
         with pytest.raises(ValueError, match="waveform or path"):
-            role._publish_result(_meta(), OfflineAudioDecoderOutput(filename="none"))
+            asyncio.run(role._publish_result(_meta(), OfflineAudioDecoderOutput(filename="none")))
         with pytest.raises(FileNotFoundError, match="did not create"):
-            role._publish_result(
+            asyncio.run(role._publish_result(
                 _meta(), OfflineAudioDecoderOutput(path=str(tmp_path / "missing.wav"))
-            )
+            ))
         with pytest.raises(TypeError, match="OfflineAudioDecoderOutput"):
-            role._publish_result(_meta(), {"path": "wrong-type"})
+            asyncio.run(role._publish_result(_meta(), {"path": "wrong-type"}))
     finally:
-        role._forward_executor.shutdown(wait=True)
+        asyncio.run(role._forward_executor.close())
 
 
 def test_offline_protocol_calls_one_batch_method_for_all_ready_requests(tmp_path):
@@ -182,8 +180,8 @@ def test_offline_protocol_calls_one_batch_method_for_all_ready_requests(tmp_path
         SimpleNamespace(session_id="s1", gc_id="r1"),
     ]
     items = [
-        ScheduledItem(object(), "same-shape", (metas[0], {"value": 3}), 0.0),
-        ScheduledItem(object(), "same-shape", (metas[1], {"value": 7}), 0.0),
+        SimpleNamespace(stream_key=object(), batch_key="same-shape", payload=(metas[0], {"value": 3})),
+        SimpleNamespace(stream_key=object(), batch_key="same-shape", payload=(metas[1], {"value": 7})),
     ]
 
     outputs = role._process_offline_batch(items)
@@ -191,3 +189,39 @@ def test_offline_protocol_calls_one_batch_method_for_all_ready_requests(tmp_path
     assert len(role.batch_calls) == 1
     assert len(role.batch_calls[0][0]) == 2
     assert [output.waveform.item() for output in outputs] == [3.0, 7.0]
+
+
+def test_cancel_publication_waits_for_persistence_before_releasing_owner(tmp_path):
+    role = _role(tmp_path)
+    entered, release = threading.Event(), threading.Event()
+
+    def persist(meta, result):
+        entered.set()
+        assert release.wait(5), "test did not release persistence"
+        return {"audio_file": "saved.wav"}
+
+    role._persist_result = persist
+
+    async def exercise():
+        task = asyncio.create_task(role._publish_result(_meta(), None))
+        try:
+            assert await asyncio.to_thread(entered.wait, 5)
+            task.cancel()
+            await asyncio.sleep(0)
+            await asyncio.sleep(0)
+            assert not task.done()
+            assert role.memory_manager.wrap_calls == 0
+            release.set()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+            assert role.memory_manager.wrap_calls == 0
+        finally:
+            release.set()
+            if not task.done():
+                await asyncio.gather(task, return_exceptions=True)
+
+    try:
+        asyncio.run(exercise())
+    finally:
+        release.set()
+        asyncio.run(role._forward_executor.close())

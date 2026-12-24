@@ -19,17 +19,13 @@ from omni_flow.compute_flow.decoder import (
 )
 
 from omni_flow.compute_flow.utils.modeling import RMSNorm
-from omni_flow.compute_flow.llm.sglang_layers import (
-    MergedColumnParallelLinear,
-    QKVParallelLinear,
-    RadixAttention,
-    RowParallelLinear,
-    VocabParallelEmbedding,
-    get_rope,
-)
+from sglang.srt.layers.linear import MergedColumnParallelLinear, QKVParallelLinear, RowParallelLinear
+from sglang.srt.layers.radix_attention import RadixAttention
+from sglang.srt.layers.vocab_parallel_embedding import VocabParallelEmbedding
+from sglang.srt.layers.rotary_embedding import get_rope
 from sglang.srt.model_executor.forward_batch_info import ForwardBatch
 from sglang.srt.models.utils import apply_qk_norm
-from sglang.srt.utils import make_layers
+from sglang.srt.layers.utils.layer_list import make_layers
 
 logger = logging.getLogger(__name__)
 
@@ -174,6 +170,62 @@ class S2ProDecoderLayer(nn.Module):
         return hidden_states, residual
 
 
+class _S2ProTransformerBody(nn.Module):
+    """Transformer body wrapper exposing a Tensor-returning forward for prefill CUDA graphs."""
+
+    def __init__(self, parent: "S2ProSGLangTextModel") -> None:
+        super().__init__()
+        object.__setattr__(self, "_parent", parent)
+
+    @property
+    def layers(self):
+        return self._parent.layers
+
+    @property
+    def start_layer(self) -> int:
+        return self._parent.start_layer
+
+    @property
+    def end_layer(self) -> int:
+        return self._parent.end_layer
+
+    def get_input_embeddings(self) -> nn.Module:
+        return self._parent.embed_tokens
+
+    def forward(
+        self,
+        input_ids: Tensor,
+        positions: Tensor,
+        forward_batch: ForwardBatch,
+        input_embeds: Optional[Tensor] = None,
+    ) -> Tensor:
+        parent = self._parent
+        if input_embeds is None and forward_batch.input_embeds is not None:
+            input_embeds = forward_batch.input_embeds
+        if input_embeds is not None:
+            hidden_states = input_embeds
+        else:
+            hidden_states = parent.embed_tokens(input_ids)
+            if parent._vq_ready:
+                bs = hidden_states.shape[0]
+                vq_codes = parent._vq_codes[:bs]
+                vq_mask = parent._vq_mask[:bs]
+                offset_parts = vq_codes + parent._vq_codebook_offsets[None, :]
+                all_embeds = parent._vq_codebook_embeddings(offset_parts)
+                vq_sum = all_embeds.sum(dim=1).to(hidden_states.dtype)
+                combined = (hidden_states + vq_sum) * parent._vq_scale
+                hidden_states = torch.where(
+                    vq_mask.unsqueeze(-1), combined, hidden_states
+                )
+        residual = None
+        for layer_idx in range(parent.start_layer, parent.end_layer):
+            hidden_states, residual = parent.layers[layer_idx](
+                positions, hidden_states, forward_batch, residual
+            )
+        hidden_states, _ = parent.norm(hidden_states, residual)
+        return hidden_states
+
+
 class S2ProSGLangTextModel(nn.Module):
 
     def __init__(
@@ -247,6 +299,14 @@ class S2ProSGLangTextModel(nn.Module):
             from sglang.srt.layers.vocab_parallel_embedding import ParallelLMHead
 
             self.lm_head = ParallelLMHead(vocab_size, hidden_size)
+        self._language_model_body = _S2ProTransformerBody(self)
+
+    @property
+    def language_model(self) -> nn.Module:
+        return self._language_model_body
+
+    def get_input_embeddings(self) -> nn.Module:
+        return self.embed_tokens
 
     def setup_vq_decode(
         self,
@@ -390,35 +450,9 @@ class S2ProSGLangTextModel(nn.Module):
         forward_batch: ForwardBatch,
         input_embeds: Optional[Tensor] = None,
     ) -> LogitsProcessorOutput:
-        if input_embeds is None and forward_batch.input_embeds is not None:
-            input_embeds = forward_batch.input_embeds
-
-        if input_embeds is not None:
-            # Prefill: input_embeds from ModelRunner (with VQ injection)
-            hidden_states = input_embeds
-        else:
-            hidden_states = self.embed_tokens(input_ids)
-
-            # Decode: VQ combination from persistent buffers (CUDA-graph-safe)
-            if self._vq_ready:
-                bs = hidden_states.shape[0]
-                vq_codes = self._vq_codes[:bs]
-                vq_mask = self._vq_mask[:bs]
-                offset_parts = vq_codes + self._vq_codebook_offsets[None, :]
-                all_embeds = self._vq_codebook_embeddings(offset_parts)
-                vq_sum = all_embeds.sum(dim=1).to(hidden_states.dtype)
-                combined = (hidden_states + vq_sum) * self._vq_scale
-                hidden_states = torch.where(
-                    vq_mask.unsqueeze(-1), combined, hidden_states
-                )
-
-        # Transformer
-        residual = None
-        for layer_idx in range(self.start_layer, self.end_layer):
-            hidden_states, residual = self.layers[layer_idx](
-                positions, hidden_states, forward_batch, residual
-            )
-        hidden_states, _ = self.norm(hidden_states, residual)
+        hidden_states = self.language_model(
+            input_ids, positions, forward_batch, input_embeds=input_embeds
+        )
 
         # Extend: prune to last-token positions
         if forward_batch.forward_mode.is_extend():

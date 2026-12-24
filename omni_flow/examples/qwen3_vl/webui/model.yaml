@@ -11,9 +11,9 @@ models:
     task_label: Understanding
     mode: chat
     mode_label: Vision Chat
-    description: Image understanding with a split, dynamically batched vision encoder.
+    description: Image and video understanding with a split, dynamically batched vision encoder.
     capabilities:
-      input_modalities: [text, image]
+      input_modalities: [text, image, video]
       output_modalities: [text]
       streaming: true
       interrupt: true
@@ -26,26 +26,26 @@ models:
       attachments:
         image: {min: 0, max: 16}
         audio: {min: 0, max: 0}
-        video: {min: 0, max: 0}
+        video: {min: 0, max: 1}
         file: {min: 0, max: 0}
     parameters:
-      - id: sampling_params.max_new_tokens
+      - id: max_tokens
         label: Max new tokens
         type: integer
         default: 256
         min: 1
         max: 8192
         step: 1
-        request_path: sampling_params.max_new_tokens
-      - id: sampling_params.temperature
+        request_path: max_tokens
+      - id: temperature
         label: Temperature
         type: number
         default: 0.0
         min: 0.0
         max: 2.0
         step: 0.1
-        request_path: sampling_params.temperature
-      - id: sampling_params.top_p
+        request_path: temperature
+      - id: top_p
         label: Top p
         type: number
         default: 1.0
@@ -53,8 +53,8 @@ models:
         max: 1.0
         step: 0.01
         advanced: true
-        request_path: sampling_params.top_p
-      - id: sampling_params.top_k
+        request_path: top_p
+      - id: extra_body.top_k
         label: Top k
         type: integer
         default: 1
@@ -62,13 +62,13 @@ models:
         max: 1024
         step: 1
         advanced: true
-        request_path: sampling_params.top_k
+        request_path: extra_body.top_k
     request_defaults:
       model: qwen3-vl
       stream: true
-      timeout: 600
-      sampling_params:
-        max_new_tokens: 256
-        temperature: 0.0
-        top_p: 1.0
+      max_tokens: 256
+      temperature: 0.0
+      top_p: 1.0
+      extra_body:
         top_k: 1
+        timeout: 600

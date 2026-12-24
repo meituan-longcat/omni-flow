@@ -1,9 +1,11 @@
 """Model-independent image-decoder lifecycle and the VAE latent ABI."""
 
 from __future__ import annotations
+from omni_flow.compute_flow.utils.modeling.backend import model_forward
+from functools import partial as _model_partial
 
-import asyncio
-import concurrent.futures
+from omni_flow.control_flow.sdk import compute_observability as _compute_obs
+
 import json
 import logging
 import os
@@ -17,9 +19,17 @@ from PIL import Image
 import torch
 
 from omni_flow.compute_flow.decoder.graph import create_decoder_graph_runner
-from omni_flow.compute_flow.utils.device import create_device_adapter
+from omni_flow.compute_flow.decoder.role_base import BatchedDecoderRoleMixin
+from omni_flow.compute_flow.utils.device import create_device_adapter, dtype_from_name
+from omni_flow.compute_flow.utils.graph_io import (
+    parse_optional_json_mapping,
+    resolve_safe_output_path,
+    sanitize_filename_component,
+    unwrap_singleton as _unwrap_singleton,
+)
 from omni_flow.compute_flow.utils.modeling import ModelLoadMixin
-from omni_flow.control_flow.roles.role import RequestMeta, RoleImpl
+from omni_flow.compute_flow.utils.compute_executor import ComputeExecutor
+from omni_flow.control_flow.sdk.role import RequestMeta, RoleImpl
 
 logger = logging.getLogger(__name__)
 
@@ -39,12 +49,6 @@ def _profile_print(message: str) -> None:
     print(message, flush=True)
 
 
-def _unwrap_singleton(value: Any) -> Any:
-    while isinstance(value, list) and len(value) == 1:
-        value = value[0]
-    return value
-
-
 @dataclass
 class ImageDecoderOutput:
     """One decoded image and the graph field used to publish its path.
@@ -58,6 +62,9 @@ class ImageDecoderOutput:
     path: str | None = None
     filename: str | None = None
     output_name: str | None = None
+    video: torch.Tensor | None = None
+    fps: float | None = None
+    already_normalized: bool = False
 
 
 @dataclass(frozen=True)
@@ -81,6 +88,7 @@ def save_image(
     path: str,
     *,
     png_compress_level: int = 1,
+    already_normalized: bool = False,
 ) -> None:
     """Persist a PIL image or CHW/NCHW float tensor as lossless PNG.
 
@@ -113,8 +121,12 @@ def save_image(
         raise ValueError(
             f"decoded image must have 1, 3 or 4 channels, got {tensor.shape[0]}"
         )
-    if bool((tensor.min() < 0).item()):
-        tensor = (tensor + 1.0) / 2.0
+    if not already_normalized:
+        if tensor.device.type == "cpu":
+            if bool((tensor.amin() < 0).item()):
+                tensor = (tensor + 1.0) / 2.0
+        else:
+            tensor = torch.where(tensor.amin() < 0, (tensor + 1.0) / 2.0, tensor)
     # Keep normalization in the decoder output dtype for compatibility, then
     # quantize on its current device so only a compact uint8 image crosses to
     # the CPU. torch.round and NumPy round both use round-to-nearest-even.
@@ -143,7 +155,8 @@ class ImageDecoderBatch:
     metadata: Dict[str, Any]
 
 
-class ImageDecoderRole(ModelLoadMixin, RoleImpl):
+class ImageDecoderRole(BatchedDecoderRoleMixin, ModelLoadMixin, RoleImpl):
+    _DEFAULT_HEALTH_STALL_TIMEOUT_S = 180.0
     """Common actor shell for batched image decoders.
 
     This class owns actor/model lifecycle, shared-memory materialization,
@@ -158,11 +171,9 @@ class ImageDecoderRole(ModelLoadMixin, RoleImpl):
     flatten_inputs = False
 
     def __init__(self, name: str, graph_path: str, config: Dict, **kwargs) -> None:
-        for noisy in (
-            "omni_flow.data_flow.memory_manager_client",
-            "omni_flow.data_flow.global_params_memory_pool.meta_manager",
-            "omni_flow.utils.zmq_server",
-        ):
+        from omni_flow.data_flow.client.logging import MANAGER_LOGGER_NAMES
+
+        for noisy in (*MANAGER_LOGGER_NAMES, "omni_flow.control_flow.sdk.transport_zmq"):
             logging.getLogger(noisy).setLevel(logging.WARNING)
 
         self.backend_params = dict((config or {}).get("backend_params", {}) or {})
@@ -175,8 +186,10 @@ class ImageDecoderRole(ModelLoadMixin, RoleImpl):
         )
         if not 0 <= self._png_compress_level <= 9:
             raise ValueError("png_compress_level must be in [0, 9]")
+        conv_benchmark = self.backend_params.pop("conv_benchmark", None)
+        cudnn_benchmark = self.backend_params.pop("cudnn_benchmark", False)
         self._cudnn_benchmark = bool(
-            self.backend_params.pop("cudnn_benchmark", False)
+            cudnn_benchmark if conv_benchmark is None else conv_benchmark
         )
         self.model_path = str(
             self.backend_params.get("model_path")
@@ -188,16 +201,7 @@ class ImageDecoderRole(ModelLoadMixin, RoleImpl):
             or os.environ.get("IMAGE_DECODER_COMPUTE_DTYPE")
             or "bfloat16"
         ).lower()
-        try:
-            self.dtype = {
-                "bfloat16": torch.bfloat16,
-                "float16": torch.float16,
-                "float32": torch.float32,
-            }[dtype_name]
-        except KeyError as exc:
-            raise ValueError(
-                f"unsupported image decoder dtype: {dtype_name!r}"
-            ) from exc
+        self.dtype = dtype_from_name(dtype_name, kind="image decoder")
         self.device_adapter = create_device_adapter(self.backend_params.get("device"))
         self.device = self.device_adapter.device
         self.graph_runner = create_decoder_graph_runner(
@@ -227,9 +231,7 @@ class ImageDecoderRole(ModelLoadMixin, RoleImpl):
         self.output_dir = str(configured_output_dir)
         self._decoder_lock = threading.Lock()
         self._decoder_initialized = False
-        self._forward_executor = concurrent.futures.ThreadPoolExecutor(
-            max_workers=1, thread_name_prefix=f"{name}-image-decode"
-        )
+        self._forward_executor = ComputeExecutor(1, device_adapter=self.device_adapter)
 
         super().__init__(
             name=name,
@@ -241,11 +243,11 @@ class ImageDecoderRole(ModelLoadMixin, RoleImpl):
         self.initialize_model_loader(self.memory_manager)
         self.wait_lower_order_roles_ready()
         self.device_adapter.activate()
-        if self.device.type == "cuda" and self._cudnn_benchmark:
+        if self._cudnn_benchmark:
             # Decoder actors are process-isolated, so this only affects the
             # model explicitly opting in. Static image/video buckets can then
             # reuse cuDNN's selected convolution algorithms after warmup.
-            torch.backends.cudnn.benchmark = True
+            self.device_adapter.configure_conv_benchmark(True)
         self._ensure_decoder()
         self.start()
 
@@ -346,47 +348,46 @@ class ImageDecoderRole(ModelLoadMixin, RoleImpl):
         context = self.device_adapter.autocast(
             dtype=self.dtype, enabled=self.device.type != "cpu"
         )
-        cuda_profile = self.device.type == "cuda" and profile
-        start_event = end_event = None
-        if cuda_profile:
-            start_event = torch.cuda.Event(enable_timing=True)
-            end_event = torch.cuda.Event(enable_timing=True)
+        timing_events = (
+            self.device_adapter.create_timing_events() if profile else None
+        )
+        start_event, end_event = timing_events if timing_events is not None else (None, None)
         with torch.inference_mode(), context:
             if start_event is not None:
                 start_event.record()
             graph_key = self._decode_graph_key(batch)
             if graph_key is None:
-                output = self._decode_batch(batch)
+                output = model_forward(self._decode_batch, batch)
             else:
                 if not self.graph_runner.is_captured(graph_key):
                     self.graph_runner.capture(
-                        graph_key, batch.tensors, self._decode_graph_forward
+                        graph_key, batch.tensors, _model_partial(model_forward, self._decode_graph_forward)
                     )
                 output = self.graph_runner.run(
-                    graph_key, batch.tensors, self._decode_graph_forward
+                    graph_key, batch.tensors, _model_partial(model_forward, self._decode_graph_forward)
                 )
             if end_event is not None:
                 end_event.record()
-                end_event.synchronize()
+                elapsed_ms = self.device_adapter.elapsed_time_ms(start_event, end_event)
                 _profile_print(
                     "[vae_decoder.cuda_profile] "
                     f"role={type(self).__name__} batch={len(requests)} "
-                    f"decode_ms={start_event.elapsed_time(end_event):.3f} "
+                    f"decode_ms={elapsed_ms:.3f} "
                     "shapes="
                     f"{sorted(tuple(tensor.shape) for tensor in batch.tensors.values() if torch.is_tensor(tensor))}"
                 )
         decode_finished = time.perf_counter()
         release_started = decode_finished
         if (
-            self.device.type == "cuda"
+            self.device.type != "cpu"
             and getattr(self, "_release_cuda_cache_after_decode", False)
         ):
             # A decoder actor co-located with a backbone cannot lend PyTorch
             # allocator blocks to the other process. Release transient VAE
             # workspace after the kernels finish so the next backbone step
             # sees the physical memory instead of an idle private cache.
-            torch.cuda.synchronize(self.device)
-            torch.cuda.empty_cache()
+            self.device_adapter.synchronize()
+            self.device_adapter.empty_cache()
         release_finished = time.perf_counter()
         results = self._split_decode_batch(output, batch, metas)
         split_finished = time.perf_counter()
@@ -407,33 +408,25 @@ class ImageDecoderRole(ModelLoadMixin, RoleImpl):
             )
         return results
 
-    def _real_input_params(self, input_params: Dict[str, Any]) -> Mapping[str, Any]:
-        try:
-            return self.memory_manager.get_real_tensor(
-                input_params, flatten=self.flatten_inputs
-            )
-        except TypeError:
-            # Test adapters and older MemoryManager implementations do not
-            # expose the optional flatten keyword.
-            return self.memory_manager.get_real_tensor(input_params)
-
     @staticmethod
-    def _default_filename(meta: RequestMeta) -> str:
-        session_id = meta.session_id or "sess"
-        rid = meta.gc_id or "request"
-        return f"{session_id}_{rid[-8:]}.png"
+    def _default_filename(meta: RequestMeta, *, ext: str = ".png") -> str:
+        session_id = sanitize_filename_component(meta.session_id, default="sess")
+        rid = sanitize_filename_component(meta.gc_id, default="request")
+        return f"{session_id}_{rid[-8:]}{ext}"
 
     def _resolve_output_path(self, meta: RequestMeta, result: ImageDecoderOutput) -> str:
         if result.path:
             return result.path
-        filename = result.filename or self._default_filename(meta)
-        if not filename.lower().endswith(".png"):
-            filename = f"{filename}.png"
-        if os.path.isabs(filename) or not self.output_dir:
-            return filename
-        return os.path.join(self.output_dir, filename)
+        ext = ".mp4" if result.video is not None else ".png"
+        filename = result.filename or self._default_filename(meta, ext=ext)
+        return resolve_safe_output_path(
+            self.output_dir,
+            filename,
+            ext=ext,
+            preserve_relative_when_no_dir=True,
+        )
 
-    def _publish_result(
+    def _persist_result(
         self, meta: RequestMeta, result: ImageDecoderOutput | None
     ) -> Dict[str, Any]:
         """Persist one decoded result and make its path graph-visible."""
@@ -454,27 +447,33 @@ class ImageDecoderRole(ModelLoadMixin, RoleImpl):
                 result.image,
                 output_path,
                 png_compress_level=getattr(self, "_png_compress_level", 1),
+                already_normalized=bool(getattr(result, "already_normalized", False)),
+            )
+        elif result.video is not None:
+            from omni_flow.compute_flow.decoder.vae_decoder.video_io import (
+                save_video,
+            )
+
+            save_video(
+                result.video,
+                output_path,
+                fps=float(result.fps if result.fps is not None else 24.0),
             )
         elif not result.path:
-            raise ValueError("ImageDecoderOutput must provide image or path")
+            raise ValueError("ImageDecoderOutput must provide image, video or path")
         logger.info(
             "[%s] decoded rid=%s output=%s",
             type(self).__name__,
             meta.gc_id,
             output_path,
         )
-        save_finished = time.perf_counter()
-        wrapped = self.memory_manager.wrap_output_for_return(
-            {result.output_name or self.output_name: output_path}
-        )
         if profile:
             _profile_print(
                 "[image_decoder.publish_profile] "
                 f"role={type(self).__name__} rid={meta.gc_id} "
-                f"save_ms={(save_finished - publish_started) * 1000:.3f} "
-                f"wrap_ms={(time.perf_counter() - save_finished) * 1000:.3f}"
+                f"save_ms={(time.perf_counter() - publish_started) * 1000:.3f}"
             )
-        return wrapped
+        return {result.output_name or self.output_name: output_path}
 
     async def _decode_dynamic_batch(
         self, batch: Mapping[Any, tuple[RequestMeta, Any]]
@@ -486,20 +485,21 @@ class ImageDecoderRole(ModelLoadMixin, RoleImpl):
         self._ensure_decoder()
         dispatch_ids = list(batch)
         metas = [batch[dispatch_id][0] for dispatch_id in dispatch_ids]
-        loop = asyncio.get_running_loop()
+
+        values = await self._resolve_batch_inputs(batch, dispatch_ids)
 
         def materialize_requests():
-            values = [
-                self._real_input_params(batch[dispatch_id][1])
-                for dispatch_id in dispatch_ids
-            ]
             return [
                 self._normalize_decode_request(meta, item)
                 for meta, item in zip(metas, values)
             ]
 
-        requests = await loop.run_in_executor(
-            self._forward_executor, materialize_requests
+        requests = await self._forward_executor.call(
+            (
+                _compute_obs.bind(materialize_requests, "materialize_requests")
+                if _compute_obs.enabled()
+                else materialize_requests
+            ),
         )
         materialize_finished = time.perf_counter()
         results: List[ImageDecoderOutput | None] = [None] * len(dispatch_ids)
@@ -510,22 +510,24 @@ class ImageDecoderRole(ModelLoadMixin, RoleImpl):
             key = self._decode_bucket_key(request)
             groups.setdefault(key, []).append(index)
         for indices in groups.values():
-            group_results = await loop.run_in_executor(
-                self._forward_executor,
-                self._decode_request_group,
-                [metas[index] for index in indices],
-                [requests[index] for index in indices],
-            )
+            tracker = self._get_health_tracker()
+            with tracker.track_work(len(indices)):
+                group_results = await self._forward_executor.call(
+                    (
+                        _compute_obs.bind(
+                            self._decode_request_group, "_decode_request_group"
+                        )
+                        if _compute_obs.enabled()
+                        else self._decode_request_group
+                    ),
+                    [metas[index] for index in indices],
+                    [requests[index] for index in indices],
+                )
             for index, result in zip(indices, group_results):
                 results[index] = result
 
-        published = await loop.run_in_executor(
-            self._forward_executor,
-            lambda: [
-                self._publish_result(meta, result)
-                for meta, result in zip(metas, results)
-            ],
-        )
+        published = [await self._publish_result(meta, result)
+                     for meta, result in zip(metas, results)]
         if profile:
             _profile_print(
                 "[image_decoder.dynamic_profile] "
@@ -536,26 +538,30 @@ class ImageDecoderRole(ModelLoadMixin, RoleImpl):
             )
         return dict(zip(dispatch_ids, published))
 
-    async def decode(self, batch_or_meta, input_or_batch_rid=None):
-        """Decode one request or one framework-managed dynamic batch."""
+    def _cleanup_decoder_resources(self) -> None:
+        try:
+            executor = getattr(self, "_forward_executor", None)
+            if executor is not None:
+                executor.seal()
+        finally:
+            try:
+                runner = getattr(self, "graph_runner", None)
+                if runner is not None and callable(getattr(runner, "clear", None)):
+                    runner.clear()
+            finally:
+                self._decoder_initialized = False
 
-        is_single = isinstance(batch_or_meta, RequestMeta)
-        batch = (
-            {"single": (batch_or_meta, input_or_batch_rid)}
-            if is_single
-            else batch_or_meta
-        )
-        output = await self._decode_dynamic_batch(batch)
-        return output["single"] if is_single else output
+    async def _stop_backend_before_infrastructure(self) -> None:
+        try:
+            await super()._stop_backend_before_infrastructure()
+        finally:
+            self._cleanup_decoder_resources()
 
     def stop(self) -> None:
-        self._decoder_initialized = False
         try:
             super().stop()
         finally:
-            executor = getattr(self, "_forward_executor", None)
-            if executor is not None:
-                executor.shutdown(wait=False, cancel_futures=True)
+            self._cleanup_decoder_resources()
 
 
 class VaeDecoderRole(ImageDecoderRole):
@@ -573,14 +579,11 @@ class VaeDecoderRole(ImageDecoderRole):
             raise ValueError(
                 f"VAE decoder input is missing {self.latent_input_name!r}"
             )
-        metadata = _unwrap_singleton(input_params.get(self.metadata_input_name))
-        if isinstance(metadata, str):
-            metadata = json.loads(metadata)
-        elif metadata is None:
-            metadata = {}
-        if not isinstance(metadata, Mapping):
-            raise TypeError("decode metadata must be a JSON object")
-        return VaeDecoderRequest(latent=latent, metadata=dict(metadata))
+        metadata = parse_optional_json_mapping(
+            input_params.get(self.metadata_input_name),
+            name="decode metadata",
+        )
+        return VaeDecoderRequest(latent=latent, metadata=metadata)
 
     def _collate_decode_requests(
         self, requests: Sequence[VaeDecoderRequest]

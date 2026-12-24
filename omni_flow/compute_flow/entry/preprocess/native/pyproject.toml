@@ -1,0 +1,15 @@
+[build-system]
+requires = ["maturin>=1.0,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "omni-flow-preprocess-rust"
+version = "0.1.0"
+requires-python = ">=3.10"
+description = "GIL-free batched template rendering and tokenization for OmniFlow"
+
+[tool.maturin]
+compatibility = "linux"
+auditwheel = "skip"
+module-name = "omni_flow_preprocess_rust"
+manifest-path = "Cargo.toml"

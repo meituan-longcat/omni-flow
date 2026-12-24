@@ -104,7 +104,7 @@ class LongcatNextAudioDecoderRole(OfflineAudioDecoderRole):
             vocoder_path,
         )
         self.hf_config = OmniConfig.from_pretrained(config_path)
-        tp_context = TensorParallelContext.from_torch_distributed()
+        tp_context = self.model_parallel_context
 
         def prepare_audio_tokenizer(model):
             model.to(device=self.device, dtype=self.dtype).eval()

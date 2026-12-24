@@ -8,9 +8,13 @@ resources:
       memory_manager:
         # hbm_capacity_gb: [2]
         cpu_capacity_gb: 1
-        global_params_cpu_radio: 2
+        # Completed codec history is recomputable. Reclaim it in L1 instead
+        # of introducing CPU paging into repeated fixed-concurrency runs.
+        global_params_cpu_radio: 0
         global_params_ssd_radio: 0.0
         global_params_model_path: ${OMNI_FLOW_MODEL_ROOT}
+        # Match the talker's KV allocation budget. The generic 100 ms
+        # offload SLA is too short for concurrent codec-page eviction.
       roles:
         - name: talker
           role_class: omni_flow.examples.qwen3_tts.role_impl.talker.Qwen3TTSTalkerRole

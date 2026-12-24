@@ -1,0 +1,47 @@
+{
+  "active": [
+    {
+      "git_sha": "f3afd34bc5bd61e76e340e7d06ffda5e0a81ccba",
+      "key": "minimax_h3_pipeline--gpu--tp2_local--accuracy--joint_av_ab",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/minimax_h3_pipeline--gpu--tp2_local--accuracy--joint_av_ab.json",
+      "sha256": "d5d397b4f54eec56a4ce451379690d02d641f7857247b7b36867e3df4f80031c"
+    },
+    {
+      "git_sha": "d1afed87c1dd23dfe1e8b46ea7bce5e92c9747f6",
+      "key": "minimax_h3_pipeline--gpu--tp2_local--performance--joint_av_perf--t2va_c4_distinct",
+      "kind": "performance",
+      "path": "promoted/performance/minimax_h3_pipeline--gpu--tp2_local--performance--joint_av_perf--t2va_c4_distinct.json",
+      "sha256": "985584071276585fa4316d2f8954b3209bb117aba49dab61724093cb7dbe2836"
+    },
+    {
+      "git_sha": "d1afed87c1dd23dfe1e8b46ea7bce5e92c9747f6",
+      "key": "minimax_h3_pipeline--gpu--tp2_local--performance--mixed_batch--selected_suites--joint_av_ab--joint_av_perf",
+      "kind": "performance",
+      "path": "promoted/performance/minimax_h3_pipeline--gpu--tp2_local--performance--mixed_batch--selected_suites--joint_av_ab--joint_av_perf.json",
+      "sha256": "6404adcb1e6e5838d3e00a62ed216b122bb08662d755ed5df51fd0932c931151"
+    },
+    {
+      "git_sha": "d1afed87c1dd23dfe1e8b46ea7bce5e92c9747f6",
+      "key": "minimax_h3_pipeline--gpu--tp2_local--performance--mixed_batch--selected_suites--joint_av_functional",
+      "kind": "performance",
+      "path": "promoted/performance/minimax_h3_pipeline--gpu--tp2_local--performance--mixed_batch--selected_suites--joint_av_functional.json",
+      "sha256": "75efd70ceb58042b79ff95f343c6ab157649199ec668553a9acf0f7b87277473"
+    }
+  ],
+  "example": "minimax_h3_pipeline",
+  "planned": [
+    {
+      "kind": "accuracy",
+      "reason": "Historical audio/video pairwise payloads exist without a complete source summary and immutable artifact hashes; recapture before provisional use.",
+      "suite": "joint_av_ab"
+    },
+    {
+      "kind": "performance",
+      "reason": "A historical performance payload exists without a complete source summary and immutable artifact hashes; recapture before provisional use.",
+      "suite": "joint_av_perf"
+    }
+  ],
+  "provisional": [],
+  "schema_version": "1.0"
+}

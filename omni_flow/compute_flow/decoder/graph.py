@@ -4,6 +4,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import logging
+from threading import RLock
+from omni_flow.compute_flow.utils.cuda_graph import (
+    BoundedKeys, CapturedGraph as _CapturedCudaGraph, capture_tensor_graph,
+    replay_tensor_graph, drain_graph, inputs_match, DeviceGraphCacheBase,
+)
+from omni_flow.compute_flow.utils.device import get_device_backend
 from typing import Any, Callable, Dict, Hashable, Mapping, Protocol, Sequence
 
 import torch
@@ -15,20 +21,6 @@ from omni_flow.compute_flow.utils.modeling.attention import (
 )
 
 logger = logging.getLogger(__name__)
-
-
-def _clone_tensor_tree(value: Any) -> Any:
-    if isinstance(value, torch.Tensor):
-        return value.clone()
-    if isinstance(value, tuple):
-        return tuple(_clone_tensor_tree(item) for item in value)
-    if isinstance(value, list):
-        return [_clone_tensor_tree(item) for item in value]
-    if isinstance(value, dict):
-        return {key: _clone_tensor_tree(item) for key, item in value.items()}
-    raise TypeError(
-        f"decoder graph output must be a tensor tree, got {type(value)!r}"
-    )
 
 
 class DecoderGraphRunner(Protocol):
@@ -206,6 +198,12 @@ class StaticDecoderGraphRunner:
         )
         return self._runner.run(bucket, tensors, prepared_forward)
 
+    def clear(self) -> None:
+        clear_fn = getattr(self._runner, "clear", None)
+        if callable(clear_fn):
+            clear_fn()
+        self._packed_sequence_metadata.clear()
+
 
 class EagerDecoderGraphRunner:
     """Portable fallback used when a device has no registered graph runner."""
@@ -225,79 +223,81 @@ class EagerDecoderGraphRunner:
         del key
         return forward(tensors)
 
-
-@dataclass
-class _CapturedCudaGraph:
-    graph: torch.cuda.CUDAGraph
-    inputs: Dict[str, torch.Tensor]
-    output: Any
+    def clear(self) -> None:
+        return None
 
 
-class DecoderCUDAGraphRunner:
-    """Capture/replay static tensor buckets for any decoder family.
+class DeviceDecoderGraphRunner(DeviceGraphCacheBase):
+    """Device-neutral capture/replay runner backed by ``DeviceBackend``."""
 
-    Model-specific roles decide the bucket key and pure tensor forward. A
-    capture failure disables only that key and retains eager correctness.
-    """
+    device_type: str | None = None
 
-    def __init__(self, *, enabled: bool = False, warmup_steps: int = 2) -> None:
-        self.enabled = bool(enabled)
-        self.warmup_steps = max(1, int(warmup_steps))
-        self._graphs: Dict[Hashable, _CapturedCudaGraph] = {}
-        self._disabled_keys: set[Hashable] = set()
+    def __init__(
+        self,
+        *,
+        enabled: bool = False,
+        warmup_steps: int = 2,
+        device_type: str | None = None,
+    ) -> None:
+        super().__init__(
+            enabled=enabled,
+            warmup_steps=warmup_steps,
+            disabled_capacity=128,
+        )
+        if device_type is not None:
+            self.device_type = str(device_type).strip().lower()
 
-    @property
-    def captured_keys(self) -> tuple[Hashable, ...]:
-        return tuple(self._graphs)
-
-    @property
-    def disabled_keys(self) -> tuple[Hashable, ...]:
-        return tuple(self._disabled_keys)
-
-    def is_captured(self, key: Hashable | None) -> bool:
-        return key is not None and key in self._graphs
-
-    @staticmethod
-    def _is_cuda_tensor_batch(tensors: Mapping[str, torch.Tensor]) -> bool:
-        return bool(tensors) and all(
-            value.device.type == "cuda" for value in tensors.values()
+    def _resolve_batch_device(
+        self, tensors: Mapping[str, torch.Tensor]
+    ) -> torch.device | None:
+        return self.resolve_single_accelerator_device(
+            tensors, expected_device_type=self.device_type
         )
 
     def run(self, key, tensors, forward):
+        with self._lock:
+            return self._run(key, tensors, forward)
+
+    def capture(self, key, tensors, forward):
+        with self._lock:
+            return self._capture_key(key, tensors, forward)
+
+    def _run(self, key, tensors, forward):
         if (
             not self.enabled
             or key is None
             or key in self._disabled_keys
-            or not torch.cuda.is_available()
-            or not self._is_cuda_tensor_batch(tensors)
-            or torch.cuda.is_current_stream_capturing()
+        ):
+            return forward(tensors)
+        device = self._resolve_batch_device(tensors)
+        if device is None:
+            return forward(tensors)
+        backend = get_device_backend(device)
+        if (
+            not backend.supports_graph_capture()
+            or backend.is_current_stream_capturing(device)
         ):
             return forward(tensors)
         captured = self._graphs.get(key)
         if captured is None:
             return forward(tensors)
-        if captured.inputs.keys() != tensors.keys():
+        if not inputs_match(captured, tensors):
+            drain_graph(captured)
+            self._graphs.pop(key, None)
             self._disabled_keys.add(key)
             return forward(tensors)
-        for name, value in tensors.items():
-            static = captured.inputs[name]
-            if (
-                static.shape != value.shape
-                or static.dtype != value.dtype
-                or static.device != value.device
-            ):
-                self._disabled_keys.add(key)
-                return forward(tensors)
-            static.copy_(value)
-        captured.graph.replay()
-        return _clone_tensor_tree(captured.output)
+        return replay_tensor_graph(captured, tensors)
 
-    def capture(self, key, tensors, forward) -> bool:
+    def _capture_key(self, key, tensors, forward) -> bool:
         if not self.enabled or key in self._disabled_keys:
             return False
         if key in self._graphs:
             return True
-        if not torch.cuda.is_available() or not self._is_cuda_tensor_batch(tensors):
+        device = self._resolve_batch_device(tensors)
+        if device is None:
+            return False
+        backend = get_device_backend(device)
+        if not backend.supports_graph_capture():
             return False
         try:
             # Static buffers must remain ordinary tensors. Inference tensors
@@ -309,132 +309,28 @@ class DecoderCUDAGraphRunner:
         except Exception:
             self._disabled_keys.add(key)
             logger.exception(
-                "decoder CUDA Graph capture failed for key=%r; using eager", key
+                "decoder %s Graph capture failed for key=%r; using eager",
+                device.type.upper(),
+                key,
             )
             return False
-        logger.info("captured decoder CUDA Graph key=%r", key)
+        logger.info("captured decoder %s Graph key=%r", device.type.upper(), key)
         return True
 
     def _capture(self, tensors, forward) -> _CapturedCudaGraph:
-        static_inputs = {name: value.clone() for name, value in tensors.items()}
-        device = next(iter(static_inputs.values())).device
-        stream = torch.cuda.Stream(device=device)
-        current = torch.cuda.current_stream(device=device)
-        stream.wait_stream(current)
-        with torch.cuda.stream(stream):
-            for _ in range(self.warmup_steps):
-                forward(static_inputs)
-        current.wait_stream(stream)
-        torch.cuda.synchronize(device)
-
-        graph = torch.cuda.CUDAGraph()
-        with torch.cuda.graph(graph, stream=stream):
-            output = forward(static_inputs)
-        return _CapturedCudaGraph(graph, static_inputs, output)
+        return capture_tensor_graph(tensors, forward, warmup_steps=self.warmup_steps)
 
 
-@dataclass
-class _CapturedNPUGraph:
-    graph: Any
-    inputs: Dict[str, torch.Tensor]
-    output: Any
+class DecoderCUDAGraphRunner(DeviceDecoderGraphRunner):
+    """CUDA specialization of :class:`DeviceDecoderGraphRunner`."""
+
+    device_type = "cuda"
 
 
-class DecoderNPUGraphRunner:
-    """Capture/replay static tensor buckets through torch_npu's graph API."""
+class DecoderNPUGraphRunner(DeviceDecoderGraphRunner):
+    """Ascend NPU specialization of :class:`DeviceDecoderGraphRunner`."""
 
-    def __init__(self, *, enabled: bool = False, warmup_steps: int = 2) -> None:
-        self.enabled = bool(enabled)
-        self.warmup_steps = max(1, int(warmup_steps))
-        self._graphs: Dict[Hashable, _CapturedNPUGraph] = {}
-        self._disabled_keys: set[Hashable] = set()
-
-    @property
-    def captured_keys(self) -> tuple[Hashable, ...]:
-        return tuple(self._graphs)
-
-    @property
-    def disabled_keys(self) -> tuple[Hashable, ...]:
-        return tuple(self._disabled_keys)
-
-    def is_captured(self, key: Hashable | None) -> bool:
-        return key is not None and key in self._graphs
-
-    @staticmethod
-    def _runtime():
-        try:
-            import torch_npu  # noqa: F401
-        except ImportError as exc:
-            raise RuntimeError("NPU Graph requires torch_npu") from exc
-        runtime = getattr(torch, "npu", None)
-        required = ("NPUGraph", "graph", "graph_pool_handle", "synchronize")
-        missing = [name for name in required if not hasattr(runtime, name)]
-        if missing:
-            raise RuntimeError(
-                f"installed torch_npu has no NPU Graph APIs: {missing}"
-            )
-        return runtime
-
-    def run(self, key, tensors, forward):
-        if (
-            not self.enabled
-            or key is None
-            or key in self._disabled_keys
-            or not tensors
-            or any(value.device.type != "npu" for value in tensors.values())
-        ):
-            return forward(tensors)
-        captured = self._graphs.get(key)
-        if captured is None:
-            return forward(tensors)
-        if captured.inputs.keys() != tensors.keys():
-            self._disabled_keys.add(key)
-            return forward(tensors)
-        for name, value in tensors.items():
-            static = captured.inputs[name]
-            if (
-                static.shape != value.shape
-                or static.dtype != value.dtype
-                or static.device != value.device
-            ):
-                self._disabled_keys.add(key)
-                return forward(tensors)
-            static.copy_(value)
-        captured.graph.replay()
-        return _clone_tensor_tree(captured.output)
-
-    def capture(self, key, tensors, forward) -> bool:
-        if not self.enabled or key in self._disabled_keys:
-            return False
-        if key in self._graphs:
-            return True
-        if not tensors or any(
-            value.device.type != "npu" for value in tensors.values()
-        ):
-            return False
-        try:
-            runtime = self._runtime()
-            static_inputs = {
-                name: value.clone() for name, value in tensors.items()
-            }
-            with torch.inference_mode():
-                for _ in range(self.warmup_steps):
-                    forward(static_inputs)
-                runtime.synchronize()
-                graph = runtime.NPUGraph()
-                with runtime.graph(graph, pool=runtime.graph_pool_handle()):
-                    output = forward(static_inputs)
-            self._graphs[key] = _CapturedNPUGraph(
-                graph, static_inputs, output
-            )
-        except Exception:
-            self._disabled_keys.add(key)
-            logger.exception(
-                "decoder NPU Graph capture failed for key=%r; using eager", key
-            )
-            return False
-        logger.info("captured decoder NPU Graph key=%r", key)
-        return True
+    device_type = "npu"
 
 
 GraphRunnerFactory = Callable[..., DecoderGraphRunner]
@@ -470,8 +366,13 @@ def create_decoder_graph_runner(
         return EagerDecoderGraphRunner()
     factory = _GRAPH_RUNNERS.get(device.type)
     if factory is None:
-        # NPU and future devices remain correct in eager mode until their
-        # optional plugin registers capture/replay support.
+        try:
+            if get_device_backend(device).supports_graph_capture():
+                return DeviceDecoderGraphRunner(
+                    enabled=True, device_type=device.type, **kwargs
+                )
+        except ValueError:
+            pass
         return EagerDecoderGraphRunner()
     return factory(enabled=True, **kwargs)
 
@@ -485,6 +386,7 @@ __all__ = [
     "DecoderGraphRunner",
     "DecoderCUDAGraphRunner",
     "DecoderNPUGraphRunner",
+    "DeviceDecoderGraphRunner",
     "EagerDecoderGraphRunner",
     "StaticDecoderGraphRunner",
     "create_decoder_graph_runner",

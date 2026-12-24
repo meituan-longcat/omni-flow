@@ -1,4 +1,5 @@
 vision_encoder:
+  max_running_requests: auto
   backend_params:
     model_path: "${OMNI_FLOW_MODEL_ROOT}"
     hook_class: omni_flow.examples.lance_pipeline.role_impl.vision_hook.LanceVisionEncoderHook
@@ -6,6 +7,7 @@ vision_encoder:
     dtype: bfloat16
     output_name: image_emb
 vae_encoder:
+  max_running_requests: auto
   backend_params:
     model_path: "${OMNI_FLOW_MODEL_ROOT}"
     hook_class: omni_flow.examples.lance_pipeline.role_impl.vae_hook.LanceVaeEncoderHook
@@ -14,6 +16,7 @@ vae_encoder:
     output_name: vae_emb
     spatial_output_name: vae_spatial_shapes
 llm:
+  max_running_requests: auto
   backend_params:
     model_path: "${OMNI_FLOW_MODEL_ROOT}"
     dtype: bfloat16
@@ -29,30 +32,33 @@ llm:
       sparse_route_mlp: true
     trust_remote_code: true
     tp_size: 2
-    page_size: 64
+    page_size: 128
     chunked_prefill_size: 32768
     # Release CI starts the AB, editing and understanding workloads together.
     # Their four C4 clients can put 16 independent prompts at the LLM boundary;
     # sizing this for one stage deadlocks the later stages behind the first C4
     # prefill batch even though its downstream diffusion work has already begun.
     max_running_requests: 16
-    # C4 61-frame generation owns three CFG rows of about 399 pages each.
-    # Eight concurrent release video requests combine four 30k-token editing
-    # prefixes with generation CFG pages. With all eight requests live, the
-    # measured eighth 781-page allocation starts after 7572 non-evictable
-    # pages are already held, so 8192 pages is 161 pages short. Keep 10240
-    # pages for that observed 8353-page floor plus scheduling headroom.
-    max_total_tokens: 655360
-    mem_fraction_static: 0.40
+    # All co-located engines reserve against physical device memory. These
+    # two independent processes each keep 35% for runtime workspace, leaving
+    # the post-weight-load remainder for their one shared automatic KV pool.
+    # The release workload needs at least the baseline 10240 pages; verify the
+    # finalized pool before starting the long image/video workload.
+    mem_fraction_static: 0.65
+    kv_pool_token_share: 1.0
     attention_backend: triton
-    disable_cuda_graph: true
+    cuda_graph_backend_decode: full
+    cuda_graph_backend_prefill: disabled
+    # Match the declared request capacity rather than capturing unused sizes.
+    cuda_graph_max_bs_decode: 16
     request_cache_config:
+      request_cache_sparse_input_names: [input_embs]
       request_cache_name_dtype_dim: []
       request_cache_input_names: []
       request_cache_output_names: []
       request_cache_server_output_names: []
-      request_cache_feedback_names: []
 diffusion:
+  max_running_requests: auto
   model_class: omni_flow.examples.lance_pipeline.role_impl.modeling.lance.LanceForCausalLM
   backend_params:
     model_path: "${OMNI_FLOW_MODEL_ROOT}"
@@ -76,16 +82,16 @@ diffusion:
       sparse_route_mlp: true
     trust_remote_code: true
     tensor_parallel_size: 2
-    page_size: 64
+    page_size: 128
     chunked_prefill_size: 32768
     # LLM admission and diffusion execution have different concurrency peaks:
     # all four CI streams reach the shared LLM, while only the two generated-
     # media streams reach diffusion (AB C4 + editing C4).
     max_running_requests: 16
-    # This role shares the same MemoryManager KV parameter as the LLM role;
-    # both members must propose the identical release-concurrency page count.
-    max_total_tokens: 655360
-    mem_fraction_static: 0.40
+    # LLM and diffusion refer to one graph KV resource. Matching shares are
+    # deduplicated once for the physical pool; process workspace is additive.
+    mem_fraction_static: 0.65
+    kv_pool_token_share: 1.0
     attention_backend: triton
     disable_cuda_graph: true
     cache_acceleration:
@@ -99,6 +105,7 @@ diffusion:
         threshold: 0.05
         max_continuous_skips: 1
 vae_decoder:
+  max_running_requests: auto
   backend_params:
     model_path: "${OMNI_FLOW_MODEL_ROOT}"
     vae_path: "${OMNI_FLOW_LANCE_VAE_PATH}"

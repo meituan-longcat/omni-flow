@@ -19,7 +19,7 @@
 > **同卡串行**：per-device 加载锁（MM 进程内锁，非 Redis，无 TTL——持锁者必 release，
 > 其余循环死等）保证同卡任一时刻只有一个实例在构造+发布。
 >
-> mock 全链路单测：`omni_flow/data_flow/test_shared_weight_v2.py`
+> mock 全链路单测：`omni_flow/compute_flow/utils/tests/test_shared_weight_*.py`（含 `test_shared_weight_views.py`、`test_shared_weight_strategy_reuse.py`、`test_shared_weight_factory_buffers.py`、`test_shared_weight_load_failure.py`）
 > （校验和判别 / owner 发布 / **follower meta 构造防 OOM V3** / **跨类 Y 不翻倍 V4** /
 > per-device 锁 / owner→follower 端到端 V6 / SkipWriteParameter 穷尽拦截）。
 >
@@ -270,7 +270,7 @@ for param in written_weights:            # 逐个，一次只多持有 1 个 par
 
 ## 6. 测试
 
-`omni_flow/data_flow/test_shared_weight_v2.py`（单一测试文件）：
+`omni_flow/compute_flow/utils/tests/test_shared_weight_*.py`：
 
 - V1 校验和判别真权重 vs 服务特有（构造期赋值、不在 checkpoint 的 param）
 - V2 单实例：真权重发布远端、非权重保留本地

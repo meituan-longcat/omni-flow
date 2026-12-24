@@ -1,0 +1,61 @@
+diff --git a/mooncake-common/src/CMakeLists.txt b/mooncake-common/src/CMakeLists.txt
+index 8540fe6..5a6df0b 100644
+--- a/mooncake-common/src/CMakeLists.txt
++++ b/mooncake-common/src/CMakeLists.txt
+@@ -51,7 +51,7 @@ target_include_directories(
+          $<INSTALL_INTERFACE:include>)
+ 
+ target_link_libraries(
+-  mooncake_common PUBLIC asio_shared yaml-cpp JsonCpp::JsonCpp
++  mooncake_common PUBLIC asio_shared yaml-cpp::yaml-cpp JsonCpp::JsonCpp
+                          yalantinglibs::yalantinglibs)
+ 
+ if(BUILD_SHARED_LIBS)
+diff --git a/mooncake-transfer-engine/CMakeLists.txt b/mooncake-transfer-engine/CMakeLists.txt
+index 998d118..2ec20d0 100644
+--- a/mooncake-transfer-engine/CMakeLists.txt
++++ b/mooncake-transfer-engine/CMakeLists.txt
+@@ -27,8 +27,6 @@ if (NOT GLOBAL_CONFIG)
+     mooncake_provide_liburing()
+   endif()
+ 
+-  add_subdirectory(../extern/pybind11
+-                   ${CMAKE_CURRENT_BINARY_DIR}/extern/pybind11)
+ 
+   # Build asio_shared in mooncake-common for standalone builds.
+   # Set compile definitions before adding targets that include ASIO headers.
+diff --git a/mooncake-transfer-engine/src/CMakeLists.txt b/mooncake-transfer-engine/src/CMakeLists.txt
+index 21e7866..17f0f31 100644
+--- a/mooncake-transfer-engine/src/CMakeLists.txt
++++ b/mooncake-transfer-engine/src/CMakeLists.txt
+@@ -27,7 +27,12 @@ add_subdirectory(transport)
+ 
+ # EFA library path is set globally via common.cmake (LIBFABRIC_LIB_DIR)
+ 
+-set(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
++# Link-time CUDA stubs must never enter the runtime driver search path.
++set(CMAKE_INSTALL_RPATH_USE_LINK_PATH FALSE)
++if(USE_CUDA)
++  get_filename_component(MOONCAKE_CUDART_DIR "${CUDA_CUDART}" DIRECTORY)
++  list(APPEND CMAKE_INSTALL_RPATH "${MOONCAKE_CUDART_DIR}")
++endif()
+ 
+ if(USE_HIP)
+   hipify_files(ENGINE_SOURCES)
+diff --git a/mooncake-transfer-engine/src/transport/CMakeLists.txt b/mooncake-transfer-engine/src/transport/CMakeLists.txt
+index 35d10d5..82ce38a 100644
+--- a/mooncake-transfer-engine/src/transport/CMakeLists.txt
++++ b/mooncake-transfer-engine/src/transport/CMakeLists.txt
+@@ -2,11 +2,10 @@ file(GLOB XPORT_SOURCES "*.cpp")
+ 
+ add_subdirectory(rdma_transport)
+ add_subdirectory(rdma_twosided)
+-add_subdirectory(rpc_communicator)
+ add_library(
+   transport OBJECT
+   ${XPORT_SOURCES} $<TARGET_OBJECTS:rdma_transport>
+-  $<TARGET_OBJECTS:rdma_twosided> $<TARGET_OBJECTS:rpc_communicator>)
++  $<TARGET_OBJECTS:rdma_twosided>)
+ target_link_libraries(
+   transport PRIVATE JsonCpp::JsonCpp yalantinglibs::yalantinglibs glog::glog
+                     pthread)

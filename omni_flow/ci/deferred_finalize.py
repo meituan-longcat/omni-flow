@@ -10,10 +10,19 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any, Mapping
 
-from .artifacts import ArtifactStore
-from .baseline import BaselineStore
+from .artifacts import ArtifactStore, find_case_artifacts
+from .baseline import BaselineStore, accuracy_failure_reason
 from .context import RunContext, validate_id
 from .manual_review import write_manual_review
+from .manifest import EvaluatorSpec
+from .evaluators import evaluate_accuracy_tolerance
+
+
+def _has_pending_accuracy(summary: Mapping[str, Any]) -> bool:
+    return summary.get("baseline", {}).get("mode") == "compare" and any(
+        (suite.get("accuracy_regression") or {}).get("status") == "pending_deferred_accuracy"
+        for suite in summary.get("suites", [])
+    )
 
 
 def finalize_deferred_models(
@@ -33,7 +42,13 @@ def finalize_deferred_models(
     summary = dict(pipeline_summary)
     if summary.get("command") != "examples" or summary.get("defer_judges") is not True:
         raise ValueError("deferred finalize requires an examples --defer-judges run")
-    if summary.get("verdict") not in {"planned", "failed"}:
+    repair_accuracy = any(
+        _has_pending_accuracy(model.get("summary", {}))
+        for model in summary.get("models", []) if isinstance(model, dict)
+    )
+    if summary.get("verdict") not in {"planned", "failed"} and not (
+        summary.get("verdict") == "passed" and repair_accuracy
+    ):
         raise ValueError(
             "deferred finalize requires a completed candidate pipeline with "
             "pending judge stages"
@@ -67,9 +82,12 @@ def finalize_deferred_models(
             and judge_phase.get("pending") is False
         )
         has_requests = any(
-            model_root.glob("cases/**/metrics/deferred-evaluations.json")
+            find_case_artifacts(
+                model_root / "cases", "metrics/deferred-evaluations.json"
+            )
         )
-        if already_finalized or (
+        finalized_successfully = already_finalized and judge_phase.get("passed") is True
+        if (finalized_successfully and not _has_pending_accuracy(model_summary)) or (
             judge_phase.get("pending") is not True and not has_requests
         ):
             continue
@@ -114,7 +132,7 @@ def finalize_deferred_models(
         model.get("summary", {}).get("verdict") == "failed"
         for model in model_records
         if model.get("artifact_root")
-    )
+    ) or any(stage.get("verdict") == "failed" for stage in summary["stages"])
     still_planned = any(
         model.get("summary", {}).get("verdict") == "planned"
         for model in model_records
@@ -123,21 +141,114 @@ def finalize_deferred_models(
     summary["verdict"] = (
         "failed" if failed else "planned" if still_planned else "passed"
     )
-    summary["failure"] = "one or more deferred judge stages failed" if failed else None
+    summary["failure"] = summary.get("failure") if failed else None
     summary["judge_finalize"] = {
         "schema_version": "1.0",
         "status": summary["verdict"],
         "judge_tags": tags,
         "finalized_model_count": finalized_count,
     }
-    summary["stages"].append({"name": "judge-finalize", "verdict": summary["verdict"]})
+    synchronize_deferred_judge_outcome(summary)
     summary.pop("manual_review", None)
     summary.pop("examples_report", None)
     return summary
 
 
+def deferred_judge_verdict(models: list[dict[str, Any]]) -> str:
+    """Read the completed judge phase independently of candidate verdicts.
+
+    A failed command with no retained request is an explicit skipped judge,
+    while absent, pending or unrecognized phase evidence remains fail closed.
+    Authentication of results stays with the existing finalize/recovery paths.
+    """
+    observed = False
+    for model in models:
+        artifact_root = model.get("artifact_root")
+        if not artifact_root:
+            continue
+        observed = True
+        root = Path(str(artifact_root))
+        candidate = model.get("summary", {})
+        phase = candidate.get("judge_phase", {})
+        if (not root.is_dir() or not isinstance(phase, dict)
+                or phase.get("pending") is not False
+                or phase.get("missing_artifact_judgements", 0) != 0):
+            return "failed"
+        requests = find_case_artifacts(
+            root / "cases", "metrics/deferred-evaluations.json"
+        )
+        has_requests = bool(requests)
+        if phase.get("mode") == "deferred_finalize":
+            if (phase.get("passed") is True
+                    and type(phase.get("evaluator_count")) is int
+                    and phase["evaluator_count"] > 0 and has_requests):
+                continue
+            if (phase.get("passed") is False and phase.get("evaluator_count") == 0
+                    and phase.get("skipped_reason") == "candidate failed before retaining a deferred request"
+                    and candidate.get("verdict") == "failed" and not has_requests):
+                continue
+            return "failed"
+        if phase.get("mode") in {"inline", "deferred_candidate"} and not has_requests:
+            continue
+        return "failed"
+    return "passed" if observed else "failed"
+
+
+def synchronize_deferred_judge_outcome(summary: dict[str, Any]) -> None:
+    """Keep pipeline failure and completed judge stage evidence distinct."""
+    verdict = deferred_judge_verdict(summary.get("models", []))
+    if verdict == "failed":
+        summary["verdict"] = "failed"
+    if summary.get("verdict") == "failed":
+        if verdict == "failed":
+            summary["failure"] = summary.get("failure") or "one or more deferred judge stages failed"
+        elif summary.get("failure") in {None, "one or more deferred judge stages failed"}:
+            summary["failure"] = "one or more pipeline stages failed"
+    else:
+        summary["failure"] = None
+    if isinstance(summary.get("judge_finalize"), dict):
+        summary["judge_finalize"]["status"] = verdict
+    summary["stages"] = [stage for stage in summary.get("stages", []) if stage.get("name") != "judge-finalize"]
+    summary["stages"].append({"name": "judge-finalize", "verdict": verdict})
+
+
+
+def _is_recomputed_judge_failure(failure: object) -> bool:
+    accuracy_failures = {"accuracy regression exceeded blocking threshold",
+                         "accuracy comparison blocked: required baseline is missing"}
+    return isinstance(failure, str) and (
+        failure in {"blocking deferred evaluator failed",
+                    "generated media review did not close every judge"}
+        # A model report joins distinct suite accuracy failures. Recompute that
+        # aggregate too, while preserving any non-accuracy execution failure.
+        or all(part in accuracy_failures for part in failure.split("; "))
+        or failure.startswith("generated media judge gate failed: ")
+    )
+
+
+def _has_model_wide_failure(summary: Mapping[str, Any]) -> bool:
+    """Preserve the runner's existing non-judge gates across report refresh."""
+    if (summary.get("cleanup") or {}).get("passed") is False:
+        return True
+    if any((summary.get(name) or {}).get("status") == "cleanup_failed"
+           for name in ("managed_redis", "owned_shm", "owned_ray_tmp")):
+        return True
+    if summary.get("aggregate_error") is not None:
+        return True
+    if any(item.get("status") == "failed"
+           for item in (summary.get("accuracy_consistency") or [])):
+        return True
+    if (summary.get("manual_review") or {}).get("error") is not None:
+        return True
+    return (summary.get("verdict") == "failed"
+            and summary.get("failure") is not None
+            and not _is_recomputed_judge_failure(summary["failure"]))
+
+
 def _model_record_verdict(model: Mapping[str, Any]) -> str:
     summary = model.get("summary", {})
+    if summary.get("failure") or _has_model_wide_failure(summary):
+        return "failed"
     suite_id = str(model.get("suite") or "")
     for suite in summary.get("suites", []):
         if str(suite.get("suite_id") or "") == suite_id:
@@ -184,7 +295,10 @@ def _finalize_model(
 ) -> dict[str, Any]:
     original_failure = summary.get("failure")
     original_failure_category = summary.get("failure_category")
-    requests = sorted(model_root.glob("cases/**/metrics/deferred-evaluations.json"))
+    model_wide_failed = _has_model_wide_failure(summary)
+    requests = find_case_artifacts(
+        model_root / "cases", "metrics/deferred-evaluations.json"
+    )
     if not requests:
         raise ValueError(f"pending model has no deferred requests: {model_root}")
     failed_instances: dict[str, str] = {}
@@ -291,6 +405,10 @@ def _finalize_model(
                 run["verdict"] = "failed"
                 run["failure"] = failed_instances[instance_id]
                 run["failure_category"] = "assertion"
+            elif run.get("failure") == "blocking deferred evaluator failed":
+                run["verdict"] = "passed"
+                run.pop("failure", None)
+                run.pop("failure_category", None)
             case_dir = case_dirs_by_instance.get(instance_id)
             if case_dir is not None:
                 _sync_case_summary(case_dir, run)
@@ -300,20 +418,33 @@ def _finalize_model(
         ):
             suite["verdict"] = "failed"
             suite["failure"] = "blocking deferred evaluator failed"
+        elif suite.get("failure") == "blocking deferred evaluator failed":
+            suite["verdict"] = "passed"
+            suite.pop("failure", None)
 
-    failed = any(
+    _finalize_accuracy_comparisons(model_root, summary)
+    accuracy_failed = any(
+        (suite.get("accuracy_regression") or {}).get("regressed")
+        for suite in summary.get("suites", [])
+    )
+    failed = model_wide_failed or any(
         suite.get("verdict") != "passed" for suite in summary.get("suites", [])
     )
     judge_failed = bool(failed_instances)
     summary["verdict"] = "failed" if failed else "passed"
     summary["failure"] = (
-        "blocking deferred evaluator failed"
+        (original_failure if not _is_recomputed_judge_failure(original_failure) else None)
+        or "candidate model-wide gate failed"
+        if model_wide_failed else "blocking deferred evaluator failed"
         if judge_failed
+        else "; ".join(dict.fromkeys(accuracy_failure_reason(suite["accuracy_regression"])
+            for suite in summary.get("suites", [])
+            if (suite.get("accuracy_regression") or {}).get("regressed"))) if accuracy_failed
         else original_failure if failed else None
     )
     summary["failure_category"] = (
-        "assertion"
-        if judge_failed
+        original_failure_category if model_wide_failed else "assertion"
+        if judge_failed or accuracy_failed
         else original_failure_category if failed else None
     )
     summary["judge_phase"] = {
@@ -335,6 +466,7 @@ def refresh_finalized_model_review(
     """Rebuild review-derived verdicts after authenticated judge finalization."""
 
     model_root = Path(model_root).resolve(strict=True)
+    model_wide_failed = _has_model_wide_failure(summary)
     judge_phase = summary.get("judge_phase")
     if not isinstance(judge_phase, dict) or judge_phase.get("pending") is not False:
         raise ValueError("model review refresh requires a finalized judge phase")
@@ -360,7 +492,12 @@ def refresh_finalized_model_review(
     suites_failed = any(
         suite.get("verdict") != "passed" for suite in summary.get("suites", [])
     )
-    if review["judge_counts"]["failed"] or review["judge_counts"]["missing"]:
+    if model_wide_failed:
+        summary["verdict"] = "failed"
+        summary["failure"] = (
+            summary.get("failure") if not _is_recomputed_judge_failure(summary.get("failure")) else None
+        ) or "candidate model-wide gate failed"
+    elif review["judge_counts"]["failed"] or review["judge_counts"]["missing"]:
         summary["verdict"] = "failed"
         summary["failure"] = "generated media review did not close every judge"
         summary["failure_category"] = "assertion"
@@ -413,7 +550,9 @@ def synchronize_finalized_cases(
             runs[instance_id] = run
     synchronized = 0
     seen: set[str] = set()
-    for request_path in sorted(root.glob("cases/**/metrics/deferred-evaluations.json")):
+    for request_path in find_case_artifacts(
+        root / "cases", "metrics/deferred-evaluations.json"
+    ):
         request = _read_json(request_path)
         instance_id = str(request.get("run_instance_id") or "")
         run = runs.get(instance_id)
@@ -456,7 +595,13 @@ def _validate_contract(
         original = requested_by_id.get(evaluator_id)
         if original is None:
             raise ValueError(f"judge evaluated undeclared evaluator {evaluator_id!r}")
-        immutable_fields = (set(original) | set(evaluator)) - {"endpoint", "protocol"}
+        # These are centrally managed transport/routing fields, not checkpoint
+        # identity.  The immutable model_revision below remains authenticated.
+        immutable_fields = (set(original) | set(evaluator)) - {
+            "endpoint",
+            "protocol",
+            "model",
+        }
         for field in sorted(immutable_fields):
             if evaluator.get(field) != original.get(field):
                 raise ValueError(f"deferred evaluator {evaluator_id!r} changed {field}")
@@ -536,24 +681,115 @@ def _finalize_assertions(
             continue
         if assertion.get("status") == "deferred":
             assertion.pop("status", None)
-            assertion["passed"] = evaluation["passed"]
-            assertion["score"] = evaluation.get("score")
-            assertion["judge_status"] = (
-                "passed" if evaluation["passed"] else "failed"
-            )
-        elif not (
-            assertion.get("passed") == evaluation["passed"]
-            and assertion.get("score") == evaluation.get("score")
-            and assertion.get("judge_status")
-            == ("passed" if evaluation["passed"] else "failed")
-        ):
+        elif assertion.get("judge_status") not in {"passed", "failed"}:
             raise ValueError(f"evaluator assertion was not deferred: {evaluator_id}")
+        # A failed finalized judge may be retried with a new authenticated
+        # report for the same retained request. Replace its prior verdict.
+        assertion["passed"] = evaluation["passed"]
+        assertion["score"] = evaluation.get("score")
+        assertion["judge_status"] = (
+            "passed" if evaluation["passed"] else "failed"
+        )
         found.add(evaluator_id)
     if found != set(observed):
         raise ValueError(
             f"deferred assertion set mismatch: missing={sorted(set(observed) - found)}"
         )
     _atomic_json(path, assertions)
+
+
+def _finalize_accuracy_comparisons(model_root: Path, summary: dict[str, Any]) -> None:
+    """Close compare-mode accuracy gates after authenticated scores are merged."""
+    if not _has_pending_accuracy(summary):
+        return
+    plans = {suite["id"]: suite for suite in _read_json(model_root / "plan.json")["suites"]}
+    for suite in summary["suites"]:
+        result = suite.get("accuracy_regression") or {}
+        if result.get("status") != "pending_deferred_accuracy":
+            continue
+        eligible_runs = [run for run in plans[suite["suite_id"]]["runs"]
+                         if run.get("case_type") == "accuracy"
+                         and not run.get("synthetic")
+                         and run.get("accuracy_baseline_eligible", True)]
+        identities = {(run["run_id"], run["iteration"]) for run in eligible_runs}
+        execution_failures = [run for run in suite.get("runs", [])
+                              if (run.get("run_id"), run.get("iteration")) in identities
+                              and run.get("verdict") == "failed"
+                              and run.get("failure_category") == "execution"]
+        if execution_failures:
+            # Failed execution has no complete accuracy evidence. Keep this
+            # gate red without preventing sibling suites from finalizing.
+            result.update(status="execution_failed", regressed=True, metrics={},
+                          source_files=[], comparisons=[], failed_runs=[
+                              run["run_instance_id"] for run in execution_failures])
+            suite["verdict"] = "failed"
+            suite["failure"] = suite.get("failure") or "accuracy run execution failed"
+            _atomic_json(model_root / "aggregate" / suite["suite_id"]
+                         / "accuracy-regression.json", result)
+            continue
+        scores: dict[str, list[float]] = {}
+        specs: dict[str, EvaluatorSpec] = {}
+        files = []
+        for run in eligible_runs:
+            paths = find_case_artifacts(
+                model_root / "cases",
+                f"{suite['suite_id']}/{run['run_id']}/"
+                f"iteration-{run['iteration']:03d}/case/metrics/evaluations.json",
+            )
+            if len(paths) != 1:
+                raise ValueError("finalized accuracy run must have exactly one evaluation file")
+            files.append(paths[0].relative_to(model_root).as_posix())
+            observed = _unique_by_id(_read_json(paths[0])["evaluations"], "finalized accuracy")
+            for raw in run["assertions"]["evaluators"]:
+                spec = EvaluatorSpec.model_validate(raw)
+                specs[spec.id] = spec
+                evaluation = observed.get(spec.id)
+                if evaluation is None or evaluation.get("accuracy_eligible") is not True:
+                    if spec.blocking:
+                        raise ValueError(f"missing blocking finalized accuracy metric: {spec.id}")
+                    continue
+                scores.setdefault(spec.id, []).append(_validated_accuracy_score(
+                    evaluation.get("score"), evaluator_id=spec.id))
+        metrics = {name: {"score": sum(values) / len(values), "count": len(values)}
+                   for name, values in sorted(scores.items())}
+        baseline_path = Path(result["baseline"]) if result.get("baseline") else None
+        missing = bool(baseline_path and not baseline_path.is_file())
+        comparisons = []
+        if baseline_path and baseline_path.is_file():
+            baseline = _read_json(baseline_path)
+            if baseline.get("baseline_key") != result["baseline_key"]:
+                raise ValueError("finalized accuracy baseline key mismatch")
+            for name, spec in specs.items():
+                if spec.blocking and name not in baseline.get("metrics", {}):
+                    raise ValueError(f"accuracy baseline is missing blocking evaluator metrics: {name}")
+            for name, metric in metrics.items():
+                expected = baseline.get("metrics", {}).get(name)
+                if expected is None:
+                    continue
+                score = expected.get("score") if isinstance(expected, dict) else expected
+                comparisons.append({"id": name, "blocking": specs[name].blocking,
+                    **evaluate_accuracy_tolerance(metric["score"], specs[name].tolerance, baseline=score)})
+        relative = [spec for spec in specs.values() if spec.blocking and (
+            spec.tolerance.max_absolute_drop_pp is not None
+            or spec.tolerance.max_relative_regression is not None)]
+        record_missing = all(spec.missing_baseline == "record" for spec in relative)
+        regressed = any(item["blocking"] and not item["passed"] for item in comparisons)
+        regressed |= bool(missing and relative and not record_missing)
+        result.update(metrics=metrics, source_files=files, comparisons=comparisons,
+            missing_baseline=missing, regressed=regressed,
+            status=("record_only" if record_missing else "missing") if missing
+            else "compared" if comparisons else "record_only")
+        destination = model_root / "aggregate" / suite["suite_id"]
+        _atomic_json(destination / "accuracy-regression.json", result)
+        if result.get("dimensions"):
+            _atomic_json(destination / "accuracy.json", {
+                "schema_version": "1.0", "baseline_key": result["baseline_key"],
+                "dimensions": result["dimensions"], "metrics": metrics, "source_files": files})
+        # Older retained runs have no dimensions in their pending record. Their
+        # comparisons remain complete, but must not fabricate capture identity.
+        if regressed:
+            suite["verdict"] = "failed"
+            suite["failure"] = accuracy_failure_reason(result)
 
 
 def _finalize_model_baselines(model_root: Path, summary: dict[str, Any]) -> None:
@@ -650,7 +886,7 @@ def _finalized_deferred_accuracy_metrics(
     if not expected or any(count <= 0 for count in expected.values()):
         raise ValueError("deferred accuracy expected counts are invalid")
     scores: dict[str, list[float]] = {name: [] for name in expected}
-    for path in sorted(model_root.glob("cases/**/metrics/evaluations.json")):
+    for path in find_case_artifacts(model_root / "cases", "metrics/evaluations.json"):
         payload = _read_json(path)
         for evaluation in payload.get("evaluations", []):
             evaluator_id = str(evaluation.get("id") or "")

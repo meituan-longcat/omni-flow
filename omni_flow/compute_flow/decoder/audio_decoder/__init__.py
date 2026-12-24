@@ -1,7 +1,7 @@
 """Shared streaming and offline audio decoder contracts and runtimes."""
 
 from .base import AudioDecoderGraphSpec, AudioDecoderHook
-from ..compile import DecoderCompileSpec
+from omni_flow.compute_flow.utils.torch_compile import DecoderCompileSpec
 from .offline_role import (
     OfflineAudioDecoderOutput,
     OfflineAudioDecoderRole,

@@ -82,6 +82,15 @@ class VisionEncoderHook(EncoderHookBase, ABC):
 
         raise NotImplementedError
 
+    def prepared_token_count(self, prepared_item: Any) -> int | None:
+        """Optional fast token-count query from a prepared item before ViT forward.
+
+        Enables two-level encoder caching (`inspect_meta` -> `encode`) without
+        running device ViT inference during the first-stage routing probe.
+        """
+
+        return None
+
 
 def split_by_lengths(value: torch.Tensor, lengths: Sequence[int]) -> List[torch.Tensor]:
     """Split a packed first dimension and fail on stale length metadata."""
@@ -95,3 +104,33 @@ def split_by_lengths(value: torch.Tensor, lengths: Sequence[int]) -> List[torch.
             f"{sum(normalized)}"
         )
     return list(value.split(normalized, dim=0))
+
+
+IMAGE_GRID_THW_KEY = "image_grid_thw"
+VIDEO_GRID_THW_KEY = "video_grid_thw"
+
+
+def merged_token_lengths(grid_thw: torch.Tensor, spatial_merge_size: int) -> torch.Tensor:
+    """Return post-merger token counts for packed 3D ``[T, H, W]`` vision grids."""
+    grid = torch.as_tensor(grid_thw, dtype=torch.long).reshape(-1, 3)
+    divisor = int(spatial_merge_size) ** 2
+    raw = grid.prod(dim=1)
+    if torch.any(raw % divisor):
+        raise ValueError(
+            f"grid_thw must be divisible by spatial_merge_size^2={divisor}: "
+            f"{grid.tolist()}"
+        )
+    return raw // divisor
+
+
+def split_main_and_deepstack(
+    embedding: torch.Tensor, *, hidden_size: int, deepstack_count: int
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Split packed ``[main, deepstack_0, ...]`` embeddings along the last dimension."""
+    expected = int(hidden_size) * (1 + int(deepstack_count))
+    if embedding.ndim != 2 or int(embedding.shape[1]) != expected:
+        raise ValueError(
+            f"packed vision output must be [tokens,{expected}], got "
+            f"{tuple(embedding.shape)}"
+        )
+    return embedding[:, :hidden_size], embedding[:, hidden_size:]

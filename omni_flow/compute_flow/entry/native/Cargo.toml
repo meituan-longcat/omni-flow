@@ -1,0 +1,41 @@
+[package]
+name = "omni-flow-compute-entry"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+libc = { workspace = true }
+omni-native-runtime = { workspace = true, features = ["io", "text-codec"] }
+blake2 = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true, features = ["arbitrary_precision", "preserve_order"] }
+imagesize = "=0.14.0"
+thiserror = { workspace = true }
+base64 = { workspace = true }
+getrandom = { workspace = true }
+multer = "3.1"
+hyper = { workspace = true }
+futures-util = { workspace = true }
+
+ahash = "0.8"
+aho-corasick = "1.1"
+icu_normalizer = { version = "2.3", default-features = false, features = ["compiled_data"] }
+rayon = "1.12"
+regex = "1.13"
+tokenizers = { workspace = true, default-features = false, features = ["onig"] }
+
+minijinja = { version = "2", features = ["loader", "json", "loop_controls", "preserve_order"] }
+minijinja-contrib = { version = "2", features = ["pycompat"] }
+
+[dev-dependencies]
+omni-flow-llm-engine = { workspace = true }
+rmpv = { workspace = true }
+tokio = { workspace = true, features = ["rt", "time", "net"] }
+
+[features]
+python = ["dep:pyo3", "omni-native-runtime/python"]
+
+[dependencies.pyo3]
+workspace = true
+optional = true

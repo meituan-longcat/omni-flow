@@ -3,6 +3,11 @@
 
 from __future__ import annotations
 
+from omni_flow.compute_flow.utils.resource_program import resource_program
+from omni_flow.utils.native_runtime.calls import adapter_call, required_async_call
+
+from omni_flow.data_flow.client.protocol.sequence import sequence_io
+
 import json
 import logging
 import math
@@ -10,38 +15,45 @@ import os
 from collections.abc import Mapping
 from typing import Any
 
+
 import torch
 
 os.environ.setdefault("SGLANG_EXTERNAL_MODEL_PACKAGE", "omni_flow.examples.lance_pipeline.role_impl.modeling")
 
-from omni_flow.compute_flow.diffusion_v2.artifacts import LeaseRef
-from omni_flow.compute_flow.diffusion_v2.backends.sglang import PagedKVBranch
-from omni_flow.compute_flow.diffusion_v2.backends.torch.cache_dit import (
-    build_cache_dit_metadata,
+from omni_flow.compute_flow.diffusion.backends.sglang import PagedKVBranch
+from omni_flow.compute_flow.diffusion.backends.torch.cache_dit import (
+    build_batched_cache_dit_metadata,
 )
-from omni_flow.compute_flow.diffusion_v2.backbone.protocol import BackboneForwardResult, BatchedBackboneForwardPlan, ForwardRowPlan
-from omni_flow.compute_flow.diffusion_v2.contracts import (
+from omni_flow.compute_flow.diffusion.backbone.protocol import BackboneForwardResult, BatchedBackboneForwardPlan, ForwardRowPlan
+from omni_flow.compute_flow.diffusion.contracts import (
     BranchInput, DiffusionRequest, DiffusionSamplingParams, GuidanceMode,
-    OutputModality, OutputProductSpec, OutputSpec, PrefixCacheRef, PrefixMode,
+    OutputModality, OutputProductSpec, OutputSpec, PrefixMode,
     StreamPolicy,
 )
-from omni_flow.compute_flow.diffusion_v2.identity import BatchRowKey, FrozenParams, stable_digest
-from omni_flow.compute_flow.diffusion_v2.program.interpreter import OperationResult
-from omni_flow.compute_flow.diffusion_v2.runtime.admission import ResourceDemand
-from omni_flow.compute_flow.diffusion_v2.runtime.batch import BatchRowSpec
-from omni_flow.compute_flow.diffusion_v2.runtime.graph_output import (
-    build_graph_tensor_reference,
-    publish_graph_tensors,
-    resolve_single_final_tensor,
-    summarize_graph_tensor,
+from omni_flow.compute_flow.diffusion.identity import BatchRowKey, FrozenParams, stable_digest
+from omni_flow.compute_flow.diffusion.program.interpreter import OperationResult
+from omni_flow.compute_flow.diffusion.runtime.admission import ResourceDemand
+from omni_flow.compute_flow.diffusion.runtime.batch import BatchRowSpec
+from omni_flow.compute_flow.diffusion.runtime.graph_output import (
+    publish_single_latent_frame_steps,
 )
-from omni_flow.compute_flow.diffusion_v2.runtime.migration_runtime import build_paged_sglang_runtime
-from omni_flow.compute_flow.diffusion_v2.runtime.orchestrator import LeafInvocationPlan
-from omni_flow.compute_flow.diffusion_v2.runtime.output import OutputFrame
-from omni_flow.compute_flow.diffusion_v2.runtime.role import DiffusionV2RoleBase
-from omni_flow.compute_flow.diffusion_v2.runtime.state import ArtifactValue
-from omni_flow.compute_flow.utils.gen_page_ids import HISTORY_INPUT_EMBS_KEY, HISTORY_INPUT_HASH_IDS_KEY, HISTORY_INPUT_IDS_KEY
-from omni_flow.data_flow.tensor_meta import ACCELERATOR_REPLICAS_DEVICE
+from omni_flow.compute_flow.diffusion.runtime.migration_adapter import PagedSglangModelNumericsBase
+from omni_flow.compute_flow.diffusion.runtime.migration_runtime import (
+    build_external_prefix_ref,
+    build_paged_sglang_runtime,
+)
+from omni_flow.compute_flow.diffusion.runtime.request_utils import (
+    as_int_tuple,
+    as_json_mapping,
+    coalesce_tensor,
+    unwrap_single,
+)
+from omni_flow.compute_flow.diffusion.runtime.orchestrator import LeafInvocationPlan
+from omni_flow.compute_flow.diffusion.runtime.output import OutputFrame
+from omni_flow.compute_flow.diffusion.runtime.role import DiffusionV2RoleBase
+from omni_flow.compute_flow.diffusion.runtime.state import ArtifactValue
+from omni_flow.data_flow.client.sequence.identity import SEQUENCE_INPUT_EMBS_KEY, SEQUENCE_INPUT_HASH_IDS_KEY, SEQUENCE_INPUT_IDS_KEY
+from omni_flow.data_flow.client.types import ACCELERATOR_REPLICAS_DEVICE
 
 from .backend_common import LANCE_JOINED_POSITIONS_KEY, LANCE_MODALITY_CODES_KEY, _build_lance_mrope_positions, _source_vae_mrope_positions
 from .diffusion_v2_adapter import MIGRATION_SPEC, build_lance_schedule, lance_cfg_reduce, project_lance_history, project_lance_request_extras
@@ -52,42 +64,27 @@ _MANIFEST_DIGEST = stable_digest("lance/diffusion-v2", "1")
 logger = logging.getLogger(__name__)
 
 
-def _one(value: Any) -> Any:
-    while isinstance(value, list) and len(value) == 1:
-        value = value[0]
-    return value
+_one = unwrap_single
 
 
 def _mapping(value: Any) -> dict[str, Any]:
-    value = _one(value)
-    if isinstance(value, str):
-        value = json.loads(value)
-    if value is None:
-        return {}
-    if not isinstance(value, Mapping):
-        raise ValueError("Lance diffusion_params must be a mapping")
-    return dict(value)
+    return as_json_mapping(value, field_name="Lance diffusion_params")
 
 
 def _token_row(value: Any) -> tuple[int, ...]:
-    value = _one(value)
-    if isinstance(value, str):
-        value = json.loads(value)
-    if isinstance(value, torch.Tensor):
-        value = value.detach().cpu().reshape(-1).tolist()
-    while isinstance(value, (list, tuple)) and len(value) == 1 and isinstance(value[0], (list, tuple)):
-        value = value[0]
-    if not isinstance(value, (list, tuple)) or not value:
+    rows = as_int_tuple(unwrap_single(value), field_name="Lance dynamic_input_ids")
+    if not rows:
         raise ValueError("Lance dynamic_input_ids is missing")
-    return tuple(int(item) for item in value)
+    return rows
 
 
 def _coalesce(value: Any, name: str) -> torch.Tensor:
-    if isinstance(value, torch.Tensor):
-        return value
-    if isinstance(value, (list, tuple)) and all(isinstance(item, torch.Tensor) for item in value):
-        return torch.cat(tuple(value), dim=0) if value else torch.empty(0)
-    raise TypeError(f"Lance history field {name!r} is not tensor-backed")
+    if isinstance(value, (list, tuple)) and not value:
+        return torch.empty(0)
+    try:
+        return coalesce_tensor(list(value) if isinstance(value, tuple) else value, name=name)
+    except ValueError as error:
+        raise TypeError(f"Lance history field {name!r} is not tensor-backed") from error
 
 
 def _first_tensor(value: Any):
@@ -150,14 +147,16 @@ def _align_edit_target_to_source(params, query, source_shapes):
     return normalized, query_values
 
 
-class _LanceNumerics:
+class _LanceNumerics(PagedSglangModelNumericsBase):
     model_id = MIGRATION_SPEC.model_id
 
     def __init__(self, runtime, kv_planner) -> None:
-        self.runtime = runtime
-        self.kv_planner = kv_planner
-        self._slot_plans: dict[str, Any] = {}
+        super().__init__(runtime, kv_planner)
         self._layouts: dict[str, dict[str, Any]] = {}
+
+    def _release_generation_state(self, generation) -> None:
+        super()._release_generation_state(generation)
+        self._layouts.pop(generation.digest, None)
         self._logged_batch_shapes: set[tuple[int, int, tuple[int, ...]]] = set()
 
     @staticmethod
@@ -277,6 +276,52 @@ class _LanceNumerics:
         self._layouts[request.request_generation.digest] = layout
         return layout
 
+    def _forward_workspace_bounds(self, values, layout, latent, plan):
+        # Input/output layout declarations only. Allocation, grants, fences and
+        # cleanup belong to the shared runtime and native resource owner.
+        from omni_flow.data_flow.client.forward.workspace import dense_layout_capacity
+        branches=len(values["branch_names"])
+        query=len(values["query_row"])*branches
+        channels=int(latent.shape[-1])
+        slot_dtype=plan.slot_ids.dtype
+        prefix_count=int(values["prefix_len"])+sum(int(row["ids"].numel()) for row in layout["prefix_rows"])
+        denoise=[((query,),torch.int32),((query,),slot_dtype),
+            ((query,),torch.int32),((query,channels),latent.dtype),
+            ((query,),torch.float32),((query,),torch.int64),
+            ((query,3),torch.int64),((query,),torch.int64),
+            ((query,),torch.int64),((prefix_count,),slot_dtype)]
+        inputs=[dense_layout_capacity(denoise)]
+        outputs=[dense_layout_capacity([((branches*latent[0].numel(),1),torch.bfloat16)])]
+        rows=layout["prefix_rows"]
+        if rows:
+            count=sum(int(row["ids"].numel()) for row in rows)
+            prefix=[((count,),rows[0]["ids"].dtype),((count,),slot_dtype),
+                ((count,),torch.int32),((count,3),rows[0]["positions"].dtype),
+                ((count,),rows[0]["blocks"].dtype),((count,),torch.int64),
+                ((count,),rows[0]["fill"].dtype),
+                ((count,int(self.runtime.model_config["hidden_size"])),rows[0]["embeds"].dtype)]
+            inputs.append(dense_layout_capacity(prefix))
+            outputs.append(dense_layout_capacity([((count,int(self.runtime.model_config["hidden_size"])),torch.bfloat16)]))
+        return max(inputs),max(outputs)
+
+    @staticmethod
+    def _forward_workspace_layouts(values, layout):
+        query_len = len(values["query_row"])
+        private_prefix_lens = [int(row["ids"].numel()) for row in layout["prefix_rows"]]
+        prefix_lens = [int(values["prefix_len"]), *private_prefix_lens]
+
+        def declare(prefix, extend):
+            return dict(forward_mode="extend", batch_size=len(extend),
+                seq_lens=[p + e for p, e in zip(prefix, extend, strict=True)],
+                extend_seq_lens=extend, extend_prefix_lens=prefix,
+                req_pool_indices=list(range(len(extend))), capture_hidden_mode="all")
+
+        result = [declare(prefix_lens, [query_len] * len(prefix_lens))]
+        if private_prefix_lens:
+            result.append(declare([0] * len(private_prefix_lens), private_prefix_lens))
+        return result
+
+    @resource_program
     def execute_local(self, request, values, state, context):
         kind = context.operation.kind
         if kind.endswith("normalize_condition"):
@@ -290,13 +335,18 @@ class _LanceNumerics:
             layout = self._prepare_layout(request, values, value)
             query_len = len(values["query_row"])
             prefix_rows = layout["prefix_rows"]
-            self._slot_plans[request.request_generation.digest] = self.kv_planner.allocate(
+            self._slot_plans[request.request_generation.digest] = (yield adapter_call(self.kv_planner, "allocate",
                 request.request_generation, session_id=request.request_key.session_id,
                 branches=(PagedKVBranch("cond", query_len, tuple(values["prefix_hash_ids"])),) + tuple(
                     PagedKVBranch(name, int(row["ids"].numel()) + query_len)
                     for name, row in zip(values["branch_names"][1:], prefix_rows)
                 ),
-            )
+            ))
+            slot_plan=self._slot_plans[request.request_generation.digest]
+            input_bytes,output_bytes=self._forward_workspace_bounds(values,layout,value,slot_plan)
+            yield adapter_call(self.kv_planner,"prepare_workspace",request.request_generation,
+                self.runtime,input_bytes,output_bytes,slot_plan,
+                forward_layouts=self._forward_workspace_layouts(values,layout))
         elif kind.endswith("guidance_combine"):
             predictions = {name: tensor for name, tensor in zip(values["branch_names"], context.inputs[0].value)}
             timestep = state.solver_state["schedule"].steps[context.iteration_index].sigma
@@ -320,6 +370,9 @@ class _LanceNumerics:
         else:
             raise ValueError(f"unsupported Lance V2 operation: {kind}")
         return OperationResult((ArtifactValue(context.operation.outputs[0], value),), context.operation.effects)
+
+
+    execute_local_async = execute_local.asynchronous
 
     def plan_leaf(self, request, values, state, invocation):
         del state
@@ -358,23 +411,7 @@ class _LanceNumerics:
             }),
         )
 
-    def consume_leaf_result(self, request, values, state, invocation, result: BackboneForwardResult):
-        del request, values, state
-        return OperationResult((ArtifactValue(invocation.context.operation.outputs[0], tuple(row.outputs[0].value for row in result.rows)),), invocation.context.operation.effects)
-
-    def preview_value(self, request, values, state, invocation, result):
-        del request, values, state, invocation, result
-        return None
-
-    def final_value(self, request, values, state):
-        del request, values
-        return state.artifact("latent.final").value
-
-    def release_request(self, generation):
-        self._slot_plans.pop(generation.digest, None)
-        self._layouts.pop(generation.digest, None)
-        self.kv_planner.release_request(generation)
-
+    @resource_program
     def _prefill_uncond_batch(self, runtime, batch, prepared):
         """Materialize every first-step CFG prefix in one physical forward."""
 
@@ -409,7 +446,8 @@ class _LanceNumerics:
 
         packed_ids = torch.cat(tuple(ids))
         packed_modalities = torch.cat(tuple(modalities))
-        runtime.forward(
+        (yield adapter_call(self.kv_planner, "forward",
+            [self._slot_plans[plan.request_generation.digest] for plan in batch.plans], runtime.forward_async,
             input_ids=packed_ids,
             seq_lens=lengths,
             extend_prefix_lens=[0] * len(lengths),
@@ -433,8 +471,11 @@ class _LanceNumerics:
             },
             input_embeds=torch.cat(tuple(embeds)),
             rid=f"{batch.batch_id}:prefix",
-        )
+        ))
 
+    _prefill_uncond_batch_async = _prefill_uncond_batch.asynchronous
+
+    @resource_program
     def batch_forward(self, runtime, batch: BatchedBackboneForwardPlan):
         prepared = []
         for plan in batch.plans:
@@ -445,7 +486,7 @@ class _LanceNumerics:
             slot_plan = self._slot_plans[plan.request_generation.digest]
             prepared.append((plan, values, layout, slot_plan, step))
 
-        self._prefill_uncond_batch(runtime, batch, prepared)
+        (yield required_async_call(self, "_prefill_uncond_batch", runtime, batch, prepared))
 
         input_ids, seq_lens, extend_prefix_lens, extend_seq_lens = [], [], [], []
         query_slots, prefix_slots = [], []
@@ -527,22 +568,16 @@ class _LanceNumerics:
             for _plan, branches, _frames, _height, _width, channels, tokens
             in output_layouts
         )
-        cache_metadata = {}
-        if len(prepared) == 1:
-            cache_plan, _values, _layout, _slot_plan, cache_step = prepared[0]
-            cache_inputs = {
-                item.spec.name: item.value
-                for item in cache_plan.rows[0].inputs
-            }
-            cache_metadata = build_cache_dit_metadata(
-                runtime,
+        cache_requests = []
+        for cache_plan, values, _layout, _slot_plan, cache_step in prepared:
+            cache_inputs = {item.spec.name: item.value for item in cache_plan.rows[0].inputs}
+            cache_requests.append(dict(
                 state_key=f"{cache_plan.request_generation.digest}:cfg",
-                step_index=cache_step,
-                release_after_forward=(
-                    cache_step + 1
-                    >= len(cache_inputs["timestep.schedule"].steps)
-                ),
-            )
+                step_index=int(cache_step),
+                token_count=len(values["branch_names"]) * len(values["query_row"]),
+                release_after_forward=cache_step + 1 >= len(cache_inputs["timestep.schedule"].steps),
+            ))
+        cache_metadata = build_batched_cache_dit_metadata(runtime, cache_requests)
         model_extras = {
             "lance_route_mask": torch.cat(tuple(route_masks)),
             "lance_latents": torch.cat(tuple(packed_latents)),
@@ -554,7 +589,8 @@ class _LanceNumerics:
             "custom_mask_required": True,
         }
         model_extras.update(cache_metadata)
-        packed_outputs = runtime.forward(
+        packed_outputs = (yield adapter_call(self.kv_planner, "forward",
+            [self._slot_plans[plan.request_generation.digest] for plan in batch.plans], runtime.forward_async,
             input_ids=torch.cat(tuple(input_ids)),
             seq_lens=seq_lens,
             extend_prefix_lens=extend_prefix_lens,
@@ -566,7 +602,7 @@ class _LanceNumerics:
             extras=model_extras,
             prefix_slot_ids=torch.cat(tuple(prefix_slots)),
             rid=batch.batch_id,
-        ).reshape(-1)
+        )).reshape(-1)
 
         results, offset = {}, 0
         for plan, branch_count, frames, height, width, channels, latent_tokens in output_layouts:
@@ -583,9 +619,13 @@ class _LanceNumerics:
             raise ValueError("Lance packed output split did not consume every value")
         return results
 
+    batch_forward_async = batch_forward.asynchronous
+
 
 class LanceDiffusionBackend(DiffusionV2RoleBase):
     """V2-owned Lance MoT scheduling, CFG prefixing and paged KV."""
+
+    graph_output_layout = ("", True, ACCELERATOR_REPLICAS_DEVICE)
 
     def __init__(self, name: str, graph_path: str, config: dict, **kwargs) -> None:
         self._bundle = None
@@ -613,26 +653,22 @@ class LanceDiffusionBackend(DiffusionV2RoleBase):
         )
         return self._bundle.orchestrator
 
-    def _read_history(self, generation, prefix_len):
-        owner = f"diffusion-v2-history/{generation.digest}"
-        plan = self.memory_manager.get_history_plan_strict(generation.request_key.session_id, start_len=0, end_len=prefix_len)
-        plan.require_end(prefix_len)
-        fields = (HISTORY_INPUT_IDS_KEY, HISTORY_INPUT_EMBS_KEY, HISTORY_INPUT_HASH_IDS_KEY, LANCE_MODALITY_CODES_KEY, LANCE_JOINED_POSITIONS_KEY)
-        try:
-            snapshot = self.memory_manager.read_history_snapshot(plan, fields, req_id=owner)
-            device = self._bundle.runtime.device
-            return {
-                "joined_input_ids": _coalesce(snapshot.field(HISTORY_INPUT_IDS_KEY), HISTORY_INPUT_IDS_KEY).to(device=device, dtype=torch.int32).clone(),
-                "joined_emb": _coalesce(snapshot.field(HISTORY_INPUT_EMBS_KEY), HISTORY_INPUT_EMBS_KEY).to(device=device, dtype=torch.bfloat16).clone(),
-                "prefix_hash_ids": tuple(int(item) for item in _coalesce(snapshot.field(HISTORY_INPUT_HASH_IDS_KEY), HISTORY_INPUT_HASH_IDS_KEY).detach().cpu().reshape(-1).tolist()),
-                "lance_modality_codes": _coalesce(snapshot.field(LANCE_MODALITY_CODES_KEY), LANCE_MODALITY_CODES_KEY).to(device=device, dtype=torch.int32).clone(),
-                "lance_forward_position_ids": _coalesce(snapshot.field(LANCE_JOINED_POSITIONS_KEY), LANCE_JOINED_POSITIONS_KEY).to(device=device, dtype=torch.long).clone(),
-                "history_extra_metadata": dict(snapshot.extra_metadata),
-            }
-        finally:
-            if plan.row_count:
-                self.memory_manager.release_tmp_cache(owner, generation.request_key.session_id)
+    @resource_program
+    def _condition_inputs(self, generation, values, prefix_len):
+        fields = {
+            SEQUENCE_INPUT_IDS_KEY: "joined_input_ids",
+            SEQUENCE_INPUT_EMBS_KEY: "joined_emb",
+            SEQUENCE_INPUT_HASH_IDS_KEY: "joined_hash_ids",
+            LANCE_MODALITY_CODES_KEY: "lance_modality_codes",
+            LANCE_JOINED_POSITIONS_KEY: "lance_forward_position_ids",
+        }
+        return (yield required_async_call(self, "_materialize_diffusion_condition",
+            generation, values, prefix_len, fields=fields,
+            device=self._bundle.runtime.device))
 
+    _condition_inputs_async = _condition_inputs.asynchronous
+
+    @resource_program
     def _project_diffusion_request(self, meta, values):
         params = _mapping(values.get("diffusion_params"))
         query = _token_row(values["cond_input_ids"])
@@ -644,7 +680,7 @@ class LanceDiffusionBackend(DiffusionV2RoleBase):
             raise ValueError("Lance requires the LLM-published condition prefix")
         generation = self._new_diffusion_generation(self._meta_key(meta))
         graph_values = dict(values)
-        graph_values.update(self._read_history(generation, prefix_len))
+        graph_values.update((yield required_async_call(self, "_condition_inputs", generation, values, prefix_len)))
         graph_values.update({"diffusion_params": params, "query_row": query, "prefix_len": prefix_len})
         project_lance_history(graph_values)
         extras = project_lance_request_extras(graph_values)
@@ -655,16 +691,15 @@ class LanceDiffusionBackend(DiffusionV2RoleBase):
             "joined_modality_mask": extras["lance_joined_modality_mask"],
             "branch_names": tuple(extras["lance_cfg_branch_names"]),
         })
-        layout = stable_digest("lance/mot-kv-layout", "1")
         prefix_hashes = graph_values["prefix_hash_ids"]
-        prefix_ref = PrefixCacheRef(
-            cache_id=f"lance-prefix:{generation.digest}", owner=generation, branch_id="cond", prefix_length=prefix_len,
-            content_digest=stable_digest("lance/prefix", prefix_hashes), prefix_token_ids_digest=stable_digest("lance/prefix-hash-chain", prefix_hashes),
-            semantic_layout_digest=layout, source_layout_digest=layout, source_topology_digest=stable_digest("lance/topology", "1"),
-            component_identity_digest=stable_digest("lance/backbone", "1"), model_revision=_MANIFEST_DIGEST,
-            tokenizer_digest=stable_digest("lance/tokenizer", "1"), base_weight_epoch=0, adapter_version="1", quantization_identity="none", kv_generation=0,
-            page_size=self._bundle.adapter.numerics.kv_planner.page_size, commit_rule_version="omniflow-page-hash-v1",
-            lease=LeaseRef(f"lance-prefix/{generation.digest}", generation.generation, "global-parameter"),
+        prefix_ref = build_external_prefix_ref(
+            model_namespace="lance",
+            generation=generation,
+            prefix_length=prefix_len,
+            prefix_hashes=prefix_hashes,
+            model_revision=_MANIFEST_DIGEST,
+            page_size=self._bundle.adapter.numerics.kv_planner.page_size,
+            layout_key="mot-kv-layout",
         )
         branches = [BranchInput("cond", prefix_mode=PrefixMode.EXTERNAL_KV, dynamic_input_ids=query, prefix_ref=prefix_ref)]
         codes = graph_values["joined_modality_codes"].reshape(-1)
@@ -684,32 +719,24 @@ class LanceDiffusionBackend(DiffusionV2RoleBase):
         self._bundle.adapter.register_graph_values(generation, graph_values)
         return request
 
+
+    _project_diffusion_request_async = _project_diffusion_request.asynchronous
+
+    @resource_program
     def _project_diffusion_frame(self, meta, frame: OutputFrame):
-        _handle, latent = resolve_single_final_tensor(
-            self._bundle.tensor_store, frame
-        )
-        summary = summarize_graph_tensor(latent)
-        shared, shapes = publish_graph_tensors(
-            self.memory_manager,
-            session_id=meta.session_id,
-            request_id=meta.gc_id,
-            tensors={"latents": latent},
-            # Every TP rank already owns the final latent. Publish all physical
-            # allocations as one logical value; Data Flow chooses the
-            # decoder-local replica for an accelerator input.
-            device=ACCELERATOR_REPLICAS_DEVICE,
-        )
         graph_values = self._bundle.adapter.graph_values(frame.request_generation)
-        latent_handle = build_graph_tensor_reference(
-            session_id=meta.session_id,
-            request_id=meta.gc_id,
-            shared=shared,
-            shapes=shapes,
+        return (
+            yield from publish_single_latent_frame_steps(
+                tensor_store=self._bundle.tensor_store,
+                meta=meta,
+                frame=frame,
+                prepared_outputs=self.prepared_graph_outputs(frame.request_generation),
+                decode_metadata=graph_values["diffusion_params"],
+            )
         )
-        return {
-            "latent_handle": json.dumps(latent_handle, ensure_ascii=False), "latents_summary": json.dumps(summary, ensure_ascii=False),
-            "decode_metadata_json": json.dumps(graph_values["diffusion_params"]), **shared,
-        }
+
+
+    _project_diffusion_frame_async = _project_diffusion_frame.asynchronous
 
 
 __all__ = ["LanceDiffusionBackend"]

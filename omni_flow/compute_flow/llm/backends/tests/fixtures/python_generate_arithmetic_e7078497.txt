@@ -1,0 +1,107 @@
+# Frozen arithmetic from e7078497:omni_flow/compute_flow/llm/llm_backend.py.
+# Test oracle only; never imported by production. Original statements preserved.
+
+def _extend_decode_unlocked(self, hash_ids: List[int], tensor_delta: Dict[str, Any]) -> None:
+    """推进自回归一-token tail，只把已经作为输入 forward 的 token 纳入 KV。
+
+    一批 sampled token 中，除最后一个外均已有 KV；上一批保留的 tail 在本批
+    到来时也已被 forward。最后一个 sampled token仅进入 history tail。
+    """
+    if not hash_ids:
+        return
+    if any(history_row_count(value) != len(hash_ids) for value in tensor_delta.values()):
+        raise RuntimeError("decode history tensor rows differ from observed token rows")
+    if self.enable_history_append and getattr(self.plan, "held_execution", None) is not None:
+        # A later activation forwards the sampled tail with its complete
+        # input schema. Keep default-only fields aligned from the first
+        # decode batch, rather than introducing a one-row field into an
+        # already accumulated multi-row history suffix on continuation.
+        tensor_delta = self.be._complete_history_tensors(tensor_delta, len(hash_ids))
+    if self._dependency_hash_rows is not None:
+        self._dependency_hash_rows.extend(hash_ids)
+    promotable_hashes: List[int] = []
+    if self.pending_history_hash is not None:
+        promotable_hashes.append(self.pending_history_hash)
+    promotable_hashes.extend(hash_ids[:-1])
+    self.last_hash_ids.extend(promotable_hashes)
+
+    for k, v in tensor_delta.items():
+        promoted = self.pending_history_tensor.get(k)
+        if len(hash_ids) > 1:
+            promoted = self._concat_rows(promoted, slice_history_rows(v, 0, -1))
+        if promoted is not None:
+            # A retained lookahead checkpoint may already have published
+            # the sampled tail as a KV dependency. Keep its hash promotion
+            # but never append the same history tensor a second time.
+            committed = (max(0, self.history_write_cursor - self._expected_kv_end)
+                         if self.kv_content_lookahead else 0)
+            promoted = slice_history_rows(promoted, committed)
+            self.acc_tensor[k] = self._concat_rows(
+                self.acc_tensor.get(k), promoted)
+        self.pending_history_tensor[k] = (
+            slice_history_rows(v, -1)
+        )
+    self.pending_history_hash = int(hash_ids[-1])
+    self._expected_history_end += len(hash_ids)
+    self._expected_kv_end += len(promotable_hashes)
+
+def _expected_publication_lengths(self):
+    kv_end = self._expected_kv_end
+    if self.kv_content_lookahead:
+        kv_end = min(kv_end, max(0, len(self._dependency_hash_rows) - self.kv_content_lookahead))
+    if (self.plan.is_intermediate_frame and not self.plan.is_prefill_role
+            and not getattr(self.plan, "is_prefill_only", False)):
+        # Intermediate prompt continuations deliberately expose only full
+        # KV pages. This is an explicit plan boundary, not a receipt guess.
+        kv_end = max(self._verified_kv_len, kv_end // self.page_size * self.page_size)
+    return self._expected_history_end, kv_end
+
+def _fresh_budget():
+    is_prefill = (not input_params.get("forward_only", False) and
+                  meta.config_from_graph.get("as_llm_prefill", False))
+    only_prefill = bool(input_params.get("only_prefill", False))
+    allocation_chunk_tokens = (0 if input_params.get("forward_only", False)
+                               else self.config.get("allocation_chunk_tokens", 0))
+    if type(allocation_chunk_tokens) is not int or allocation_chunk_tokens < 0:
+        raise ValueError("role config allocation_chunk_tokens must be a non-negative integer")
+    budget_specified = "max_new_tokens" in input_params or "max_new_tokens" in sampling_params
+    budget = int(input_params.get("max_new_tokens", sampling_params.get("max_new_tokens", 0)) or 0)
+    declared_budget = budget
+    generation_metadata = None
+    if only_prefill:
+        budget = 0
+    intermediate = only_prefill or (budget <= 0 and not is_prefill)
+    sampling_params["max_new_tokens"] = 0 if only_prefill else (1 if is_prefill else max(1, budget))
+
+def _inherited_budget():
+    if not budget_specified and not only_prefill:
+        generation = snapshot.metadata.get("generation", {})
+        budget = (int(generation.get("max_new_tokens",0)) if self._requested_session_hold()
+                  else (snapshot.remaining_budget if snapshot.remaining_budget is not None
+                        else int(generation.get("max_new_tokens",0))))
+        intermediate = budget <= 0 and not is_prefill
+        persisted_sampling = generation.get("sampling_params", {})
+        if isinstance(persisted_sampling, str):
+            persisted_sampling = json.loads(persisted_sampling)
+        for key, value in persisted_sampling.items():
+            sampling_params.setdefault(key, value)
+        sampling_params["max_new_tokens"] = 1 if is_prefill else max(1, budget)
+
+def _held_budget():
+    budget_specified = "max_new_tokens" in input_params or "max_new_tokens" in sampling_params
+    budget = int(input_params.get("max_new_tokens", sampling_params.get("max_new_tokens", 0)) or 0)
+    only_prefill = bool(input_params.get("only_prefill", False))
+    if not budget_specified and not only_prefill:
+        generation = metadata.get("generation", {})
+        budget = int(generation.get("max_new_tokens", 0))
+        persisted_sampling = generation.get("sampling_params", {})
+        if isinstance(persisted_sampling, str):
+            persisted_sampling = json.loads(persisted_sampling)
+        for key, value in persisted_sampling.items():
+            sampling_params.setdefault(key, value)
+
+def _held_zero_budget():
+    if only_prefill: budget = 0
+
+def _held_engine_budget():
+    sampling_params["max_new_tokens"]=max(1,budget)

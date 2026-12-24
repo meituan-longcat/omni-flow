@@ -1,3 +1,7 @@
+service:
+  id: qwen3-omni-local
+  name: Qwen3-Omni (Omni Flow)
+
 models:
   - id: Qwen/Qwen3-Omni-30B-A3B-Instruct
     label: Qwen3-Omni 30B-A3B Instruct

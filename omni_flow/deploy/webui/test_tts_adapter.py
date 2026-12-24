@@ -83,10 +83,11 @@ def test_stream_tts_completion_emits_pcm_audio_chunks(monkeypatch) -> None:
             return None
 
     class Session:
-        def post(self, target_url, *, json):
+        def post(self, target_url, *, json, allow_redirects=True):
             assert target_url.endswith("/v1/audio/speech")
             assert json["stream"] is True
             assert json["response_format"] == "pcm"
+            assert allow_redirects is False
             return Response()
 
         async def __aenter__(self):
@@ -96,7 +97,7 @@ def test_stream_tts_completion_emits_pcm_audio_chunks(monkeypatch) -> None:
             return None
 
     monkeypatch.setattr(
-        "omni_flow.deploy.webui.server.aiohttp.ClientSession", lambda **_: Session()
+        "omni_flow.deploy.webui.server.native_http.ClientSession", lambda **_: Session()
     )
 
     async def collect():
@@ -123,7 +124,7 @@ def test_tts_entry_api_and_catalog_models() -> None:
         service_id="tts-local",
         base_url="http://127.0.0.1:8182",
         source="http://127.0.0.1:8182/webui/config",
-        extra={"_entry_managed": True, "_entry_api": "tts_audio"},
+        extra={"_entry_managed": True, "_entry_api": "openai_audio_speech"},
     )
     assert _is_tts_service(service)
 
@@ -133,7 +134,7 @@ def test_tts_entry_api_and_catalog_models() -> None:
     for family in ("qwen3_tts", "fish_speech_s2_pro"):
         path = repo_root / f"omni_flow/examples/{family}/webui/model.yaml"
         payload = yaml.safe_load(path.read_text(encoding="utf-8"))
-        payload["_entry"] = {"api": "tts_audio"}
+        payload["_entry"] = {"api": "openai_audio_speech"}
         snapshot, _ = backend._snapshot_from_payload(
             payload, "http://127.0.0.1:8182/webui/config"
         )

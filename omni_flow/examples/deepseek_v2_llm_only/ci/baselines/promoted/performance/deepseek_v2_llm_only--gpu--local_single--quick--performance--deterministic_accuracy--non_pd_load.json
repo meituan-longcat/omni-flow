@@ -1,0 +1,150 @@
+{
+  "baseline_key": "deepseek_v2_llm_only--gpu--local_single--quick--performance--deterministic_accuracy--non_pd_load",
+  "dimensions": {
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 1,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "pd-local-prefill",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "deepseek_v2_llm_only",
+    "model_ready_identity": {
+      "/mnt/hdfs/zw04mlnn01/checkpoint/llm_platform/model/DeepSeek-V2-Lite/config.json": {
+        "sha256": "f346286b0f1c8b044252fd54cb4fa78b9fab6472a6e8bebb9edfe03d414ea03d",
+        "size_bytes": 1522
+      }
+    },
+    "model_revision": "f346286b0f1c8b044252fd54cb4fa78b9fab6472a6e8bebb9edfe03d414ea03d",
+    "platform": "gpu",
+    "run_ids": [
+      "non_pd_load"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "deterministic_accuracy",
+    "topology": "local_single",
+    "variant": "local_single",
+    "workload_profile": "quick"
+  },
+  "git_sha": "93f80b487cd5534d508d6331f21e344b89fec43e-dirty-content-hash",
+  "kind": "performance",
+  "metadata": {
+    "hardware": [
+      {
+        "attributes": {
+          "accelerator_count": "1",
+          "accelerator_model": "NVIDIA H20-3e",
+          "accelerator_type": "gpu",
+          "cuda_version": "12.4",
+          "data_ip": "10.245.0.98",
+          "device_ids": "0",
+          "driver_version": "550.127.08",
+          "machine_id": "pd-local-prefill",
+          "pd": "supported",
+          "pd_role": "prefill",
+          "pool": "remote-pd-exclusive"
+        },
+        "host": "127.0.0.1",
+        "node": "service"
+      }
+    ],
+    "run_id": "non_pd_load",
+    "run_instance_ids": [
+      "deterministic_accuracy.non_pd_load.001"
+    ]
+  },
+  "metric_policies": {},
+  "metrics": {
+    "output_throughput_tokens_s": {
+      "count": 1,
+      "max": 470.86,
+      "mean": 470.86,
+      "min": 470.86,
+      "p50": 470.86,
+      "p95": 470.86,
+      "p99": 470.86,
+      "value": 470.86
+    },
+    "output_tokens": {
+      "avg": 128.0,
+      "count": 8,
+      "max": 128.0,
+      "min": 128.0,
+      "p50": 128.0,
+      "p95": 128.0,
+      "p99": 128.0,
+      "unit": "tokens"
+    },
+    "request_duration_ms": {
+      "avg": 1086.25,
+      "count": 8,
+      "max": 1088.84,
+      "min": 1083.38,
+      "p50": 1086.47,
+      "p95": 1088.76,
+      "p99": 1088.82
+    },
+    "request_throughput_rps": {
+      "count": 1,
+      "max": 3.679,
+      "mean": 3.679,
+      "min": 3.679,
+      "p50": 3.679,
+      "p95": 3.679,
+      "p99": 3.679,
+      "value": 3.679
+    },
+    "tpot_missing_requests": {
+      "count": 1,
+      "max": 0.0,
+      "mean": 0.0,
+      "min": 0.0,
+      "p50": 0.0,
+      "p95": 0.0,
+      "p99": 0.0,
+      "value": 0.0
+    },
+    "tpot_ms": {
+      "avg": 7.52,
+      "count": 8,
+      "max": 7.61,
+      "min": 7.46,
+      "p50": 7.51,
+      "p95": 7.59,
+      "p99": 7.61
+    },
+    "tpot_observed_requests": {
+      "count": 1,
+      "max": 8.0,
+      "mean": 8.0,
+      "min": 8.0,
+      "p50": 8.0,
+      "p95": 8.0,
+      "p99": 8.0,
+      "value": 8.0
+    },
+    "ttft_ms": {
+      "avg": 116.51,
+      "count": 8,
+      "max": 126.05,
+      "min": 104.75,
+      "p50": 117.03,
+      "p95": 125.76,
+      "p99": 125.99
+    }
+  },
+  "schema_version": "2.0"
+}

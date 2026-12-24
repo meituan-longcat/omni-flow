@@ -155,3 +155,73 @@ def test_action_ab_can_allow_one_strict_sample_miss_without_loosening_thresholds
     assert tolerant["passed"] is True
     assert tolerant["score"] == 0.75
     assert tolerant["minimum_pass_ratio"] == 0.75
+
+
+def test_action_ab_sustained_partial_final_pass_is_template_balanced(
+    tmp_path: Path,
+) -> None:
+    baseline_samples = []
+    results = []
+    for tpl_idx in range(4):
+        baseline_samples.append(
+            {
+                "sample_id": str(tpl_idx),
+                "prompt": f"task-{tpl_idx}",
+                "actions": [[float(tpl_idx + 1), 1.0]],
+            }
+        )
+    req_id = 0
+    for pass_idx in range(4):
+        tpl_limit = 4 if pass_idx < 3 else 3
+        for tpl_idx in range(tpl_limit):
+            rdir = tmp_path / f"measured-{req_id:06d}"
+            rdir.mkdir()
+            (rdir / "prompt.txt").write_text(f"task-{tpl_idx}\n")
+            actions = [[-5.0, -5.0]] if tpl_idx == 2 else [[float(tpl_idx + 1), 1.0]]
+            (rdir / "actions.json").write_text(json.dumps({"actions": actions}))
+            results.append(
+                {
+                    "request_id": req_id,
+                    "template_request_id": tpl_idx,
+                    "pass_index": pass_idx,
+                    "request_dir": str(rdir),
+                }
+            )
+            req_id += 1
+    stress = tmp_path / "stress.json"
+    stress.write_text(json.dumps({"passed": True, "concurrency": 4, "results": results}))
+    baseline = tmp_path / "baseline.json"
+    baseline.write_text(json.dumps({"samples": baseline_samples}))
+
+    res = compare(
+        stress,
+        baseline,
+        minimum_cosine=0.999,
+        maximum_mae=0.01,
+        minimum_pass_ratio=0.75,
+        candidate_file="actions.json",
+    )
+    assert res["passed"] is True
+    assert res["score"] == 0.75
+    assert res["concurrent_correctness"]["complete_pass_count"] == 3
+    assert res["concurrent_correctness"]["raw_sample_score"] == pytest.approx(11 / 15)
+    assert res["concurrent_correctness"]["template_pass_rates"] == {
+        "0": 1.0,
+        "1": 1.0,
+        "2": 0.0,
+        "3": 1.0,
+    }
+
+    (tmp_path / "measured-000000" / "actions.json").write_text(
+        json.dumps({"actions": [[-9.0, -9.0]]})
+    )
+    regressed = compare(
+        stress,
+        baseline,
+        minimum_cosine=0.999,
+        maximum_mae=0.01,
+        minimum_pass_ratio=0.75,
+        candidate_file="actions.json",
+    )
+    assert regressed["passed"] is False
+    assert regressed["score"] == pytest.approx((0.75 + 1.0 + 0.0 + 1.0) / 4.0)

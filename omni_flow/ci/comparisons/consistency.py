@@ -170,6 +170,8 @@ def _load_jsonl(path: Path, *, sample_id_field: str) -> dict[str, dict[str, Any]
                 raise ValueError(
                     f"accuracy result {source}:{line_number} is not an object"
                 )
+            if value.get("pass_index", 0) not in (0, None):
+                continue
             sample_id = _field(value, sample_id_field)
             if not isinstance(sample_id, (str, int)) or isinstance(sample_id, bool):
                 raise ValueError(

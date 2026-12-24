@@ -1,0 +1,242 @@
+{
+  "baseline_key": "fish_speech_s2_pro--gpu--local--performance--tts_accuracy--seed_stream",
+  "dimensions": {
+    "datasets": {
+      "seed_tts_eval": {
+        "checksum": null,
+        "content_files": {
+          "README.md": "sha256:358d7f01d2059239bb702f56e6438b05c0782176ca0ece96dc7b2fe05a491360",
+          "seedtts_testset.tar": "sha256:65b49df7a5f4714042f9849fa216326f0d77dfe37496878b9b2240a0d2a2f4f9"
+        },
+        "limit": 128,
+        "receipt": null,
+        "revision": "752f4297f090c46bb1a55a1f7439e5944ddefe8d",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/mllminfer-hub/omni-flow/benchmark/Seed-TTS-Eval"
+      }
+    },
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 1,
+        "cuda_version": "12.9",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "fish_speech_s2_pro",
+    "model_revision": "1de9996b6be38b745688de084d87a5633f714e4e",
+    "platform": "gpu",
+    "run_ids": [
+      "seed_stream"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 8,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "tts_accuracy",
+    "timing_identity": {
+      "seed_stream": "rust-client-send-to-drain-v1"
+    },
+    "topology": "local",
+    "variant": "local",
+    "workload_profile": "release"
+  },
+  "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+  "kind": "performance",
+  "metadata": {
+    "hardware": [
+      {
+        "attributes": {
+          "accelerator_count": "1",
+          "accelerator_model": "NVIDIA H20-3e",
+          "accelerator_type": "gpu",
+          "cuda_version": "12.9",
+          "device_ids": "0",
+          "driver_version": "550.127.08",
+          "machine_id": "local-h20",
+          "pd": "supported",
+          "pool": "multimodal"
+        },
+        "host": "127.0.0.1",
+        "node": "service"
+      }
+    ],
+    "run_id": "seed_stream",
+    "run_instance_ids": [
+      "tts_accuracy.seed_stream.001"
+    ]
+  },
+  "metric_policies": {
+    "audio_chunks": {
+      "direction": "neutral",
+      "required": true,
+      "statistic": "p50"
+    },
+    "audio_duration_s": {
+      "direction": "neutral",
+      "required": true,
+      "statistic": "p50"
+    },
+    "audio_rtf": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    },
+    "audio_throughput_s_per_s": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "p50"
+    },
+    "e2e_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    },
+    "inter_chunk_gap_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    },
+    "inter_chunk_jitter_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    },
+    "request_duration_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    },
+    "request_throughput_rps": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "p50"
+    }
+  },
+  "metrics": {
+    "audio_chunks": {
+      "count": 497,
+      "max": 17.0,
+      "mean": 9.446680080482897,
+      "min": 4.0,
+      "p50": 9.0,
+      "p95": 14.0,
+      "p99": 16.0,
+      "total": 4695.0,
+      "unit": "chunks"
+    },
+    "audio_duration_s": {
+      "count": 497,
+      "max": 7.767074829931973,
+      "mean": 4.54204738635897,
+      "min": 1.7182766439909296,
+      "p50": 4.481451247165533,
+      "p95": 6.606077097505669,
+      "p99": 7.720634920634921,
+      "total": 2257.397551020408,
+      "unit": "s"
+    },
+    "audio_rtf": {
+      "count": 497,
+      "max": 0.38332286032252955,
+      "mean": 0.3234426532066959,
+      "min": 0.2653012669697473,
+      "p50": 0.3204790415354567,
+      "p95": 0.3501102804682005,
+      "p99": 0.377156922338418,
+      "total": 160.75099864372785,
+      "unit": "x"
+    },
+    "audio_throughput_s_per_s": {
+      "count": 1,
+      "max": 12.442861162895587,
+      "mean": 12.442861162895587,
+      "min": 12.442861162895587,
+      "p50": 12.442861162895587,
+      "p95": 12.442861162895587,
+      "p99": 12.442861162895587,
+      "value": 12.442861162895587
+    },
+    "e2e_ms": {
+      "count": 497,
+      "max": 2397.126075,
+      "mean": 1454.5815477826961,
+      "min": 624.358922,
+      "p50": 1447.563224,
+      "p95": 2088.5591097999995,
+      "p99": 2358.7000489200004,
+      "total": 722927.029248,
+      "unit": "ms"
+    },
+    "inter_chunk_gap_ms": {
+      "count": 497,
+      "max": 707.15063,
+      "mean": 572.7182583400403,
+      "min": 0.048289,
+      "p50": 626.789402,
+      "p95": 668.8964618,
+      "p99": 693.46831136,
+      "total": 284640.974395,
+      "unit": "ms"
+    },
+    "inter_chunk_jitter_ms": {
+      "count": 497,
+      "max": 255.0445583707705,
+      "mean": 199.11383652287145,
+      "min": 0.013336591543569145,
+      "p50": 212.81273341170817,
+      "p95": 234.56443418124755,
+      "p99": 240.11045395222916,
+      "total": 98959.5767518671,
+      "unit": "ms"
+    },
+    "request_duration_ms": {
+      "count": 497,
+      "max": 2397.126075,
+      "mean": 1454.5815477826961,
+      "min": 624.358922,
+      "p50": 1447.563224,
+      "p95": 2088.5591097999995,
+      "p99": 2358.7000489200004,
+      "unit": "ms"
+    },
+    "request_throughput_rps": {
+      "count": 1,
+      "max": 2.7394829037374104,
+      "mean": 2.7394829037374104,
+      "min": 2.7394829037374104,
+      "p50": 2.7394829037374104,
+      "p95": 2.7394829037374104,
+      "p99": 2.7394829037374104,
+      "value": 2.7394829037374104
+    }
+  },
+  "schema_version": "2.0"
+}

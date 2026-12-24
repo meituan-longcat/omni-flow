@@ -4,7 +4,7 @@ import threading
 
 from omni_flow.compute_flow.encoder.audio_encoder.role import BatchedAudioEncoderRole
 from omni_flow.compute_flow.encoder.audio_encoder.base import AudioReferenceArtifact
-from omni_flow.control_flow.roles.role import RequestMeta
+from omni_flow.control_flow.sdk.role import RequestMeta
 
 
 class PersonaPlexMimiEncoderRole(BatchedAudioEncoderRole):
@@ -22,8 +22,8 @@ class PersonaPlexMimiEncoderRole(BatchedAudioEncoderRole):
             value = value[0]
         return str(value)
 
-    def _prepare_dynamic_batch(self, interface_name, meta, input_params):
-        admission = super()._prepare_dynamic_batch(
+    async def _prepare_dynamic_batch(self, interface_name, meta, input_params):
+        admission = await super()._prepare_dynamic_batch(
             interface_name, meta, input_params
         )
         if admission is not None and not admission.completed:
@@ -33,9 +33,14 @@ class PersonaPlexMimiEncoderRole(BatchedAudioEncoderRole):
                     self._request_streams[(meta.session_id, meta.gc_id)] = stream_id
         return admission
 
-    async def _encode_dynamic_batch(self, batch):
+    def _cache_key(self, payload, options):
+        # A Mimi frame also consumes and advances private streaming state.
+        # A payload/options cache hit cannot replay that state transition.
+        return None
+
+    async def _encode_dynamic_batch(self, batch, batch_rid=None):
         try:
-            return await super()._encode_dynamic_batch(batch)
+            return await super()._encode_dynamic_batch(batch, batch_rid)
         finally:
             with self._request_stream_lock:
                 for meta, _payload in batch.values():
@@ -65,7 +70,7 @@ class PersonaPlexMimiEncoderRole(BatchedAudioEncoderRole):
             return
         super()._publish_reference(artifact, meta, frame)
 
-    def cancel_encode(self, session_id: str, gc_id: str) -> None:
+    async def cancel_encode(self, session_id: str, gc_id: str) -> None:
         with self._request_stream_lock:
             stream_id = self._request_streams.get((session_id, gc_id))
         if stream_id is not None:

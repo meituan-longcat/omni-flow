@@ -233,7 +233,7 @@ def _write_v11_dataset_provenance(repository_root: Path) -> None:
     payload_path = source_root / "payload.bin"
     payload_path.write_bytes(payload)
     payload_sha256 = hashlib.sha256(payload).hexdigest()
-    registry_path = repository_root / "omni_flow/examples/benchmark/sources.yaml"
+    registry_path = repository_root / "omni_flow/ci/benchmark/sources.yaml"
     registry_path.parent.mkdir(parents=True)
     registry_path.write_text(
         yaml.safe_dump(
@@ -1156,7 +1156,7 @@ def test_dataset_receipt_hash_is_reused_only_within_one_coverage_report(
 ):
     _write_v11_dataset_provenance(tmp_path)
     registry = yaml.safe_load(
-        (tmp_path / "omni_flow/examples/benchmark/sources.yaml").read_text()
+        (tmp_path / "omni_flow/ci/benchmark/sources.yaml").read_text()
     )
     monkeypatch.setenv("OMNI_FLOW_TEST_BENCHMARK_DATA_ROOT", str(tmp_path / "benchmark-data"))
     calls = 0
@@ -1167,7 +1167,7 @@ def test_dataset_receipt_hash_is_reused_only_within_one_coverage_report(
         return {"receipt_status": "valid", "receipt_integrity_errors": []}
 
     monkeypatch.setattr(
-        "omni_flow.examples.benchmark.dataset_manager.verify_source", verify_source
+        "omni_flow.ci.benchmark.dataset_manager.verify_source", verify_source
     )
     manifest = Manifest.model_validate(_v11_manifest())
     cache = {}
@@ -1201,7 +1201,7 @@ def test_normal_coverage_does_not_hash_complete_dataset_receipts(
         return {"receipt_status": "valid", "receipt_integrity_errors": []}
 
     monkeypatch.setattr(
-        "omni_flow.examples.benchmark.dataset_manager.verify_source", verify_source
+        "omni_flow.ci.benchmark.dataset_manager.verify_source", verify_source
     )
     build_coverage_report(tmp_path, [{"manifest": "ci.yaml"}])
     build_coverage_report(tmp_path, [{"manifest": "ci.yaml"}], strict=True)
@@ -1228,7 +1228,7 @@ def test_planned_dataset_can_name_received_source_with_pending_evaluator(
     path = tmp_path / "ci.yaml"
     path.write_text(json.dumps(value), encoding="utf-8")
     _write_v11_dataset_provenance(tmp_path)
-    registry_path = tmp_path / "omni_flow/examples/benchmark/sources.yaml"
+    registry_path = tmp_path / "omni_flow/ci/benchmark/sources.yaml"
     registry = yaml.safe_load(registry_path.read_text(encoding="utf-8"))
     registry["sources"]["gold"]["evaluation"]["status"] = "planned"
     registry_path.write_text(yaml.safe_dump(registry), encoding="utf-8")
@@ -1260,7 +1260,7 @@ def test_covered_dataset_still_requires_ready_evaluator(tmp_path):
     path = tmp_path / "ci.yaml"
     path.write_text(json.dumps(value), encoding="utf-8")
     _write_v11_dataset_provenance(tmp_path)
-    registry_path = tmp_path / "omni_flow/examples/benchmark/sources.yaml"
+    registry_path = tmp_path / "omni_flow/ci/benchmark/sources.yaml"
     registry = yaml.safe_load(registry_path.read_text(encoding="utf-8"))
     registry["sources"]["gold"]["evaluation"]["status"] = "planned"
     registry_path.write_text(yaml.safe_dump(registry), encoding="utf-8")
@@ -1291,7 +1291,7 @@ def test_planned_dataset_blocker_must_match_source_state(tmp_path):
     path = tmp_path / "ci.yaml"
     path.write_text(json.dumps(value), encoding="utf-8")
     _write_v11_dataset_provenance(tmp_path)
-    registry_path = tmp_path / "omni_flow/examples/benchmark/sources.yaml"
+    registry_path = tmp_path / "omni_flow/ci/benchmark/sources.yaml"
     registry = yaml.safe_load(registry_path.read_text(encoding="utf-8"))
     registry["sources"]["gold"]["evaluation"]["status"] = "planned"
     registry_path.write_text(yaml.safe_dump(registry), encoding="utf-8")
@@ -1324,7 +1324,7 @@ def test_planned_dataset_license_review_is_visible_without_false_coverage(
     path = tmp_path / "ci.yaml"
     path.write_text(json.dumps(value), encoding="utf-8")
     _write_v11_dataset_provenance(tmp_path)
-    registry_path = tmp_path / "omni_flow/examples/benchmark/sources.yaml"
+    registry_path = tmp_path / "omni_flow/ci/benchmark/sources.yaml"
     registry = yaml.safe_load(registry_path.read_text(encoding="utf-8"))
     registry["sources"]["gold"]["license"]["review_required"] = True
     registry_path.write_text(yaml.safe_dump(registry), encoding="utf-8")

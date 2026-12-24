@@ -1,0 +1,118 @@
+{
+  "baseline_key": "qwen3_omni--gpu--local--accuracy--combined_quality",
+  "dimensions": {
+    "datasets": {
+      "mmmu": {
+        "checksum": null,
+        "content_files": {},
+        "limit": 16,
+        "receipt": ".omni-flow-source-receipt.json",
+        "revision": "98e6ac0cb9b7b2cd2c991b85a50762edc4aedc68",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/benchmark/MMMU"
+      },
+      "videomme": {
+        "checksum": null,
+        "content_files": {},
+        "limit": 16,
+        "receipt": ".omni-flow-source-receipt.json",
+        "revision": "ead1408f75b618502df9a1d8e0950166bf0a2a0b",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/benchmark/VideoMME"
+      },
+      "voicebench": {
+        "checksum": null,
+        "content_files": {
+          "mmsu/biology-00000-of-00001.parquet": "sha256:6f6f251c8340ebe8cd11ce69189615d7395a38084d4156e12e89e43f64e7a2cf",
+          "mmsu/business-00000-of-00001.parquet": "sha256:f3fa6ca3b2ebd0b87a0d60ffa57274368f3ec5cf659937a18c3c15b278085385",
+          "mmsu/chemistry-00000-of-00001.parquet": "sha256:78d92fef73d8ec3423eb6a842f325f6ba92d329b712fdcbed28acb56fdfc1b50",
+          "mmsu/economics-00000-of-00001.parquet": "sha256:622df7371aaa2dff22690c450e71f4ffb547a45f7c18df67d28c42e16dd6ab22",
+          "mmsu/engineering-00000-of-00001.parquet": "sha256:69826fbd9e910222a6844bc89cf8bc9c1829f914d31c00c478614a3ea9f234a3",
+          "mmsu/health-00000-of-00001.parquet": "sha256:9b528f0c9429ec00c747fd346fc5a53417382c43d75825e96f1749b5fb4915b7",
+          "mmsu/history-00000-of-00001.parquet": "sha256:5bbd84158f2a33dd0702275b6d328b86c0bb6f14fc8a7c05fc7b16f2ac2a9477",
+          "mmsu/law-00000-of-00001.parquet": "sha256:a1b8e19f5e1a26e098685b3bef54372d0c033ad07a16dc3cb04561e797398a9e",
+          "mmsu/other-00000-of-00001.parquet": "sha256:5b64c54dcb6bf0922be142bdc1752e18f2ee11eb0792eb06c8e9a2c6d00511c7",
+          "mmsu/philosophy-00000-of-00001.parquet": "sha256:45d344b5aa61e2f49d3d8c77dc927b850e4a46730037611987fe3f0813fc39df",
+          "mmsu/physics-00000-of-00001.parquet": "sha256:fece02c74a5ec052123298e307485a50014b30b62b7a100cd70829c984fe475c",
+          "mmsu/psychology-00000-of-00001.parquet": "sha256:3680e9b16bfcda8c7b1f2bd0e30e17d6229215635b51334b58d76e725f918c51"
+        },
+        "limit": 16,
+        "receipt": null,
+        "revision": "b02edcef1330480be3a11bd6f7434ac32f05ad08",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/benchmark/VoiceBench"
+      }
+    },
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "accuracy",
+    "model": "qwen3_omni",
+    "model_ready_identity": {
+      "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/Qwen/Qwen3-Omni-30B-A3B-Instruct/config.json": {
+        "sha256": "eab5093d47807aaf894119506b238b2b1cee70d08456e894fee9a012d88f2e0d",
+        "size_bytes": 13671
+      }
+    },
+    "model_revision": "26291f793822fb6be9555850f06dfe95f2d7e695",
+    "platform": "gpu",
+    "run_ids": [
+      "image_audio_reply",
+      "mmmu_single_image",
+      "synthetic_all_inputs",
+      "videomme_subset",
+      "voicebench_mmsu"
+    ],
+    "strategy": "local",
+    "suite": "combined_quality",
+    "topology": "local",
+    "variant": "local"
+  },
+  "git_sha": "df77222cc1cc44181eba4e009b9daf794ad115a4",
+  "kind": "accuracy",
+  "metadata": {
+    "baseline_key_migration": "content hashes retained as provenance but excluded from baseline identity",
+    "bootstrap_reason": "user-authorized current measured result for missing baseline",
+    "previous_baseline_key": "qwen3_omni--gpu--local--9dd4fad2583af338",
+    "run_id": null,
+    "source_aggregate": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/examples-main-all-final2-20260829/models/qwen3_omni/qwen3_omni-af8d7eb367/examples-main-all-final2-20260829.qwen3_omni-af8d7eb367/aggregate/combined_quality/accuracy.json",
+    "source_aggregate_sha256": "3168011c7bdce8b29d40964b6a77c8eb027e52cd1d99cdd6454f878a8de65c94",
+    "source_git_sha": "df77222cc1cc44181eba4e009b9daf794ad115a4",
+    "source_manifest": "omni_flow/examples/qwen3_omni/ci/ci.yaml",
+    "source_manifest_sha256_at_materialization": "c365c4635e1dbe105b7b852c0a413ba970c6dab6f11fb226bad17f9a6b7c2fb6",
+    "source_run_id": "examples-main-all-final2-20260829.qwen3_omni-af8d7eb367",
+    "source_stage_verdict": "failed",
+    "suite": "combined_quality"
+  },
+  "metric_policies": {
+    "mmmu_accuracy": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "score"
+    },
+    "voicebench_mmsu_accuracy": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "score"
+    }
+  },
+  "metrics": {
+    "mmmu_accuracy": {
+      "count": 1,
+      "score": 0.75
+    },
+    "voicebench_mmsu_accuracy": {
+      "count": 1,
+      "score": 0.6875
+    }
+  },
+  "schema_version": "2.0"
+}

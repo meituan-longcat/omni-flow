@@ -7,10 +7,12 @@ that official ``model.visual.*`` checkpoint keys can be loaded directly.
 """
 
 from __future__ import annotations
+from omni_flow.compute_flow.utils.modeling.backend import tensor_parallel_context
 
 from collections import OrderedDict
 import json
 import math
+import os
 from pathlib import Path
 from typing import Any, Iterable, Sequence
 
@@ -18,9 +20,15 @@ import torch
 import torch.nn.functional as F
 from safetensors import safe_open
 
+from omni_flow.compute_flow.ops.norm_rope import (
+    apply_vision_rope_qk,
+    is_vision_rope_triton_available,
+)
+from omni_flow.compute_flow.utils.cuda_graph import BucketedSequenceCUDAGraphRunner
 from omni_flow.compute_flow.utils.modeling import (
     ColumnParallelLinear,
     PackedSequenceInput,
+    PackedSequenceMetadata,
     ParallelModule,
     ParallelPackedAttention,
     RowParallelLinear,
@@ -196,6 +204,13 @@ def _apply_rotary(
     cos: torch.Tensor,
     sin: torch.Tensor,
 ) -> tuple[torch.Tensor, torch.Tensor]:
+    if os.environ.get("OMNI_FLOW_VISION_FUSED_ROPE", "1").strip().lower() not in (
+        "0",
+        "false",
+        "no",
+        "off",
+    ):
+        return apply_vision_rope_qk(query, key, cos, sin, in_place=True)
     query_dtype, key_dtype = query.dtype, key.dtype
     cos = cos.unsqueeze(-2).float()
     sin = sin.unsqueeze(-2).float()
@@ -265,7 +280,7 @@ class Qwen3VLVisionBlock(nn.Module):
         )
         self.mlp = Qwen3VLVisionMLP(
             config,
-            context=context or TensorParallelContext(),
+            context=tensor_parallel_context(context),
             device=device,
             dtype=dtype,
         )
@@ -303,6 +318,10 @@ class Qwen3VLVisionModel(ParallelModule):
         self.deepstack_visual_indexes = tuple(config.deepstack_visual_indexes or ())
         self._position_metadata_cache: OrderedDict[
             tuple[tuple[int, int, int], ...],
+            tuple[torch.Tensor, torch.Tensor, torch.Tensor, tuple[int, ...]],
+        ] = OrderedDict()
+        self._single_position_metadata_cache: OrderedDict[
+            tuple[int, int, int],
             tuple[torch.Tensor, torch.Tensor, torch.Tensor, tuple[int, ...]],
         ] = OrderedDict()
         factory = _factory_kwargs(device, dtype)
@@ -349,15 +368,164 @@ class Qwen3VLVisionModel(ParallelModule):
                 for _ in self.deepstack_visual_indexes
             ]
         )
+        self._vision_graph_runner: BucketedSequenceCUDAGraphRunner | None = None
+
+    def enable_runtime_optimizations(
+        self,
+        *,
+        enable_cuda_graph: bool = False,
+        graph_buckets: Sequence[int] = (1024, 2048, 4096, 8192, 16384),
+        max_segments: int = 32,
+        warmup_steps: int = 2,
+    ) -> tuple[int, ...]:
+        """Warm up fused vision RoPE and optionally capture bucketed ViT CUDA graphs."""
+        param = next(self.parameters())
+        if param.device.type == "cpu":
+            return ()
+        device = param.device
+        from omni_flow.compute_flow.utils.device import get_device_backend
+
+        backend = get_device_backend(device)
+        if not backend.is_available():
+            return ()
+        dtype = param.dtype
+        head_dim = int(self.config.hidden_size) // int(self.config.num_heads)
+        if device.type == "cuda" and is_vision_rope_triton_available():
+            with backend.device_context(device), torch.inference_mode():
+                num_heads = int(self.config.num_heads) // self.tp_context.world_size
+                probe_q = torch.zeros((16, num_heads, head_dim), device=device, dtype=dtype)
+                probe_k = torch.zeros((16, num_heads, head_dim), device=device, dtype=dtype)
+                probe_cs = torch.zeros((16, head_dim), device=device, dtype=torch.float32)
+                _apply_rotary(probe_q, probe_k, probe_cs, probe_cs)
+                backend.synchronize(device)
+        if not enable_cuda_graph:
+            return ()
+        merge_area = int(self.spatial_merge_size) ** 2
+        runner = BucketedSequenceCUDAGraphRunner(
+            forward_fn=lambda hidden, meta, extras: self._run_encoded_layers(
+                hidden, extras["cos"], extras["sin"], meta
+            ),
+            buckets=graph_buckets,
+            hidden_dim=int(self.config.hidden_size),
+            device=device,
+            dtype=dtype,
+            max_segment_len=None,
+            max_segments=max_segments,
+            extra_tensor_specs={
+                "cos": ((head_dim,), torch.float32),
+                "sin": ((head_dim,), torch.float32),
+            },
+            warmup_steps=warmup_steps,
+            token_divisible_by=merge_area,
+            output_scale=merge_area,
+            log_prefix="vision_encoder.cuda_graph",
+        )
+        captured = runner.warmup_and_capture()
+        if captured:
+            self._vision_graph_runner = runner
+        return captured
+
+    @torch.no_grad()
+    def _single_position_inputs(
+        self, key: tuple[int, int, int]
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, tuple[int, ...]]:
+        cached = self._single_position_metadata_cache.get(key)
+        if cached is not None:
+            self._single_position_metadata_cache.move_to_end(key)
+            return cached
+        frames, height, width = key
+        merge = self.spatial_merge_size
+        device = self.pos_embed.weight.device
+        height_positions = torch.linspace(
+            0, self.num_grid_per_side - 1, height, device="cpu"
+        )
+        width_positions = torch.linspace(
+            0, self.num_grid_per_side - 1, width, device="cpu"
+        )
+        h0, w0 = height_positions.int(), width_positions.int()
+        h1 = (h0 + 1).clamp(max=self.num_grid_per_side - 1)
+        w1 = (w0 + 1).clamp(max=self.num_grid_per_side - 1)
+        dh, dw = height_positions - h0, width_positions - w0
+        base0, base1 = h0 * self.num_grid_per_side, h1 * self.num_grid_per_side
+        idx_cpu = torch.stack(
+            (
+                (base0[:, None] + w0[None]).flatten(),
+                (base0[:, None] + w1[None]).flatten(),
+                (base1[:, None] + w0[None]).flatten(),
+                (base1[:, None] + w1[None]).flatten(),
+            ),
+            dim=0,
+        ).to(dtype=torch.long)
+        wt_cpu = torch.stack(
+            (
+                ((1 - dh)[:, None] * (1 - dw)[None]).flatten(),
+                ((1 - dh)[:, None] * dw[None]).flatten(),
+                (dh[:, None] * (1 - dw)[None]).flatten(),
+                (dh[:, None] * dw[None]).flatten(),
+            ),
+            dim=0,
+        ).to(dtype=self.pos_embed.weight.dtype)
+        indices = idx_cpu.to(device=device)
+        weights = wt_cpu.to(device=device)
+        interpolated = self.pos_embed(indices) * weights[:, :, None]
+        interpolated = (
+            interpolated[0]
+            + interpolated[1]
+            + interpolated[2]
+            + interpolated[3]
+        )
+        part = interpolated.repeat(frames, 1)
+        position_embeddings = (
+            part.reshape(
+                frames,
+                height // merge,
+                merge,
+                width // merge,
+                merge,
+                -1,
+            )
+            .permute(0, 1, 3, 2, 4, 5)
+            .flatten(0, 4)
+            .contiguous()
+        )
+        frequency_table = self.rotary_pos_emb(max(height, width))
+        merged_h, merged_w = height // merge, width // merge
+        block_rows = torch.arange(merged_h, device=device)
+        block_cols = torch.arange(merged_w, device=device)
+        intra_rows = torch.arange(merge, device=device)
+        intra_cols = torch.arange(merge, device=device)
+        row = (
+            block_rows[:, None, None, None] * merge
+            + intra_rows[None, None, :, None]
+        ).expand(merged_h, merged_w, merge, merge)
+        col = (
+            block_cols[None, :, None, None] * merge
+            + intra_cols[None, None, None, :]
+        ).expand(merged_h, merged_w, merge, merge)
+        coords = torch.stack((row.reshape(-1), col.reshape(-1)), dim=-1).repeat(
+            frames, 1
+        )
+        rotary = frequency_table[coords].flatten(1)
+        rotary = torch.cat((rotary, rotary), dim=-1)
+        sequence_lengths = tuple(height * width for _ in range(frames))
+        result = (
+            position_embeddings,
+            rotary.cos().contiguous(),
+            rotary.sin().contiguous(),
+            sequence_lengths,
+        )
+        self._single_position_metadata_cache[key] = result
+        if len(self._single_position_metadata_cache) > max(256, _POSITION_METADATA_CACHE_SIZE * 4):
+            self._single_position_metadata_cache.popitem(last=False)
+        return result
 
     @torch.no_grad()
     def position_inputs(
         self, grid_thw: torch.Tensor
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, tuple[int, ...]]:
         """Build GPU position tensors and static packed sequence boundaries."""
-
         grid = torch.as_tensor(grid_thw, dtype=torch.long, device="cpu").reshape(-1, 3)
-        rows = [[int(value) for value in row] for row in grid.tolist()]
+        rows = [tuple(int(value) for value in row) for row in grid.tolist()]
         if not rows:
             raise ValueError("grid_thw must not be empty")
         merge = self.spatial_merge_size
@@ -365,109 +533,21 @@ class Qwen3VLVisionModel(ParallelModule):
             raise ValueError(
                 f"grid_thw spatial sizes must be divisible by {merge}: {rows}"
             )
-
-        cache_key = tuple(tuple(row) for row in rows)
+        cache_key = tuple(rows)
         cached = self._position_metadata_cache.get(cache_key)
         if cached is not None:
             self._position_metadata_cache.move_to_end(cache_key)
             return cached
-
-        device = self.pos_embed.weight.device
-        index_lists: list[list[int]] = [[] for _ in range(4)]
-        weight_lists: list[list[float]] = [[] for _ in range(4)]
-        patch_shapes: list[tuple[int, int, int]] = []
-        for frames, height, width in rows:
-            height_positions = torch.linspace(
-                0, self.num_grid_per_side - 1, height, device="cpu"
+        if len(rows) == 1:
+            result = self._single_position_inputs(rows[0])
+        else:
+            singles = [self._single_position_inputs(row) for row in rows]
+            result = (
+                torch.cat([item[0] for item in singles], dim=0),
+                torch.cat([item[1] for item in singles], dim=0),
+                torch.cat([item[2] for item in singles], dim=0),
+                tuple(length for item in singles for length in item[3]),
             )
-            width_positions = torch.linspace(
-                0, self.num_grid_per_side - 1, width, device="cpu"
-            )
-            h0, w0 = height_positions.int(), width_positions.int()
-            h1 = (h0 + 1).clamp(max=self.num_grid_per_side - 1)
-            w1 = (w0 + 1).clamp(max=self.num_grid_per_side - 1)
-            dh, dw = height_positions - h0, width_positions - w0
-            base0, base1 = h0 * self.num_grid_per_side, h1 * self.num_grid_per_side
-            indices = (
-                (base0[:, None] + w0[None]).flatten(),
-                (base0[:, None] + w1[None]).flatten(),
-                (base1[:, None] + w0[None]).flatten(),
-                (base1[:, None] + w1[None]).flatten(),
-            )
-            weights = (
-                ((1 - dh)[:, None] * (1 - dw)[None]).flatten(),
-                ((1 - dh)[:, None] * dw[None]).flatten(),
-                (dh[:, None] * (1 - dw)[None]).flatten(),
-                (dh[:, None] * dw[None]).flatten(),
-            )
-            for index in range(4):
-                index_lists[index].extend(indices[index].tolist())
-                weight_lists[index].extend(weights[index].tolist())
-            patch_shapes.append((frames, height, width))
-
-        indices = torch.tensor(index_lists, dtype=torch.long, device=device)
-        weights = torch.tensor(
-            weight_lists, dtype=self.pos_embed.weight.dtype, device=device
-        )
-        interpolated = self.pos_embed(indices) * weights[:, :, None]
-        # Preserve the reference BF16 addition order instead of using a
-        # reduction kernel with a backend-dependent accumulation tree.
-        interpolated = (
-            interpolated[0]
-            + interpolated[1]
-            + interpolated[2]
-            + interpolated[3]
-        )
-        spatial_sizes = [height * width for _, height, width in patch_shapes]
-        positional_parts = interpolated.split(spatial_sizes)
-        positional = []
-        for part, (frames, height, width) in zip(positional_parts, patch_shapes):
-            part = part.repeat(frames, 1)
-            part = (
-                part.reshape(
-                    frames,
-                    height // merge,
-                    merge,
-                    width // merge,
-                    merge,
-                    -1,
-                )
-                .permute(0, 1, 3, 2, 4, 5)
-                .flatten(0, 4)
-            )
-            positional.append(part)
-        position_embeddings = torch.cat(positional, dim=0)
-
-        max_hw = max(max(height, width) for _, height, width in rows)
-        frequency_table = self.rotary_pos_emb(max_hw)
-        coordinates = []
-        for frames, height, width in rows:
-            merged_h, merged_w = height // merge, width // merge
-            block_rows = torch.arange(merged_h, device=device)
-            block_cols = torch.arange(merged_w, device=device)
-            intra_rows = torch.arange(merge, device=device)
-            intra_cols = torch.arange(merge, device=device)
-            row = (
-                block_rows[:, None, None, None] * merge
-                + intra_rows[None, None, :, None]
-            ).expand(merged_h, merged_w, merge, merge)
-            col = (
-                block_cols[None, :, None, None] * merge
-                + intra_cols[None, None, None, :]
-            ).expand(merged_h, merged_w, merge, merge)
-            coords = torch.stack((row.reshape(-1), col.reshape(-1)), dim=-1)
-            coordinates.append(coords.repeat(frames, 1))
-        rotary = frequency_table[torch.cat(coordinates)].flatten(1)
-        rotary = torch.cat((rotary, rotary), dim=-1)
-        sequence_lengths = tuple(
-            height * width for frames, height, width in rows for _ in range(frames)
-        )
-        result = (
-            position_embeddings,
-            rotary.cos(),
-            rotary.sin(),
-            sequence_lengths,
-        )
         self._position_metadata_cache[cache_key] = result
         if len(self._position_metadata_cache) > _POSITION_METADATA_CACHE_SIZE:
             self._position_metadata_cache.popitem(last=False)
@@ -500,20 +580,13 @@ class Qwen3VLVisionModel(ParallelModule):
 
         return self.patch_embed(pixel_values) + position_embeddings
 
-    def forward_encoded(
+    def _run_encoded_layers(
         self,
         hidden_states: torch.Tensor,
         rotary_cos: torch.Tensor,
         rotary_sin: torch.Tensor,
-        sequence_lengths: PackedSequenceInput,
+        sequence_metadata,
     ) -> torch.Tensor:
-        """Run transformer blocks, merger and deepstack merger."""
-
-        sequence_metadata = materialize_packed_sequence_metadata(
-            sequence_lengths,
-            token_count=int(hidden_states.shape[0]),
-            device=hidden_states.device,
-        )
         deepstack = []
         for layer_index, block in enumerate(self.blocks):
             hidden_states = block(
@@ -529,6 +602,36 @@ class Qwen3VLVisionModel(ParallelModule):
                 )
         main = self.merger(hidden_states)
         return torch.cat((main, *deepstack), dim=-1)
+
+    def forward_encoded(
+        self,
+        hidden_states: torch.Tensor,
+        rotary_cos: torch.Tensor,
+        rotary_sin: torch.Tensor,
+        sequence_lengths: PackedSequenceInput,
+    ) -> torch.Tensor:
+        """Run transformer blocks, merger and deepstack merger."""
+        runner = getattr(self, "_vision_graph_runner", None)
+        if (
+            runner is not None
+            and hidden_states.is_cuda
+            and not isinstance(sequence_lengths, PackedSequenceMetadata)
+        ):
+            graphed = runner.replay(
+                hidden_states,
+                tuple(int(val) for val in sequence_lengths),
+                extra_tensors={"cos": rotary_cos, "sin": rotary_sin},
+            )
+            if graphed is not None:
+                return graphed
+        sequence_metadata = materialize_packed_sequence_metadata(
+            sequence_lengths,
+            token_count=int(hidden_states.shape[0]),
+            device=hidden_states.device,
+        )
+        return self._run_encoded_layers(
+            hidden_states, rotary_cos, rotary_sin, sequence_metadata
+        )
 
 
 def _normalize_visual_weight_name(name: str) -> str:

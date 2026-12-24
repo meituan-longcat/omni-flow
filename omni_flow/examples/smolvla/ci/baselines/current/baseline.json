@@ -1,0 +1,328 @@
+{
+  "accuracy": {
+    "complete": true,
+    "kind": "absolute_and_judge_scores",
+    "scores": [
+      {
+        "artifact": "models/smolvla/smolvla-local-28a4746c2a/four-model-release-smolvla-20260902-r2.smolvla-local-28a4746c2a/cases/smolvla/local/quality/diffusion_v2_action_ab/heterogeneous_c4/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 1,
+        "blocking": true,
+        "error": null,
+        "kind": "direct_score",
+        "metric": "smolvla_action_tensor_ab",
+        "model": "smolvla",
+        "passed": true,
+        "run_id": "heterogeneous_c4",
+        "run_instance_id": "diffusion_v2_action_ab.heterogeneous_c4.001",
+        "score": 1.0,
+        "source": "evaluator",
+        "stage_id": "model.smolvla.diffusion_v2_action_ab.fc8c156a88",
+        "suite": "diffusion_v2_action_ab",
+        "threshold": null
+      }
+    ]
+  },
+  "audio_ab_accuracy": {
+    "applicable": false,
+    "complete": true,
+    "reason": "model does not generate audio"
+  },
+  "completeness": {
+    "benchmark_count": 5,
+    "performance_metric_count": 6,
+    "quality_score_count": 1,
+    "unexecuted_benchmark_count": 0
+  },
+  "hardware": {
+    "accelerator_count": 1,
+    "accelerator_model": "NVIDIA H20-3e",
+    "platform": "gpu",
+    "topology": "local"
+  },
+  "kind": "complete_current_model_baseline",
+  "model": "smolvla",
+  "model_revision": "c83c3163b8ca9b7e67c509fffd9121e66cb96205",
+  "performance": {
+    "complete": true,
+    "kind": "all_aggregate_metrics",
+    "metrics": [
+      {
+        "artifact": "models/smolvla/smolvla-local-28a4746c2a/four-model-release-smolvla-20260902-r2.smolvla-local-28a4746c2a/aggregate/diffusion_v2_action_perf/performance.json",
+        "baseline_key": "smolvla--gpu--local--performance--diffusion_v2_action_perf--heterogeneous_c4",
+        "benchmark_orders": [
+          3
+        ],
+        "blocking_regressed": false,
+        "metric": "action_values",
+        "model": "smolvla",
+        "regressed": false,
+        "run_id": "heterogeneous_c4",
+        "stage_id": "model.smolvla.diffusion_v2_action_perf.63cea9e327",
+        "statistics": {
+          "count": 16,
+          "max": 300.0,
+          "mean": 300.0,
+          "min": 300.0,
+          "p50": 300.0,
+          "p95": 300.0,
+          "p99": 300.0,
+          "total": 4800.0,
+          "unit": "values"
+        },
+        "suite": "diffusion_v2_action_perf"
+      },
+      {
+        "artifact": "models/smolvla/smolvla-local-28a4746c2a/four-model-release-smolvla-20260902-r2.smolvla-local-28a4746c2a/aggregate/diffusion_v2_action_perf/performance.json",
+        "baseline_key": "smolvla--gpu--local--performance--diffusion_v2_action_perf--heterogeneous_c4",
+        "benchmark_orders": [
+          3
+        ],
+        "blocking_regressed": false,
+        "metric": "request_duration_ms",
+        "model": "smolvla",
+        "regressed": false,
+        "run_id": "heterogeneous_c4",
+        "stage_id": "model.smolvla.diffusion_v2_action_perf.63cea9e327",
+        "statistics": {
+          "count": 16,
+          "max": 919.3960353732109,
+          "mean": 904.968801420182,
+          "min": 866.7069524526596,
+          "p50": 917.3110723495483,
+          "p95": 918.7792669981718,
+          "p99": 919.2726816982031
+        },
+        "suite": "diffusion_v2_action_perf"
+      },
+      {
+        "artifact": "models/smolvla/smolvla-local-28a4746c2a/four-model-release-smolvla-20260902-r2.smolvla-local-28a4746c2a/aggregate/diffusion_v2_action_perf/performance.json",
+        "baseline_key": "smolvla--gpu--local--performance--diffusion_v2_action_perf--heterogeneous_c4",
+        "benchmark_orders": [
+          3
+        ],
+        "blocking_regressed": false,
+        "metric": "request_throughput_rps",
+        "model": "smolvla",
+        "regressed": false,
+        "run_id": "heterogeneous_c4",
+        "stage_id": "model.smolvla.diffusion_v2_action_perf.63cea9e327",
+        "statistics": {
+          "count": 1,
+          "max": 4.343957387490516,
+          "mean": 4.343957387490516,
+          "min": 4.343957387490516,
+          "p50": 4.343957387490516,
+          "p95": 4.343957387490516,
+          "p99": 4.343957387490516,
+          "value": 4.343957387490516
+        },
+        "suite": "diffusion_v2_action_perf"
+      },
+      {
+        "artifact": "models/smolvla/smolvla-local-28a4746c2a/four-model-release-smolvla-20260902-r2.smolvla-local-28a4746c2a/aggregate/policy_perf/performance.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          5
+        ],
+        "blocking_regressed": false,
+        "metric": "action_values",
+        "model": "smolvla",
+        "regressed": false,
+        "run_id": "fixed_so100_observation",
+        "stage_id": "model.smolvla.policy_perf.af5820b759",
+        "statistics": {
+          "count": 16,
+          "max": 300.0,
+          "mean": 300.0,
+          "min": 300.0,
+          "p50": 300.0,
+          "p95": 300.0,
+          "p99": 300.0,
+          "total": 4800.0,
+          "unit": "values"
+        },
+        "suite": "policy_perf"
+      },
+      {
+        "artifact": "models/smolvla/smolvla-local-28a4746c2a/four-model-release-smolvla-20260902-r2.smolvla-local-28a4746c2a/aggregate/policy_perf/performance.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          5
+        ],
+        "blocking_regressed": false,
+        "metric": "request_duration_ms",
+        "model": "smolvla",
+        "regressed": false,
+        "run_id": "fixed_so100_observation",
+        "stage_id": "model.smolvla.policy_perf.af5820b759",
+        "statistics": {
+          "count": 16,
+          "max": 1970.3067690134048,
+          "mean": 1575.2264079637825,
+          "min": 766.7023986577988,
+          "p50": 1618.5458339750767,
+          "p95": 1970.116974785924,
+          "p99": 1970.2688101679087
+        },
+        "suite": "policy_perf"
+      },
+      {
+        "artifact": "models/smolvla/smolvla-local-28a4746c2a/four-model-release-smolvla-20260902-r2.smolvla-local-28a4746c2a/aggregate/policy_perf/performance.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          5
+        ],
+        "blocking_regressed": false,
+        "metric": "request_throughput_rps",
+        "model": "smolvla",
+        "regressed": false,
+        "run_id": "fixed_so100_observation",
+        "stage_id": "model.smolvla.policy_perf.af5820b759",
+        "statistics": {
+          "count": 1,
+          "max": 4.414585260206548,
+          "mean": 4.414585260206548,
+          "min": 4.414585260206548,
+          "p50": 4.414585260206548,
+          "p95": 4.414585260206548,
+          "p99": 4.414585260206548,
+          "value": 4.414585260206548
+        },
+        "suite": "policy_perf"
+      }
+    ],
+    "source": "examples_summary"
+  },
+  "promotion_eligible": false,
+  "promotion_note": "Complete current reference captured from a dirty reviewed worktree; a clean protected run must promote it before blocking master CI.",
+  "schema_version": "1.0",
+  "source": {
+    "accuracy": {
+      "examples_summary": {
+        "path": "artifacts/ci/four-model-release-smolvla-20260902-r2/examples-summary.json",
+        "sha256": "5492ea22e018a815c0b61cc7214275daddb530fea04dafa1540e0013c6d00e84",
+        "size_bytes": 69887
+      },
+      "git_sha": "3d75a18a0bde1281ee055c1edab22900309be9c5",
+      "pipeline_verdict": "passed",
+      "run_id": "four-model-release-smolvla-20260902-r2",
+      "summary": {
+        "path": "artifacts/ci/four-model-release-smolvla-20260902-r2/summary.json",
+        "sha256": "95560fa21624c5a9dccb5685e0a44b682988d1be1971601b6771041c3fd1c59c",
+        "size_bytes": 1592645
+      },
+      "workload_profile": "release"
+    },
+    "performance": {
+      "examples_summary": {
+        "path": "artifacts/ci/four-model-release-smolvla-20260902-r2/examples-summary.json",
+        "sha256": "5492ea22e018a815c0b61cc7214275daddb530fea04dafa1540e0013c6d00e84",
+        "size_bytes": 69887
+      },
+      "git_sha": "3d75a18a0bde1281ee055c1edab22900309be9c5",
+      "pipeline_verdict": "passed",
+      "run_id": "four-model-release-smolvla-20260902-r2",
+      "summary": {
+        "path": "artifacts/ci/four-model-release-smolvla-20260902-r2/summary.json",
+        "sha256": "95560fa21624c5a9dccb5685e0a44b682988d1be1971601b6771041c3fd1c59c",
+        "size_bytes": 1592645
+      },
+      "workload_profile": "release"
+    },
+    "phased": true
+  },
+  "status": "provisional_dirty_reference",
+  "workload_profile": "release",
+  "workloads": [
+    {
+      "artifact": "models/smolvla/smolvla-local-28a4746c2a/four-model-release-smolvla-20260902-r2.smolvla-local-28a4746c2a/cases/smolvla/local/quality/diffusion_v2_action_ab/heterogeneous_c4/iteration-001/case/case.json",
+      "case_type": "accuracy",
+      "dataset": null,
+      "duration_ms": 12054.280757904053,
+      "execution_order": 1,
+      "iteration": 1,
+      "level": "quality",
+      "model": "smolvla",
+      "run_id": "heterogeneous_c4",
+      "run_instance_id": "diffusion_v2_action_ab.heterogeneous_c4.001",
+      "stage_attempt_order": 1,
+      "stage_id": "model.smolvla.diffusion_v2_action_ab.fc8c156a88",
+      "suite": "diffusion_v2_action_ab",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/smolvla/smolvla-local-28a4746c2a/four-model-release-smolvla-20260902-r2.smolvla-local-28a4746c2a/cases/smolvla/local/quality/diffusion_v2_action_functional/heterogeneous_c4/iteration-001/case/case.json",
+      "case_type": "functional",
+      "dataset": null,
+      "duration_ms": 16196.088314056396,
+      "execution_order": 2,
+      "iteration": 1,
+      "level": "quality",
+      "model": "smolvla",
+      "run_id": "heterogeneous_c4",
+      "run_instance_id": "diffusion_v2_action_functional.heterogeneous_c4.001",
+      "stage_attempt_order": 2,
+      "stage_id": "model.smolvla.diffusion_v2_action_functional.b4d5a4acbb",
+      "suite": "diffusion_v2_action_functional",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/smolvla/smolvla-local-28a4746c2a/four-model-release-smolvla-20260902-r2.smolvla-local-28a4746c2a/cases/smolvla/local/quality/diffusion_v2_action_perf/heterogeneous_c4/iteration-001/case/case.json",
+      "case_type": "performance",
+      "dataset": null,
+      "duration_ms": 9853.285312652588,
+      "execution_order": 3,
+      "iteration": 1,
+      "level": "quality",
+      "model": "smolvla",
+      "run_id": "heterogeneous_c4",
+      "run_instance_id": "diffusion_v2_action_perf.heterogeneous_c4.001",
+      "stage_attempt_order": 3,
+      "stage_id": "model.smolvla.diffusion_v2_action_perf.63cea9e327",
+      "suite": "diffusion_v2_action_perf",
+      "synthetic": true,
+      "variant": "local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/smolvla/smolvla-local-28a4746c2a/four-model-release-smolvla-20260902-r2.smolvla-local-28a4746c2a/cases/smolvla/local/quality/policy_contract/one_observation/iteration-001/case/case.json",
+      "case_type": "functional",
+      "dataset": null,
+      "duration_ms": 10847.262382507324,
+      "execution_order": 4,
+      "iteration": 1,
+      "level": "quality",
+      "model": "smolvla",
+      "run_id": "one_observation",
+      "run_instance_id": "policy_contract.one_observation.001",
+      "stage_attempt_order": 4,
+      "stage_id": "model.smolvla.policy_contract.20b8784ea3",
+      "suite": "policy_contract",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/smolvla/smolvla-local-28a4746c2a/four-model-release-smolvla-20260902-r2.smolvla-local-28a4746c2a/cases/smolvla/local/quality/policy_perf/fixed_so100_observation/iteration-001/case/case.json",
+      "case_type": "performance",
+      "dataset": null,
+      "duration_ms": 15727.809429168701,
+      "execution_order": 5,
+      "iteration": 1,
+      "level": "quality",
+      "model": "smolvla",
+      "run_id": "fixed_so100_observation",
+      "run_instance_id": "policy_perf.fixed_so100_observation.001",
+      "stage_attempt_order": 5,
+      "stage_id": "model.smolvla.policy_perf.af5820b759",
+      "suite": "policy_perf",
+      "synthetic": true,
+      "variant": "local",
+      "verdict": "passed"
+    }
+  ]
+}

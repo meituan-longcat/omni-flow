@@ -6,15 +6,10 @@ Only the external KV cache is bound: there is no history tensor store,
 ``join_input`` node, or graph-side embedding lookup.
 """
 
-from omni_flow.control_flow.graph.graph_define import (
-    GlobalParameters,
-    Placeholder,
-    Role,
-    SessionLoadBalance,
-)
+from omni_flow.control_flow.sdk.graph import GlobalParameters, Placeholder, Role, SessionLoadBalance
 
 
-kv_cache = GlobalParameters(recomputable=True)
+kv_cache = GlobalParameters()
 
 llm = Role(launch_order=0)
 entry = Role(launch_order=1)
@@ -26,9 +21,16 @@ input_request = Placeholder()
     max_new_tokens,
     sampling_params,
     input_extra_infos,
-) = llm.parse_request(
+) = entry.parse_request(
     inputs_or=[[input_request]],
-    config={"join_mode": True},
+    config={
+        "join_mode": True,
+        "request_parser": {
+            "implementation": "entry.parse_text_request",
+            "class": "omni_flow.compute_flow.entry.preprocess.runtime.RequestParser",
+            "source_role": "llm",
+        },
+    },
 )
 
 output_text, output_tokens, step = llm.generate(

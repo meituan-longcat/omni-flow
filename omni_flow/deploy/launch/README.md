@@ -6,16 +6,28 @@
 launch/
 ├── __init__.py            # 公共 API 导出（launch / ResourceConfig / Role）
 ├── config.py              # 配置模型、YAML 解析（v2 schema）、PG 形状与卡切片推算
-├── worker.py              # Ray Worker 管理（ClassWithInitArgs、RayWorkerGroup 等）
+├── worker.py              # Ray Worker 管理与统一加速卡可见性/清理工具
 ├── launch.py              # 核心启动逻辑（PG 创建、MM Actor、角色启动、监控）
+├── node_agent.py          # Ray-free 每节点代理、健康检查与 /drain 端点、子进程隔离
+├── cluster_reconciler.py  # Leader 侧集群状态对账、ratio_auto 扩缩与故障驱逐
+├── resource_conversion.py # 动态角色转换执行器（drain → quiet → teardown → launch → commit）
+├── role_runner.py         # Ray-free 角色子进程启动器与就绪上报
+├── mm_runner.py           # Ray-free Memory Manager 子进程启动器
+├── process_fence.py       # 进程组隔离与原生物理排空栅栏
+├── shell_role.py          # 外部脚本型角色托管封装
 ├── kv_barrier_planner.py  # 共卡部署下的 KV-pool 显存评估同步屏障规划
+├── log_relay.py           # 多节点日志汇总与转发
 ├── ray_env_guard.py       # ray.init() 期间临时剔除 LD_PRELOAD/PYTHONPATH 阻塞项
+├── ray_startup_env.py     # Ray 启动环境隔离与鉴权变量准备
 ├── daemon.py              # 后台守护进程管理
 ├── cli.py                 # Click 命令行接口
 └── start.sh               # 一键脚本（起 Redis、清旧进程、调 serve）
 ```
 
 > 资源配置 schema 的完整字段定义、推导规则与 v1→v2 迁移说明见同目录 [`SCHEMA_V2.md`](./SCHEMA_V2.md)。
+
+PD 的实际服务启动、资源与 engine 参数归属、双机 attention-DP 放置及当前能力边界见
+[`PD_DEPLOYMENT.md`](./PD_DEPLOYMENT.md)。
 
 ---
 
@@ -312,7 +324,7 @@ finally:
     shutdown_launch_result(result)
 ```
 
-清理是尽力幂等的：先停止 Monitor 防止清理期间触发重启，Role 直接 `ray.kill`；只有明确记录为 MM 的 Actor 才调用 `shutdown.remote()` 以终止其子进程，随后删除 PG。Monitor 曾重启出的最新 Actor handle 也会纳入清理。
+清理先停止 Monitor，合并初始和重启后的 Actor handles。每个节点先由共享 Rust process fence 捕获部署 token 对应的原进程 pidfd，再提交 Ray 终止并等待原进程及线程全部退出；主线程 zombie 不代表物理完成。Role 排空后才终止 MM，所有节点确认退出后才删除 PG。失败保留原 fence，重试仍观察同一组句柄；MM 不再保留独立 Python TERM/KILL/wait 编排。
 
 ### 直接启动指定资源组（跳过资源等待）
 
@@ -437,7 +449,7 @@ n = stop_daemon(timeout=5.0)   # 返回已停止的进程数
 
 ## 七、自定义角色类
 
-角色类继承自 `Role`（实际为 `omni_flow.control_flow.roles.role.RoleImpl`，由本模块 `__init__.py` 导出为 `Role`），通过 `role_class` 字段指定全路径。不指定 `role_class` 时默认使用基类 `Role`：
+角色类继承自 `Role`（实际为 `omni_flow.control_flow.roles.role.RoleImpl`，由本模块 `__init__.py` 导出为 `Role`），通过 `role_class` 字段指定全路径。不指定 `role_class` 时默认使用基类 `Role`。部署只使用 Rust 控制流，启动前必须安装其原生扩展：
 
 ```python
 # omni_flow/compute_flow/my_model.py
@@ -547,14 +559,53 @@ roles:
 4. MM 完成启动后将 `(port, ipc_path)` 原子写入临时 info_file；MM Actor 轮询该文件取回端点信息（**不依赖 Redis**），再用 TCP 连接测试确认端口就绪。等待超时由 `resources.ray.mm_actor_start_timeout_seconds` / `mm_info_timeout_seconds` 控制。MM 启动途中任一节点失败时，已启动的 MM 会被立即关闭并 kill。
 5. 各角色 Actor 按其落点 bundle 注入对应**本节点 MM** 的发现环境变量（详见第八章“MM 发现”小节），保证 node-N 的 Role 连 node-N 的 MM（IPC 同机通道）。
 
-后台 `GroupRestartMonitor` 每 10 秒巡检一次，按故障类型**差异化重启**：
+后台 `GroupRestartMonitor` 使用 `resources.ray` 的通用故障观察配置：
+`health_check_interval_seconds`（默认 10）、`health_probe_timeout_seconds`（默认 5）、
+`health_failure_threshold`（默认 2）、`health_failure_window_seconds`（默认 10）。
+同一成员连续失败次数和首次失败后的观察窗口必须同时达到门限，成功观察会清除累计。
+业务请求失败不参与判活。普通计算 Actor 优先使用 GCS 状态，避免探测排在长请求后面；
+脚本 Actor 还需检查它托管的子进程，不能以 Actor 本身在线代替子进程存活。
 
-- **MM 故障**（MM 持有整组共享内存，挂掉则组内所有 Role 状态不可恢复）→ **整组重启**：先 kill 该组所有 Role Actor，再杀残留 MM，最后重建所有节点 MM + 所有 Role。重启成功后同步刷新 `role_actor_map` 和最新 MM endpoint，后续单 Role 故障仍能被发现，并连接新 MM。
-- **单 Role 故障**（MM 正常）→ **仅重启该角色**：kill 该 Role 的全部副本 Actor 并重新拉起，不影响 MM 和其他 Role。因为其他 barrier 成员已经完成加载，单 Role 重启不重新等待整组 barrier。
+- **MM 故障**：向整组所有 Role 和 MM 提交终止，确认每个 Actor 为 DEAD，且全部节点
+  本轮所有权 token 下的进程已退出，再重建全部 MM 和 Role。
+- **Role 故障**：终止该资源组全部 Role，经过相同的退出屏障后统一重建，保留存活 MM。
+  每轮生成新的整组 ready 声明与 barrier epoch。MM 仍在故障观察窗口时暂停角色单独重建。
 
-Monitor 支持显式 `stop()`；事务清理会先停止监控线程，且重启流程在关键阶段检查停止事件，避免退出过程中重新创建 Actor。整组重启会为当前 group 实例生成新的私有 `epoch`，避免旧 Redis 计数以及其它 `min_group_count` 实例干扰本轮同步。
+`restart_termination_timeout_seconds`（默认 60）是全节点退出屏障的总预算。
+节点不可达、进程权限不足或退出未确认时禁止启动下一轮。失败启动途中创建的 Actor
+保留在 inventory，下次启动前也必须排空。Monitor 支持显式 `stop()`，退出期间禁止新建。
+启动顺序只观察低顺序角色本身的 ready；LoadBalance 在实际分派前检查完整固定成员，
+因此低顺序角色无需等待尚未启动的高顺序角色。短暂注册失联恢复后允许再次派发。
 
 ---
+
+### 通用后台容量水位（watermark）
+
+所有使用共享 MemoryManager 的 example 都可在 `memory_manager` 中配置：
+
+```yaml
+watermark_offload_enabled: null
+watermark_trigger_free_ratio: 0.10
+watermark_target_free_ratio: 0.20
+watermark_interval_s: 0.10
+watermark_max_slots_per_task: 32
+```
+
+省略开关或设为 `null` 时，默认在具备严格元数据确认及完整 provider
+withdraw/republish 回调的运行时开启；缺少这些能力则关闭，不依据模型或角色名称判断。
+显式 `false` 禁用，显式 `true` 缺少安全条件则报错。未显式指定时，运行时环境变量
+`OMNI_FLOW_WATERMARK_OFFLOAD_ENABLED` 可覆盖自动策略；资源配置中的布尔值优先。
+
+空闲容量达到或低于 10% 时开始后台维护，恢复到 20% 时停止。批量上限 32
+表示每个任务的 slot 数，不是水位百分比。只有存在下一存储层的 tier 才参与维护；
+正在使用的页和最后副本保护规则保持不变。example 可覆盖策略，但不应复制维护实现。
+默认开启是容量管理策略，不代表已经证明所有负载的推理性能提升。
+
+批量 COW 默认开启：同一次页复制的拷贝操作批量提交，等待完成后才发布目标页有效位置。
+使用 `OMNI_FLOW_COW_BATCHED_COPY=0` 回退到原复制路径；`1` 显式开启。
+`OMNI_FLOW_KV_COPY_BATCH_SIZE` 控制拷贝批量大小，默认 32。以上 COW 环境变量
+由通用启动器透传给 MM，不需要 example 特化。已验证局部复制收益；端到端长尾仍有
+波动，不保证所有负载加速。
 
 ## 十、KV-pool 同步屏障（共卡部署）
 
@@ -565,3 +616,20 @@ Monitor 支持显式 `stop()`；事务清理会先停止监控线程，且重启
 初次启动的 epoch 包含启动时间、driver PID 和 group 实例序号；整组重启会生成新的 restart epoch。因此同一 group 的多个 `min_group_count` 实例、重启前后两代 Actor 都不会共享 Redis key。`expected` 按成员在该 device 上实际启动的 TP rank 数求和。
 
 此机制为**优化项**：graph 加载失败或无共卡成员时只 warn、不阻塞启动，回退到“先到先评估”的行为。
+
+## Shared Redis deployment
+
+Redis access and lifecycle are centralized in [redis_management](../../utils/redis_management/README.md).
+Use `--redis-mode remote|resource|local`. Resource mode uses an application-wide
+`--redis-service`, an initial `--redis-master-ip`, and repeatable `--redis-sentinel`
+seeds; independently launched resource groups can join the same topology.
+Use `--redis-bootstrap` only for first creation. Explicit mode overrides loopback
+inference. Rebuild the Control Flow native extension and Data Flow daemon after
+updating the shared Rust connector.
+
+## 十一、Ray-free 节点代理、健康监护与动态角色转换
+
+- **Ray-free `NodeAgent` + `ClusterScheduler`**：`node_agent.py` 取代单点 Ray Head，在每个宿主机上以本地进程组 + `NativeProcessFence` 托管 Role 与 Memory Manager 子进程；通过 Rust `ClusterScheduler` 在 Redis 内完成节点发现、单调 epoch Leader 选举、多节点 Gang（如 EP16/EP32）原子分配与层叠共卡。
+- **统一加速卡可见性与无卡隔离**：`worker.py` 的 `build_accelerator_visibility_env`、`detect_visible_accelerator_env`、`clear_accelerator_visibility_env` 为 GPU（`CUDA_VISIBLE_DEVICES`）、NPU（`ASCEND_RT_VISIBLE_DEVICES` / `ASCEND_VISIBLE_DEVICES`）和 TPU（`TPU_VISIBLE_CHIPS`）提供单一事实源；无卡角色（`accelerator_ids=[]`）自动清理并屏蔽继承的加速卡可见性变量，避免泄漏宿主机卡。
+- **健康探针与 `/drain` 保护**：角色层统一通过 `omni_flow/control_flow/sdk/health.py` 的 `ComputeHealthTracker`（区分 `idle` / `busy` / `stalled` / `fatal`）和 `/_role_status_` 上报真实计算进度；`NodeAgent` 暴露 `GET /health`、`GET /ready` 与 `POST /drain`。`/drain` 默认仅允许回环访问，远程调用需提供 `OMNI_FLOW_NODE_DRAIN_TOKEN`（`X-Omni-Drain-Token` 或 `Authorization: Bearer`），且 `timeout` 限制在 `[1, 300]` 秒。
+- **动态角色转换与集群自动配比**：`resource_conversion.py` 按 `draining_wait → tearing_down → launching → committing` 执行多实例并行排空与原子替换；`cluster_reconciler.py` 支持 `manual` 与 `ratio_auto` 模式自动维护多组配比与节点删除代价。Kubernetes 集成见 [`../k8s/README.md`](../k8s/README.md)。

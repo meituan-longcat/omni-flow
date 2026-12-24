@@ -26,19 +26,19 @@ from uuid import uuid4
 
 import torch
 
-from omni_flow.compute_flow.diffusion_v2.config import (
+from omni_flow.compute_flow.diffusion.config import (
     CacheDitConfig,
     CompileConfig,
     OffloadConfig,
     QuantizationConfig,
 )
-from omni_flow.compute_flow.diffusion_v2.runtime.offload import OffloadReport
-from omni_flow.compute_flow.diffusion_v2.runtime.quantization import QuantizationReport
-from omni_flow.compute_flow.diffusion_v2.runtime.rendezvous import (
+from omni_flow.compute_flow.diffusion.runtime.offload import OffloadReport
+from omni_flow.compute_flow.diffusion.runtime.quantization import QuantizationReport
+from omni_flow.compute_flow.diffusion.runtime.rendezvous import (
     BoundedBatchRendezvous,
 )
-from omni_flow.compute_flow.diffusion_v2.runtime.abort import RequestAbortToken
-from omni_flow.compute_flow.diffusion_v2.runtime.distributed import (
+from omni_flow.compute_flow.diffusion.runtime.abort import RequestAbortToken
+from omni_flow.compute_flow.diffusion.runtime.distributed import (
     RankConvergentAbortVector,
     torch_max_reduce_abort_flags,
 )
@@ -195,24 +195,31 @@ def _tp_worker(
 
     initialized = False
     try:
-        if config.device_kind == "cuda":
-            if (
-                not torch.cuda.is_available()
-                or torch.cuda.device_count() < config.world_size
-            ):
-                raise H3DistributedError(
-                    "visible CUDA devices are fewer than tensor_parallel_size"
-                )
-            device = torch.device("cuda", rank)
-            torch.cuda.set_device(device)
-            backend = "nccl"
-        elif config.device_kind == "cpu":
-            device = torch.device("cpu")
-            backend = "gloo"
-        else:
+        from omni_flow.compute_flow.utils.device import (
+            DeviceAdapter,
+            get_device_backend,
+        )
+
+        try:
+            device_backend = get_device_backend(config.device_kind)
+        except ValueError as error:
             raise H3DistributedError(
                 f"unsupported H3 TP device kind: {config.device_kind}"
-            )
+            ) from error
+        if config.device_kind == "cpu":
+            device = torch.device("cpu")
+        else:
+            if (
+                not device_backend.is_available()
+                or device_backend.device_count() < config.world_size
+            ):
+                raise H3DistributedError(
+                    f"visible {config.device_kind} devices are fewer than world_size"
+                )
+            device = torch.device(config.device_kind, rank)
+        device_adapter = DeviceAdapter(device)
+        device_adapter.activate()
+        backend = device_adapter.distributed_backend()
         dist.init_process_group(
             backend,
             init_method=config.init_method,
@@ -221,10 +228,10 @@ def _tp_worker(
         )
         initialized = True
 
-        from omni_flow.compute_flow.diffusion_v2.parallel.contracts import (
+        from omni_flow.compute_flow.diffusion.parallel.contracts import (
             ParallelTopology,
         )
-        from omni_flow.compute_flow.diffusion_v2.parallel.torch_mesh import (
+        from omni_flow.compute_flow.diffusion.parallel.torch_mesh import (
             materialize_torch_mesh,
         )
         from omni_flow.compute_flow.utils.modeling.parallel import TensorParallelContext
@@ -234,9 +241,9 @@ def _tp_worker(
 
         manager: object
         if config.shared_weights:
-            from omni_flow.data_flow.memory_manager_client import MemoryManagerClient
+            from omni_flow.data_flow.client import manager_class
 
-            manager = MemoryManagerClient()
+            manager = manager_class()()
         else:
             manager = object()
         mesh = materialize_torch_mesh(
@@ -333,10 +340,10 @@ def _tp_worker(
                 ),
             )
             try:
-                if device.type == "cuda":
-                    torch.cuda.synchronize(device)
-                    baseline = torch.cuda.memory_allocated(device)
-                    torch.cuda.reset_peak_memory_stats(device)
+                if device_adapter.is_accelerator:
+                    device_adapter.synchronize()
+                    baseline = device_adapter.memory_allocated()
+                    device_adapter.reset_peak_memory_stats()
                 else:
                     baseline = 0
 
@@ -371,9 +378,9 @@ def _tp_worker(
                         )
                         for future in futures
                     )
-                if device.type == "cuda":
-                    torch.cuda.synchronize(device)
-                    peak = torch.cuda.max_memory_allocated(device)
+                if device_adapter.is_accelerator:
+                    device_adapter.synchronize()
+                    peak = device_adapter.max_memory_allocated()
                 else:
                     peak = 0
                 for request_id, outcome in zip(request_ids, outcomes):
@@ -518,15 +525,19 @@ class H3DistributedRuntime:
             raise H3DistributedError(
                 "distributed H3 runtime requires TP or SP size greater than one"
             )
-        if device_kind not in {"cuda", "cpu"}:
-            raise H3DistributedError("device_kind must be cuda or cpu")
+        from omni_flow.compute_flow.utils.device import registered_device_types
+
+        if device_kind not in registered_device_types():
+            raise H3DistributedError(
+                f"device_kind must be one of {registered_device_types()}"
+            )
         if startup_timeout_seconds <= 0 or request_timeout_seconds <= 0:
             raise H3DistributedError("TP timeouts must be positive")
         if sequence_parallel != (sequence_parallel_size > 1):
             raise H3DistributedError(
                 "sequence_parallel flag and sequence_parallel_size disagree"
             )
-        from omni_flow.compute_flow.diffusion_v2.parallel.sp import normalize_sp_mode
+        from omni_flow.compute_flow.diffusion.parallel.sp import normalize_sp_mode
 
         sequence_parallel_mode = normalize_sp_mode(sequence_parallel_mode).value
         if cache_dit is not None and not isinstance(cache_dit, CacheDitConfig):

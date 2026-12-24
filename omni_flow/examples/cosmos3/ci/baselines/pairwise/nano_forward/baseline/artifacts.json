@@ -1,0 +1,44 @@
+{
+  "modality": "video",
+  "sample_count": 4,
+  "samples": [
+    {
+      "path": "files/000000-request-000000.mp4",
+      "prompt": "pick up items in the supermarket",
+      "reference": "pick up items in the supermarket",
+      "sample_id": "request-000000",
+      "sha256": "929e968f7ac07bc4a4ae996a1f20f7e208f5be6a98d5a191d09c451d94a04460",
+      "size_bytes": 99303,
+      "source_sha256": "929e968f7ac07bc4a4ae996a1f20f7e208f5be6a98d5a191d09c451d94a04460"
+    },
+    {
+      "path": "files/000001-request-000001.mp4",
+      "prompt": "continue the supermarket pickup task",
+      "reference": "continue the supermarket pickup task",
+      "sample_id": "request-000001",
+      "sha256": "a4178b2affe901783e5bda313c3cb13333e773ce6177830a97bf9463418bcb95",
+      "size_bytes": 99212,
+      "source_sha256": "a4178b2affe901783e5bda313c3cb13333e773ce6177830a97bf9463418bcb95"
+    },
+    {
+      "path": "files/000002-request-000002.mp4",
+      "prompt": "move toward and pick up the supermarket item",
+      "reference": "move toward and pick up the supermarket item",
+      "sample_id": "request-000002",
+      "sha256": "c1ea6042a4f01ad794285378701899b2498705d8f3241d164e94154f9d242526",
+      "size_bytes": 99145,
+      "source_sha256": "c1ea6042a4f01ad794285378701899b2498705d8f3241d164e94154f9d242526"
+    },
+    {
+      "path": "files/000003-request-000003.mp4",
+      "prompt": "predict the next state of the supermarket pickup",
+      "reference": "predict the next state of the supermarket pickup",
+      "sample_id": "request-000003",
+      "sha256": "9d7b095c47f80f8bbe68d8eaaa98fd17b31f882387a3f72c1cafffeaaff7971e",
+      "size_bytes": 102927,
+      "source_sha256": "9d7b095c47f80f8bbe68d8eaaa98fd17b31f882387a3f72c1cafffeaaff7971e"
+    }
+  ],
+  "schema_version": "1.0",
+  "source_run_id": "omni_flow/examples/cosmos3/ci/baselines/reference/performance/nano_forward.json"
+}

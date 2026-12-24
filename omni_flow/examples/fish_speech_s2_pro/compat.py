@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from omni_flow.compute_flow.utils.spawn_compat import configure_spawn_sitecustomize
+from omni_flow.compute_flow.llm.tts.spawn_compat import configure_spawn_sitecustomize
 
 
 def configure_fish_speech_spawn_compat() -> str:

@@ -21,10 +21,16 @@ ROOT = Path(__file__).parents[1]
 
 
 class _Response:
+    elapsed_ms = 10.0
+    first_output_ms = 3.0
+
     def __init__(self, frames):
-        self.frames = [(json.dumps(frame) + "\n").encode() for frame in frames]
+        self.frames = [("data: " + (frame if isinstance(frame, str) else json.dumps(frame)) + "\n\n").encode() for frame in frames]
 
     def __enter__(self):
+        return self
+
+    def __iter__(self):
         return iter(self.frames)
 
     def __exit__(self, *_args):
@@ -37,10 +43,10 @@ def test_release_concurrency_capacity_is_sized_for_all_parallel_stages():
     assert config["entry"]["max_running_requests"] == 16
     llm = config["llm"]["backend_params"]
     assert llm["max_running_requests"] == 16
-    assert llm["max_total_tokens"] == 655_360
+    assert "max_total_tokens" not in llm
     diffusion = config["diffusion"]["llm_backbone_params"]
     assert diffusion["max_running_requests"] == 16
-    assert diffusion["max_total_tokens"] == 655_360
+    assert "max_total_tokens" not in diffusion
     decoder = config["vae_decoder"]["backend_params"]
     assert decoder["release_cuda_cache_after_decode"] is True
 
@@ -49,17 +55,17 @@ def test_request_client_materializes_and_validates_image(tmp_path, monkeypatch):
     source = tmp_path / "service.png"
     Image.new("RGB", (16, 8), "blue").save(source)
     monkeypatch.setattr(
-        lance_request.urllib.request,
-        "urlopen",
-        lambda _request: _Response([
-            {"kind": "wait", "data": {"step": 1}},
-            {"kind": "finish", "data": {"response_json": str(source)}},
+        lance_request,
+        "open_response",
+        lambda *_request, **kwargs: _Response([
+            { "choices": [{"delta": {"content": [{"type": "image_url", "image_url": {"url": str(source)}}]}}]},
+            "[DONE]",
         ]),
     )
     destination = tmp_path / "outputs/generated.png"
     report = lance_request.send_request(
         server="http://unused",
-        payload={"name": "generate_image"},
+        payload={"name": "generate_image", "input_params": {"input_request": {"model": "lance"}}},
         expected_media="image",
         output_media=destination,
         output_stream=io.StringIO(),
@@ -71,14 +77,14 @@ def test_request_client_materializes_and_validates_image(tmp_path, monkeypatch):
 
 def test_request_client_rejects_error_frame(monkeypatch):
     monkeypatch.setattr(
-        lance_request.urllib.request,
-        "urlopen",
-        lambda _request: _Response([{"kind": "error", "data": "decode failed"}]),
+        lance_request,
+        "open_response",
+        lambda *_request, **kwargs: _Response([{"error": "decode failed"}, "[DONE]"]),
     )
-    with pytest.raises(RuntimeError, match="error frame"):
+    with pytest.raises((RuntimeError, ValueError), match="decode failed"):
         lance_request.send_request(
             server="http://unused",
-            payload={"name": "generate_video"},
+            payload={"name": "generate_video", "input_params": {"input_request": {"model": "lance"}}},
             expected_media="video",
             output_stream=io.StringIO(),
         )
@@ -86,16 +92,15 @@ def test_request_client_rejects_error_frame(monkeypatch):
 
 def test_request_client_rejects_non_object_protocol_data(monkeypatch):
     monkeypatch.setattr(
-        lance_request.urllib.request,
-        "urlopen",
-        lambda _request: _Response([
-            {"kind": "ack", "data": "invalid"},
-            {"kind": "finish", "data": {}},
+        lance_request,
+        "open_response",
+        lambda *_request, **kwargs: _Response([
+            ["not-an-event-object"], "[DONE]",
         ]),
     )
-    with pytest.raises(ValueError, match="ack frame data must be an object"):
+    with pytest.raises(ValueError, match="OpenAI stream event must be an object"):
         lance_request.send_request(
-            server="http://unused", payload={}, output_stream=io.StringIO()
+            server="http://unused", payload={"input_params": {"input_request": {"model": "lance"}}}, output_stream=io.StringIO()
         )
 
 
@@ -283,16 +288,27 @@ def test_editing_functional_requires_concurrent_generated_media_judges():
             assert judge.concurrency == 4
 
 
-def test_shared_kv_pool_covers_four_video_cfg_working_sets():
+def test_shared_kv_pool_uses_matching_automatic_memory_budgets():
     config = yaml.safe_load((ROOT / "config.yaml").read_text(encoding="utf-8"))
-    page_size = int(config["diffusion"]["llm_backbone_params"]["page_size"])
-    llm_tokens = int(config["llm"]["backend_params"]["max_total_tokens"])
-    diffusion_tokens = int(
-        config["diffusion"]["llm_backbone_params"]["max_total_tokens"]
-    )
+    llm = config["llm"]["backend_params"]
+    diffusion = config["diffusion"]["llm_backbone_params"]
+    assert "max_total_tokens" not in llm
+    assert "max_total_tokens" not in diffusion
+    assert llm["mem_fraction_static"] == diffusion["mem_fraction_static"]
+    assert 0 < llm["mem_fraction_static"] < 1
+    # Workspace belongs to each process, even when their physical KV pool is
+    # shared. The aggregate reserve must leave space for weights and KV.
+    reserve_fraction = sum(1 - params["mem_fraction_static"] for params in (llm, diffusion))
+    assert 0 < reserve_fraction < 1
+    assert llm["kv_pool_token_share"] == diffusion["kv_pool_token_share"] == 1.0
 
-    # A 480x848, 61-frame request uses 399 pages for each of Lance's three
-    # CFG rows. C4 therefore needs 4788 pages before prefix/release headroom.
-    required_pages = 4 * 3 * 399
-    assert llm_tokens == diffusion_tokens
-    assert llm_tokens // page_size >= required_pages
+
+def test_native_session_limits_cover_the_release_context_reference_geometry():
+    config = yaml.safe_load((ROOT / "resource.yaml").read_text())
+    memory = config["resources"]["resource_groups"][0]["memory_manager"]
+    # 36 layers * K/V * two TP ranks, plus five persisted history streams.
+    per_context_refs = (128000 // 64) * (36 * 2 * 2 + 5)
+    assert memory["native_session_max_pages"] >= per_context_refs
+    derived_checkpoint_bytes = 16 * 128000 * 3 * 128
+    assert memory["native_session_retained_mb"] * 2**20 > derived_checkpoint_bytes
+    assert memory["native_session_retained_pages"] >= 8 * per_context_refs

@@ -1,0 +1,17 @@
+{
+  "payload_defaults": {
+    "model_family": "qwen3_tts",
+    "voice": "Vivian",
+    "task_type": "CustomVoice",
+    "language": "Auto",
+    "stream_format": "audio",
+    "split_granularity": "none",
+    "max_segment_chars": 0,
+    "initial_codec_chunk_frames": 0,
+    "max_new_tokens": 512,
+    "temperature": 0.9,
+    "top_p": 1.0,
+    "top_k": 50,
+    "repetition_penalty": 1.05
+  }
+}

@@ -1,0 +1,145 @@
+{
+  "baseline_key": "qwen3_omni--gpu--local--performance--mixed_batch--selected_suites--audio_ab_quality",
+  "dimensions": {
+    "batch_parallel_runs": 3,
+    "batch_scope": [
+      "selected_suites",
+      "audio_ab_quality"
+    ],
+    "batch_suites": [
+      "audio_ab_quality"
+    ],
+    "batch_workload": [
+      {
+        "declared_samples": 15,
+        "iteration": 1,
+        "run": "generated_reply_fixed15_c8_distinct",
+        "suite": "audio_ab_quality"
+      },
+      {
+        "declared_samples": 1,
+        "iteration": 1,
+        "run": "spoken_garden_sentence",
+        "suite": "audio_ab_quality"
+      },
+      {
+        "declared_samples": 1,
+        "iteration": 1,
+        "run": "spoken_window_sentence",
+        "suite": "audio_ab_quality"
+      }
+    ],
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "qwen3_omni",
+    "model_revision": "26291f793822fb6be9555850f06dfe95f2d7e695",
+    "platform": "gpu",
+    "run_ids": [
+      "all_benchmarks"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "mixed_batch",
+    "topology": "local",
+    "variant": "local",
+    "workload_profile": "standard"
+  },
+  "git_sha": "d1afed87c1dd23dfe1e8b46ea7bce5e92c9747f6",
+  "kind": "performance",
+  "metadata": {
+    "authorization": "如果缺失基线的，按照当前环境执行结果补齐基线",
+    "git_sha_role": "import revision; source execution revision is unverified unless explicitly recorded",
+    "independent_regression_validated": false,
+    "initialization": "user_authorized_current_environment_missing_baseline",
+    "legacy_key": "qwen3_omni--gpu--local--performance--mixed_batch--all_benchmarks",
+    "protected_master_eligible": false,
+    "source_files": {
+      "aggregate": {
+        "path": "artifacts/ci/env-audit-20260912-qwen-audio-v2-r2/models/qwen3_omni/qwen3_omni-8a5c6a229c/env-audit-20260912-qwen-audio-v2-r2.qwen3_omni-8a5c6a229c/aggregate/mixed_batch/local.json",
+        "sha256": "875433d54bf162dedfa5042bb6c6fe6f2c5cf867858953c3464f09d377840596"
+      },
+      "plan": {
+        "path": "artifacts/ci/env-audit-20260912-qwen-audio-v2-r2/models/qwen3_omni/qwen3_omni-8a5c6a229c/env-audit-20260912-qwen-audio-v2-r2.qwen3_omni-8a5c6a229c/plan.json",
+        "sha256": "ac0aff5988cd7352e6faea9edccdf3efee1e2a5ded31fef9013167e72c9176f7"
+      },
+      "schedule": {
+        "path": "artifacts/ci/env-audit-20260912-qwen-audio-v2-r2/models/qwen3_omni/qwen3_omni-8a5c6a229c/env-audit-20260912-qwen-audio-v2-r2.qwen3_omni-8a5c6a229c/execution/schedule.json",
+        "sha256": "d3519f59f6d66ee96360d102fd2fb44f0dd01030846f8a1a647b891df0989cf5"
+      },
+      "summary": {
+        "path": "artifacts/ci/env-audit-20260912-qwen-audio-v2-r2/models/qwen3_omni/qwen3_omni-8a5c6a229c/env-audit-20260912-qwen-audio-v2-r2.qwen3_omni-8a5c6a229c/summary.json",
+        "sha256": "c669081544464d7ee1f3ea924d68ead4fbc67e07a01f5e9cdfc8ff1b28a09529"
+      }
+    },
+    "source_git_sha": null,
+    "source_run_id": "env-audit-20260912-qwen-audio-v2-r2.qwen3_omni-8a5c6a229c"
+  },
+  "metric_policies": {
+    "mixed_batch_duration_ms": {
+      "direction": "lower",
+      "required": true,
+      "statistic": "p50"
+    },
+    "mixed_batch_throughput_requests_s": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "p50"
+    },
+    "success_rate": {
+      "direction": "neutral",
+      "minimum": 1.0,
+      "required": true,
+      "statistic": "value"
+    }
+  },
+  "metrics": {
+    "mixed_batch_duration_ms": {
+      "count": 1,
+      "max": 24528.82319688797,
+      "mean": 24528.82319688797,
+      "min": 24528.82319688797,
+      "p50": 24528.82319688797,
+      "p95": 24528.82319688797,
+      "p99": 24528.82319688797,
+      "value": 24528.82319688797
+    },
+    "mixed_batch_throughput_requests_s": {
+      "count": 1,
+      "max": 0.6930621931408772,
+      "mean": 0.6930621931408772,
+      "min": 0.6930621931408772,
+      "p50": 0.6930621931408772,
+      "p95": 0.6930621931408772,
+      "p99": 0.6930621931408772,
+      "value": 0.6930621931408772
+    },
+    "success_rate": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    }
+  },
+  "schema_version": "2.0"
+}

@@ -1,4 +1,5 @@
 llm:
+  max_running_requests: auto
   dynamic_batching: {}
   backend_params:
     model_path: ${OMNI_FLOW_MODEL_ROOT}
@@ -9,25 +10,26 @@ llm:
     base_gpu_id: 0
     trust_remote_code:
     dtype: bfloat16
-    max_total_tokens: 65536
+
     chunked_prefill_size: 4096
-    page_size: 64
+    page_size: 128
     mem_fraction_static: 0.72
     max_running_requests: 32
     # disable_overlap_schedule:
     disable_piecewise_cuda_graph:
     request_cache_config:
+      request_cache_sparse_input_names: [input_embs]
       request_cache_name_dtype_dim:
         [
-          "history_input_ids,int32,1",
-          "history_input_embs,bfloat16,${OMNI_FLOW_MODEL_HIDDEN_SIZE}",
+          "sequence_input_ids,int32,1",
+          "input_embs,bfloat16,${OMNI_FLOW_MODEL_HIDDEN_SIZE}",
         ]
-      request_cache_input_names: ["history_input_ids", "history_input_embs"]
+      request_cache_input_names: ["sequence_input_ids", "input_embs"]
       request_cache_output_names: []
       request_cache_server_output_names: []
-      request_cache_feedback_names: []
 
 audio_encoder:
+  max_running_requests: auto
   dynamic_batching:
     encode: {max_batch_size: 16, max_wait_ms: 10, max_concurrent_batches: 1}
   backend_params:
@@ -36,6 +38,24 @@ audio_encoder:
     model_path: ${OMNI_FLOW_MODEL_ROOT}
     dtype: bfloat16
     attention_backend: sdpa
+    # Optional independent Qwen3-ForcedAligner checkpoint; never ASR weights.
+    forced_aligner:
+      enabled: false
+      model_path: /path/to/Qwen3-ForcedAligner-0.6B
+      attention_backend: sdpa
+      max_audio_seconds: 300
+      # Separate resident SGLang engine on the encoder GPU. Reserve memory
+      # alongside ASR after their shared weight-load barrier.
+      sglang_params:
+        attention_backend: triton
+        chunked_prefill_size: 4096  # must stay positive: causal attention
+
+        context_length: 8192
+        # Co-located engines add their activation reserves: this leaves 10%
+        # for alignment alongside the decoder's 28%. Limit the private KV
+        # pool to the single alignment request's context window.
+        mem_fraction_static: 0.90
+        max_total_tokens: 8192
     enable_cuda_graph: false
     compile:
       # The SDPA packed-transformer path iterates over the concrete Python

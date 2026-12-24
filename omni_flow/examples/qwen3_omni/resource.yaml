@@ -8,7 +8,18 @@ resources:
       memory_manager:
         # Vision embeddings and deepstack tensors cross graph edges on device;
         # each physical GPU therefore needs an explicit request tmp pool.
-        hbm_capacity_gb: [4, 4]
+        # V2 reserves these pools eagerly. Qwen runs both LLMs with
+        # OMNI_FLOW_SHARED_WEIGHT=0, so a checkpoint-sized weight pool on each
+        # GPU would crowd out the actual model weights during startup.
+        native_device_tmp_gb: 4
+        native_weight_capacity_gb: 1
+        # Retain typed history projections for all 16 release CI sessions.
+        native_session_retained_mb: 128
+        # C16 measured 256-262 live Tmp names per request in one owner.
+        # Budget the declared C32 service and in-flight handoffs; byte pools
+        # and canonical request release remain independently enforced.
+        native_max_outputs_per_owner: 16384
+        # Session page holds are deduplicated; use the shared 262144 limit.
         # C=32 all-input requests overlap vision/video deepstack, joined
         # embeddings, Talker bridge tensors, and session history. Runtime
         # evidence showed the former 4 GiB pool exhausting after roughly 12
@@ -16,20 +27,18 @@ resources:
         cpu_capacity_gb: 12
         # The pool allocation remains contiguous. Only Mooncake registration
         # and transfer items larger than 4 GiB are split at these boundaries.
-        transfer_engine_chunk_size_limit_gb: 4
         # Mixed release suites can queue valid KV transfers behind concurrent
         # multimodal requests; the framework's 10 ms default is too short.
-        offload_timeout_s: 30
-        # CPU history and bridge buffers are already primary CPU PagedMemory;
+        # CPU history is already primary CPU PagedMemory;
         # this ratio would only duplicate CUDA KV layouts into an additional
-        # L2. Keep it disabled. The C=32 bridge capacity is configured
-        # independently in config.yaml.
+        # L2. Keep it disabled.
         global_params_cpu_radio: 0.0
         global_params_ssd_radio: 0.0
         global_params_model_path: ${OMNI_FLOW_MODEL_ROOT}
       roles:
-        # Two layer-0 roles allocate two physical GPUs: Thinker on bundle 0,
-        # Talker on bundle 1. Later layers co-locate the small towers/vocoder.
+        # Thinker uses bundle 0; Talker and the audio encoder use bundle 1.
+        # The vision encoder shares bundle 0, and the decoder is scheduled
+        # after both model roles are ready.
         - name: thinker
           role_class: omni_flow.examples.qwen3_omni.role_impl.thinker.Qwen3OmniThinkerRole
           resource: {replicas: 1, accelerator: 1, layer: 0}
@@ -50,14 +59,14 @@ resources:
               OMNI_FLOW_ARCHITECTURES: OmniQwen3OmniTalkerForCausalLM
               SGLANG_EXTERNAL_MODEL_PACKAGE: omni_flow.examples.qwen3_omni.role_impl.modeling
               OMNI_FLOW_SHARED_WEIGHT: "0"
-        - name: audio_encoder
-          role_class: omni_flow.compute_flow.encoder.audio_encoder.role.BatchedAudioEncoderRole
+        - name: vision_encoder
+          role_class: omni_flow.compute_flow.encoder.vision_encoder.role.BatchedVisionEncoderRole
           resource: {replicas: 1, accelerator: 1, layer: 1}
           ray_actor_options:
             env_vars: {OMNI_FLOW_MODEL_ROOT: "${OMNI_FLOW_MODEL_ROOT}"}
-        - name: vision_encoder
-          role_class: omni_flow.compute_flow.encoder.vision_encoder.role.BatchedVisionEncoderRole
-          resource: {replicas: 1, accelerator: 1, layer: 2}
+        - name: audio_encoder
+          role_class: omni_flow.compute_flow.encoder.audio_encoder.role.BatchedAudioEncoderRole
+          resource: {replicas: 1, accelerator: 1, layer: 1}
           ray_actor_options:
             env_vars: {OMNI_FLOW_MODEL_ROOT: "${OMNI_FLOW_MODEL_ROOT}"}
         - name: audio_decoder

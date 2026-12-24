@@ -1,0 +1,1006 @@
+schema_version: '1.0'
+name: qwen4
+profiles:
+  quick_enabled: false
+  quick: &id001
+    concurrency: 2
+    text_requests: 4
+    audio_requests: 1
+    image_requests: 1
+    video_requests: 1
+    diffusion_steps: 1
+    image_height: 256
+    image_width: 256
+    video_height: 256
+    video_width: 256
+    video_frames: 1
+  release: *id001
+runtime:
+  model_revision: ${QWEN4_CI_MODEL_REVISION:-unconfigured}
+  model_ready_checks:
+  - ${OMNI_FLOW_MODEL_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-efficient-llm/hewenlong02/qwen4/huggingface.co/Qwen/Qwen4-35B-A3B}/config.json
+endpoint:
+  url: http://127.0.0.1:8181/v1/chat/completions
+deployments:
+  native_tp2:
+    managed_redis: false
+    nodes:
+    - id: harness
+      start: 'true'
+      stop: 'true'
+      ready: 'true'
+      background: false
+      resources:
+        accelerator_type: gpu
+        accelerator_count: 2
+        shared_memory_gb: 8
+    identity_files:
+    - omni_flow/examples/qwen4/ci/resources/native_capacity.json
+    - omni_flow/examples/qwen4/ci/tools/run_linear.py
+  http_tp2:
+    identity_files:
+    - omni_flow/examples/qwen4/graph.py
+    - omni_flow/examples/qwen4/config.yaml
+    - omni_flow/examples/qwen4/resource.yaml
+    - omni_flow/examples/qwen4/entry.py
+    - omni_flow/examples/qwen4/start.sh
+    ready_timeout_s: 1200
+    nodes:
+    - id: service
+      start: bash omni_flow/examples/qwen4/start.sh --ray-address local
+        --foreground
+      stop: 'true'
+      ready: curl --fail --silent http://127.0.0.1:8181/health >/dev/null
+      background: true
+      service_ports:
+      - 8181
+      env:
+        OMNI_FLOW_SKIP_STALE_CLEANUP: '1'
+      resources:
+        accelerator_type: gpu
+        accelerator_count: 2
+        shared_memory_gb: 8
+  http_pd_1p1d:
+    identity_files:
+    - omni_flow/examples/qwen4/graph_pd.py
+    - omni_flow/examples/qwen4/config_pd.yaml
+    - omni_flow/examples/qwen4/resource_pd.yaml
+    - omni_flow/examples/qwen4/entry.py
+    - omni_flow/examples/qwen4/start_pd.sh
+    ready_timeout_s: 1200
+    nodes:
+    - id: service
+      start: bash omni_flow/examples/qwen4/start_pd.sh --ray-address local
+        --foreground
+      stop: 'true'
+      ready: curl --fail --silent http://127.0.0.1:8181/health >/dev/null
+      background: true
+      service_ports:
+      - 8181
+      env:
+        OMNI_FLOW_SKIP_STALE_CLEANUP: '1'
+      resources:
+        accelerator_type: gpu
+        accelerator_count: 2
+        shared_memory_gb: 8
+  http_pd_1p1d_3tier_macro:
+    identity_files:
+    - omni_flow/examples/qwen4/graph_pd.py
+    - omni_flow/examples/qwen4/config_pd_16k_macro.yaml
+    - omni_flow/examples/qwen4/resource_pd_3tier_macro.yaml
+    - omni_flow/examples/qwen4/entry.py
+    - omni_flow/examples/qwen4/start_pd.sh
+    ready_timeout_s: 1200
+    nodes:
+    - id: service
+      start: bash omni_flow/examples/qwen4/start_pd.sh --ray-address local
+        --foreground
+      stop: 'true'
+      ready: curl --fail --silent http://127.0.0.1:8181/health >/dev/null
+      background: true
+      service_ports:
+      - 8181
+      env:
+        OMNI_FLOW_RESOURCE_CONFIG: omni_flow/examples/qwen4/resource_pd_3tier_macro.yaml
+        OMNI_FLOW_CONFIG_PATH: omni_flow/examples/qwen4/config_pd_16k_macro.yaml
+        OMNI_FLOW_ENABLE_STAGED_PRELOAD: '1'
+        OMNI_FLOW_REDIS_GPAGE_BUCKETS: '65536'
+        OMNI_FLOW_REDIS_MACRO_PAGE_TOKENS: '8192'
+        OMNI_FLOW_SSD_TIER_PATH: /tmp/omni-flow-ci-qwen4-ssd-tier
+        OMNI_FLOW_SKIP_STALE_CLEANUP: '1'
+      resources:
+        accelerator_type: gpu
+        accelerator_count: 2
+        shared_memory_gb: 8
+  http_epd_cache_aware_1node:
+    identity_files:
+    - omni_flow/examples/qwen4/graph_epd_cache_aware.py
+    - omni_flow/examples/qwen4/config_epd_cache_aware.yaml
+    - omni_flow/examples/qwen4/resource_epd_1node.yaml
+    - omni_flow/examples/qwen4/entry.py
+    - omni_flow/examples/qwen4/start_epd_cache_aware.sh
+    - omni_flow/examples/qwen4/role_impl/vision_encoder.py
+    - omni_flow/examples/qwen4/role_impl/sglang_backend.py
+    ready_timeout_s: 1200
+    nodes:
+    - id: service
+      start: bash omni_flow/examples/qwen4/start_epd_cache_aware.sh --ray-address local
+        --foreground
+      stop: 'true'
+      ready: curl --fail --silent http://127.0.0.1:8181/health >/dev/null
+      background: true
+      service_ports:
+      - 8181
+      env:
+        OMNI_FLOW_SKIP_STALE_CLEANUP: '1'
+      resources:
+        accelerator_type: gpu
+        accelerator_count: 2
+        shared_memory_gb: 8
+  remote_pd_2node_1p1d:
+    strategy: distributed
+    managed_redis: false
+    ready_timeout_s: 1800
+    identity_files:
+    - omni_flow/examples/qwen4/graph_pd.py
+    - omni_flow/examples/qwen4/config_pd_2node.yaml
+    - omni_flow/examples/qwen4/resource_pd_2node.yaml
+    - omni_flow/examples/qwen4/entry.py
+    - omni_flow/examples/qwen4/start_pd_2node.sh
+    nodes:
+    - id: decode
+      role: decode
+      order: 0
+      start: bash omni_flow/examples/qwen4/start_pd_2node.sh --resource-group decode_group
+        --service-version 1
+        --redis-mode resource --redis-service qwen4-pd-2node-1p1d
+        --redis-master-ip "${nodes.decode.data_ip}" --redis-bootstrap
+        --redis-state-dir "$OMNI_CI_DEPLOYMENT_ARTIFACT_DIR/redis_state/$OMNI_CI_NODE_ID" --foreground
+      stop: 'true'
+      background: true
+      env:
+        OMNI_FLOW_HOST_IP: "${nodes.decode.data_ip}"
+        REDIS_PASSWORD: qwen4-ci-redis-1p1d
+        OMNI_FLOW_DECODE_TP: '1'
+        OMNI_FLOW_DECODE_DCP: '1'
+        OMNI_FLOW_PREFILL_TP: '1'
+        OMNI_FLOW_PREFILL_DCP: '1'
+        OMNI_FLOW_GP_NAMESPACE: qwen4-pd-2node-1p1d
+        OMNI_FLOW_SKIP_STALE_CLEANUP: '1'
+      resources:
+        accelerator_type: gpu
+        accelerator_count: 2
+        shared_memory_gb: 8
+        distinct_machines: true
+    - id: prefill_entry
+      role: prefill
+      order: 1
+      depends_on: [decode]
+      start: bash omni_flow/examples/qwen4/start_pd_2node.sh --resource-group prefill_group
+        --service-version 1
+        --redis-mode resource --redis-service qwen4-pd-2node-1p1d
+        --redis-master-ip "${nodes.decode.data_ip}"
+        --redis-state-dir "$OMNI_CI_DEPLOYMENT_ARTIFACT_DIR/redis_state/$OMNI_CI_NODE_ID"
+        --foreground
+      stop: 'true'
+      ready: curl --fail --silent http://127.0.0.1:8181/ready >/dev/null
+      background: true
+      service_ports:
+      - 8181
+      env:
+        OMNI_FLOW_HOST_IP: "${nodes.prefill_entry.data_ip}"
+        REDIS_PASSWORD: qwen4-ci-redis-1p1d
+        OMNI_FLOW_DECODE_TP: '1'
+        OMNI_FLOW_DECODE_DCP: '1'
+        OMNI_FLOW_PREFILL_TP: '1'
+        OMNI_FLOW_PREFILL_DCP: '1'
+        OMNI_FLOW_GP_NAMESPACE: qwen4-pd-2node-1p1d
+        OMNI_FLOW_SKIP_STALE_CLEANUP: '1'
+      resources:
+        accelerator_type: gpu
+        accelerator_count: 2
+        shared_memory_gb: 8
+        distinct_machines: true
+  remote_pd_2node_dcp2:
+    strategy: distributed
+    managed_redis: false
+    ready_timeout_s: 1800
+    identity_files:
+    - omni_flow/examples/qwen4/graph_pd.py
+    - omni_flow/examples/qwen4/config_pd_2node.yaml
+    - omni_flow/examples/qwen4/resource_pd_2node.yaml
+    - omni_flow/examples/qwen4/entry.py
+    - omni_flow/examples/qwen4/start_pd_2node.sh
+    nodes:
+    - id: decode
+      role: decode
+      order: 0
+      start: bash omni_flow/examples/qwen4/start_pd_2node.sh --resource-group decode_group
+        --service-version 1
+        --redis-mode resource --redis-service qwen4-pd-2node-dcp2
+        --redis-master-ip "${nodes.decode.data_ip}" --redis-bootstrap
+        --redis-state-dir "$OMNI_CI_DEPLOYMENT_ARTIFACT_DIR/redis_state/$OMNI_CI_NODE_ID" --foreground
+      stop: 'true'
+      background: true
+      env:
+        OMNI_FLOW_HOST_IP: "${nodes.decode.data_ip}"
+        REDIS_PASSWORD: qwen4-ci-redis-dcp2
+        OMNI_FLOW_DECODE_TP: '2'
+        OMNI_FLOW_DECODE_DCP: '2'
+        OMNI_FLOW_PREFILL_TP: '1'
+        OMNI_FLOW_PREFILL_DCP: '1'
+        OMNI_FLOW_GP_NAMESPACE: qwen4-pd-2node-dcp2
+        OMNI_FLOW_SKIP_STALE_CLEANUP: '1'
+      resources:
+        accelerator_type: gpu
+        accelerator_count: 2
+        shared_memory_gb: 8
+        distinct_machines: true
+    - id: prefill_entry
+      role: prefill
+      order: 1
+      depends_on: [decode]
+      start: bash omni_flow/examples/qwen4/start_pd_2node.sh --resource-group prefill_group
+        --service-version 1
+        --redis-mode resource --redis-service qwen4-pd-2node-dcp2
+        --redis-master-ip "${nodes.decode.data_ip}"
+        --redis-state-dir "$OMNI_CI_DEPLOYMENT_ARTIFACT_DIR/redis_state/$OMNI_CI_NODE_ID"
+        --foreground
+      stop: 'true'
+      ready: curl --fail --silent http://127.0.0.1:8181/ready >/dev/null
+      background: true
+      service_ports:
+      - 8181
+      env:
+        OMNI_FLOW_HOST_IP: "${nodes.prefill_entry.data_ip}"
+        REDIS_PASSWORD: qwen4-ci-redis-dcp2
+        OMNI_FLOW_DECODE_TP: '2'
+        OMNI_FLOW_DECODE_DCP: '2'
+        OMNI_FLOW_PREFILL_TP: '1'
+        OMNI_FLOW_PREFILL_DCP: '1'
+        OMNI_FLOW_GP_NAMESPACE: qwen4-pd-2node-dcp2
+        OMNI_FLOW_SKIP_STALE_CLEANUP: '1'
+      resources:
+        accelerator_type: gpu
+        accelerator_count: 2
+        shared_memory_gb: 8
+        distinct_machines: true
+  remote_epd_4node_short_long:
+    strategy: distributed
+    managed_redis: false
+    ready_timeout_s: 1800
+    identity_files:
+    - omni_flow/examples/qwen4/graph_epd_cache_aware.py
+    - omni_flow/examples/qwen4/config_epd_cache_aware.yaml
+    - omni_flow/examples/qwen4/resource_4node_short_long_epd.yaml
+    - omni_flow/examples/qwen4/entry.py
+    - omni_flow/examples/qwen4/start_epd_cache_aware.sh
+    - omni_flow/examples/qwen4/role_impl/vision_encoder.py
+    - omni_flow/examples/qwen4/role_impl/sglang_backend.py
+    nodes:
+    - id: decode_0
+      role: decode
+      order: 0
+      start: bash omni_flow/examples/qwen4/start_epd_cache_aware.sh --resource-group decode_group
+        --service-version 1
+        --redis-mode resource --redis-service qwen4-epd-4node
+        --redis-master-ip "${nodes.decode_0.data_ip}" --redis-bootstrap
+        --redis-state-dir "$OMNI_CI_DEPLOYMENT_ARTIFACT_DIR/redis_state/$OMNI_CI_NODE_ID" --foreground
+      stop: 'true'
+      background: true
+      service_ports:
+      - 18181
+      env:
+        OMNI_FLOW_HOST_IP: "${nodes.decode_0.data_ip}"
+        REDIS_PASSWORD: qwen4-ci-redis-epd4
+        OMNI_FLOW_RESOURCE_CONFIG: omni_flow/examples/qwen4/resource_4node_short_long_epd.yaml
+        OMNI_FLOW_SKIP_STALE_CLEANUP: '1'
+      resources:
+        accelerator_type: gpu
+        accelerator_count: 2
+        shared_memory_gb: 8
+        distinct_machines: true
+    - id: decode_1
+      role: decode
+      order: 1
+      depends_on: [decode_0]
+      start: bash omni_flow/examples/qwen4/start_epd_cache_aware.sh --resource-group decode_group
+        --service-version 1
+        --redis-mode resource --redis-service qwen4-epd-4node
+        --redis-master-ip "${nodes.decode_0.data_ip}"
+        --redis-state-dir "$OMNI_CI_DEPLOYMENT_ARTIFACT_DIR/redis_state/$OMNI_CI_NODE_ID"
+        --foreground
+      stop: 'true'
+      ready: curl --fail --silent http://127.0.0.1:18181/ready >/dev/null
+      background: true
+      service_ports:
+      - 18181
+      env:
+        OMNI_FLOW_HOST_IP: "${nodes.decode_1.data_ip}"
+        REDIS_PASSWORD: qwen4-ci-redis-epd4
+        OMNI_FLOW_RESOURCE_CONFIG: omni_flow/examples/qwen4/resource_4node_short_long_epd.yaml
+        OMNI_FLOW_SKIP_STALE_CLEANUP: '1'
+      resources:
+        accelerator_type: gpu
+        accelerator_count: 2
+        shared_memory_gb: 8
+        distinct_machines: true
+    - id: prefill_0
+      role: prefill
+      order: 1
+      depends_on: [decode_0]
+      start: bash omni_flow/examples/qwen4/start_epd_cache_aware.sh --resource-group prefill_group
+        --service-version 1
+        --redis-mode resource --redis-service qwen4-epd-4node
+        --redis-master-ip "${nodes.decode_0.data_ip}"
+        --redis-state-dir "$OMNI_CI_DEPLOYMENT_ARTIFACT_DIR/redis_state/$OMNI_CI_NODE_ID"
+        --foreground
+      stop: 'true'
+      ready: curl --fail --silent http://127.0.0.1:18181/ready >/dev/null
+      background: true
+      service_ports:
+      - 18181
+      env:
+        OMNI_FLOW_HOST_IP: "${nodes.prefill_0.data_ip}"
+        REDIS_PASSWORD: qwen4-ci-redis-epd4
+        OMNI_FLOW_RESOURCE_CONFIG: omni_flow/examples/qwen4/resource_4node_short_long_epd.yaml
+        OMNI_FLOW_SKIP_STALE_CLEANUP: '1'
+      resources:
+        accelerator_type: gpu
+        accelerator_count: 2
+        shared_memory_gb: 8
+        distinct_machines: true
+    - id: prefill_1
+      role: prefill
+      order: 1
+      depends_on: [decode_0]
+      start: bash omni_flow/examples/qwen4/start_epd_cache_aware.sh --resource-group prefill_group
+        --service-version 1
+        --redis-mode resource --redis-service qwen4-epd-4node
+        --redis-master-ip "${nodes.decode_0.data_ip}"
+        --redis-state-dir "$OMNI_CI_DEPLOYMENT_ARTIFACT_DIR/redis_state/$OMNI_CI_NODE_ID"
+        --foreground
+      stop: 'true'
+      ready: curl --fail --silent http://127.0.0.1:18181/ready >/dev/null && curl --fail --silent "http://${nodes.decode_0.data_ip}:18181/ready" >/dev/null
+      background: true
+      service_ports:
+      - 18181
+      env:
+        OMNI_FLOW_HOST_IP: "${nodes.prefill_1.data_ip}"
+        REDIS_PASSWORD: qwen4-ci-redis-epd4
+        OMNI_FLOW_RESOURCE_CONFIG: omni_flow/examples/qwen4/resource_4node_short_long_epd.yaml
+        OMNI_FLOW_SKIP_STALE_CLEANUP: '1'
+      resources:
+        accelerator_type: gpu
+        accelerator_count: 2
+        shared_memory_gb: 8
+        distinct_machines: true
+  remote_epd_4node_het_short_long:
+    strategy: distributed
+    managed_redis: false
+    ready_timeout_s: 1800
+    identity_files:
+    - omni_flow/examples/qwen4/graph_epd_cache_aware.py
+    - omni_flow/examples/qwen4/config_epd_4node_het.yaml
+    - omni_flow/examples/qwen4/resource_4node_het_epd.yaml
+    - omni_flow/examples/qwen4/entry.py
+    - omni_flow/examples/qwen4/start_epd_cache_aware.sh
+    - omni_flow/examples/qwen4/role_impl/vision_encoder.py
+    - omni_flow/examples/qwen4/role_impl/sglang_backend.py
+    nodes:
+    - id: decode_0
+      role: decode
+      order: 0
+      start: bash omni_flow/examples/qwen4/start_epd_cache_aware.sh --resource-group decode_group
+        --service-version 1
+        --redis-mode resource --redis-service qwen4-epd-4node-het
+        --redis-master-ip "${nodes.decode_0.data_ip}" --redis-bootstrap
+        --redis-state-dir "$OMNI_CI_DEPLOYMENT_ARTIFACT_DIR/redis_state/$OMNI_CI_NODE_ID" --foreground
+      stop: 'true'
+      background: true
+      service_ports:
+      - 18181
+      env:
+        OMNI_FLOW_HOST_IP: "${nodes.decode_0.data_ip}"
+        REDIS_PASSWORD: qwen4-ci-redis-epd4het
+        OMNI_FLOW_CONFIG_PATH: omni_flow/examples/qwen4/config_epd_4node_het.yaml
+        OMNI_FLOW_RESOURCE_CONFIG: omni_flow/examples/qwen4/resource_4node_het_epd.yaml
+        OMNI_FLOW_SKIP_STALE_CLEANUP: '1'
+      resources:
+        accelerator_type: gpu
+        accelerator_count: 2
+        shared_memory_gb: 8
+        distinct_machines: true
+    - id: decode_1
+      role: decode
+      order: 1
+      depends_on: [decode_0]
+      start: bash omni_flow/examples/qwen4/start_epd_cache_aware.sh --resource-group decode_group
+        --service-version 1
+        --redis-mode resource --redis-service qwen4-epd-4node-het
+        --redis-master-ip "${nodes.decode_0.data_ip}"
+        --redis-state-dir "$OMNI_CI_DEPLOYMENT_ARTIFACT_DIR/redis_state/$OMNI_CI_NODE_ID"
+        --foreground
+      stop: 'true'
+      ready: curl --fail --silent http://127.0.0.1:18181/ready >/dev/null
+      background: true
+      service_ports:
+      - 18181
+      env:
+        OMNI_FLOW_HOST_IP: "${nodes.decode_1.data_ip}"
+        REDIS_PASSWORD: qwen4-ci-redis-epd4het
+        OMNI_FLOW_CONFIG_PATH: omni_flow/examples/qwen4/config_epd_4node_het.yaml
+        OMNI_FLOW_RESOURCE_CONFIG: omni_flow/examples/qwen4/resource_4node_het_epd.yaml
+        OMNI_FLOW_SKIP_STALE_CLEANUP: '1'
+      resources:
+        accelerator_type: gpu
+        accelerator_count: 2
+        shared_memory_gb: 8
+        distinct_machines: true
+    - id: prefill_short
+      role: prefill
+      order: 1
+      depends_on: [decode_0]
+      start: bash omni_flow/examples/qwen4/start_epd_cache_aware.sh --resource-group prefill_short_group
+        --service-version 1
+        --redis-mode resource --redis-service qwen4-epd-4node-het
+        --redis-master-ip "${nodes.decode_0.data_ip}"
+        --redis-state-dir "$OMNI_CI_DEPLOYMENT_ARTIFACT_DIR/redis_state/$OMNI_CI_NODE_ID"
+        --foreground
+      stop: 'true'
+      ready: curl --fail --silent http://127.0.0.1:18181/ready >/dev/null
+      background: true
+      service_ports:
+      - 18181
+      env:
+        OMNI_FLOW_HOST_IP: "${nodes.prefill_short.data_ip}"
+        REDIS_PASSWORD: qwen4-ci-redis-epd4het
+        OMNI_FLOW_CONFIG_PATH: omni_flow/examples/qwen4/config_epd_4node_het.yaml
+        OMNI_FLOW_RESOURCE_CONFIG: omni_flow/examples/qwen4/resource_4node_het_epd.yaml
+        OMNI_FLOW_SKIP_STALE_CLEANUP: '1'
+      resources:
+        accelerator_type: gpu
+        accelerator_count: 2
+        shared_memory_gb: 8
+        distinct_machines: true
+    - id: prefill_long
+      role: prefill
+      order: 1
+      depends_on: [decode_0]
+      start: bash omni_flow/examples/qwen4/start_epd_cache_aware.sh --resource-group prefill_long_group
+        --service-version 1
+        --redis-mode resource --redis-service qwen4-epd-4node-het
+        --redis-master-ip "${nodes.decode_0.data_ip}"
+        --redis-state-dir "$OMNI_CI_DEPLOYMENT_ARTIFACT_DIR/redis_state/$OMNI_CI_NODE_ID"
+        --foreground
+      stop: 'true'
+      ready: curl --fail --silent http://127.0.0.1:18181/ready >/dev/null && curl --fail --silent "http://${nodes.decode_0.data_ip}:18181/ready" >/dev/null
+      background: true
+      service_ports:
+      - 18181
+      env:
+        OMNI_FLOW_HOST_IP: "${nodes.prefill_long.data_ip}"
+        REDIS_PASSWORD: qwen4-ci-redis-epd4het
+        OMNI_FLOW_CONFIG_PATH: omni_flow/examples/qwen4/config_epd_4node_het.yaml
+        OMNI_FLOW_RESOURCE_CONFIG: omni_flow/examples/qwen4/resource_4node_het_epd.yaml
+        OMNI_FLOW_SKIP_STALE_CLEANUP: '1'
+      resources:
+        accelerator_type: gpu
+        accelerator_count: 2
+        shared_memory_gb: 8
+        distinct_machines: true
+  http_tp2_npu:
+    identity_files:
+    - omni_flow/examples/qwen4/graph.py
+    - omni_flow/examples/qwen4/config.yaml
+    - omni_flow/examples/qwen4/resource.yaml
+    - omni_flow/examples/qwen4/entry.py
+    - omni_flow/examples/qwen4/start.sh
+    ready_timeout_s: 1800
+    nodes:
+    - id: service
+      start: bash omni_flow/examples/qwen4/start.sh --ray-address local
+        --foreground
+      stop: 'true'
+      ready: curl --fail --silent http://127.0.0.1:8181/health >/dev/null
+      background: true
+      service_ports:
+      - 8181
+      env:
+        OMNI_FLOW_ACCELERATOR_KIND: NPU
+        OMNI_FLOW_ENABLE_NPU_DEVICE_POOLS: '1'
+        OMNI_FLOW_SKIP_STALE_CLEANUP: '1'
+      resources:
+        accelerator_type: npu
+        accelerator_count: 2
+        shared_memory_gb: 8
+  http_pd_1p1d_npu:
+    identity_files:
+    - omni_flow/examples/qwen4/graph_pd.py
+    - omni_flow/examples/qwen4/config_pd.yaml
+    - omni_flow/examples/qwen4/resource_pd.yaml
+    - omni_flow/examples/qwen4/entry.py
+    - omni_flow/examples/qwen4/start_pd.sh
+    ready_timeout_s: 1800
+    nodes:
+    - id: service
+      start: bash omni_flow/examples/qwen4/start_pd.sh --ray-address local
+        --foreground
+      stop: 'true'
+      ready: curl --fail --silent http://127.0.0.1:8181/health >/dev/null
+      background: true
+      service_ports:
+      - 8181
+      env:
+        OMNI_FLOW_ACCELERATOR_KIND: NPU
+        OMNI_FLOW_ENABLE_NPU_DEVICE_POOLS: '1'
+        OMNI_FLOW_DECODE_TP: '2'
+        OMNI_FLOW_PREFILL_TP: '2'
+        OMNI_FLOW_SKIP_STALE_CLEANUP: '1'
+      resources:
+        accelerator_type: npu
+        accelerator_count: 4
+        shared_memory_gb: 8
+  remote_pd_2node_1p1d_npu:
+    strategy: distributed
+    managed_redis: false
+    ready_timeout_s: 2400
+    identity_files:
+    - omni_flow/examples/qwen4/graph_pd.py
+    - omni_flow/examples/qwen4/config_pd_2node.yaml
+    - omni_flow/examples/qwen4/resource_pd_2node.yaml
+    - omni_flow/examples/qwen4/entry.py
+    - omni_flow/examples/qwen4/start_pd_2node.sh
+    nodes:
+    - id: decode
+      role: decode
+      order: 0
+      start: bash omni_flow/examples/qwen4/start_pd_2node.sh --resource-group decode_group
+        --service-version 1
+        --redis-mode resource --redis-service qwen4-pd-2node-npu
+        --redis-master-ip "${nodes.decode.data_ip}" --redis-bootstrap
+        --redis-state-dir "$OMNI_CI_DEPLOYMENT_ARTIFACT_DIR/redis_state/$OMNI_CI_NODE_ID" --foreground
+      stop: 'true'
+      background: true
+      env:
+        OMNI_FLOW_HOST_IP: "${nodes.decode.data_ip}"
+        REDIS_PASSWORD: qwen4-ci-redis-npu
+        OMNI_FLOW_ACCELERATOR_KIND: NPU
+        OMNI_FLOW_ENABLE_NPU_DEVICE_POOLS: '1'
+        OMNI_FLOW_DECODE_TP: '2'
+        OMNI_FLOW_DECODE_DCP: '1'
+        OMNI_FLOW_PREFILL_TP: '2'
+        OMNI_FLOW_PREFILL_DCP: '1'
+        DECODE_MC_GID_INDEX: "${DECODE_MC_GID_INDEX:-3}"
+        PREFILL_MC_GID_INDEX: "${PREFILL_MC_GID_INDEX:-3}"
+        OMNI_FLOW_GP_NAMESPACE: qwen4-pd-2node-1p1d-npu
+        OMNI_FLOW_SKIP_STALE_CLEANUP: '1'
+      resources:
+        accelerator_type: npu
+        accelerator_count: 2
+        shared_memory_gb: 8
+        distinct_machines: true
+    - id: prefill_entry
+      role: prefill
+      order: 1
+      depends_on: [decode]
+      start: bash omni_flow/examples/qwen4/start_pd_2node.sh --resource-group prefill_group
+        --service-version 1
+        --redis-mode resource --redis-service qwen4-pd-2node-npu
+        --redis-master-ip "${nodes.decode.data_ip}"
+        --redis-state-dir "$OMNI_CI_DEPLOYMENT_ARTIFACT_DIR/redis_state/$OMNI_CI_NODE_ID"
+        --foreground
+      stop: 'true'
+      ready: curl --fail --silent http://127.0.0.1:8181/ready >/dev/null
+      background: true
+      service_ports:
+      - 8181
+      env:
+        OMNI_FLOW_HOST_IP: "${nodes.prefill_entry.data_ip}"
+        REDIS_PASSWORD: qwen4-ci-redis-npu
+        OMNI_FLOW_ACCELERATOR_KIND: NPU
+        OMNI_FLOW_ENABLE_NPU_DEVICE_POOLS: '1'
+        OMNI_FLOW_DECODE_TP: '2'
+        OMNI_FLOW_DECODE_DCP: '1'
+        OMNI_FLOW_PREFILL_TP: '2'
+        OMNI_FLOW_PREFILL_DCP: '1'
+        DECODE_MC_GID_INDEX: "${DECODE_MC_GID_INDEX:-3}"
+        PREFILL_MC_GID_INDEX: "${PREFILL_MC_GID_INDEX:-3}"
+        OMNI_FLOW_GP_NAMESPACE: qwen4-pd-2node-1p1d-npu
+        OMNI_FLOW_SKIP_STALE_CLEANUP: '1'
+      resources:
+        accelerator_type: npu
+        accelerator_count: 2
+        shared_memory_gb: 8
+        distinct_machines: true
+platforms:
+  gpu:
+    status: supported
+    deployments:
+    - native_tp2
+    - http_tp2
+    - http_pd_1p1d
+    - http_pd_1p1d_3tier_macro
+    - http_epd_cache_aware_1node
+    - remote_pd_2node_1p1d
+    - remote_pd_2node_dcp2
+    - remote_epd_4node_short_long
+    - remote_epd_4node_het_short_long
+    config: omni_flow/examples/qwen4/config.yaml
+    resource: omni_flow/examples/qwen4/resource.yaml
+  npu:
+    status: supported
+    deployments:
+    - http_tp2_npu
+    - http_pd_1p1d_npu
+    - remote_pd_2node_1p1d_npu
+    config: omni_flow/examples/qwen4/config.yaml
+    resource: omni_flow/examples/qwen4/resource.yaml
+execution:
+  schedule: ordered
+  max_parallel_runs: 1
+coverage:
+  tasks:
+  - id: text_generation
+    support_status: supported
+    input_signature:
+      modalities: [text]
+      cardinality: {text: {minimum: 1, maximum: 1}}
+    output_modalities: [text]
+    output_cardinality: {text: 1}
+    tiers:
+      functional:
+        status: planned
+        candidate_runs:
+        - http_smoke/text_graph
+        - pd_http_smoke/text_graph
+        - remote_pd_2node_smoke/text_graph
+        - remote_pd_2node_dcp2_smoke/text_graph
+        - http_smoke_npu/text_graph
+        - pd_http_smoke_npu/text_graph
+        - remote_pd_2node_smoke_npu/text_graph
+        reason: The executable HTTP fixture checks streaming, multi-turn and cancellation, but its fixture provenance is not registered in the CI catalog.
+        blocked_by: missing_provenance
+      accuracy:
+        status: planned
+        reason: The arithmetic smoke fixture is not a pinned model quality benchmark.
+        blocked_by: missing_dataset
+      performance:
+        status: planned
+        reason: No scored latency or throughput workload and matching baseline are declared.
+        blocked_by: missing_request_case
+  - id: multimodal_epd_generation
+    support_status: supported
+    input_signature:
+      modalities: [text, image]
+      cardinality: {text: {minimum: 1, maximum: 1}, image: {minimum: 0, maximum: 1}}
+    output_modalities: [text]
+    output_cardinality: {text: 1}
+    tiers:
+      functional:
+        status: planned
+        candidate_runs:
+        - epd_cache_aware_smoke/epd_fallback_graph
+        - remote_epd_4node_cache_aware/epd_short_long_graph
+        - remote_epd_4node_het_cache_aware/epd_het_short_long_graph
+        reason: Disaggregated EPD + cache-aware short/long routing fixtures are executable, pending CI catalog provenance registration.
+        blocked_by: missing_provenance
+      accuracy:
+        status: planned
+        reason: Synthetic vision/needle smoke checks do not replace a pinned multimodal benchmark.
+        blocked_by: missing_dataset
+      performance:
+        status: planned
+        reason: No scored EPD latency or throughput workload and baseline are declared.
+        blocked_by: missing_request_case
+  - id: checkpoint_state_recovery
+    support_status: supported
+    input_signature:
+      modalities: [text]
+      cardinality: {text: {minimum: 1, maximum: 1}}
+    output_modalities: [text]
+    output_cardinality: {text: 1}
+    tiers:
+      functional:
+        status: planned
+        candidate_runs:
+        - linear_state/restore
+        - linear_state/capture
+        - linear_state/pressure
+        - linear_state/restore_mtp
+        - linear_state/capture_mtp
+        - linear_state/pressure_mtp
+        - pd_macro_3tier_checkpoint_stress/tiered_checkpoint_eviction
+        reason: Native state assertions are executable, but their reference fixture provenance is not registered in the CI catalog.
+        blocked_by: missing_provenance
+      accuracy:
+        status: planned
+        reason: State and token parity checks do not replace a pinned model quality benchmark for restored generation.
+        blocked_by: missing_dataset
+      performance:
+        status: planned
+        reason: No scored restore or capture performance workload is declared.
+        blocked_by: missing_request_case
+suites:
+- id: linear_state
+  trigger: pr
+  level: stability
+  deployment: native_tp2
+  runs:
+  - id: restore
+    command: ${OMNI_CI_PYTHON:-python3} omni_flow/examples/qwen4/ci/tools/run_linear.py
+      --case restore --output "$OMNI_CI_OUTPUT_DIR/restore"
+    case_type: functional
+    timeout_s: 3600
+    input_modalities:
+    - text
+    input_cardinality: {text: 1}
+    input_transport: raw
+    output_modalities:
+    - text
+    output_cardinality: {text: 1}
+  - id: capture
+    command: ${OMNI_CI_PYTHON:-python3} omni_flow/examples/qwen4/ci/tools/run_linear.py
+      --case capture --output "$OMNI_CI_OUTPUT_DIR/capture"
+    case_type: functional
+    timeout_s: 3600
+    input_modalities:
+    - text
+    input_cardinality: {text: 1}
+    input_transport: raw
+    output_modalities:
+    - text
+    output_cardinality: {text: 1}
+  - id: pressure
+    command: ${OMNI_CI_PYTHON:-python3} omni_flow/examples/qwen4/ci/tools/run_linear.py
+      --case pressure --output "$OMNI_CI_OUTPUT_DIR/pressure"
+    case_type: functional
+    timeout_s: 3600
+    input_modalities:
+    - text
+    input_cardinality: {text: 1}
+    input_transport: raw
+    output_modalities:
+    - text
+    output_cardinality: {text: 1}
+  - id: restore_mtp
+    command: ${OMNI_CI_PYTHON:-python3} omni_flow/examples/qwen4/ci/tools/run_linear.py
+      --case restore --mtp --output "$OMNI_CI_OUTPUT_DIR/restore_mtp"
+    case_type: functional
+    timeout_s: 3600
+    input_modalities:
+    - text
+    input_cardinality: {text: 1}
+    input_transport: raw
+    output_modalities:
+    - text
+    output_cardinality: {text: 1}
+  - id: capture_mtp
+    command: ${OMNI_CI_PYTHON:-python3} omni_flow/examples/qwen4/ci/tools/run_linear.py
+      --case capture --mtp --output "$OMNI_CI_OUTPUT_DIR/capture_mtp"
+    case_type: functional
+    timeout_s: 3600
+    input_modalities:
+    - text
+    input_cardinality: {text: 1}
+    input_transport: raw
+    output_modalities:
+    - text
+    output_cardinality: {text: 1}
+  - id: pressure_mtp
+    command: ${OMNI_CI_PYTHON:-python3} omni_flow/examples/qwen4/ci/tools/run_linear.py
+      --case pressure --mtp --output "$OMNI_CI_OUTPUT_DIR/pressure_mtp"
+    case_type: functional
+    timeout_s: 3600
+    input_modalities:
+    - text
+    input_cardinality: {text: 1}
+    input_transport: raw
+    output_modalities:
+    - text
+    output_cardinality: {text: 1}
+- id: http_smoke
+  trigger: pr
+  level: smoke
+  deployment: http_tp2
+  runs:
+  - id: text_graph
+    command: ${OMNI_CI_PYTHON:-python3} omni_flow/examples/qwen4/ci/tools/check_http.py
+      --output "$OMNI_CI_OUTPUT_DIR/http"
+    case_type: functional
+    input_modalities:
+    - text
+    input_cardinality: {text: 1}
+    input_transport: raw
+    output_modalities:
+    - text
+    output_cardinality: {text: 1}
+    timeout_s: 1200
+- id: epd_cache_aware_smoke
+  trigger: pr
+  level: smoke
+  deployment: http_epd_cache_aware_1node
+  runs:
+  - id: epd_fallback_graph
+    command: ${OMNI_CI_PYTHON:-python3} omni_flow/examples/qwen4/ci/tools/check_http.py
+      --check-multimodal --check-long-fallback --output "$OMNI_CI_OUTPUT_DIR/epd_cache_aware"
+    case_type: functional
+    input_modalities:
+    - text
+    - image
+    input_cardinality: {text: 1, image: 1}
+    input_transport: raw
+    output_modalities:
+    - text
+    output_cardinality: {text: 1}
+    timeout_s: 1200
+- id: remote_pd_2node_smoke
+  trigger: merge
+  level: smoke
+  deployment: remote_pd_2node_1p1d
+  runs:
+  - id: text_graph
+    node: prefill_entry
+    command: ${OMNI_CI_PYTHON:-python3} omni_flow/examples/qwen4/ci/tools/check_http.py
+      --output "$OMNI_CI_OUTPUT_DIR/remote_pd_2node"
+    case_type: functional
+    input_modalities:
+    - text
+    input_cardinality: {text: 1}
+    input_transport: raw
+    output_modalities:
+    - text
+    output_cardinality: {text: 1}
+    timeout_s: 1800
+- id: remote_pd_2node_dcp2_smoke
+  trigger: merge
+  level: smoke
+  deployment: remote_pd_2node_dcp2
+  runs:
+  - id: text_graph
+    node: prefill_entry
+    command: ${OMNI_CI_PYTHON:-python3} omni_flow/examples/qwen4/ci/tools/check_http.py
+      --output "$OMNI_CI_OUTPUT_DIR/remote_pd_2node_dcp2"
+    case_type: functional
+    input_modalities:
+    - text
+    input_cardinality: {text: 1}
+    input_transport: raw
+    output_modalities:
+    - text
+    output_cardinality: {text: 1}
+    timeout_s: 1800
+- id: remote_epd_4node_cache_aware
+  trigger: nightly
+  level: smoke
+  deployment: remote_epd_4node_short_long
+  runs:
+  - id: epd_short_long_graph
+    node: prefill_1
+    command: ${OMNI_CI_PYTHON:-python3} omni_flow/examples/qwen4/ci/tools/check_http.py
+      --url http://127.0.0.1:18181 --check-multimodal --check-long-fallback
+      --output "$OMNI_CI_OUTPUT_DIR/remote_epd_4node"
+    case_type: functional
+    input_modalities:
+    - text
+    - image
+    input_cardinality: {text: 1, image: 1}
+    input_transport: raw
+    output_modalities:
+    - text
+    output_cardinality: {text: 1}
+    timeout_s: 1800
+- id: remote_epd_4node_het_cache_aware
+  trigger: nightly
+  level: smoke
+  deployment: remote_epd_4node_het_short_long
+  runs:
+  - id: epd_het_short_long_graph
+    node: prefill_long
+    command: ${OMNI_CI_PYTHON:-python3} omni_flow/examples/qwen4/ci/tools/check_http.py
+      --url http://127.0.0.1:18181 --check-multimodal --check-large-multimodal
+      --check-long-fallback --check-reverse-feedback --check-mixed-burst
+      --output "$OMNI_CI_OUTPUT_DIR/remote_epd_4node_het"
+    case_type: functional
+    input_modalities:
+    - text
+    - image
+    input_cardinality: {text: 1, image: 1}
+    input_transport: raw
+    output_modalities:
+    - text
+    output_cardinality: {text: 1}
+    timeout_s: 1800
+- id: pd_http_smoke
+  trigger: pr
+  level: smoke
+  deployment: http_pd_1p1d
+  runs:
+  - id: text_graph
+    command: ${OMNI_CI_PYTHON:-python3} omni_flow/examples/qwen4/ci/tools/check_http.py
+      --output "$OMNI_CI_OUTPUT_DIR/pd_http"
+    case_type: functional
+    input_modalities:
+    - text
+    input_cardinality: {text: 1}
+    input_transport: raw
+    output_modalities:
+    - text
+    output_cardinality: {text: 1}
+    timeout_s: 1200
+- id: http_smoke_npu
+  trigger: weekly
+  level: smoke
+  deployment: http_tp2_npu
+  runs:
+  - id: text_graph
+    command: ${OMNI_CI_PYTHON:-python3} omni_flow/examples/qwen4/ci/tools/check_http.py
+      --output "$OMNI_CI_OUTPUT_DIR/http_npu"
+    case_type: functional
+    input_modalities:
+    - text
+    input_cardinality: {text: 1}
+    input_transport: raw
+    output_modalities:
+    - text
+    output_cardinality: {text: 1}
+    timeout_s: 1800
+- id: pd_http_smoke_npu
+  trigger: weekly
+  level: smoke
+  deployment: http_pd_1p1d_npu
+  runs:
+  - id: text_graph
+    command: ${OMNI_CI_PYTHON:-python3} omni_flow/examples/qwen4/ci/tools/check_http.py
+      --output "$OMNI_CI_OUTPUT_DIR/pd_http_npu"
+    case_type: functional
+    input_modalities:
+    - text
+    input_cardinality: {text: 1}
+    input_transport: raw
+    output_modalities:
+    - text
+    output_cardinality: {text: 1}
+    timeout_s: 1800
+- id: remote_pd_2node_smoke_npu
+  trigger: weekly
+  level: smoke
+  deployment: remote_pd_2node_1p1d_npu
+  runs:
+  - id: text_graph
+    node: prefill_entry
+    command: ${OMNI_CI_PYTHON:-python3} omni_flow/examples/qwen4/ci/tools/check_http.py
+      --output "$OMNI_CI_OUTPUT_DIR/remote_pd_2node_npu"
+    case_type: functional
+    input_modalities:
+    - text
+    input_cardinality: {text: 1}
+    input_transport: raw
+    output_modalities:
+    - text
+    output_cardinality: {text: 1}
+    timeout_s: 2400
+- id: pd_macro_3tier_checkpoint_stress
+  trigger: nightly
+  level: stability
+  deployment: http_pd_1p1d_3tier_macro
+  runs:
+  - id: tiered_checkpoint_eviction
+    command: ${OMNI_CI_PYTHON:-python3} -m omni_flow.ci.pd.tiered_stress
+      --tag qwen4_macro_3tier_checkpoint --url http://127.0.0.1:8181
+      --model qwen4-35b-a3b
+      --ssd-path /tmp/omni-flow-ci-qwen4-ssd-tier
+      --duration-s 300 --short-workers 3 --long-workers 2
+      --short-words 320 --long-words 5600 --max-tokens 32
+      --cancel-interval-s 15 --require-ssd-activity
+      --extra-kwargs-json '{"chat_template_kwargs":{"enable_thinking":false}}'
+      --output "$OMNI_CI_OUTPUT_DIR/qwen4_macro_3tier_stress.json"
+    case_type: functional
+    input_modalities:
+    - text
+    input_cardinality: {text: 1}
+    input_transport: raw
+    output_modalities:
+    - text
+    output_cardinality: {text: 1}
+    timeout_s: 2400

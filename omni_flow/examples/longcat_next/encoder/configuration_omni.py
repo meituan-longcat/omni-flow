@@ -27,6 +27,15 @@ from transformers import CLIPVisionConfig
 logger = logging.get_logger(__name__)
 
 
+def _vision_config(values):
+    values = dict(values)
+    # NaViT consumes num_heads. Older serialized CLIP wrappers also contain
+    # an unused default num_attention_heads=12, rejected by Transformers 5.
+    if "num_heads" in values:
+        values["num_attention_heads"] = values["num_heads"]
+    return CLIPVisionConfig(**values)
+
+
 class OmniConfig(PretrainedConfig):
     model_type = "omni"
     keys_to_ignore_at_inference = ["past_key_values"]
@@ -100,13 +109,13 @@ class OmniConfig(PretrainedConfig):
             self.flow_matching_config = PretrainedConfig(**flow_matching_config)
             self.flow_matching_config.cfm_params = PretrainedConfig(**self.flow_matching_config.cfm_params)
         if visual_config is not None:
-            self.visual_config = CLIPVisionConfig(**visual_config)
+            self.visual_config = _vision_config(visual_config)
             if hasattr(self.visual_config, 'vq_config') and self.visual_config.vq_config is not None:
                 self.visual_config.vq_config = PretrainedConfig(**self.visual_config.vq_config)
             if hasattr(self.visual_config, 'image_head_config') and self.visual_config.image_head_config is not None:
                 self.visual_config.image_head_config = PretrainedConfig(**self.visual_config.image_head_config)
         if video_config is not None:
-            self.video_config = CLIPVisionConfig(**video_config)
+            self.video_config = _vision_config(video_config)
         if visual_quantizer_config is not None:
             self.visual_quantizer_config = PretrainedConfig(**visual_quantizer_config)
             self.visual_quantizer_config.feature_decoder_config = PretrainedConfig(

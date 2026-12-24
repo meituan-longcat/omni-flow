@@ -1,0 +1,133 @@
+{
+  "baseline_key": "qwen3_tts--gpu--local--performance--mixed_batch--selected_suites--tts_smoke",
+  "dimensions": {
+    "batch_parallel_runs": 1,
+    "batch_scope": [
+      "selected_suites",
+      "tts_smoke"
+    ],
+    "batch_suites": [
+      "tts_smoke"
+    ],
+    "batch_workload": [
+      {
+        "declared_samples": 1,
+        "iteration": 1,
+        "run": "custom_voice",
+        "suite": "tts_smoke"
+      }
+    ],
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 1,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "qwen3_tts",
+    "model_revision": "0c0e3051f131929182e2c023b9537f8b1c68adfe",
+    "platform": "gpu",
+    "run_ids": [
+      "all_benchmarks"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "mixed_batch",
+    "topology": "local",
+    "variant": "local",
+    "workload_profile": "standard"
+  },
+  "git_sha": "d1afed87c1dd23dfe1e8b46ea7bce5e92c9747f6",
+  "kind": "performance",
+  "metadata": {
+    "authorization": "如果缺失基线的，按照当前环境执行结果补齐基线",
+    "git_sha_role": "import revision; source execution revision is unverified unless explicitly recorded",
+    "independent_regression_validated": false,
+    "initialization": "user_authorized_current_environment_missing_baseline",
+    "legacy_key": "qwen3_tts--gpu--local--performance--mixed_batch--all_benchmarks",
+    "protected_master_eligible": false,
+    "source_files": {
+      "aggregate": {
+        "path": "artifacts/ci/env-audit-20260910-ours-functional-recheck-r3/models/qwen3_tts/qwen3_tts-560e0481c1/env-audit-20260910-ours-functional-recheck-r3.qwen3_tts-560e0481c1/aggregate/mixed_batch/local.json",
+        "sha256": "6ffa78e553eb31417b102936e4adf4f74700496e4e2b75bd5cf3148d24155857"
+      },
+      "plan": {
+        "path": "artifacts/ci/env-audit-20260910-ours-functional-recheck-r3/models/qwen3_tts/qwen3_tts-560e0481c1/env-audit-20260910-ours-functional-recheck-r3.qwen3_tts-560e0481c1/plan.json",
+        "sha256": "431ce9cb99fa462053732bdd5364a73460a0fbe03f20664388bc275cb27bf2b0"
+      },
+      "schedule": {
+        "path": "artifacts/ci/env-audit-20260910-ours-functional-recheck-r3/models/qwen3_tts/qwen3_tts-560e0481c1/env-audit-20260910-ours-functional-recheck-r3.qwen3_tts-560e0481c1/execution/schedule.json",
+        "sha256": "615ac3afa0265ee50ed8f69b65a0d7a62a126ef63afd96a5b95aebc73b8c56b9"
+      },
+      "summary": {
+        "path": "artifacts/ci/env-audit-20260910-ours-functional-recheck-r3/models/qwen3_tts/qwen3_tts-560e0481c1/env-audit-20260910-ours-functional-recheck-r3.qwen3_tts-560e0481c1/summary.json",
+        "sha256": "a3e9c8d5224e737cb8c37de4b4e3b3860958b7ec4115abafe31f8f8a5cf7598a"
+      }
+    },
+    "source_git_sha": null,
+    "source_run_id": "env-audit-20260910-ours-functional-recheck-r3.qwen3_tts-560e0481c1"
+  },
+  "metric_policies": {
+    "mixed_batch_duration_ms": {
+      "direction": "lower",
+      "required": true,
+      "statistic": "p50"
+    },
+    "mixed_batch_throughput_requests_s": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "p50"
+    },
+    "success_rate": {
+      "direction": "neutral",
+      "minimum": 1.0,
+      "required": true,
+      "statistic": "value"
+    }
+  },
+  "metrics": {
+    "mixed_batch_duration_ms": {
+      "count": 1,
+      "max": 6553.623471409082,
+      "mean": 6553.623471409082,
+      "min": 6553.623471409082,
+      "p50": 6553.623471409082,
+      "p95": 6553.623471409082,
+      "p99": 6553.623471409082,
+      "value": 6553.623471409082
+    },
+    "mixed_batch_throughput_requests_s": {
+      "count": 1,
+      "max": 0.1525873441406288,
+      "mean": 0.1525873441406288,
+      "min": 0.1525873441406288,
+      "p50": 0.1525873441406288,
+      "p95": 0.1525873441406288,
+      "p99": 0.1525873441406288,
+      "value": 0.1525873441406288
+    },
+    "success_rate": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    }
+  },
+  "schema_version": "2.0"
+}

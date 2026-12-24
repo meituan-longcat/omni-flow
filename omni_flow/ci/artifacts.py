@@ -15,6 +15,39 @@ from typing import Any
 from .context import RunContext, validate_id
 
 
+_PRUNED_CASE_SUBDIRS = frozenset(
+    {
+        "outputs",
+        "logs",
+        "request",
+        "response",
+        "metrics",
+        "assertions",
+        "progress",
+        "managed_redis",
+        "managed_judges",
+        "baseline-audit",
+    }
+)
+
+
+def find_case_artifacts(root: Path, relative_path: str) -> list[Path]:
+    """Find canonical case-relative artifacts without descending into bulk subdirs."""
+
+    if not root.is_dir():
+        return []
+    matches: list[Path] = []
+    for dirpath, dirnames, _filenames in os.walk(root):
+        current = Path(dirpath)
+        candidate = current / relative_path
+        if candidate.is_file():
+            matches.append(candidate)
+        dirnames[:] = sorted(
+            name for name in dirnames if name not in _PRUNED_CASE_SUBDIRS
+        )
+    return sorted(matches, key=lambda item: item.as_posix())
+
+
 @dataclass(frozen=True)
 class ArtifactRecord:
     path: str

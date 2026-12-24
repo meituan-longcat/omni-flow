@@ -42,12 +42,57 @@ remaining rows, and immediately replans from a new observation.  Reuse a
 stable `session_id` across those requests for scheduling and request-local
 global KV ownership; this does not turn the requests into LLM chat history.
 
-The downloaded `lerobot/smolvla_base` policy contains complete model weights but does not contain the tokenizer/processor configuration of `HuggingFaceTB/SmolVLM2-500M-Video-Instruct`. Set `OMNI_FLOW_SMOLVLM_ROOT` to a local snapshot of that repository before launch:
+The `lerobot/smolvla_base` checkpoint contains policy weights and policy
+normalization configuration. It does not include the SmolVLM2 tokenizer/BPE
+and processor configuration required by this implementation. Store those
+assets next to the policy weights in a checkpoint subdirectory:
+
+```text
+smolvla_base/
+├── config.json
+├── model.safetensors
+└── smolvlm2_500m/
+    ├── config.json
+    ├── tokenizer.json
+    ├── tokenizer_config.json
+    ├── vocab.json
+    ├── merges.txt
+    ├── added_tokens.json
+    ├── preprocessor_config.json
+    └── ...
+```
+
+Download only the configuration and tokenizer files from the pinned upstream
+snapshot; the separate SmolVLM2 model weights are not needed:
 
 ```bash
-export OMNI_FLOW_SMOLVLM_ROOT=/path/to/SmolVLM2-500M-Video-Instruct
-bash omni_flow/examples/smolvla/start.sh
+export OMNI_FLOW_MODEL_ROOT=/path/to/models/lerobot/smolvla_base
+python3 - <<'PY_ASSETS'
+import os
+from huggingface_hub import snapshot_download
+
+snapshot_download(
+    repo_id="HuggingFaceTB/SmolVLM2-500M-Video-Instruct",
+    revision="7b375e1b73b11138ff12fe22c8f2822d8fe03467",
+    local_dir=os.path.join(os.environ["OMNI_FLOW_MODEL_ROOT"], "smolvlm2_500m"),
+    allow_patterns=["*.json", "merges.txt", "LICENSE"],
+)
+PY_ASSETS
 ```
+
+`start.sh` defaults `OMNI_FLOW_SMOLVLM_ROOT` to
+`$OMNI_FLOW_MODEL_ROOT/smolvlm2_500m`. Override it to use another local snapshot.
+For CI using a custom checkpoint path, set both component roots:
+
+```bash
+export SMOLVLA_CI_MODEL_ROOT="$OMNI_FLOW_MODEL_ROOT"
+export SMOLVLA_CI_VLM_ROOT="$SMOLVLA_CI_MODEL_ROOT/smolvlm2_500m"
+```
+
+CI defaults both roots to the local `models/lerobot/smolvla_base` layout above
+and checks the external processor files as deployment identity inputs. No
+runtime download or `/tmp` asset directory is required. The upstream snapshot
+is Apache-2.0 licensed.
 
 Requests use the graph HTTP adapter and must select one of the checkpoint's action-stat keys (`so100`, `so100-blue`, or `so100-red`):
 

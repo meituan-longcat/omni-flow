@@ -1,0 +1,170 @@
+{
+  "baseline_key": "qwen3_tts--gpu--local--quick--performance--tts_perf--synthesis_latency",
+  "dimensions": {
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 1,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "qwen3_tts",
+    "model_ready_identity": {
+      "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice/config.json": {
+        "sha256": "17a07f527a1c25ea30b4e023a184482a23d3e279d697b1dc81b1bde498d29cf9",
+        "size_bytes": 4908
+      }
+    },
+    "model_revision": "sha256:17a07f527a1c25ea30b4e023a184482a23d3e279d697b1dc81b1bde498d29cf9",
+    "platform": "gpu",
+    "run_ids": [
+      "synthesis_latency"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "tts_perf",
+    "topology": "local",
+    "variant": "local",
+    "workload_profile": "quick"
+  },
+  "git_sha": "93f80b487cd5534d508d6331f21e344b89fec43e",
+  "kind": "performance",
+  "metadata": {
+    "bootstrap_reason": "user-authorized reuse of complete quick-profile measurements after release alignment",
+    "source_aggregate": "artifacts/ci/qwen3-tts-quick-chinese-20260901-r1/models/qwen3_tts/qwen3_tts-local-33cff4f47e/qwen3-tts-quick-chinese-20260901-r1.qwen3_tts-local-33cff4f47e/aggregate/tts_perf/performance.json",
+    "source_aggregate_sha256": "cf834de5996422e5528a66f6366d0553f263a27a6e9b4ad81ae1ea591d0576e2",
+    "source_manifest": "omni_flow/examples/qwen3_tts/ci/ci.yaml",
+    "source_pipeline_failure_scope": null,
+    "source_pipeline_verdict": "passed",
+    "source_run_id": "qwen3-tts-quick-chinese-20260901-r1",
+    "source_stage_verdict": "passed",
+    "workload_profile": "quick",
+    "worktree_state": "reviewed_dirty_bringup"
+  },
+  "metric_policies": {
+    "audio_duration_s": {
+      "direction": "neutral",
+      "required": true,
+      "statistic": "p50"
+    },
+    "audio_rtf": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    },
+    "e2e_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    },
+    "request_duration_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    },
+    "request_throughput_rps": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "p50"
+    },
+    "ttfa_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    }
+  },
+  "metrics": {
+    "audio_duration_s": {
+      "count": 16,
+      "max": 26.56,
+      "mean": 24.18,
+      "min": 20.8,
+      "p50": 24.32,
+      "p95": 26.02,
+      "p99": 26.451999999999998,
+      "total": 386.88,
+      "unit": "s"
+    },
+    "audio_rtf": {
+      "count": 16,
+      "max": 0.43308380259048634,
+      "mean": 0.3138977603554559,
+      "min": 0.19663924315514472,
+      "p50": 0.24503641748792845,
+      "p95": 0.4307011710110007,
+      "p99": 0.4326072762745892,
+      "total": 5.022364165687295,
+      "unit": "x"
+    },
+    "e2e_ms": {
+      "count": 16,
+      "max": 11205.130245536566,
+      "mean": 7641.41212683171,
+      "min": 4090.0962576270103,
+      "p50": 6263.139251619577,
+      "p95": 11132.879455573857,
+      "p99": 11190.680087544024,
+      "total": 122262.59402930737,
+      "unit": "ms"
+    },
+    "request_duration_ms": {
+      "count": 16,
+      "max": 12831.82866871357,
+      "mean": 9303.162667900324,
+      "min": 5372.339885681868,
+      "p50": 8052.053425461054,
+      "p95": 12795.023919083178,
+      "p99": 12824.467718787491
+    },
+    "request_throughput_rps": {
+      "count": 1,
+      "max": 0.784900636246799,
+      "mean": 0.784900636246799,
+      "min": 0.784900636246799,
+      "p50": 0.784900636246799,
+      "p95": 0.784900636246799,
+      "p99": 0.784900636246799,
+      "value": 0.784900636246799
+    },
+    "ttfa_ms": {
+      "count": 16,
+      "max": 1037.296835333109,
+      "mean": 795.6110648810863,
+      "min": 652.4770520627499,
+      "p50": 779.5470021665096,
+      "p95": 916.7527407407761,
+      "p99": 1013.1880164146423,
+      "total": 12729.777038097382,
+      "unit": "ms"
+    }
+  },
+  "schema_version": "2.0"
+}

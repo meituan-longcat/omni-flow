@@ -726,7 +726,9 @@ class ConditionalCFM(BASECFM):
         span_key = (n_timesteps, mu.device.type, mu.device.index, mu.dtype)
         t_span = self._t_span_cache.get(span_key)
         if t_span is None:
-            if mu.is_cuda and torch.cuda.is_current_stream_capturing():
+            from omni_flow.compute_flow.utils.device import is_current_stream_capturing
+
+            if is_current_stream_capturing(mu.device):
                 raise RuntimeError("flow-matching time span was not warmed before capture")
             t_span = torch.linspace(
                 0, 1, n_timesteps + 1, device=mu.device, dtype=mu.dtype

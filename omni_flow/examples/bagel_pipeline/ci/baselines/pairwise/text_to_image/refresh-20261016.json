@@ -1,0 +1,21 @@
+{
+  "authorization": "2026-10-16 baseline\u6570\u636e\u7f3a\u5931\u6216\u4e0d\u4e00\u81f4\u5c31\u76f4\u63a5\u8986\u76d6\u548c\u66f4\u65b0\u6389",
+  "reason": "historical capture treated seed=0 as random; clean current source uses fixed manual_seed(0)",
+  "source_run_id": "diffusion-perf-20261016-bagel-clean-head-control-r1",
+  "source_base_revision": "bf5c40970d6c23852d9588822645f776be4b3d70",
+  "source_worktree_status": [
+    " T sglang"
+  ],
+  "source_verdict": "passed",
+  "original_gate_scores": {
+    "bagel_image_ab": 0.5,
+    "bagel_generation_vision": 0.7
+  },
+  "source_summary_sha256": "9ca5723847c18c77273e705682b11e8dee6080cc4a82ff3dd7e5df8339ef5be7",
+  "source_manifest_sha256": "5c82a0cae938ba77e4a18895548f7cc9a164a79c452795af465b09e3f759ab44",
+  "old_manifest_sha256": "877fd40089bb0482902bc260f9e85a1ccfd1898e21d5296d7e9ca2c0a0e0e3be",
+  "thresholds_changed": false,
+  "old_candidate_failure_retained": "diffusion-perf-20261015-bagel_pipeline-diffusion_v2_generation_ab-full-ci-r1: score 0.4375; seed2 order-inconsistent vote is not explained by the seed0 mismatch",
+  "candidate_validation": "passed",
+  "candidate_validation_run": "diffusion-perf-20261015-bagel_pipeline-diffusion_v2_generation_ab-clean-baseline-verify-r1"
+}

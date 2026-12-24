@@ -1,0 +1,144 @@
+{
+  "active": [
+    {
+      "git_sha": "d1afed87c1dd23dfe1e8b46ea7bce5e92c9747f6",
+      "key": "fish_speech_s2_pro--gpu--local--performance--mixed_batch--selected_suites--tts_perf--tts_roundtrip_quality",
+      "kind": "performance",
+      "path": "promoted/performance/fish_speech_s2_pro--gpu--local--performance--mixed_batch--selected_suites--tts_perf--tts_roundtrip_quality.json",
+      "sha256": "ae7af22e9919573d78df315f683f49f75822755437d0c315922120c234bce43e"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "fish_speech_s2_pro--gpu--local--performance--tts_accuracy--fleurs_nonstream",
+      "kind": "performance",
+      "path": "promoted/performance/fish_speech_s2_pro--gpu--local--performance--tts_accuracy--fleurs_nonstream.json",
+      "sha256": "59e214f4217adde1edb0dfddd404f60d5d6ed12521043f873fb80d03db870953"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "fish_speech_s2_pro--gpu--local--performance--tts_accuracy--fleurs_stream",
+      "kind": "performance",
+      "path": "promoted/performance/fish_speech_s2_pro--gpu--local--performance--tts_accuracy--fleurs_stream.json",
+      "sha256": "c17fad2fad30d1bb5c422035a03b13857de63c556e9b5bd3729013bec4cef09a"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "fish_speech_s2_pro--gpu--local--performance--tts_accuracy--seed_nonstream",
+      "kind": "performance",
+      "path": "promoted/performance/fish_speech_s2_pro--gpu--local--performance--tts_accuracy--seed_nonstream.json",
+      "sha256": "dc3bd1d3127c84e93f435f542fdbf4fd40bce9ae7e4276ed81b1c170e892b57d"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "fish_speech_s2_pro--gpu--local--performance--tts_accuracy--seed_stream",
+      "kind": "performance",
+      "path": "promoted/performance/fish_speech_s2_pro--gpu--local--performance--tts_accuracy--seed_stream.json",
+      "sha256": "fe9754655e27b7fe1b1d049c86c04e8bcc4ff07bcd795780d7301acc9773560b"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "fish_speech_s2_pro--gpu--local--performance--tts_perf--synthesis_latency",
+      "kind": "performance",
+      "path": "promoted/performance/fish_speech_s2_pro--gpu--local--performance--tts_perf--synthesis_latency.json",
+      "sha256": "b1a499618cd92156d367584be4367cc118d847c47b4f2e302d32a52777fd3b1d"
+    },
+    {
+      "git_sha": "17554d4f7",
+      "key": "fish_speech_s2_pro--gpu--local--performance--tts_performance--fleurs_nonstream",
+      "kind": "performance",
+      "path": "promoted/performance/fish_speech_s2_pro--gpu--local--performance--tts_performance--fleurs_nonstream.json",
+      "sha256": "fddfb032c2557221c8ec53d3ed961e4cfad42c0892b369257aaf7ed651972b8b"
+    },
+    {
+      "git_sha": "17554d4f7",
+      "key": "fish_speech_s2_pro--gpu--local--performance--tts_performance--fleurs_stream",
+      "kind": "performance",
+      "path": "promoted/performance/fish_speech_s2_pro--gpu--local--performance--tts_performance--fleurs_stream.json",
+      "sha256": "7b2bac0db0548cced9e1f06f184a52ba7275712897410d17a246bc0c6c8bd116"
+    },
+    {
+      "git_sha": "17554d4f7",
+      "key": "fish_speech_s2_pro--gpu--local--performance--tts_performance--seed_nonstream",
+      "kind": "performance",
+      "path": "promoted/performance/fish_speech_s2_pro--gpu--local--performance--tts_performance--seed_nonstream.json",
+      "sha256": "01688caf4d8c7de2aa29a7ca48a80ea0b2f34d0a221b2d48759c2f22b8a75f21"
+    },
+    {
+      "git_sha": "17554d4f7",
+      "key": "fish_speech_s2_pro--gpu--local--performance--tts_performance--seed_stream",
+      "kind": "performance",
+      "path": "promoted/performance/fish_speech_s2_pro--gpu--local--performance--tts_performance--seed_stream.json",
+      "sha256": "3e53a38fcdac2675ceec2d0e9706b1bf0e7a3d30cded0897d1de5683e897856c"
+    },
+    {
+      "git_sha": "93f80b487cd5534d508d6331f21e344b89fec43e",
+      "key": "fish_speech_s2_pro--gpu--local--quick--performance--tts_perf--synthesis_latency",
+      "kind": "performance",
+      "path": "promoted/performance/fish_speech_s2_pro--gpu--local--quick--performance--tts_perf--synthesis_latency.json",
+      "sha256": "8bacac554e592d07924e58ea65828892917ea94e3c5002d7850832a54daacfb2"
+    }
+  ],
+  "example": "fish_speech_s2_pro",
+  "planned": [
+    {
+      "activation_status": "blocked_on_clean_runs_and_manual_tail_review",
+      "kind": "accuracy",
+      "profile": "tts-v1-fixed128",
+      "reason": "Requires three clean fixed128 runs and tail review before activation; no baseline is claimed.",
+      "required_benchmarks": [
+        "seed-tts-eval-fixed128-v1",
+        "fleurs-tts-fixed128-v1"
+      ],
+      "required_clean_runs": 3,
+      "required_modes": [
+        "nonstream",
+        "stream"
+      ],
+      "suite": "tts_accuracy"
+    },
+    {
+      "activation_status": "blocked_on_clean_runs_and_manual_tail_review",
+      "kind": "performance",
+      "profile": "tts-v1-fixed128",
+      "reason": "Requires three clean fixed128 runs and tail review before activation; no baseline is claimed.",
+      "required_benchmarks": [
+        "seed-tts-eval-fixed128-v1",
+        "fleurs-tts-fixed128-v1"
+      ],
+      "required_clean_runs": 3,
+      "required_modes": [
+        "nonstream",
+        "stream"
+      ],
+      "suite": "tts_performance"
+    }
+  ],
+  "provisional": [
+    {
+      "artifact_root": "artifacts/ci/fish-real-4",
+      "dirty_or_unverified_source": {
+        "code": "source_cleanliness_not_attested",
+        "detail": "The run summary records a commit but does not attest that its worktree was clean; the ignored local artifact cannot seed active/promoted baselines."
+      },
+      "files": {
+        "aggregate": {
+          "path": "aggregate/tts_perf/performance.json",
+          "sha256": "7cef2b518d027269fcb604f6e120844b7f8e15931435718a0472ddeb583a55bc"
+        },
+        "evaluation": {
+          "path": "aggregate/tts_perf/regression.json",
+          "sha256": "110cb1b587b4f4ac4edca92993662375cb4b81940b38b0f4485b071e2d5e1872"
+        },
+        "summary": {
+          "path": "summary.json",
+          "sha256": "d682ea2fe118616f8cafa8fa5aa88709010003c052052b2daa2482a3c32c0377"
+        }
+      },
+      "kind": "performance",
+      "run_id": "fish-real-4",
+      "source_git_sha": "eb74e606f7da5940381f069f8dfa756a307fbaed",
+      "suite": "tts_perf"
+    }
+  ],
+  "schema_version": "1.0"
+}

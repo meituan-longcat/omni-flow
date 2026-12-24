@@ -14,10 +14,10 @@ import contextlib
 import io
 from pathlib import Path
 
-from omni_flow.control_flow.execution import ControlFlowEngine
-from omni_flow.control_flow.graph.compiler import compile_graph
-from omni_flow.control_flow.graph.graph_parser import GraphParser
-from omni_flow.control_flow.protocol import RequestKey, ResultKind
+from omni_flow.control_flow.sdk.execution import ControlFlowEngine
+from omni_flow.control_flow.sdk.graph import compile_graph
+from omni_flow.control_flow.sdk.graph import GraphParser
+from omni_flow.control_flow.sdk.protocol import RequestKey, ResultKind
 
 
 GRAPH_PATH = Path(__file__).parents[1] / "graph.py"
@@ -44,6 +44,7 @@ def test_two_decoder_callbacks_produce_one_terminal_frame() -> None:
                 "audio": "offline-audio",
                 "input_ids": [1],
                 "sampling_params": "{}",
+                "hash_id": "offline-content",
             }
 
         async def encode(_inputs):
@@ -68,7 +69,7 @@ def test_two_decoder_callbacks_produce_one_terminal_frame() -> None:
         engine = ControlFlowEngine(
             _compiled_whisper_graph(),
             {
-                "decoder.interface.parse_request": parse_request,
+                "entry.interface.parse_request": parse_request,
                 "audio_encoder.interface.encode": encode,
                 "decoder.interface.generate": generate,
             },

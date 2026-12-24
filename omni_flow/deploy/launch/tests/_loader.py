@@ -29,6 +29,7 @@ def _load_single(file_basename: str, dotted_name: str):
 
 
 def load_config_module():
+    _load_single("defaults.py", "omni_flow.deploy.launch.defaults")
     return _load_single("config.py", "omni_flow.deploy.launch.config")
 
 

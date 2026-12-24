@@ -193,6 +193,12 @@ def ray_env_guard(
             else:
                 os.environ.pop("PYTHONPATH", None)
 
+    # Ray starts workers through bash -c. SSH client markers make Bash read
+    # ~/.bashrc again, which can overwrite the actor's explicit runtime_env.
+    for key in ("SSH_CLIENT", "SSH2_CLIENT"):
+        if key in os.environ:
+            saved[key] = os.environ.pop(key)
+
     try:
         yield
     finally:

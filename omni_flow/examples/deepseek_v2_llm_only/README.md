@@ -8,6 +8,10 @@ This example demonstrates how to run DeepSeek-V2-Lite in Omni-Flow, covering thr
 
 > For the full environment setup, refer to the Quick Start in the project root [`README.md`](../../../README.md) (Docker, dependency install, Redis). All commands below are run from the **project root**.
 
+### Serving backend
+
+fails at startup. Historical failures have not been reclassified as passes.
+
 ## File Overview
 
 | File | Purpose |
@@ -73,7 +77,7 @@ bash omni_flow/examples/deepseek_v2_llm_only/request_multi_round.sh
 bash omni_flow/examples/deepseek_v2_llm_only/request_concurrent.sh
 ```
 
-Requests go directly to `http://127.0.0.1:8181/request`; the `session_id` in the body determines prefix cache and KV cache reuse across the same session.
+Requests go to `http://127.0.0.1:8181/v1/chat/completions`; `metadata.session_id` determines prefix cache and KV cache reuse across the same session.
 
 ### Stress test
 ```bash
@@ -184,7 +188,7 @@ Key configuration (`resource_2node.yaml`):
 bash omni_flow/examples/deepseek_v2_llm_only/request.sh
 
 # From another machine:
-curl -X POST http://10.10.10.10:8181/request \
+curl -X POST http://10.10.10.10:8181/v1/chat/completions \
   -H "Content-Type: application/json" \
   -d '{"name":"send_request","meta":{"session_id":"s1"},"input_params":{"input_request":{"messages":[{"role":"user","content":"introduce yourself"}],"raw_text":true,"sampling_params":{"max_new_tokens":32}}}}'
 ```
@@ -198,9 +202,9 @@ temperature zero on all five deployment paths:
 |---|---|
 | `deterministic_accuracy` | non-PD, one GPU |
 | `local_pd_concurrency` | single-host prefill 1×TP1 + decode 1×TP1 |
-| `remote_pd_p1d1` | two hosts, prefill 1×TP2 + decode 1×TP2 |
-| `remote_pd_p1d2` | two hosts, prefill 1×TP2 + decode 2×TP1 |
-| `remote_pd_p2d1` | two hosts, prefill 2×TP1 + decode 1×TP2 |
+| `remote_pd_p1d1` | two hosts, prefill 1×TP1 + decode 1×TP1 |
+| `remote_pd_p1d2` | two hosts, prefill 1×TP1 + decode 2×TP1 |
+| `remote_pd_p2d1` | two hosts, prefill 2×TP1 + decode 1×TP1 |
 
 Bootstrap promotion requires exact agreement of every sample ID, reference,
 parsed answer, and correctness bit across all five paths. After that one-time
@@ -220,9 +224,56 @@ bash omni_flow/examples/deepseek_v2_llm_only/run_pd.sh analyze
 bash omni_flow/examples/deepseek_v2_llm_only/run_pd.sh stop
 ```
 
-Replace `p1d1` with `p1d2` or `p2d1` to cover the other two four-GPU layouts.
+Replace `p1d1` with `p1d2` or `p2d1` to cover the other TP1 replica layouts.
+
+The SGLang 0.5.22 candidate also accepts `<prefill>_to_<decode>` with sides
+`single`, `tp2`, `dpa2`, `pp2`, and `cp2`. The 21 additional combinations contain
+at least one PP, attention-DP, or CP side. Each host needs at most two GPUs.
+The original topology port blocks stay unchanged; CP cases append new blocks.
+
+| Side preset | Pipeline stages | Launch TP | Attention DP | Phase-specific CP | GPUs |
+|---|---:|---:|---:|---:|---:|
+| `single` | 1 | 1 | 1 | 1 | 1 |
+| `tp2` | 1 | 2 | 1 | 1 | 2 |
+| `dpa2` | 1 | 2 | 2 | 1 | 2 |
+| `pp2` | 2 | 1 | 1 | 1 | 2 |
+| `cp2` | 1 | 2 | 1 | 2 | 2 |
+
+Attention DP partitions launch TP; it is distinct from framework replicas and
+SGLang's independent `dp_size`, which stays one. On the producer, `cp2` means
+`attn_cp_size=2`, `enable_prefill_cp=true`, `cp_strategy=zigzag`. The official
+experimental MLA prefill-CP path requires bundled FA3 and engine batch size one;
+only this preset changes those two producer settings. Client workloads and
+accuracy/performance gates retain their original values. On the consumer,
+`cp2` means `dcp_size=2`; prefill explicitly resets DCP to one rather than
+inheriting it. Prefill CP and decode CP are separate protocols.
+
+The runnable high-risk CI entries cover attention-DP↔attention-DP,
+CP↔attention-DP, and CP↔CP, with separate service lifecycles and unchanged
+release workloads. PP↔attention-DP, PP↔PP and CP↔PP remain explicit planned
+coverage with preflight-only suites: external-MM pipeline admission,
+cancellation and physical completion are still gated. Their runtime assertions
+and release workloads remain declared for future qualification; preflight
+success does not count as model or KV-state coverage. Qualification is tracked
+per backend, topology and exact source revision; the full matrix is not yet
+qualified. Passing CPU configuration/layout tests is insufficient: DCP token-strided storage, canonical global positions,
+reshard receipts, publication ACKs, cancellation drain, and capacity recovery
+must be checked on actual native resource snapshots and real requests. A
+successful output alone does not qualify the KV protocol. Same-host PP2×CP2
+or attention-DP2×CP2 requires more than two devices and is outside this matrix.
+
 The harness owns only marker-recorded Redis, Ray, service, shared-memory, and
 temporary paths and refuses to adopt stale or unrelated processes.
+
+The launcher enables Timeline and MM diagnostics by default for protocol
+qualification. For a separate performance run, it honors
+`OMNI_FLOW_TIMELINE_ENABLED=false`, `OMNI_FLOW_REQUEST_TIMELINE_ENABLED=false`,
+`OMNI_FLOW_MM_RPC_DIAGNOSTICS=0`, `OMNI_FLOW_MM_RPC_SLOW_LOG=0`, and
+`OMNI_FLOW_TRANSFER_DIAGNOSTICS=0`. Use the standalone `benchmark_client.py`
+for that measurement. The harness `benchmark` command still requires its
+Timeline/layout/transfer evidence; disabling probes does not waive those checks.
+Run protocol qualification separately and keep the same workload and disabled
+probe settings on both sides of a performance comparison.
 
 
 ### Official SGLang aligned baseline (2026-08-28)
@@ -246,3 +297,19 @@ token synthetic prefix and only 64 output tokens.
 | two-node 1P1D | 0.3417969 | 0.2714844 | 8.491 | 1086.88 | 93.38 | 106.69 | 6.68 | 6.96 |
 | two-node 1P2D | 0.3339844 | 0.2558594 | 9.589 | 1227.42 | 92.08 | 144.45 | 5.82 | 6.08 |
 | two-node 2P1D | 0.3339844 | 0.2539062 | 8.388 | 1073.68 | 90.01 | 104.03 | 6.80 | 7.08 |
+
+### Review qualification, 2026-10-22
+
+two-host `dpa2_to_dpa2` native client-state and physical-drain probe (eight
+cases), all 128 GSM8K and 128 MMLU-Pro requests with unchanged accuracy gates
+(46 and 33 correct), and eight transfer diagnostics with 24 observed remote
+copies. SGLang `acc3fae` passed `cp2_to_dpa2` with the same eight state cases,
+37/128 GSM8K, 35/128 MMLU-Pro, and 27 remote copies. These checks do not by
+themselves certify all KV receipt, rank-coverage or numerical properties.
+
+The separate simple-prompt semantic diagnostic still fails 9/15 cases on both
+TTFT gate also remains failing on candidate and baseline. Neither threshold
+nor baseline was relaxed. The SGLang `dpa2_to_dpa2` rerun on worker49 passed
+all eight state cases, GSM8K 39/128 and MMLU-Pro 34/128 with all 256 requests
+completed, and eight transfer diagnostics with 38 observed remote copies and
+no fatal errors. The earlier remote-node heartbeat failure is retained in the

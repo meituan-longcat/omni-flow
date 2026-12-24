@@ -3,11 +3,13 @@
 This example serves Fish Speech S2-Pro with the shared native
 `SglangBackend` TTS flow.
 
-The graph follows the same join-input topology as `llama_moe_asr`:
-`parse_request -> prepare_conditioning -> join_input -> generate -> decoder`.
+The graph runs directly without an external `embedding_lookup` / `prepare_conditioning` RPC:
+`parse_request -> generate -> decoder`.
 
-Fish text tokens stay unchanged. Only reference VQ positions are represented
-as sparse conditioning rows and overlaid in talker `forward`.
+Native Rust `entry.parse_request` tokenizes the prompt and marks reference VQ
+positions directly in `full_text_ids`. Talker prefill computes reference VQ
+embeddings on GPU in `fill_input_buffer_prefill` and overlays them in
+`forward` with zero D2H/H2D roundtrips.
 It has no session history or external KV pool.
 
 `role_impl/modeling.py` exposes Fish dual-AR through SGLang native model

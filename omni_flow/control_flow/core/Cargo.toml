@@ -1,0 +1,50 @@
+[package]
+name = "omni-flow-control-core"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "omni_flow_control_core"
+path = "../src/lib.rs"
+crate-type = ["rlib"]
+
+[features]
+default = []
+python = ["omni-redis-connection/python", "dep:pyo3", "dep:omni-flow-compute-entry", "omni-native-runtime/python"]
+
+[dependencies]
+omni-redis-connection = { workspace = true }
+omni-native-runtime = { workspace = true, features = ["io", "protocols"] }
+omni-flow-compute-entry = { workspace = true, optional = true }
+omni-flow-data-flow-v2 = { workspace = true }
+blake2 = { workspace = true }
+sha2 = { workspace = true }
+base64 = { workspace = true }
+url = { workspace = true }
+hyper = { workspace = true, features = ["server", "http1"] }
+hyper-util = { workspace = true, features = ["tokio"] }
+http-body-util = { workspace = true }
+tokio = { workspace = true, features = ["macros", "net", "sync", "time"] }
+tokio-tungstenite = { workspace = true }
+tokio-util = { workspace = true, features = ["rt"] }
+futures-util = { workspace = true, features = ["sink"] }
+getrandom = { workspace = true }
+serde = { workspace = true, features = ["derive", "rc"] }
+serde_json = { workspace = true, features = ["arbitrary_precision", "preserve_order"] }
+indexmap = { workspace = true, features = ["serde"] }
+ahash = { version = "0.8.12", features = ["serde"] }
+smallvec = "1.16.2"
+thiserror = { workspace = true }
+parking_lot = { workspace = true }
+redis = { workspace = true, default-features = false, features = ["script", "tokio-comp"] }
+num-bigint = { workspace = true }
+zmq = { workspace = true }
+rmp = { workspace = true }
+rmpv = { workspace = true }
+pyo3 = { workspace = true, features = ["extension-module"], optional = true }
+
+[dev-dependencies]
+omni-flow-llm-engine = { workspace = true }
+
+tempfile = { workspace = true }

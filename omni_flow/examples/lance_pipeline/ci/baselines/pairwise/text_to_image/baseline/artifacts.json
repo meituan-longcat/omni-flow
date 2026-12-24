@@ -1,0 +1,44 @@
+{
+  "modality": "image",
+  "sample_count": 4,
+  "samples": [
+    {
+      "path": "files/000000-request-000000.png",
+      "prompt": "A white sailboat moves across a turquoise bay with steep green mountains, realistic daylight photography.",
+      "reference": "A white sailboat moves across a turquoise bay with steep green mountains, realistic daylight photography.",
+      "sample_id": "request-000000",
+      "sha256": "7fc16f542a67f77a91c029945cfc3c8a71b6ac3aeaff228b40f9b1d49f23bfe3",
+      "size_bytes": 849975,
+      "source_sha256": "7fc16f542a67f77a91c029945cfc3c8a71b6ac3aeaff228b40f9b1d49f23bfe3"
+    },
+    {
+      "path": "files/000001-request-000001.png",
+      "prompt": "A yellow tram passes a red brick station in gentle rain, wet pavement reflections, documentary style.",
+      "reference": "A yellow tram passes a red brick station in gentle rain, wet pavement reflections, documentary style.",
+      "sample_id": "request-000001",
+      "sha256": "9c8c6854f707327d09d9f3116581928829da15cc6eee0a5dcbb8bc0bfef55232",
+      "size_bytes": 878474,
+      "source_sha256": "9c8c6854f707327d09d9f3116581928829da15cc6eee0a5dcbb8bc0bfef55232"
+    },
+    {
+      "path": "files/000002-request-000002.png",
+      "prompt": "A ceramic teapot and two blue cups sit on a wooden table beside a sunny window, detailed still life.",
+      "reference": "A ceramic teapot and two blue cups sit on a wooden table beside a sunny window, detailed still life.",
+      "sample_id": "request-000002",
+      "sha256": "79f657a306392b3b19f0e0186d6eb6c473fadce3bf494880ac1957858cf0fb6f",
+      "size_bytes": 757310,
+      "source_sha256": "79f657a306392b3b19f0e0186d6eb6c473fadce3bf494880ac1957858cf0fb6f"
+    },
+    {
+      "path": "files/000003-request-000003.png",
+      "prompt": "A red fox walks through a snowy pine forest at dawn, natural motion, shallow depth of field.",
+      "reference": "A red fox walks through a snowy pine forest at dawn, natural motion, shallow depth of field.",
+      "sample_id": "request-000003",
+      "sha256": "fb0db97ef3f4528bbe1548b778806f621fa3a5f9a61a772569a9f49d3d76a86b",
+      "size_bytes": 781177,
+      "source_sha256": "fb0db97ef3f4528bbe1548b778806f621fa3a5f9a61a772569a9f49d3d76a86b"
+    }
+  ],
+  "schema_version": "1.0",
+  "source_run_id": "lance-ipc-fix3-20260825-c4.lance_pipeline-f9513b8bae"
+}

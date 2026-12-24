@@ -1,0 +1,76 @@
+{
+  "active": [
+    {
+      "git_sha": "f2407192",
+      "key": "minicpmo_4_5--gpu--local--accuracy--multimodal_quality",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/minicpmo_4_5--gpu--local--accuracy--multimodal_quality.json",
+      "sha256": "299dc535ad1dd89cd336949e36063d111d41fb5b96e7e878914ef58ba5022345"
+    },
+    {
+      "git_sha": "3d75a18a0bde1281ee055c1edab22900309be9c5-dirty-content-hash",
+      "key": "minicpmo_4_5--gpu--local--quick--accuracy--multimodal_quality",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/minicpmo_4_5--gpu--local--quick--accuracy--multimodal_quality.json",
+      "sha256": "53b733d4c6dd2193b402eee0aadee1990960dd34d21abbd902159c64d81a50b7"
+    },
+    {
+      "git_sha": "329a9b697a75cf3dd7eb4b423c9e7d558a116ee7",
+      "key": "minicpmo_4_5--gpu--local--performance--mixed_batch--selected_suites--realtime_cancel_stability",
+      "kind": "performance",
+      "path": "promoted/performance/minicpmo_4_5--gpu--local--performance--mixed_batch--selected_suites--realtime_cancel_stability.json",
+      "sha256": "34e06f01a9bc9c6960e153990d9a493719432fe193b76107ac547fdb5390b418"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "minicpmo_4_5--gpu--local--performance--multimodal_perf--synthetic_video_load",
+      "kind": "performance",
+      "path": "promoted/performance/minicpmo_4_5--gpu--local--performance--multimodal_perf--synthetic_video_load.json",
+      "sha256": "1ce43b417b22bddea30c04913c8fada02615759826a67c096c31667fbace4029"
+    },
+    {
+      "git_sha": "3d75a18a0bde1281ee055c1edab22900309be9c5-dirty-content-hash",
+      "key": "minicpmo_4_5--gpu--local--quick--performance--mixed_batch--all_benchmarks",
+      "kind": "performance",
+      "path": "promoted/performance/minicpmo_4_5--gpu--local--quick--performance--mixed_batch--all_benchmarks.json",
+      "sha256": "4891a3f9bdff84468ba50b95abd55e3ae36897ae88ba34bf312ab81a20c5f9fd"
+    },
+    {
+      "git_sha": "3d75a18a0bde1281ee055c1edab22900309be9c5-dirty-content-hash",
+      "key": "minicpmo_4_5--gpu--local--quick--performance--multimodal_perf--synthetic_video_load",
+      "kind": "performance",
+      "path": "promoted/performance/minicpmo_4_5--gpu--local--quick--performance--multimodal_perf--synthetic_video_load.json",
+      "sha256": "5b5cd7584e3b36ee7928397d7388d147bb51c2e8aca0526cb94f0eedd1414c69"
+    }
+  ],
+  "example": "minicpmo_4_5",
+  "planned": [],
+  "provisional": [
+    {
+      "artifact_root": "artifacts/ci/mini-real-3",
+      "dirty_or_unverified_source": {
+        "code": "source_cleanliness_not_attested",
+        "detail": "The run summary records a commit but does not attest that its worktree was clean; the ignored local artifact cannot seed active/promoted baselines."
+      },
+      "files": {
+        "aggregate": {
+          "path": "aggregate/multimodal_quality/accuracy.json",
+          "sha256": "729573643dd0883d12b4196acf6691e5f9b0df07c928ce098ae6fc77ee8f3b3d"
+        },
+        "evaluation": {
+          "path": "cases/minicpmo_4_5/local/quality/multimodal_quality/beach_ground_truth/iteration-001/case/metrics/evaluations.json",
+          "sha256": "616d5f3d8337188568c41a51d6777eea4cd50a357f547a927e5183ca05d5d0d5"
+        },
+        "summary": {
+          "path": "summary.json",
+          "sha256": "a6e7523154d60ab7c9450532213032b2c0bf671a21cae633fb7ad6677c70dfd3"
+        }
+      },
+      "kind": "accuracy",
+      "run_id": "mini-real-3",
+      "source_git_sha": "eb74e606f7da5940381f069f8dfa756a307fbaed",
+      "suite": "multimodal_quality"
+    }
+  ],
+  "schema_version": "1.0"
+}

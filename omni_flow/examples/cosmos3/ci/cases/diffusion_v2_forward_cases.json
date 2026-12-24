@@ -1,0 +1,9 @@
+{
+  "schema_version": "1.0",
+  "cases": [
+    {"id": "official-umi-mouse-seed-100", "media": "assets/example_action_fd_umi_first_frame.png", "prompt": "mouse arrangement", "action_file": "assets/example_action_fd_umi_action_chunks.json", "action_chunk_index": 0},
+    {"id": "official-umi-mouse-seed-101", "media": "assets/example_action_fd_umi_first_frame.png", "prompt": "arrange the computer mouse", "action_file": "assets/example_action_fd_umi_action_chunks.json", "action_chunk_index": 0},
+    {"id": "official-umi-mouse-seed-102", "media": "assets/example_action_fd_umi_first_frame.png", "prompt": "continue the mouse arrangement task", "action_file": "assets/example_action_fd_umi_action_chunks.json", "action_chunk_index": 0},
+    {"id": "official-umi-mouse-seed-103", "media": "assets/example_action_fd_umi_first_frame.png", "prompt": "move the mouse across the table", "action_file": "assets/example_action_fd_umi_action_chunks.json", "action_chunk_index": 0}
+  ]
+}

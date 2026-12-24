@@ -6,16 +6,17 @@ resources:
       min_group_count: 1
       accelerator_kind: GPU
       memory_manager:
-        # history_input_embs allocates about 2 GiB outside this fixed pool.
+        # input_embs allocates about 2 GiB outside this fixed pool.
         # Keep the complete local profile below the host's 11-GiB /dev/shm.
         cpu_capacity_gb: 6
+        # Eight admitted 32K-token requests can hold three checkpoint views:
+        # 8 * 32768 * 3 * 128 B = 96 MiB, before schema/JSON overhead.
+        # This bounds native history metadata independently of tensor pools.
+        native_session_retained_mb: 128
         # Split Mooncake registration into the 64-MiB memory-region size
         # verified on this H20 host.
-        transfer_engine_chunk_size_limit_gb: 0.0625
-        # This local profile uses the GPU L1 providers directly.  A ratio of
-        # 2 mirrors about 12.94 GiB of Bagel KV into /dev/shm on top of the
-        # fixed CPU, history, and Ray pools.  Keep that optional tier out of
-        # this bounded single-node profile; remote profiles can size it.
+        # KV can be rebuilt from retained inputs; idle GPU pages may be
+        # reclaimed without allocating an optional CPU backing tier.
         global_params_cpu_radio: 0.0
         global_params_ssd_radio: 0.0
         global_params_model_path: "${OMNI_FLOW_MODEL_ROOT}"

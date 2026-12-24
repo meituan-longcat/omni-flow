@@ -1,0 +1,84 @@
+{
+  "baseline_key": "cosmos3--gpu--edge_action--performance--diffusion_v2_edge_action_perf--edge_heterogeneous_action_perf_c4",
+  "dimensions": {
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.9",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "cosmos3",
+    "model_revision": "unconfigured",
+    "platform": "gpu",
+    "run_ids": [
+      "edge_heterogeneous_action_perf_c4"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "diffusion_v2_edge_action_perf",
+    "timing_identity": {
+      "edge_heterogeneous_action_perf_c4": "rust-client-send-to-drain-v1"
+    },
+    "topology": "edge_action",
+    "variant": "edge_action",
+    "workload_profile": "release"
+  },
+  "git_sha": "17554d4f7",
+  "kind": "performance",
+  "metadata": {
+    "materialized_from_passed_ci_result": true,
+    "source_aggregate": "artifacts/ci/ops-s5-cosmos3/models/cosmos3/cosmos3-edge_action-15f83aa314/ops-s5-cosmos3.cosmos3-edge_action-15f83aa314/aggregate/diffusion_v2_edge_action_perf/performance.json",
+    "source_aggregate_sha256": "98501c202f12538ffb25ebb9b9214031c7618fab58cd1257e87d03444dea63f4",
+    "source_git_sha": "17554d4f7",
+    "source_run_id": "ops-s5-cosmos3",
+    "source_summary": "artifacts/ci/ops-s5-cosmos3/summary.json",
+    "source_summary_sha256": "4c2bc397383daea539eafd566c2f49e34006eaab65efdd363f214d0b3ea08a5e"
+  },
+  "metrics": {
+    "action_values": {
+      "count": 4,
+      "max": 224.0,
+      "mean": 224.0,
+      "min": 224.0,
+      "p50": 224.0,
+      "p95": 224.0,
+      "p99": 224.0,
+      "total": 896.0,
+      "unit": "values"
+    },
+    "request_duration_ms": {
+      "count": 4,
+      "max": 4301.834186,
+      "mean": 3873.3126995,
+      "min": 3347.226951,
+      "p50": 3922.0948304999997,
+      "p95": 4301.7693821,
+      "p99": 4301.82122522,
+      "unit": "ms"
+    },
+    "request_throughput_rps": {
+      "count": 1,
+      "max": 0.9298147037363953,
+      "mean": 0.9298147037363953,
+      "min": 0.9298147037363953,
+      "p50": 0.9298147037363953,
+      "p95": 0.9298147037363953,
+      "p99": 0.9298147037363953,
+      "value": 0.9298147037363953
+    }
+  },
+  "schema_version": "2.0"
+}

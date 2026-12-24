@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+
 import os
 
 os.environ.setdefault(
@@ -9,39 +10,22 @@ os.environ.setdefault(
     "omni_flow.examples.cosmos3.role_impl.modeling",
 )
 
-from omni_flow.examples.qwen3_vl.role_impl.sglang_backend import (
-    Qwen3VLSglangBackend,
+from omni_flow.compute_flow.encoder.vision_encoder.base import (
+    IMAGE_GRID_THW_KEY,
+    VIDEO_GRID_THW_KEY,
 )
+from omni_flow.compute_flow.llm.multimodal_schema import MultimodalMropeLlmBackend
 
 
-class Cosmos3ReasonerBackend(Qwen3VLSglangBackend):
+class Cosmos3ReasonerBackend(MultimodalMropeLlmBackend):
     """Reuse join/mRoPE hooks while keeping Reasoner history and KV isolated."""
 
-    def _messages_to_prompt_ids(
-        self, messages, tokenizer, raw_text=False, request=None
-    ):
-        """Allow accuracy clients to use the checkpoint's direct-answer mode."""
-
-        if (
-            not raw_text
-            and isinstance(request, dict)
-            and request.get("enable_thinking") is False
-        ):
-            ids = tokenizer.apply_chat_template(
-                messages,
-                tokenize=True,
-                add_generation_prompt=True,
-                return_dict=False,
-                enable_thinking=False,
-            )
-            return list(ids)
-        return super()._messages_to_prompt_ids(
-            messages, tokenizer, raw_text=raw_text, request=request
-        )
-
-    async def reason(self, meta, input_params):
-        async for frame in super().generate(meta, input_params):
-            yield frame
+    MROPE_POSITIONS_KEY = "qwen3_vl_mrope_positions"
+    MROPE_DECODE_BASE_KEY = "qwen3_vl_mrope_decode_base"
+    PACKED_DEEPSTACK_KEY = "input_deepstack_embeds"
+    CONTROL_KEYS = (IMAGE_GRID_THW_KEY, VIDEO_GRID_THW_KEY)
+    SPLIT_DEEPSTACK_LAYERS = False
+    POSITION_SERVICE_MODULE = "omni_qwen3_vl_input_native"
 
 
 __all__ = ["Cosmos3ReasonerBackend"]

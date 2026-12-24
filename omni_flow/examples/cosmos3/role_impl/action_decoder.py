@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-import json
-from collections.abc import Mapping
-
 import torch
 
 from omni_flow.compute_flow.decoder.action_decoder import (
@@ -12,21 +9,14 @@ from omni_flow.compute_flow.decoder.action_decoder import (
     ActionDecoderHook,
     ActionDecoderOutput,
     ActionDecoderRequest,
+    parse_optional_json_mapping,
     register_action_decoder_hook,
+    unwrap_singleton as _one,
 )
 
 
-def _one(value):
-    while isinstance(value, list) and len(value) == 1:
-        value = value[0]
-    return value
-
-
 def _mapping(value):
-    value = _one(value)
-    if isinstance(value, str):
-        value = json.loads(value)
-    return dict(value) if isinstance(value, Mapping) else {}
+    return parse_optional_json_mapping(value, strict=False)
 
 
 @register_action_decoder_hook("cosmos3")

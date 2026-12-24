@@ -1,0 +1,132 @@
+{
+  "baseline_key": "cosmos3--gpu--edge_local--performance--edge_reasoner_perf--video_prompt_c4",
+  "dimensions": {
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.9",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "cosmos3",
+    "model_revision": "9eff1178c4e6dcbed1e27c8113109a6cd6d3706e;nano=411f42a8fdfb8c5b2583cb8786e0938f49796eaa",
+    "platform": "gpu",
+    "run_ids": [
+      "video_prompt_c4"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "edge_reasoner_perf",
+    "timing_identity": {
+      "video_prompt_c4": "rust-client-send-to-drain-v1"
+    },
+    "topology": "edge_local",
+    "variant": "edge_local",
+    "workload_profile": "release"
+  },
+  "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+  "kind": "performance",
+  "metadata": {
+    "hardware": [
+      {
+        "attributes": {
+          "accelerator_count": "2",
+          "accelerator_model": "NVIDIA H20-3e",
+          "accelerator_type": "gpu",
+          "cuda_version": "12.9",
+          "device_ids": "0,1",
+          "driver_version": "550.127.08",
+          "machine_id": "local-h20",
+          "pd": "supported",
+          "pool": "multimodal"
+        },
+        "host": "127.0.0.1",
+        "node": "service"
+      }
+    ],
+    "run_id": "video_prompt_c4",
+    "run_instance_ids": [
+      "edge_reasoner_perf.video_prompt_c4.001"
+    ]
+  },
+  "metric_policies": {},
+  "metrics": {
+    "output_throughput_tokens_s": {
+      "count": 4,
+      "max": 20.120407164253418,
+      "mean": 11.016910614257737,
+      "min": 2.2159857904506257,
+      "p50": 10.865624751163452,
+      "p95": 20.021328813394312,
+      "p99": 20.1005914940816,
+      "total": 44.06764245703095,
+      "unit": "tokens/s"
+    },
+    "output_tokens": {
+      "count": 4,
+      "max": 100.0,
+      "mean": 100.0,
+      "min": 100.0,
+      "p50": 100.0,
+      "p95": 100.0,
+      "p99": 100.0,
+      "total": 400.0,
+      "unit": "tokens"
+    },
+    "request_duration_ms": {
+      "count": 4,
+      "max": 45126.643154,
+      "mean": 24815.4734345,
+      "min": 4970.078348,
+      "p50": 24582.586118,
+      "p95": 44961.6060323,
+      "p99": 45093.635729659996,
+      "unit": "ms"
+    },
+    "request_throughput_rps": {
+      "count": 1,
+      "max": 0.07984515354705292,
+      "mean": 0.07984515354705292,
+      "min": 0.07984515354705292,
+      "p50": 0.07984515354705292,
+      "p95": 0.07984515354705292,
+      "p99": 0.07984515354705292,
+      "value": 0.07984515354705292
+    },
+    "tpot_ms": {
+      "count": 4,
+      "max": 11.59301625959801,
+      "mean": 8.385183966972612,
+      "min": 6.258323487609323,
+      "p50": 7.844698060341555,
+      "p95": 11.072819081671309,
+      "p99": 11.488976824012669,
+      "total": 33.54073586789045,
+      "unit": "ms/token"
+    },
+    "ttft_ms": {
+      "count": 4,
+      "max": 43943.173572,
+      "mean": 23949.53685875,
+      "min": 4135.415854,
+      "p50": 23859.7790045,
+      "p95": 43835.2509006,
+      "p99": 43921.58903772,
+      "total": 95798.147435,
+      "unit": "ms"
+    }
+  },
+  "schema_version": "2.0"
+}

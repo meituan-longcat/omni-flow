@@ -7,21 +7,17 @@ resources:
       accelerator_kind: GPU
       memory_manager:
         # Four official 832x480x121 I2V requests each need two 12,090-token
-        # CFG rows (about 378 private pages/request at page_size=64).  A 4 GiB
+        # CFG rows (about 190 private pages/request at page_size=128).  A 4 GiB
         # pool only admits one request and previously timed out the other C4
         # requests while their pages were still compute-referenced.
-        hbm_capacity_gb: [16, 16]
         # Global parameters stay in HBM for this colocated deployment.  Keep a
         # compact 2 GiB host transfer arena; larger single MRs only increase
         # pinned/RDMA registration pressure without adding model capacity.
         cpu_capacity_gb: 2
-        transfer_engine_chunk_size_limit_gb: 0.0625
         # The first concurrent KV allocation may spend more than the generic
         # 100 ms default planning 144 TP layout components before any victim
         # can be released. Treat that work as allocator backpressure rather
         # than failing an otherwise valid request.
-        offload_timeout_s: 30
-        disaggregation_ib_device: ${OMNI_FLOW_IB_DEVICE}
         global_params_cpu_radio: 0.0
         global_params_ssd_radio: 0.0
         global_params_model_path: ${OMNI_FLOW_MODEL_ROOT}

@@ -54,11 +54,11 @@ class HunyuanImage3VaeEncoderHook(VaeEncoderHook):
     """
 
     model_family = "hunyuan_image3"
+    media_payload_type = "bytes"
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
-        if self.device.type == "cuda":
-            torch.cuda.set_device(self.device)
+        self.activate_device()
 
         def prepare_vae(model):
             # HF ``torch_dtype="auto"`` loads these VAE weights as bf16.

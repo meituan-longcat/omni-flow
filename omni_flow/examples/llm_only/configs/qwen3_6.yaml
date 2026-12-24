@@ -1,0 +1,26 @@
+llm:
+  sequence_checkpoint_stride: 4096
+  max_running_requests: auto
+  preprocess:
+    threads: 4
+    template_mode: rust
+  backend_params:
+    model_path: ${OMNI_FLOW_MODEL_ROOT}
+    tensor_parallel_size: 1
+    nnodes: 1
+    dp_size: 1
+    ep_size: 1
+    context_length: 4096
+    max_running_requests: 8
+    max_total_tokens: 16384
+    max_mamba_cache_size: 16
+    moe_runner_backend: triton
+    page_size: 128
+    chunked_prefill_size: 4096
+    attention_backend: triton
+    disable_piecewise_cuda_graph: true
+    cuda_graph_max_bs: 8
+entry:
+  max_running_requests: 8
+  preprocess:
+    processes: 0

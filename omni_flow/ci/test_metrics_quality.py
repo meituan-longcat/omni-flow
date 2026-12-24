@@ -2,7 +2,9 @@ from __future__ import annotations
 import json
 import shlex
 import wave
+from pathlib import Path
 import numpy as np
+import pytest
 from PIL import Image
 from omni_flow.ci.context import RunContext
 from omni_flow.ci.executor import CommandResult, Executor, NodeBinding
@@ -552,3 +554,99 @@ def test_missing_baseline_record_mode_is_valid_schema():
         }
     )
     assert manifest.suites[0].runs[0].performance.missing_baseline == "record"
+
+
+def test_compare_performance_baseline_rejects_nonpositive_higher_is_better_and_negative(
+    tmp_path: Path,
+):
+    baseline = tmp_path / "baseline.json"
+    baseline.write_text(
+        json.dumps({"metrics": {"request_throughput_rps": {"p50": 0.0}}}),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="must be positive"):
+        compare_performance_baseline(
+            {"request_throughput_rps": {"p50": 5.0}},
+            baseline,
+        )
+    baseline.write_text(
+        json.dumps({"metrics": {"request_duration_ms": {"p50": -1.0}}}),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="must be non-negative"):
+        compare_performance_baseline(
+            {"request_duration_ms": {"p50": 5.0}},
+            baseline,
+        )
+    baseline.write_text(
+        json.dumps({"metrics": {"request_duration_ms": {"p50": 0.0}}}),
+        encoding="utf-8",
+    )
+    comparison = compare_performance_baseline(
+        {"request_duration_ms": {"p50": 15.0}},
+        baseline,
+        absolute_slack={"request_duration_ms": 10.0},
+        metric_policies={"request_duration_ms": {"direction": "lower", "percentiles": ["p50"]}},
+    )
+    assert comparison["regressed"] is True
+    assert comparison["comparisons"]["request_duration_ms.p50"]["allowed"] == 10.0
+
+
+def test_aggregate_performance_uses_count_weighted_mean_for_preaggregated(tmp_path: Path):
+    first = tmp_path / "p1.json"
+    second = tmp_path / "p2.json"
+    first.write_text(
+        json.dumps({"statistics": {"ttft_ms": {"count": 10, "mean": 100.0, "p50": 90.0}}}),
+        encoding="utf-8",
+    )
+    second.write_text(
+        json.dumps({"statistics": {"ttft_ms": {"count": 30, "mean": 200.0, "p50": 190.0}}}),
+        encoding="utf-8",
+    )
+    merged = aggregate_performance([first, second], tmp_path / "agg.json")
+    assert merged["metrics"]["ttft_ms"]["count"] == 40
+    assert merged["metrics"]["ttft_ms"]["mean"] == pytest.approx(175.0)
+
+
+def test_evaluate_accuracy_tolerance_supports_lower_direction_and_require_checks():
+    from omni_flow.ci.evaluators import evaluate_accuracy_tolerance
+    from omni_flow.ci.manifest import AccuracyToleranceSpec
+
+    spec = AccuracyToleranceSpec(
+        direction="lower",
+        absolute_ceiling=0.10,
+        max_absolute_drop_pp=2.0,
+        max_relative_regression=0.25,
+    )
+    ok = evaluate_accuracy_tolerance(0.05, spec, baseline=0.05, require_checks=True)
+    assert ok["passed"] is True
+    assert ok["direction"] == "lower"
+
+    bad = evaluate_accuracy_tolerance(0.08, spec, baseline=0.05, require_checks=True)
+    assert bad["passed"] is False
+
+    empty = evaluate_accuracy_tolerance(0.95, AccuracyToleranceSpec(), baseline=None, require_checks=True)
+    assert empty["passed"] is False
+    assert "no active tolerance checks" in empty["reason"]
+
+
+def test_release_profile_treats_missing_baseline_record_as_fail_closed():
+    from omni_flow.ci.manifest import WorkloadBudgetSpec, WorkloadProfilesSpec
+
+    budget = WorkloadBudgetSpec(
+        concurrency=4,
+        text_requests=8,
+        audio_requests=8,
+        image_requests=6,
+        video_requests=4,
+        diffusion_steps=8,
+        image_height=512,
+        image_width=512,
+        video_height=256,
+        video_width=448,
+        video_frames=61,
+    )
+    # quick profile is now optional while release remains required
+    profiles = WorkloadProfilesSpec(release=budget)
+    assert profiles.quick is None
+    assert profiles.release.concurrency == 4

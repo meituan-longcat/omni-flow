@@ -19,7 +19,10 @@ PID_DIR="${SCRIPT_DIR}/logs/pids"
 mkdir -p "${LOG_DIR}" "${PID_DIR}"
 
 MODEL_PATH="${MODEL_PATH:-${OMNI_FLOW_MODEL_ROOT}}"
-IB_DEVICE="${OMNI_FLOW_IB_DEVICE:-mlx5_7}"
+IB_DEVICE=""
+if [[ "${1:-}" != "--stop" ]]; then
+  IB_DEVICE="$("${OMNI_FLOW_PYTHON_BIN:-python3}" "${SCRIPT_DIR}/ib_device.py")" || exit 1
+fi
 PREFILL_PORT="${PREFILL_PORT:-30000}"
 DECODE_PORT="${DECODE_PORT:-30001}"
 BOOTSTRAP_PORT="${BOOTSTRAP_PORT:-8998}"

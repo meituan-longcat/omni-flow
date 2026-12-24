@@ -1,0 +1,167 @@
+{
+  "baseline_key": "hunyuan_image3_e2e--gpu--local--performance--mixed_batch--selected_suites--benchmark_performance",
+  "dimensions": {
+    "batch_parallel_runs": 4,
+    "batch_scope": [
+      "selected_suites",
+      "benchmark_performance"
+    ],
+    "batch_suites": [
+      "benchmark_performance"
+    ],
+    "batch_workload": [
+      {
+        "declared_samples": 12,
+        "iteration": 1,
+        "run": "gedit_idea_mixed_c4",
+        "suite": "benchmark_performance"
+      },
+      {
+        "declared_samples": 128,
+        "iteration": 1,
+        "run": "gsm8k_c4",
+        "suite": "benchmark_performance"
+      },
+      {
+        "declared_samples": 128,
+        "iteration": 1,
+        "run": "realworldqa_c4",
+        "suite": "benchmark_performance"
+      },
+      {
+        "declared_samples": 12,
+        "iteration": 1,
+        "run": "t2i_compbench_c4",
+        "suite": "benchmark_performance"
+      }
+    ],
+    "datasets": {
+      "gsm8k": {
+        "checksum": null,
+        "content_files": {},
+        "limit": 128,
+        "receipt": ".omni-flow-source-receipt.json",
+        "revision": "740312add88f781978c0658806c59bc2815b9866",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/benchmark/GSM8K"
+      },
+      "realworldqa": {
+        "checksum": null,
+        "content_files": {},
+        "limit": 128,
+        "receipt": ".omni-flow-source-receipt.json",
+        "revision": "17e7f75e092e47169732462ea3cdfebe911105dd",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/benchmark/RealWorldQA"
+      }
+    },
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "hunyuan_image3_e2e",
+    "model_revision": "unconfigured",
+    "platform": "gpu",
+    "run_ids": [
+      "all_benchmarks"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 8,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "mixed_batch",
+    "timing_identity": {
+      "gedit_idea_mixed_c4": "rust-client-send-to-drain-v1",
+      "gsm8k_c4": "rust-client-send-to-drain-v1",
+      "realworldqa_c4": "rust-client-send-to-drain-v1",
+      "t2i_compbench_c4": "rust-client-send-to-drain-v1"
+    },
+    "topology": "local",
+    "variant": "local",
+    "workload_profile": "release"
+  },
+  "git_sha": "d0263e2b2",
+  "kind": "performance",
+  "metadata": {
+    "materialized_from_passed_ci_result": true,
+    "source_aggregate": "sg100-v7-nvme-hy3-bench-only-30/aggregate/mixed_batch/local.json",
+    "source_aggregate_sha256": "6085466e159b87f2a30a0b7dde9dce3695217c6e981527ac5b6dc03abdfb1db7",
+    "source_git_sha": "d0263e2b2",
+    "source_run_id": "sg100-v7-nvme-hy3-bench-only-30",
+    "source_summary": "sg100-v7-nvme-hy3-bench-only-30.summary.json",
+    "source_summary_sha256": "d50c8e9a84ed5d701bbb33fe635acd77d87470da55d2555cf23d265f813eb8f9"
+  },
+  "metrics": {
+    "mixed_batch_duration_ms": {
+      "count": 1,
+      "max": 1346196.5832933784,
+      "mean": 1346196.5832933784,
+      "min": 1346196.5832933784,
+      "p50": 1346196.5832933784,
+      "p95": 1346196.5832933784,
+      "p99": 1346196.5832933784,
+      "value": 1346196.5832933784
+    },
+    "mixed_batch_output_throughput_tokens_s": {
+      "count": 1,
+      "max": 6.886809931814809,
+      "mean": 6.886809931814809,
+      "min": 6.886809931814809,
+      "p50": 6.886809931814809,
+      "p95": 6.886809931814809,
+      "p99": 6.886809931814809,
+      "value": 6.886809931814809
+    },
+    "mixed_batch_output_token_requests": {
+      "count": 1,
+      "max": 256.0,
+      "mean": 256.0,
+      "min": 256.0,
+      "p50": 256.0,
+      "p95": 256.0,
+      "p99": 256.0,
+      "value": 256.0
+    },
+    "mixed_batch_output_tokens": {
+      "count": 1,
+      "max": 9271.0,
+      "mean": 9271.0,
+      "min": 9271.0,
+      "p50": 9271.0,
+      "p95": 9271.0,
+      "p99": 9271.0,
+      "value": 9271.0
+    },
+    "mixed_batch_throughput_requests_s": {
+      "count": 1,
+      "max": 0.20799339671105022,
+      "mean": 0.20799339671105022,
+      "min": 0.20799339671105022,
+      "p50": 0.20799339671105022,
+      "p95": 0.20799339671105022,
+      "p99": 0.20799339671105022,
+      "value": 0.20799339671105022
+    },
+    "success_rate": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    }
+  },
+  "schema_version": "2.0"
+}

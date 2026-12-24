@@ -11,8 +11,16 @@ Example:
     result = launch('graph.yaml', 'resource.yaml')
 """
 
-from .launch import launch
 from .config import ResourceConfig
-from omni_flow.control_flow.roles.role import RoleImpl as Role
+
+
+def __getattr__(name):
+    if name == 'launch':
+        from .launch import launch
+        return launch
+    if name == 'Role':
+        from omni_flow.control_flow.sdk.role import RoleImpl
+        return RoleImpl
+    raise AttributeError(name)
 
 __all__ = ['launch', 'ResourceConfig', 'Role']

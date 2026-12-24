@@ -30,8 +30,10 @@ from omni_flow.compute_flow.encoder.output import declare_output
 from omni_flow.compute_flow.encoder.vision_encoder.image_io import load_image
 from omni_flow.compute_flow.encoder.vision_encoder.video_io import load_video_frames
 from omni_flow.compute_flow.utils.modeling import (
-    build_wan_autoencoder,
     load_module_from_safetensors,
+)
+from omni_flow.examples.cosmos3.role_impl.modeling.wan_autoencoder import (
+    build_wan_autoencoder,
 )
 
 
@@ -270,34 +272,18 @@ class Cosmos3VaeDecoderRole(_WanWeightsMixin, VaeDecoderRole):
             return self.vae.decode(latent).sample
 
     def _split_decode_batch(self, output, batch, metas):
-        import imageio.v2 as imageio
-
+        del metas
         results = []
-        for decoded, request, meta in zip(
-            output.unbind(0), batch.metadata["requests"], metas
+        for decoded, request in zip(
+            output.unbind(0), batch.metadata["requests"]
         ):
-            stem = f"{meta.session_id or 'sess'}_{(meta.gc_id or 'request')[-8:]}"
-            path = os.path.join(self.output_dir, f"{stem}.mp4")
-            os.makedirs(self.output_dir, exist_ok=True)
-            frames = (
-                decoded.float()
-                .add(1)
-                .mul(127.5)
-                .clamp(0, 255)
-                .round()
-                .to(torch.uint8)
-                .permute(1, 2, 3, 0)
-                .cpu()
-                .numpy()
+            results.append(
+                VaeDecoderOutput(
+                    video=decoded,
+                    fps=float(request.metadata.get("fps", 24.0)),
+                    output_name="video_url",
+                )
             )
-            imageio.mimsave(
-                path,
-                frames,
-                fps=float(request.metadata.get("fps", 24.0)),
-                format="mp4",
-                codec="libx264",
-            )
-            results.append(VaeDecoderOutput(path=path, output_name="video_url"))
         return results
 
 

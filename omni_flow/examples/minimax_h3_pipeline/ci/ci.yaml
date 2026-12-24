@@ -1,0 +1,332 @@
+schema_version: "1.0"
+name: minimax_h3_pipeline
+profiles:
+  # quick and release run the same suites; quick only reduces workload cost.
+  quick: {concurrency: 4, text_requests: 8, audio_requests: 8, image_requests: 6, video_requests: 4, diffusion_steps: 8, image_height: 1024, image_width: 1024, video_height: 256, video_width: 448, video_frames: 61}
+  release: {concurrency: 8, text_requests: 24, audio_requests: 16, image_requests: 12, video_requests: 4, diffusion_steps: 20, image_height: 1024, image_width: 1024, video_height: 480, video_width: 832, video_frames: 121}
+
+runtime:
+  model_revision: "${MINIMAX_H3_CI_MODEL_REVISION:-unconfigured}"
+  model_ready_checks:
+    - "${OMNI_FLOW_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/MiniMaxAI/MiniMax-H3}/model_index.json"
+    - "${OMNI_FLOW_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/MiniMaxAI/MiniMax-H3}/transformer/config.json"
+endpoint: {url: "http://127.0.0.1:8181/v1/chat/completions", timeout_s: 86400}
+deployments:
+  tp2_local:
+    ready_timeout_s: 3600
+    identity_files:
+      - omni_flow/examples/minimax_h3_pipeline/start.sh
+      - omni_flow/examples/minimax_h3_pipeline/graph_generate.py
+      - omni_flow/examples/minimax_h3_pipeline/config_tp2.yaml
+      - omni_flow/examples/minimax_h3_pipeline/config_tp2_cache_dit.yaml
+      - omni_flow/examples/minimax_h3_pipeline/resource_tp2.yaml
+      - omni_flow/examples/minimax_h3_pipeline/ci_request.py
+      - omni_flow/examples/minimax_h3_pipeline/ci/cases/h3_av_prompts.txt
+      - omni_flow/examples/minimax_h3_pipeline/ci/cases/h3_av_references.txt
+    nodes:
+      - id: service
+        role: joint_av_generator
+        service_ports: [8181]
+        start: >-
+          LOG_FILE="$OMNI_CI_ARTIFACT_DIR/service.log"
+          OMNI_FLOW_MOT_OUTPUT_DIR="$OMNI_CI_ARTIFACT_DIR/service_outputs"
+          OMNI_FLOW_H3_TP_SIZE=2 OMNI_FLOW_H3_VARIANT=fl2va
+          OMNI_FLOW_H3_CONFIG_PATH=omni_flow/examples/minimax_h3_pipeline/config_tp2_cache_dit.yaml
+          bash omni_flow/examples/minimax_h3_pipeline/start.sh --ray-address local
+        stop: "true"
+        ready: curl --fail --silent http://127.0.0.1:8181/health >/dev/null
+        background: true
+        background_shutdown_signal: INT
+        env: {OMNI_FLOW_SKIP_STALE_CLEANUP: "1"}
+        resources:
+          accelerator_type: gpu
+          accelerator_count: 2
+          shared_memory_gb: 17
+platforms:
+  gpu:
+    status: supported
+    deployments: [tp2_local]
+    config: omni_flow/examples/minimax_h3_pipeline/config_tp2_cache_dit.yaml
+    resource: omni_flow/examples/minimax_h3_pipeline/resource_tp2.yaml
+  npu:
+    status: planned
+    reason: MiniMax H3 has no validated NPU DiT or VAE backend.
+execution:
+  schedule: mixed
+  max_parallel_runs: 4
+  modality_weights: {image: 4, audio: 2, text: 2, video: 1, action: 1}
+  batch_performance:
+    scope_by_suite_selection: true
+    baseline: "omni_flow/examples/minimax_h3_pipeline/ci/baselines/promoted/performance/{baseline_key}.json"
+    blocking: true
+    missing_baseline: record
+    max_duration_increase_ratio: 0.20
+    max_throughput_drop_ratio: 0.20
+    absolute_slack_ms: 5000
+coverage:
+  tasks:
+    - id: t2va_joint_audio_video
+      support_status: experimental
+      input_signature:
+        modalities: [text]
+        cardinality: {text: {minimum: 1, maximum: 1}}
+      output_modalities: [video, audio]
+      output_cardinality: {video: 1, audio: 1}
+      required_metrics:
+        - request_throughput_rps
+        - request_duration_ms
+        - denoise_seconds
+        - decode_seconds
+        - mux_seconds
+        - generated_media_bytes
+        - audio_frames
+      tiers:
+        accuracy:
+          status: covered
+          runs: [joint_av_ab/t2va_c4_distinct]
+          evidence: synthetic_workload
+          data_sources:
+            - reference:minimax-h3/model-card/t2va
+            - reference:minimax-h3/current-generated-audio-catalog
+        functional:
+          status: covered
+          runs: [joint_av_functional/t2va_c4_distinct]
+          evidence: synthetic_workload
+          data_sources: [reference:minimax-h3/model-card/t2va]
+        performance:
+          status: covered
+          runs: [joint_av_perf/t2va_c4_distinct]
+          evidence: synthetic_workload
+          data_sources: [reference:minimax-h3/model-card/t2va]
+suites:
+  - id: joint_av_ab
+    trigger: nightly
+    level: quality
+    deployment: tp2_local
+    runs:
+      - id: t2va_c4_distinct
+        command: |
+          set -euo pipefail
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py \
+            --requests 4 --concurrency 4 --warmup 0 --command-timeout-s 86400 \
+            --output "$OMNI_CI_OUTPUT_DIR/stress.json" --require-stdout \
+            --require-file "{request_dir}/generated.mp4" \
+            --require-file "{request_dir}/generated.wav" \
+            --require-file "{request_dir}/report.json" \
+            --require-file "{request_dir}/prompt.txt" \
+            --require-file "{request_dir}/reference.txt" -- \
+            ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/catalog_command.py \
+            --prompt-catalog omni_flow/examples/minimax_h3_pipeline/ci/cases/h3_av_prompts.txt \
+            --reference-catalog omni_flow/examples/minimax_h3_pipeline/ci/cases/h3_av_references.txt -- \
+            ${OMNI_CI_PYTHON:-python3} omni_flow/examples/minimax_h3_pipeline/ci_request.py \
+            --prompt "{prompt}" --expected-transcript "{reference}" \
+            --seed "{request_id}" --steps "${MINIMAX_H3_CI_AB_STEPS:-50}" --height 256 --width 448 --duration 4 \
+            --output-video "{request_dir}/generated.mp4" \
+            --output-audio "{request_dir}/generated.wav" \
+            --report "{request_dir}/report.json"
+          ${OMNI_CI_PYTHON:-python3} -m omni_flow.ci.heterogeneous_batch \
+            --report "$OMNI_CI_OUTPUT_DIR/stress.json" --requests 4 --concurrency 4 \
+            --artifact-file generated.mp4 --artifact-file generated.wav \
+            --output "$OMNI_CI_OUTPUT_DIR/batch-isolation.json"
+        input_modalities: [text]
+        input_cardinality: {text: 1}
+        input_transport: raw
+        output_modalities: [video, audio]
+        output_cardinality: {video: 1, audio: 1}
+        case_type: accuracy
+        timeout_s: 172800
+        assertions:
+          output_modalities: [video, audio]
+          video_decodable: true
+          video_min_frames: 96
+          video_min_duration_s: 3.5
+          audio_decodable: true
+          audio_min_duration_s: 3.5
+          evaluators:
+            - id: h3_joint_av_vision_ab
+              kind: vision_pairwise_judge
+              prompt_profile: qwen_vl_pairwise_v1
+              baseline_manifest: "${MINIMAX_H3_CI_VIDEO_AB_BASELINE:-omni_flow/examples/minimax_h3_pipeline/ci/baselines/pairwise/joint_av/video/baseline/artifacts.json}"
+              pairwise_sample_count: 4
+              all_media: true
+              concurrency: 4
+              blocking: true
+              quality_dimensions: [prompt_alignment, visual_quality, temporal_consistency]
+            - id: h3_joint_av_audio_ab
+              kind: asr_pairwise_judge
+              metric: cer
+              prompt_profile: qwen_asr_pairwise_v1
+              baseline_manifest: "${MINIMAX_H3_CI_AUDIO_AB_BASELINE:-omni_flow/examples/minimax_h3_pipeline/ci/baselines/pairwise/joint_av/audio/baseline/artifacts.json}"
+              pairwise_sample_count: 4
+              all_media: true
+              concurrency: 4
+              blocking: true
+              quality_dimensions: [intelligibility, naturalness]
+  - id: joint_av_perf
+    trigger: nightly
+    level: perf
+    deployment: tp2_local
+    runs:
+      - id: t2va_c4_distinct
+        command: |
+          set -euo pipefail
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.examples.minimax_h3_pipeline.ci_request:prepare_native --prepare-options '{"catalog":true}' \
+            --requests "${MINIMAX_H3_CI_PERF_REQUESTS:-4}" \
+            --concurrency "${MINIMAX_H3_CI_PERF_CONCURRENCY:-4}" \
+            --warmup "${MINIMAX_H3_CI_PERF_WARMUP:-1}" --command-timeout-s 86400 \
+            --output "$OMNI_CI_OUTPUT_DIR/performance.json" --require-stdout \
+            --require-file "{request_dir}/generated.mp4" \
+            --require-file "{request_dir}/generated.wav" \
+            --require-file "{request_dir}/report.json" \
+            --metrics-file "{request_dir}/report.json" \
+            --metric denoise_seconds=performance.denoise_seconds \
+            --metric decode_seconds=performance.decode_seconds \
+            --metric mux_seconds=performance.mux_seconds \
+            --metric generated_media_bytes=media.bytes \
+            --metric audio_frames=audio_artifact.frames -- \
+            ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/catalog_command.py \
+            --prompt-catalog omni_flow/examples/minimax_h3_pipeline/ci/cases/h3_av_prompts.txt \
+            --reference-catalog omni_flow/examples/minimax_h3_pipeline/ci/cases/h3_av_references.txt \
+            --prompt-record-catalog omni_flow/examples/minimax_h3_pipeline/ci/cases/h3_av_visual_prompts.txt \
+            --reference-record-catalog omni_flow/examples/minimax_h3_pipeline/ci/cases/h3_av_visual_prompts.txt -- \
+            ${OMNI_CI_PYTHON:-python3} omni_flow/examples/minimax_h3_pipeline/ci_request.py \
+            --prompt "{prompt}" --expected-transcript "{reference}" \
+            --seed "{request_id}" --steps "${MINIMAX_H3_CI_PERF_STEPS:-50}" --height 256 --width 448 --duration 4 \
+            --output-video "{request_dir}/generated.mp4" \
+            --output-audio "{request_dir}/generated.wav" \
+            --report "{request_dir}/report.json"
+          ${OMNI_CI_PYTHON:-python3} -m omni_flow.ci.heterogeneous_batch \
+            --report "$OMNI_CI_OUTPUT_DIR/performance.json" \
+            --requests "${MINIMAX_H3_CI_PERF_REQUESTS:-4}" \
+            --concurrency "${MINIMAX_H3_CI_PERF_CONCURRENCY:-4}" \
+            --artifact-file generated.mp4 --artifact-file generated.wav \
+            --output "$OMNI_CI_OUTPUT_DIR/batch-isolation.json"
+        input_modalities: [text]
+        input_cardinality: {text: 1}
+        input_transport: raw
+        output_modalities: [video, audio]
+        output_cardinality: {video: 1, audio: 1}
+        output_evidence_metrics: {video: generated_media_bytes, audio: audio_frames}
+        case_type: performance
+        timeout_s: 172800
+        assertions:
+          output_modalities: [video, audio]
+          video_decodable: true
+          video_min_frames: 96
+          video_min_duration_s: 3.5
+          audio_decodable: true
+          audio_min_duration_s: 3.5
+          evaluators:
+            - id: h3_perf_vision
+              kind: vision_judge
+              # Eight uniform frames can miss the short drum-tapping motion.
+              sample_size: 16
+              metric: numeric
+              prompt: >-
+                Judge only the generated video's visual track. For prompt
+                alignment, evaluate the requested subject, setting, visible
+                actions, visual quality, and temporal coherence; ignore whether
+                spoken words can be heard because the audio track is evaluated
+                independently by the ASR judge. Return only the requested JSON
+                object.
+              reference: The requested visual scene and visible actions are present and coherent.
+              all_media: true
+              concurrency: 4
+              blocking: true
+              quality_dimensions: [prompt_alignment, visual_quality, temporal_consistency]
+              tolerance: {absolute_floor: 0.5}
+            - id: h3_perf_audio
+              kind: asr_judge
+              metric: transcript_nonempty
+              all_media: true
+              concurrency: 4
+              blocking: true
+        performance:
+          warmup: {minimum_successes: 1}
+          timing_identity: rust-client-send-to-drain-v1
+          baseline: "omni_flow/examples/minimax_h3_pipeline/ci/baselines/reference/performance/joint_audio_video.json"
+          blocking: true
+          missing_baseline: record
+          result_path: "${OMNI_CI_OUTPUT_DIR}/performance.json"
+          field_map:
+            request_throughput_rps: request_throughput_rps
+            request_duration_ms: request_duration_ms
+          metrics:
+            denoise_seconds: {path: denoise_seconds, direction: lower, unit: s}
+            decode_seconds: {path: decode_seconds, direction: lower, unit: s}
+            mux_seconds: {path: mux_seconds, direction: lower, unit: s}
+            generated_media_bytes: {path: generated_media_bytes, direction: neutral, unit: bytes, minimum: 1}
+            audio_frames: {path: audio_frames, direction: neutral, unit: frames, minimum: 1}
+          max_throughput_drop_ratio: 0.10
+          max_p50_increase_ratio: 0.10
+          max_p95_increase_ratio: 0.15
+          max_p99_increase_ratio: 0.20
+          absolute_slack: {request_duration_ms: 1000.0}
+  - id: joint_av_functional
+    trigger: pr
+    level: smoke
+    deployment: tp2_local
+    runs:
+      - id: t2va_c4_distinct
+        command: |
+          set -euo pipefail
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py \
+            --requests 4 --concurrency 4 --warmup 0 --command-timeout-s 86400 \
+            --output "$OMNI_CI_OUTPUT_DIR/functional.json" --require-stdout \
+            --require-file "{request_dir}/generated.mp4" \
+            --require-file "{request_dir}/generated.wav" \
+            --require-file "{request_dir}/report.json" \
+            --require-file "{request_dir}/prompt.txt" \
+            --require-file "{request_dir}/reference.txt" -- \
+            ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/catalog_command.py \
+            --prompt-catalog omni_flow/examples/minimax_h3_pipeline/ci/cases/h3_av_prompts.txt \
+            --reference-catalog omni_flow/examples/minimax_h3_pipeline/ci/cases/h3_av_references.txt \
+            --prompt-record-catalog omni_flow/examples/minimax_h3_pipeline/ci/cases/h3_av_visual_prompts.txt \
+            --reference-record-catalog omni_flow/examples/minimax_h3_pipeline/ci/cases/h3_av_visual_prompts.txt -- \
+            ${OMNI_CI_PYTHON:-python3} omni_flow/examples/minimax_h3_pipeline/ci_request.py \
+            --prompt "{prompt}" --expected-transcript "{reference}" \
+            --seed "{request_id}" --steps "${MINIMAX_H3_CI_FUNCTIONAL_STEPS:-50}" --height 256 --width 448 --duration 4 \
+            --output-video "{request_dir}/generated.mp4" \
+            --output-audio "{request_dir}/generated.wav" \
+            --report "{request_dir}/report.json"
+          ${OMNI_CI_PYTHON:-python3} -m omni_flow.ci.heterogeneous_batch \
+            --report "$OMNI_CI_OUTPUT_DIR/functional.json" --requests 4 --concurrency 4 \
+            --artifact-file generated.mp4 --artifact-file generated.wav \
+            --output "$OMNI_CI_OUTPUT_DIR/batch-isolation.json"
+        input_modalities: [text]
+        input_cardinality: {text: 1}
+        input_transport: raw
+        output_modalities: [video, audio]
+        output_cardinality: {video: 1, audio: 1}
+        case_type: functional
+        timeout_s: 172800
+        assertions:
+          output_modalities: [video, audio]
+          video_decodable: true
+          video_min_frames: 96
+          video_min_duration_s: 3.5
+          audio_decodable: true
+          audio_min_duration_s: 3.5
+          evaluators:
+            - id: h3_functional_vision
+              kind: vision_judge
+              metric: numeric
+              prompt: >-
+                Judge only the generated video's visual track. For prompt
+                alignment, evaluate the requested subject, setting, visible
+                actions, visual quality, and temporal coherence; ignore whether
+                spoken words can be heard because the audio track is evaluated
+                independently by the ASR judge. Return only the requested JSON
+                object.
+              reference: The requested visual scene and visible actions are present and coherent.
+              all_media: true
+              concurrency: 4
+              blocking: true
+              quality_dimensions: [prompt_alignment, visual_quality, temporal_consistency]
+              tolerance: {absolute_floor: 0.5}
+            - id: h3_functional_audio
+              kind: asr_judge
+              metric: transcript_nonempty
+              all_media: true
+              concurrency: 4
+              blocking: true

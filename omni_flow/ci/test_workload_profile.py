@@ -11,12 +11,14 @@ from omni_flow.ci.manifest import (
     EvaluatorSpec,
     Manifest,
     MixedBatchPerformanceSpec,
+    PerformanceSpec,
     load_manifest,
 )
 from omni_flow.ci.mixed_schedule import build_schedule
 from omni_flow.ci.planner import build_execution_plan
 from omni_flow.ci.runner import SuiteRunner
 from omni_flow.ci.workload_profile import (
+    WORKLOAD_PROFILES,
     _numeric_flag,
     apply_workload_profile,
     profile_parallelism,
@@ -24,6 +26,58 @@ from omni_flow.ci.workload_profile import (
 
 
 REPOSITORY_ROOT = Path(__file__).parents[2]
+
+
+@pytest.mark.parametrize("restart_policy", ["once", "per_run"])
+@pytest.mark.parametrize("isolated", [False, True])
+def test_profile_keeps_isolated_performance_gate(isolated, restart_policy):
+    manifest = _manifest()
+    manifest.execution.batch_performance = MixedBatchPerformanceSpec()
+    manifest.suites[1].restart_policy = restart_policy
+    run = manifest.suites[0].runs[0]
+    run.performance = PerformanceSpec(blocking=True)
+    if isolated:
+        manifest.suites[1].deployment = "other"
+    apply_workload_profile(manifest, "release")
+    assert run.performance.blocking == (isolated or restart_policy == "per_run")
+
+
+def test_selected_single_suite_keeps_performance_gate():
+    manifest = _manifest()
+    manifest.execution.batch_performance = MixedBatchPerformanceSpec()
+    run = manifest.suites[0].runs[0]
+    run.performance = PerformanceSpec(blocking=True)
+    apply_workload_profile(manifest, "release", suite_ids=[manifest.suites[0].id])
+    assert run.performance.blocking
+
+
+def test_only_quick_and_release_are_supported():
+    assert WORKLOAD_PROFILES == ("quick", "release")
+    for unknown in ("standard", "unbounded"):
+        with pytest.raises(ValueError, match="unknown workload profile"):
+            apply_workload_profile(_manifest(), unknown)
+        with pytest.raises(ValueError, match="unknown workload profile"):
+            profile_parallelism(unknown)
+
+
+def test_manifest_cli_defaults_to_release_and_applies_its_budget(monkeypatch, tmp_path):
+    from omni_flow.ci import __main__ as cli
+
+    observed = {}
+
+    class RecordingRunner:
+        def __init__(self, manifest, context, **kwargs):
+            observed["profile"] = kwargs["workload_profile"]
+            observed["command"] = manifest.suites[0].runs[0].command
+
+        def run(self, *args, **kwargs):
+            return {"verdict": "planned"}
+
+    monkeypatch.setattr(cli, "load_manifest", lambda path: _manifest())
+    monkeypatch.setattr(cli, "SuiteRunner", RecordingRunner)
+    assert cli.main(["--manifest", "fixture.yaml", "--level", "quality",
+                     "--artifact-root", str(tmp_path), "--dry-run"]) == 0
+    assert observed == {"profile": "release", "command": "runner --limit 12 --concurrency 6"}
 
 
 def test_lance_video_quick_uses_two_samples_and_release_uses_four():
@@ -68,15 +122,16 @@ def test_profile_ffmpeg_preflight_follows_video_transport() -> None:
             }
         ],
     )
-    assert not pipeline._selected_stages_require_ffmpeg(
-        REPOSITORY_ROOT,
-        [
-            {
-                "manifest": "omni_flow/examples/longcat_lion/ci/ci.yaml",
-                "suite": "audio_video_functional",
-            }
-        ],
-    )
+    if (REPOSITORY_ROOT / "omni_flow/examples/longcat_lion/ci/ci.yaml").is_file():
+        assert not pipeline._selected_stages_require_ffmpeg(
+            REPOSITORY_ROOT,
+            [
+                {
+                    "manifest": "omni_flow/examples/longcat_lion/ci/ci.yaml",
+                    "suite": "audio_video_functional",
+                }
+            ],
+        )
     assert not pipeline._selected_stages_require_ffmpeg(
         REPOSITORY_ROOT,
         [
@@ -258,50 +313,6 @@ def test_profile_caps_repeated_frame_flags_independently():
     assert "--steps 1 --frames 1 --height 64 --width 64" in run.command
 
 
-def test_longcat_lion_chunk_profile_keeps_per_benchmark_concurrency():
-    path = REPOSITORY_ROOT / "omni_flow/examples/longcat_lion/ci/ci.yaml"
-
-    release = apply_workload_profile(
-        load_manifest(path),
-        "release",
-        suite_ids=[
-            "chunk_multimodal_functional",
-            "chunk_multimodal_perf",
-            "chunk_multimodal_accuracy",
-        ],
-    )
-    release_runs = [
-        run
-        for suite in release.suites
-        if suite.id.startswith("chunk_multimodal_")
-        for run in suite.runs
-    ]
-    assert release_runs
-    for run in release_runs:
-        expected = 6 if "image" in run.input_modalities else 8
-        assert f"--concurrency {expected}" in run.command
-
-    quick = apply_workload_profile(
-        load_manifest(path),
-        "quick",
-        suite_ids=[
-            "chunk_multimodal_functional",
-            "chunk_multimodal_perf",
-            "chunk_multimodal_accuracy",
-        ],
-    )
-    quick_runs = [
-        run
-        for suite in quick.suites
-        if suite.id.startswith("chunk_multimodal_")
-        for run in suite.runs
-    ]
-    assert quick_runs
-    for run in quick_runs:
-        expected = 3 if "image" in run.input_modalities else 4
-        assert f"--concurrency {expected}" in run.command
-
-
 def test_stability_suite_cannot_be_counted_as_accuracy():
     payload = _manifest().model_dump(mode="python")
     suite = payload["suites"][0]
@@ -449,6 +460,30 @@ def test_profile_preserves_sample_aligned_action_ab_cardinality():
     assert release.suites[0].runs[0].command == original
 
 
+def test_lance_release_preserves_realworldqa_cardinality():
+    path = REPOSITORY_ROOT / "omni_flow/examples/lance_pipeline/ci/ci.yaml"
+
+    quick = apply_workload_profile(load_manifest(path), "quick")
+    release = apply_workload_profile(load_manifest(path), "release")
+    quick_run = next(
+        run
+        for suite in quick.suites
+        if suite.id == "understanding_quality"
+        for run in suite.runs
+        if run.id == "realworldqa_scored_subset"
+    )
+    release_run = next(
+        run
+        for suite in release.suites
+        if suite.id == "understanding_quality"
+        for run in suite.runs
+        if run.id == "realworldqa_scored_subset"
+    )
+
+    assert "--limit \"6\"" in quick_run.command
+    assert '--limit "100"' in release_run.command
+
+
 def test_openvla_profiles_bound_heterogeneous_load_and_preserve_action_ab():
     path = REPOSITORY_ROOT / "omni_flow/examples/openvla/ci/ci.yaml"
 
@@ -469,15 +504,16 @@ def test_openvla_profiles_bound_heterogeneous_load_and_preserve_action_ab():
         (quick_runs, 6, 3),
         (release_runs, 12, 4),
     ):
-        for suite_id in (
-            "heterogeneous_action_functional",
-            "heterogeneous_action_perf",
-        ):
-            command = commands[(suite_id, "bridge_c4")]
-            assert f"--requests {requests} --concurrency {concurrency}" in command
-            assert f"--requests {requests} --concurrency {concurrency} \\" in command
+        command = commands[("heterogeneous_action_functional", "bridge_c4")]
+        expected_requests = 16 if commands is release_runs else requests
+        assert f"--requests {expected_requests} --concurrency {concurrency}" in command
+        assert f"--requests {expected_requests} --concurrency {concurrency} \\" in command
         action_ab = commands[("heterogeneous_action_ab", "bridge_c4")]
         assert "--requests 4 --concurrency 4" in action_ab
+        if commands is release_runs:
+            assert "--min-duration-s" in action_ab
+        else:
+            assert "--min-duration-s" not in action_ab
 
 
 def test_smolvla_profiles_bound_heterogeneous_load_and_preserve_action_ab():
@@ -493,45 +529,79 @@ def test_smolvla_profiles_bound_heterogeneous_load_and_preserve_action_ab():
             for suite in manifest.suites
             for run in suite.runs
         }
-        for suite_id in (
-            "diffusion_v2_action_functional",
-            "diffusion_v2_action_perf",
-        ):
-            command = commands[(suite_id, "heterogeneous_c4")]
-            assert f"--requests {requests} --concurrency {concurrency}" in command
+        command = commands[("diffusion_v2_action_functional", "heterogeneous_c4")]
+        expected_requests = 16 if profile == "release" else requests
+        assert f"--requests {expected_requests} --concurrency {concurrency}" in command
         action_ab = commands[("diffusion_v2_action_ab", "heterogeneous_c4")]
         assert "--requests 4 --concurrency 4" in action_ab
+        if profile == "release":
+            assert "--min-duration-s" in action_ab
+        else:
+            assert "--min-duration-s" not in action_ab
 
 
-def test_deepseek_release_preserves_accuracy_sample_and_caps_load():
+def test_deepseek_disables_quick_and_preserves_release_load():
     path = REPOSITORY_ROOT / "omni_flow/examples/deepseek_v2_llm_only/ci/ci.yaml"
     suites = ["deterministic_accuracy", "local_pd_concurrency"]
 
-    quick = apply_workload_profile(load_manifest(path), "quick", suite_ids=suites)
+    with pytest.raises(ValueError, match="quick workload profile is disabled"):
+        apply_workload_profile(load_manifest(path), "quick", suite_ids=suites)
     release = apply_workload_profile(load_manifest(path), "release", suite_ids=suites)
 
-    for manifest, accuracy_count, load_count, concurrency in (
-        (quick, 8, 8, 4),
-        (release, 128, 24, 8),
-    ):
-        for suite in manifest.suites:
-            if suite.id not in suites:
-                continue
-            runs = {run.id: run.command for run in suite.runs}
-            assert f'--limit "{accuracy_count}" --concurrency "{concurrency}"' in runs[
-                "gsm8k_rule_accuracy"
-            ]
-            assert f'--limit "{accuracy_count}" --concurrency "{concurrency}"' in runs[
-                "mmlu_pro_accuracy"
-            ]
-            load_id = "non_pd_load" if suite.id == "deterministic_accuracy" else "pd_load"
-            assert f'--concurrency "{concurrency}" --num-requests "{load_count}"' in runs[
-                load_id
-            ]
-            load = next(run for run in suite.runs if run.id == load_id)
-            assert load.performance is not None
-            assert load.performance.blocking is False
-            assert load.performance.missing_baseline == "record"
+    for suite in release.suites:
+        if suite.id not in suites:
+            continue
+        runs = {run.id: run.command for run in suite.runs}
+        assert '--limit "128" --concurrency "8"' in runs["gsm8k_rule_accuracy"]
+        assert '--limit "128" --concurrency "8"' in runs["mmlu_pro_accuracy"]
+        assert '--max-new-tokens "512"' in runs["gsm8k_rule_accuracy"]
+        assert '--max-new-tokens "2048"' in runs["mmlu_pro_accuracy"]
+        load_id = "non_pd_load" if suite.id == "deterministic_accuracy" else "pd_load"
+        assert '--concurrency "8" --num-requests "512"' in runs[load_id]
+        load = next(run for run in suite.runs if run.id == load_id)
+        assert load.performance is not None
+        assert load.performance.blocking is True
+
+
+def test_llm_only_npu_preserves_accuracy_release_load():
+    path = REPOSITORY_ROOT / "omni_flow/examples/llm_only/ci/ci.yaml"
+    suite_ids = ["qwen3_8b_smoke_npu", "qwen3_8b_pd_smoke_npu"]
+
+    release = apply_workload_profile(
+        load_manifest(path), "release", suite_ids=suite_ids
+    )
+
+    assert release.resolved_max_service_concurrency("release") == 8
+    selected = [suite for suite in release.suites if suite.id in suite_ids]
+    assert len(selected) == len(suite_ids)
+    for suite in selected:
+        run = next(item for item in suite.runs if item.id == "mmlu_pro_accuracy")
+        assert '--limit "16" --concurrency 8' in run.command
+        assert "--max-new-tokens 1024" in run.command
+        evaluator = run.assertions.evaluators[0]
+        assert evaluator.id == "mmlu_pro_accuracy"
+        assert evaluator.tolerance.absolute_floor == 0.40
+        assert evaluator.tolerance.max_absolute_drop_pp == 13.0
+        assert evaluator.tolerance.max_relative_regression == 0.25
+        assert run.performance is not None
+        assert run.performance.timing_identity == "rust-client-send-to-drain-v1"
+        assert run.performance.warmup is not None
+        assert run.performance.warmup.excluded_path == (
+            "measurement_policy.warmup_excluded_from_samples"
+        )
+        assert run.performance.warmup.expected_successes == 4
+        assert run.performance.warmup.expected_concurrency == 1
+        assert run.performance.baseline is not None
+        assert run.performance.missing_baseline == "record"
+        assert run.performance.metrics["parse_rate"].minimum == 0.75
+        assert run.performance.resolved_latency_increase("p50") == 0.10
+        assert run.performance.resolved_latency_increase("p95") == 0.15
+        assert run.performance.resolved_latency_increase("p99") == 0.20
+        assert run.performance.resolved_absolute_slack() == {
+            "request_duration_ms": 100.0,
+            "ttft_ms": 50.0,
+            "tpot_ms": 2.0,
+        }
 
 
 def test_profile_preserves_direct_generated_media_accuracy_command():
@@ -565,6 +635,38 @@ def test_profile_does_not_expand_fixed_c4_generated_media_functional_batch():
     command = release.suites[1].runs[0].command
     assert command.count("--requests 4") == 2
     assert command.count("--concurrency 4") == 2
+
+
+def test_mixed_batch_performance_skips_functional_only_selection(tmp_path):
+    manifest = _manifest()
+    manifest.execution.batch_performance = MixedBatchPerformanceSpec()
+    plan = build_execution_plan(
+        manifest,
+        "smoke",
+        suite_ids=[manifest.suites[0].id],
+        allow_mixed_levels=True,
+    )
+    schedule = build_schedule(
+        plan.suites,
+        mode="mixed",
+        modality_weights=manifest.execution.modality_weights,
+    )
+    assert all(item.instance.case_type == "functional" for item in schedule)
+    runner = SuiteRunner(
+        manifest,
+        RunContext("functional-only", tmp_path / "artifacts", manifest.name,
+                   "local", "smoke"),
+    )
+
+    result = runner._evaluate_mixed_batch_performance(
+        plan.suites,
+        schedule=schedule,
+        schedule_rows=[{"status": "passed"} for _ in schedule],
+        inventory={},
+        duration_ms=100.0,
+    )
+
+    assert result is None
 
 
 def test_profile_can_preserve_native_generated_media_dimensions():
@@ -656,6 +758,40 @@ def test_mixed_levels_share_one_deployment_lifecycle(tmp_path):
         )
     )
     assert batch["metrics"]["success_rate"]["value"] == 1.0
+
+
+@pytest.mark.parametrize("request_fails", [False, True])
+def test_batch_evaluation_error_preserves_completed_case_evidence(tmp_path, monkeypatch, request_fails):
+    manifest = _manifest()
+    manifest.execution.batch_performance = MixedBatchPerformanceSpec()
+    for suite in manifest.suites:
+        suite.restart_policy = "once"
+        for run in suite.runs:
+            run.command = "false" if request_fails else "true"
+            run.assertions.protocol = False
+            run.assertions.video_decodable = False
+            run.assertions.video_min_frames = None
+            run.output_modalities = ["text"]
+    runner = SuiteRunner(manifest, RunContext(
+        "batch-error", tmp_path, manifest.name, "local", "quality",
+    ))
+
+    def fail_evaluation(*args, **kwargs):
+        raise ValueError("missing required token metrics")
+
+    monkeypatch.setattr(runner, "_evaluate_mixed_batch_performance", fail_evaluation)
+    summary = runner.run("quality", suite_ids=["image_quality", "video_generation"],
+                         reuse_deployments=True, fail_fast=False)
+    assert summary["verdict"] == "failed"
+    assert len(summary["suites"]) == 2
+    for suite in summary["suites"]:
+        assert len(suite["runs"]) == 1
+        assert suite["runs"][0]["verdict"] == ("failed" if request_fails else "passed")
+    first = summary["suites"][0]
+    assert "missing required token metrics" in first["failure"]
+    assert first["mixed_batch_performance"]["blocking_regressed"] is True
+    if request_fails:
+        assert "run " in first["failure"]
 
 
 def test_reused_deployment_honors_per_run_restart_policy(tmp_path):
@@ -819,6 +955,8 @@ def test_mixed_batch_baseline_key_separates_deployment_variants(tmp_path):
         )
         assert result is not None
         assert result["dimensions"]["topology"] == variant
+        assert result["baseline_key"].endswith("--all_benchmarks")
+        assert "batch_scope" not in result["dimensions"]
         keys.add(result["baseline_key"])
 
     assert len(keys) == 3
@@ -828,6 +966,7 @@ def test_mixed_batch_baseline_owns_blocking_wall_time_regression(tmp_path):
     baseline = tmp_path / "mixed-batch-baseline.json"
     manifest = _manifest()
     manifest.execution.batch_performance = MixedBatchPerformanceSpec(
+        scope_by_suite_selection=True,
         baseline=str(baseline),
         missing_baseline="fail",
         max_duration_increase_ratio=0.10,
@@ -873,6 +1012,7 @@ def test_mixed_batch_baseline_owns_blocking_wall_time_regression(tmp_path):
                 "schema_version": "2.0",
                 "kind": "performance",
                 "baseline_key": initial["baseline_key"],
+                "dimensions": aggregate["dimensions"],
                 "metrics": aggregate["metrics"],
             }
         ),
@@ -895,6 +1035,45 @@ def test_mixed_batch_baseline_owns_blocking_wall_time_regression(tmp_path):
         comparisons["mixed_batch_throughput_requests_s.p50"]["regressed"]
         is True
     )
+
+    from dataclasses import replace
+
+    changed = [replace(schedule[0], declared_samples=schedule[0].declared_samples + 1),
+               *schedule[1:]]
+    incompatible = runner._evaluate_mixed_batch_performance(
+        plan.suites, schedule=changed, schedule_rows=rows,
+        inventory={}, duration_ms=1000,
+    )
+    assert incompatible["status"] == "error" and incompatible["comparison_failed"]
+    assert incompatible["measurement_available"] and incompatible["blocking_regressed"]
+    assert "batch_workload differs" in incompatible["error"]
+    assert (runner.store.run_root / incompatible["aggregate"]).is_file()
+
+
+def test_mixed_batch_suite_selection_has_independent_baselines(tmp_path):
+    manifest = _manifest()
+    manifest.execution.batch_performance = MixedBatchPerformanceSpec(scope_by_suite_selection=True)
+    results = []
+    for i, suites in enumerate([
+        ["image_quality"], ["video_generation"],
+        ["image_quality", "video_generation"],
+        ["video_generation", "image_quality"],
+    ]):
+        plan = build_execution_plan(manifest, "quality", suite_ids=suites,
+                                    allow_mixed_levels=True)
+        schedule = build_schedule(plan.suites, mode="mixed",
+                                  modality_weights=manifest.execution.modality_weights)
+        runner = SuiteRunner(manifest, RunContext(
+            f"selection-{i}", tmp_path, manifest.name, "local", "quality"))
+        result = runner._evaluate_mixed_batch_performance(
+            plan.suites, schedule=schedule,
+            schedule_rows=[{**item.as_dict(), "status": "passed"} for item in schedule],
+            inventory={}, duration_ms=1000,
+        )
+        results.append(result)
+    assert len({r["baseline_key"] for r in results[:3]}) == 3
+    assert results[2]["baseline_key"] == results[3]["baseline_key"]
+    assert results[2]["dimensions"]["batch_workload"] == results[3]["dimensions"]["batch_workload"]
 
 
 def test_quick_and_release_select_the_same_task_set():
@@ -932,7 +1111,12 @@ def test_quick_and_release_select_the_same_task_set():
             if item.id == stage["suite"]
         )
         if all(run.case_type == "functional" for run in suite.runs):
-            assert stage["profile_enabled"] == {"quick": False, "release": False}
+            # Functional suites are excluded by default, but a manifest may
+            # explicitly require them (e.g. Lion's chunk exactness contract).
+            for profile in ("quick", "release"):
+                declared = getattr(manifests[stage["manifest"]].profiles, profile)
+                expected = suite.id in (declared.include_suites or [])
+                assert stage["profile_enabled"][profile] is expected
 
 
 def test_readiness_fails_fast_when_background_launcher_logs_fatal_error(tmp_path):
@@ -953,7 +1137,8 @@ def test_readiness_fails_fast_when_background_launcher_logs_fatal_error(tmp_path
         "quality",
     )
 
-    summary = SuiteRunner(manifest, context).run(
+    runner = SuiteRunner(manifest, context)
+    summary = runner.run(
         "quality", suite_ids=["image_quality"], fail_fast=True
     )
 
@@ -964,4 +1149,99 @@ def test_readiness_fails_fast_when_background_launcher_logs_fatal_error(tmp_path
         "fatal startup log signature" in failure
         or "exited or lost run ownership" in failure
     )
-    assert summary["duration_ms"] < 25_000
+    deployment_report = __import__("json").loads(
+        (runner.store.run_root / "deployments/image_quality/deployment.json").read_text()
+    )
+    # Fail on the first readiness probe. Total suite time also includes shell
+    # startup and owned-process cleanup, which fluctuate on shared CI hosts.
+    assert len([
+        result for result in deployment_report["results"]
+        if result["phase"] == "ready"
+    ]) == 1
+
+
+@pytest.mark.parametrize("model,suite_id,run_id,expected_limit", [
+    ("minicpmo_4_5", "multimodal_quality", "mmmu_single_image", 64),
+    ("qwen3_omni", "combined_quality", "mmmu_single_image", 16),
+    ("qwen3_vl", "benchmark_performance", "mmmu_c4", 16),
+    ("qwen3_vl", "benchmark_performance", "realworldqa_c4", 16),
+])
+def test_release_preserves_promoted_sixteen_image_accuracy_samples(model, suite_id, run_id, expected_limit):
+    manifest = apply_workload_profile(
+        load_manifest(REPOSITORY_ROOT / "omni_flow/examples" / model / "ci/ci.yaml"),
+        "release",
+    )
+    run = next(r for s in manifest.suites if s.id == suite_id for r in s.runs if r.id == run_id)
+    # The promoted source commands measured the first16 samples. N=12 can
+    # change the score before any code/model regression is introduced.
+    assert _numeric_flag(run.command or "", "limit") == expected_limit
+
+
+@pytest.mark.parametrize("model,cycles_env", [
+    ("qwen3_omni", "QWEN3_OMNI_CI_REALTIME_CANCEL_CYCLES"),
+    ("minicpmo_4_5", "MINICPMO_CI_REALTIME_CANCEL_CYCLES"),
+])
+def test_cancel_profiles_preserve_release_baseline_cycles_and_sample_accounting(monkeypatch, model, cycles_env):
+    monkeypatch.delenv(cycles_env, raising=False)
+    path = REPOSITORY_ROOT / "omni_flow/examples" / model / "ci/ci.yaml"
+    suite_id = "realtime_cancel_stability"
+    for profile, expected_cycles in (("quick", 8), ("release", 128)):
+        manifest = apply_workload_profile(load_manifest(path), profile, suite_ids=[suite_id])
+        run = next(suite for suite in manifest.suites if suite.id == suite_id).runs[0]
+        assert _numeric_flag(run.command, "cycles") == expected_cycles
+        plan = build_execution_plan(manifest, "stability", suite_ids=[suite_id])
+        schedule = build_schedule(plan.suites, mode=manifest.execution.schedule,
+                                  modality_weights=manifest.execution.modality_weights)
+        assert len(schedule) == 1
+        assert schedule[0].declared_samples == expected_cycles
+
+
+@pytest.mark.parametrize('restart_policy', ["once", "per_run"])
+@pytest.mark.parametrize('batch_blocking', [False, True])
+def test_mixed_profile_keeps_gate_without_blocking_batch(batch_blocking, restart_policy):
+    manifest = _manifest()
+    manifest.execution.batch_performance = MixedBatchPerformanceSpec(blocking=batch_blocking)
+    manifest.suites[0].restart_policy = restart_policy
+    manifest.suites[1].restart_policy = "once"
+    run = manifest.suites[0].runs[0]
+    run.performance = PerformanceSpec(blocking=True)
+    apply_workload_profile(manifest, 'release')
+    assert run.performance.blocking == (not batch_blocking or restart_policy == "per_run")
+
+
+@pytest.mark.parametrize('restart_policy', ["once", "per_run"])
+@pytest.mark.parametrize('batch_blocking', [False, True])
+def test_mixed_workload_regression_keeps_gate_without_blocking_batch(tmp_path, batch_blocking, restart_policy):
+    import json
+    from dataclasses import replace
+
+    baseline = tmp_path / 'baseline.json'
+    manifest = _manifest()
+    manifest.execution.schedule = 'mixed'
+    manifest.execution.batch_performance = MixedBatchPerformanceSpec(blocking=batch_blocking)
+    manifest.suites[0].runs[0].performance = PerformanceSpec(
+        blocking=True, baseline=str(baseline), missing_baseline='record')
+    manifest.suites[0].restart_policy = restart_policy
+    manifest.suites[0].runs[0].case_type = 'performance'
+    plan = build_execution_plan(manifest, 'quality', suite_ids=['image_quality']).suites[0]
+    plan = replace(plan, run_instances=tuple(replace(instance,
+        performance_baseline_eligible=True, performance_baseline_exclusion_reason=None)
+        for instance in plan.run_instances))
+    runner = SuiteRunner(manifest, RunContext(
+        'mixed-individual-gate', tmp_path / 'artifacts', manifest.name, 'local', 'quality'))
+    instance = plan.run_instances[0]
+    metrics = runner.store.case_dir(instance.suite_id, instance.run_id, instance.iteration) / 'metrics/performance.json'
+    runner.store.atomic_write_json(metrics, {'statistics': {'ttft_ms': {'value': 100}}})
+    initial = runner._evaluate_performance_workload(
+        plan, plan.run_instances, {}, legacy_artifact_names=True)
+    aggregate = json.loads((runner.store.run_root / initial['aggregate']).read_text())
+    baseline.write_text(json.dumps({'schema_version': '2.0', 'kind': 'performance',
+        'baseline_key': initial['baseline_key'], 'dimensions': aggregate['dimensions'],
+        'metrics': aggregate['metrics']}))
+    runner.store.atomic_write_json(metrics, {'statistics': {'ttft_ms': {'value': 200}}})
+    result = runner._evaluate_performance_workload(
+        plan, plan.run_instances, {}, legacy_artifact_names=True)
+    assert result['regressed'] is True
+    expected_blocking = not batch_blocking or restart_policy == "per_run"
+    assert result['comparison_blocking'] == expected_blocking
+    assert result['blocking_regressed'] == expected_blocking

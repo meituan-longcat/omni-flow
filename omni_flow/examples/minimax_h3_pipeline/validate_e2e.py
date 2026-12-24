@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Submit and validate a MiniMax-H3 graph result.
 
-This checks the observable deployment contract (HTTP NDJSON, terminal output,
+This checks the observable deployment contract (OpenAI SSE, terminal output,
 video/audio streams, timebase and basic numerical health).  Semantic quality
 still requires visual review; the checkpoint-exact layout tests guard the
 known RoPE failure that produced flashing mosaic while remaining decodable.
@@ -9,15 +9,22 @@ known RoPE failure that produced flashing mosaic while remaining decodable.
 
 from __future__ import annotations
 
+
+import sys
+from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+
 import argparse
 import json
 import math
 import re
 import statistics
-import time
-import urllib.request
-from pathlib import Path
+import uuid
 from typing import Any
+
+from omni_flow.examples.tools.openai_chat_client import graph_envelope_to_chat, iter_native_frames
 
 import numpy as np
 
@@ -29,6 +36,9 @@ else:  # Keep ``python path/to/validate_e2e.py`` working from the repository.
 
 class H3ValidationError(RuntimeError):
     """Raised when the public H3 deployment contract is incomplete."""
+
+
+from omni_flow.utils.client.sync_http import open_response
 
 
 def _validation_level(steps: int, *, allow_low_step_smoke: bool) -> str:
@@ -64,19 +74,13 @@ def _decode_response_value(value: Any) -> dict[str, Any] | None:
 
 
 def submit(url: str, payload: dict[str, object]) -> tuple[dict[str, Any], float]:
-    request = urllib.request.Request(
-        url,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    started = time.perf_counter()
+    request = (url, graph_envelope_to_chat(payload, url))
     terminal: dict[str, Any] | None = None
     finish_count = 0
-    with urllib.request.urlopen(request, timeout=24 * 3600) as response:
+    with open_response(*request, timeout=24 * 3600) as response:
         if response.status != 200:
             raise H3ValidationError(f"HTTP status is {response.status}, expected 200")
-        for line_number, raw in enumerate(response, start=1):
+        for line_number, raw in enumerate(iter_native_frames(response), start=1):
             if not raw.strip():
                 continue
             try:
@@ -100,7 +104,7 @@ def submit(url: str, payload: dict[str, object]) -> tuple[dict[str, Any], float]
                 terminal = candidate
             if event["kind"] == "finish":
                 finish_count += 1
-    elapsed = time.perf_counter() - started
+    elapsed = response.elapsed_ms / 1000
     if finish_count != 1:
         raise H3ValidationError(f"expected one finish event, got {finish_count}")
     if terminal is None:
@@ -370,7 +374,7 @@ def _ns_seconds(value: Any) -> float | None:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--url", default="http://127.0.0.1:8181/request")
+    parser.add_argument("--url", default="http://127.0.0.1:8181/v1/chat/completions")
     parser.add_argument("--inspect-only", type=Path)
     parser.add_argument("--task", choices=("t2va", "fl2va", "ref2va"), default="t2va")
     parser.add_argument("--prompt", default="A red panda plays a tiny piano.")
@@ -425,7 +429,7 @@ def main() -> int:
     if args.inspect_only is not None:
         media_path = args.inspect_only
     else:
-        output = args.output_path or Path("output") / f"h3-{int(time.time())}.mp4"
+        output = args.output_path or Path("output") / f"h3-{uuid.uuid4().hex}.mp4"
         references: list[tuple[str, str]] = []
         for value in args.reference:
             if "=" not in value:

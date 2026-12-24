@@ -1,0 +1,40 @@
+[package]
+name = "omni-flow-examples-bundle"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "omni_flow_examples_bundle"
+path = "lib.rs"
+crate-type = ["cdylib"]
+
+[features]
+default = []
+python = ["dep:pyo3", "omni-flow-control-bindings/python"]
+benchmark = ["dep:omni-flow-framework-benchmark"]
+
+[dependencies]
+omni-flow-control-bindings = { path = "../../control_flow", package = "omni-flow-control" }
+omni-flow-control-core = { path = "../../control_flow/core" }
+omni-native-runtime = { workspace = true }
+pyo3 = { workspace = true, optional = true, features = ["extension-module"] }
+omni-flow-personaplex-entry = { path = "../personaplex/native_entry" }
+omni-flow-fish-speech-entry = { path = "../fish_speech_s2_pro/native_entry" }
+omni-flow-qwen3-tts-entry = { path = "../qwen3_tts/native_entry" }
+omni-flow-qwen3-asr-entry = { path = "../qwen3_asr/native_entry" }
+omni-flow-qwen3-omni-entry = { path = "../qwen3_omni/native_entry" }
+omni-flow-hunyuan-entry = { path = "../hunyuan_image3_pipeline/native_entry" }
+omni-flow-longcat-next-entry = { path = "../longcat_next/native_entry" }
+omni-flow-bagel-entry = { path = "../bagel_pipeline/native_entry" }
+omni-flow-lance-entry = { path = "../lance_pipeline/native_entry" }
+omni-flow-solar-h3-entry = { path = "../solar_h3_pipeline/native_entry" }
+omni-flow-lingbot-world-entry = { path = "../lingbot_world_v2_pipeline/native_entry" }
+omni-flow-minimax-h3-entry = { path = "../minimax_h3_pipeline/native_entry" }
+omni-flow-openvla-entry = { path = "../openvla/native_entry" }
+omni-flow-cosmos3-entry = { path = "../cosmos3/native_entry" }
+omni-flow-minicpmo-entry = { path = "../minicpmo_4_5/native_entry" }
+omni-flow-smolvla-entry = { path = "../smolvla/native_entry" }
+omni-flow-whisper-entry = { path = "../whisper_asr/native_entry" }
+omni-flow-deepseek-v41-flash-entry = { path = "../deepseek_v41_flash/native_entry" }
+omni-flow-framework-benchmark = { path = "../../../benchmark/control_flow/native", optional = true }

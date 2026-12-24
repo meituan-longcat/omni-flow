@@ -1,0 +1,891 @@
+schema_version: "1.0"
+name: minicpmo_4_5
+profiles:
+  # quick and release run the same suites; quick only reduces workload cost.
+  quick: {concurrency: 4, text_requests: 8, audio_requests: 8, image_requests: 6, video_requests: 4, diffusion_steps: 8, image_height: 1024, image_width: 1024, video_height: 256, video_width: 448, video_frames: 61}
+  # Promoted image accuracy evidence uses N=64 for MMMU; preserve that sample set.
+  release: {concurrency: 8, text_requests: 24, audio_requests: 16, image_requests: 64, video_requests: 4, diffusion_steps: 20, image_height: 1024, image_width: 1024, video_height: 480, video_width: 832, video_frames: 121}
+
+runtime:
+  model_revision: "${MINICPMO_CI_MODEL_REVISION:-unconfigured}"
+  model_ready_checks:
+    - "${OMNI_FLOW_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/openbmb/MiniCPM-o-4_5}/config.json"
+datasets:
+  voicebench:
+    use_profile: voicebench
+    limit: ${MINICPMO_CI_VOICEBENCH_LIMIT:-16}
+  mmmu:
+    uri: "${OMNI_FLOW_BENCHMARK_DATA_ROOT}/MMMU"
+    format: parquet
+    split: validation
+    revision: "98e6ac0cb9b7b2cd2c991b85a50762edc4aedc68"
+    receipt: .omni-flow-source-receipt.json
+    limit: "${MINICPMO_CI_MMMU_LIMIT:-64}"
+  videomme:
+    uri: "${OMNI_FLOW_BENCHMARK_DATA_ROOT}/VideoMME"
+    format: parquet
+    split: test
+    revision: "ead1408f75b618502df9a1d8e0950166bf0a2a0b"
+    receipt: .omni-flow-source-receipt.json
+    limit: "${MINICPMO_CI_VIDEOMME_LIMIT:-16}"
+endpoint: {url: "http://127.0.0.1:8183/v1/chat/completions", timeout_s: 1800}
+deployments:
+  local:
+    ready_timeout_s: 1800
+    nodes:
+      - id: service
+        role: multimodal
+        service_ports: [8183]
+        start: >-
+          LOG_FILE="$OMNI_CI_ARTIFACT_DIR/service.log"
+          bash omni_flow/examples/minicpmo_4_5/start.sh --ray-address local
+        stop: "true"
+        ready: curl --fail --silent http://127.0.0.1:8183/health >/dev/null
+        background: true
+        background_shutdown_signal: INT
+        env:
+          OMNI_FLOW_SKIP_STALE_CLEANUP: "1"
+          OMNI_ROLE_KEY_TTL_FLOOR: "60"
+          # Slow visual suites have a 3600s per-request budget; keep
+          # role-to-role IPC aligned instead of cancelling queued work at the
+          # framework's 600s default.
+          __OMNI_FLOW_SEND_TIMEOUT__: "3600"
+        resources:
+          accelerator_type: gpu
+          accelerator_count: 2
+          shared_memory_gb: 13
+platforms:
+  gpu:
+    status: supported
+    deployments: [local]
+    config: omni_flow/examples/minicpmo_4_5/config.yaml
+    resource: omni_flow/examples/minicpmo_4_5/resource.yaml
+  npu:
+    status: planned
+    reason: MiniCPM-o has no checked-in NPU profiles for thinker, talker, vision, audio, and codec roles.
+execution:
+  schedule: mixed
+  max_parallel_runs: 4
+  modality_weights: {image: 4, audio: 2, text: 2, video: 1, action: 1}
+  batch_performance:
+    scope_by_suite_selection: true
+    baseline: "omni_flow/examples/minicpmo_4_5/ci/baselines/promoted/performance/{baseline_key}.json"
+    blocking: true
+    missing_baseline: record
+    max_duration_increase_ratio: 0.20
+    max_throughput_drop_ratio: 0.20
+    absolute_slack_ms: 5000
+coverage:
+  tasks:
+    - id: realtime_cancel_recovery
+      support_status: supported
+      input_signature:
+        modalities: [audio]
+        cardinality: {audio: {minimum: 1, maximum: 1}}
+        transport: raw
+      output_modalities: [text]
+      output_cardinality: {text: 1}
+      tiers:
+        accuracy: {status: not_applicable, reason: Repeated cancellation is a runtime correctness property.}
+        functional:
+          status: covered
+          runs: [realtime_cancel_stability/repeated_cancel_recovery]
+          evidence: curated_fixture
+          data_sources: [asset:audio/speech-question]
+        performance: {status: not_applicable, reason: Cancellation latency is diagnostic and has no promoted SLA baseline.}
+    - id: image_understanding
+      support_status: supported
+      input_signature:
+        modalities: [text, image]
+        cardinality: {text: {minimum: 1, maximum: 1}, image: {minimum: 1, maximum: 1}}
+      output_modalities: [text]
+      output_cardinality: {text: 1}
+      tiers:
+        accuracy:
+          status: covered
+          runs: [multimodal_quality/mmmu_single_image]
+          evidence: dataset
+          data_sources: [dataset:mmmu]
+        functional: {status: planned, reason: No standalone text-plus-image functional request case is declared., blocked_by: missing_request_case}
+        performance: {status: planned, reason: No text-plus-image text-only performance workload is declared., blocked_by: missing_request_case}
+    - id: image_understanding_fixture
+      support_status: supported
+      input_signature:
+        modalities: [text, image]
+        cardinality: {text: {minimum: 1, maximum: 1}, image: {minimum: 1, maximum: 1}}
+      output_modalities: [text]
+      output_cardinality: {text: 1}
+      tiers:
+        accuracy:
+          status: planned
+          candidate_runs: [multimodal_quality/beach_ground_truth]
+          evidence: curated_fixture
+          data_sources: [asset:image/woman-and-dog-on-beach]
+          reason: The beach fixture has unresolved upstream license and redistribution provenance.
+          blocked_by: missing_provenance
+        functional: {status: not_applicable, reason: This row records only provisional fixture accuracy evidence.}
+        performance: {status: not_applicable, reason: Performance is declared on the benchmark capability row.}
+    - id: image_audio_reference_response
+      support_status: supported
+      input_signature:
+        modalities: [text, image, audio]
+        cardinality: {text: {minimum: 1, maximum: 1}, image: {minimum: 1, maximum: 1}, audio: {minimum: 2, maximum: 2}}
+      output_modalities: [text, audio]
+      output_cardinality: {text: 1, audio: 1}
+      audio_generation_profile: voice_clone
+      tiers:
+        accuracy: {status: planned, reason: "The combined response has no joint semantic, speaker-similarity, and naturalness benchmark.", blocked_by: missing_evaluator}
+        functional:
+          status: planned
+          candidate_runs: [multimodal_quality/image_audio_chain]
+          evidence: curated_fixture
+          data_sources: [asset:image/woman-and-dog-on-beach, asset:audio/speech-question, asset:audio/speaker-reference]
+          reason: The input and reference recordings lack cleared upstream licensing, and the image license is unresolved.
+          blocked_by: missing_provenance
+        performance: {status: planned, reason: No two-audio-input performance workload is declared., blocked_by: missing_request_case}
+    - id: image_audio_response
+      support_status: supported
+      input_signature:
+        modalities: [text, image, audio]
+        cardinality: {text: {minimum: 1, maximum: 1}, image: {minimum: 1, maximum: 1}, audio: {minimum: 1, maximum: 1}}
+      output_modalities: [text, audio]
+      output_cardinality: {text: 1, audio: 1}
+      audio_generation_profile: speech_response
+      required_metrics: [request_throughput_rps, request_duration_ms, output_tokens, ttft_ms, tpot_ms, audio_duration_s, audio_frames]
+      tiers:
+        accuracy: {status: planned, reason: The combined response has no curated semantic and speech-quality benchmark., blocked_by: missing_evaluator}
+        functional: {status: planned, reason: No one-audio-input functional request case is declared., blocked_by: missing_request_case}
+        performance:
+          status: planned
+          candidate_runs: [multimodal_perf/image_audio_text]
+          evidence: synthetic_workload
+          data_sources: [asset:image/woman-and-dog-on-beach, asset:audio/speech-question, reference:workloads/minicpmo-image-audio-load]
+          reason: The fixed workload depends on image and audio fixtures without cleared provenance.
+          blocked_by: missing_provenance
+    - id: video_input
+      support_status: supported
+      input_signature:
+        modalities: [text, video]
+        cardinality: {text: {minimum: 1, maximum: 1}, video: {minimum: 1, maximum: 1}}
+      output_modalities: [text, audio]
+      output_cardinality: {text: 1, audio: 1}
+      audio_generation_profile: speech_response
+      required_metrics: [request_throughput_rps, request_duration_ms, output_tokens, ttft_ms, tpot_ms, audio_duration_s, audio_frames]
+      tiers:
+        accuracy: {status: planned, reason: Only a deterministic motion fixture is wired; no labeled video-and-speech benchmark is received., blocked_by: missing_dataset}
+        functional:
+          status: covered
+          runs: [multimodal_quality/synthetic_video_reply]
+          evidence: curated_fixture
+          data_sources: [asset:video/synthetic-motion-v1]
+        performance:
+          status: covered
+          runs: [multimodal_perf/synthetic_video_load]
+          evidence: synthetic_workload
+          data_sources: [asset:video/synthetic-motion-v1, reference:workloads/minicpmo-video-response-load]
+    - id: text_response
+      support_status: supported
+      input_signature:
+        modalities: [text]
+        cardinality: {text: {minimum: 1, maximum: 1}}
+      output_modalities: [text]
+      output_cardinality: {text: 1}
+      tiers:
+        accuracy: {status: planned, reason: The documented text-only path has no scored benchmark case., blocked_by: missing_dataset}
+        functional: {status: planned, reason: The documented --text-only path has no CI request case., blocked_by: missing_request_case}
+        performance: {status: planned, reason: No text-only performance workload is declared., blocked_by: missing_request_case}
+    - id: text_speech_response
+      support_status: supported
+      input_signature:
+        modalities: [text]
+        cardinality: {text: {minimum: 1, maximum: 1}}
+      output_modalities: [text, audio]
+      output_cardinality: {text: 1, audio: 1}
+      audio_generation_profile: tts
+      tiers:
+        accuracy:
+          status: planned
+          candidate_runs: [audio_ab_quality/generated_reply_fixed16_c8_distinct]
+          evidence: synthetic_workload
+          data_sources: [reference:workloads/minicpmo-audio-ab-fixed16-c8-distinct-v1]
+          blocked_by: missing_evaluator
+          reason: The fixed16/C8 ASR pairwise baseline covers intelligibility but is provisional until an independent naturalness evaluator is wired.
+        functional: {status: planned, reason: The documented text-plus-audio output mode has no text-only-input CI case., blocked_by: missing_request_case}
+        performance: {status: planned, reason: No text-only-input speech workload is declared., blocked_by: missing_request_case}
+    - id: image_speech_response
+      support_status: supported
+      input_signature:
+        modalities: [text, image]
+        cardinality: {text: {minimum: 1, maximum: 1}, image: {minimum: 1, maximum: 1}}
+      output_modalities: [text, audio]
+      output_cardinality: {text: 1, audio: 1}
+      audio_generation_profile: speech_response
+      tiers:
+        accuracy: {status: planned, reason: Image-conditioned speech response lacks semantic and speech-quality evaluation., blocked_by: missing_evaluator}
+        functional: {status: planned, reason: No image-only multimodal speech-output CI case is declared., blocked_by: missing_request_case}
+        performance: {status: planned, reason: No image-only multimodal speech-output workload is declared., blocked_by: missing_request_case}
+    - id: audio_text_response
+      support_status: supported
+      input_signature:
+        modalities: [text, audio]
+        cardinality: {text: {minimum: 1, maximum: 1}, audio: {minimum: 1, maximum: 1}}
+      output_modalities: [text]
+      output_cardinality: {text: 1}
+      tiers:
+        accuracy:
+          status: covered
+          runs: [multimodal_quality/voicebench_mmsu]
+          evidence: dataset
+          data_sources: [dataset:voicebench]
+        functional: {status: planned, reason: No text-only-output audio request case is declared., blocked_by: missing_request_case}
+        performance:
+          status: planned
+          reason: No VoiceBench text-plus-audio workload has a promoted performance baseline.
+          blocked_by: missing_baseline
+          evidence: dataset
+          data_sources: [dataset:voicebench]
+    - id: audio_speech_response
+      support_status: supported
+      input_signature:
+        modalities: [text, audio]
+        cardinality: {text: {minimum: 1, maximum: 1}, audio: {minimum: 1, maximum: 1}}
+      output_modalities: [text, audio]
+      output_cardinality: {text: 1, audio: 1}
+      audio_generation_profile: speech_response
+      tiers:
+        accuracy: {status: planned, reason: Audio-conditioned speech response lacks semantic and speech-quality evaluation., blocked_by: missing_evaluator}
+        functional: {status: planned, reason: No isolated audio-input speech-output request case is declared., blocked_by: missing_request_case}
+        performance: {status: planned, reason: No isolated audio-input speech-output workload is declared., blocked_by: missing_request_case}
+    - id: video_text_response
+      support_status: supported
+      input_signature:
+        modalities: [text, video]
+        cardinality: {text: {minimum: 1, maximum: 1}, video: {minimum: 1, maximum: 1}}
+      output_modalities: [text]
+      output_cardinality: {text: 1}
+      tiers:
+        accuracy:
+          status: planned
+          candidate_runs: [multimodal_quality/videomme_subset]
+          evidence: dataset
+          data_sources: [dataset:videomme]
+          reason: Video-MME is wired and scoreable, but its upstream-unspecified license requires review before it can gate CI.
+          blocked_by: license_review
+        functional: {status: planned, reason: The --text-only video path has no CI request case., blocked_by: missing_request_case}
+        performance: {status: planned, reason: No text-only-output video workload is declared., blocked_by: missing_request_case}
+suites:
+  - id: realtime_cancel_stability
+    trigger: nightly
+    level: stability
+    deployment: local
+    runs:
+      - id: repeated_cancel_recovery
+        # The retained release baseline measured the complete 128-cycle run.
+        profile_preserve_release_workload: true
+        command: >-
+          ${OMNI_CI_PYTHON:-python3}
+          omni_flow/ci/benchmark/realtime_cancel_stress.py
+          --url "${MINICPMO_CI_REALTIME_ENDPOINT:-ws://127.0.0.1:8183/v1/realtime}"
+          --audio omni_flow/ci/assets/audio/speech_question.wav
+          --cycles "${MINICPMO_CI_REALTIME_CANCEL_CYCLES:-128}"
+          --settle-seconds 12
+          --phase-timeout 180
+          --output "$OMNI_CI_OUTPUT_DIR/realtime_cancel_recovery.json"
+        input_modalities: [audio]
+        input_cardinality: {audio: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        case_type: functional
+        timeout_s: 14400
+        assertions: {text_nonempty: true}
+  - id: multimodal_quality
+    trigger: nightly
+    level: quality
+    deployment: local
+    restart_policy: per_run
+    runs:
+      - id: voicebench_mmsu
+        dataset: voicebench
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/runner.py
+          --backend openai --dataset voicebench
+          --data-root "${OMNI_FLOW_BENCHMARK_DATA_ROOT}"
+          --url "${MINICPMO_CI_ENDPOINT:-http://127.0.0.1:8183/v1/chat/completions}"
+          --model-profile minicpmo
+          --limit "${MINICPMO_CI_VOICEBENCH_LIMIT:-16}"
+          --concurrency 8
+          --prewarmup 1 --resume
+          --output "$OMNI_CI_OUTPUT_DIR/voicebench_mmsu.jsonl"
+          --summary "$OMNI_CI_OUTPUT_DIR/voicebench_mmsu_summary.json"
+        input_modalities: [text, audio]
+        input_cardinality: {text: 1, audio: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        case_type: accuracy
+        timeout_s: 7200
+        assertions:
+          text_nonempty: true
+          evaluators:
+            - id: voicebench_mmsu_accuracy
+              kind: direct_score
+              metric: numeric
+              reference: VoiceBench MMSU category-balanced fixed48 rule accuracy
+              result_path: outputs/voicebench_mmsu_summary.json
+              blocking: true
+              tolerance:
+                absolute_floor: "${MINICPMO_CI_VOICEBENCH_FLOOR:-0.25}"
+                max_absolute_drop_pp: "${MINICPMO_CI_MAX_ACCURACY_DROP_PP:-1.0}"
+                max_relative_regression: "${MINICPMO_CI_MAX_ACCURACY_REGRESSION:-0.02}"
+      - id: mmmu_single_image
+        dataset: mmmu
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/runner.py
+          --backend openai --dataset mmmu
+          --data-root "${OMNI_FLOW_BENCHMARK_DATA_ROOT}"
+          --url "${MINICPMO_CI_ENDPOINT:-http://127.0.0.1:8183/v1/chat/completions}"
+          --output-modality text --model-profile single_image
+          --max-new-tokens 2048
+          --limit "${MINICPMO_CI_MMMU_LIMIT:-64}"
+          --concurrency 8
+          --timeout 3600
+          --prewarmup 1 --resume
+          --output "$OMNI_CI_OUTPUT_DIR/mmmu.jsonl"
+          --summary "$OMNI_CI_OUTPUT_DIR/mmmu_summary.json"
+        input_modalities: [text, image]
+        input_cardinality: {text: 1, image: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        case_type: accuracy
+        timeout_s: 7200
+        assertions:
+          text_nonempty: true
+          evaluators:
+            - id: mmmu_accuracy
+              kind: direct_score
+              metric: numeric
+              reference: MMMU validation deterministic single-image subset accuracy
+              result_path: outputs/mmmu_summary.json
+              blocking: true
+              tolerance:
+                absolute_floor: "${MINICPMO_CI_MMMU_FLOOR:-0.0}"
+                max_absolute_drop_pp: "${MINICPMO_CI_MMMU_MAX_ACCURACY_DROP_PP:-2.0}"
+                max_relative_regression: "${MINICPMO_CI_MMMU_MAX_ACCURACY_REGRESSION:-0.035}"
+      - id: videomme_subset
+        dataset: videomme
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/runner.py
+          --backend openai --dataset videomme
+          --data-root "${OMNI_FLOW_BENCHMARK_DATA_ROOT}"
+          --url "${MINICPMO_CI_ENDPOINT:-http://127.0.0.1:8183/v1/chat/completions}"
+          --output-modality text
+          --limit "${MINICPMO_CI_VIDEOMME_LIMIT:-16}"
+          --concurrency 8
+          --timeout 3600
+          --prewarmup 1 --resume
+          --output "$OMNI_CI_OUTPUT_DIR/videomme.jsonl"
+          --summary "$OMNI_CI_OUTPUT_DIR/videomme_summary.json"
+        input_modalities: [text, video]
+        input_cardinality: {text: 1, video: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        case_type: accuracy
+        timeout_s: 14400
+        assertions:
+          text_nonempty: true
+          evaluators:
+            - id: videomme_accuracy
+              kind: direct_score
+              metric: numeric
+              reference: Video-MME no-subtitle deterministic subset accuracy
+              result_path: outputs/videomme_summary.json
+              blocking: true
+              tolerance:
+                absolute_floor: "${MINICPMO_CI_VIDEOMME_FLOOR:-0.0}"
+                max_absolute_drop_pp: "${MINICPMO_CI_MAX_ACCURACY_DROP_PP:-1.0}"
+                max_relative_regression: "${MINICPMO_CI_MAX_ACCURACY_REGRESSION:-0.02}"
+      - id: beach_ground_truth
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.examples.minicpmo_4_5.request:prepare_native
+          --requests "${MINICPMO_CI_QUALITY_REQUESTS:-16}"
+          --concurrency 8
+          --warmup 0 --command-timeout-s 1200
+          --output "$OMNI_CI_OUTPUT_DIR/beach_quality_concurrency.json"
+          --protocol ndjson --require-stdout --expect-stdout-contains beach --
+          ${OMNI_CI_PYTHON:-python3} omni_flow/examples/minicpmo_4_5/request.py --text-only
+          --image omni_flow/ci/assets/image/beach_dog.jpeg
+          --text "Where are the woman and dog sitting? Answer with one word."
+          --session-id "minicpmo-beach-quality-{phase}-{request_id}"
+        input_modalities: [text, image]
+        input_cardinality: {text: 1, image: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        case_type: accuracy
+        timeout_s: 1200
+        assertions:
+          text_nonempty: true
+          evaluators:
+            - id: beach_direct_score
+              kind: direct_score
+              metric: numeric
+              reference: all 16 replies generated under C8 contain beach
+              result_path: outputs/beach_quality_concurrency.json
+              score_field: success_rate
+              blocking: true
+              tolerance:
+                absolute_floor: "${MINICPMO_CI_ACCURACY_FLOOR:-1.0}"
+                max_absolute_drop_pp: "${MINICPMO_CI_MAX_ACCURACY_DROP_PP:-1.0}"
+                max_relative_regression: "${MINICPMO_CI_MAX_ACCURACY_REGRESSION:-0.02}"
+      - id: image_audio_chain
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.examples.minicpmo_4_5.request:prepare_native
+          --requests "${MINICPMO_CI_QUALITY_REQUESTS:-16}"
+          --concurrency 8
+          --warmup 0 --command-timeout-s 1200
+          --output "$OMNI_CI_OUTPUT_DIR/image_audio_quality_concurrency.json"
+          --protocol ndjson --require-stdout
+          --require-file "{request_dir}/reply.wav" --
+          ${OMNI_CI_PYTHON:-python3} omni_flow/examples/minicpmo_4_5/request.py
+          --image omni_flow/ci/assets/image/beach_dog.jpeg
+          --audio omni_flow/ci/assets/audio/speech_question.wav
+          --reference-audio omni_flow/ci/assets/audio/speaker_reference.wav
+          --output-audio "{request_dir}/reply.wav"
+          --min-audio-duration-s 0.1
+          --require-text --session-id "minicpmo-image-audio-quality-{phase}-{request_id}"
+        input_modalities: [text, image, audio]
+        input_cardinality: {text: 1, image: 1, audio: 2}
+        input_transport: raw
+        output_modalities: [text, audio]
+        output_cardinality: {text: 1, audio: 1}
+        timeout_s: 1800
+        assertions:
+          text_nonempty: true
+          output_modalities: [audio]
+          audio_decodable: true
+          evaluators:
+            - id: image_audio_asr_judge
+              kind: asr_judge
+              metric: transcript_nonempty
+              all_media: true
+              concurrency: 8
+              blocking: true
+              tolerance: {absolute_floor: 1.0}
+      - id: synthetic_video_reply
+        command: |
+          set -e
+          fixture="$OMNI_CI_OUTPUT_DIR/inputs/synthetic_motion_v1.mp4"
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/assets/scripts/generate_video_fixture.py \
+            --output "$fixture" >/dev/null
+          exec ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.examples.minicpmo_4_5.request:prepare_native \
+            --requests "${MINICPMO_CI_QUALITY_REQUESTS:-16}" \
+            --concurrency 8 \
+            --warmup 0 --command-timeout-s 1200 \
+            --output "$OMNI_CI_OUTPUT_DIR/video_quality_concurrency.json" \
+            --protocol ndjson --require-stdout \
+            --require-file "{request_dir}/video-reply.wav" -- \
+          ${OMNI_CI_PYTHON:-python3} omni_flow/examples/minicpmo_4_5/request.py \
+            --video "$fixture" \
+            --text "Describe the motion in this synthetic video briefly." \
+            --output-audio "{request_dir}/video-reply.wav" \
+            --min-audio-duration-s 0.1 \
+            --require-text --max-new-tokens 64 \
+            --session-id "minicpmo-video-quality-{phase}-{request_id}"
+        input_modalities: [text, video]
+        input_cardinality: {text: 1, video: 1}
+        input_transport: raw
+        output_modalities: [text, audio]
+        output_cardinality: {text: 1, audio: 1}
+        synthetic: true
+        timeout_s: 1800
+        assertions:
+          text_nonempty: true
+          output_modalities: [audio]
+          audio_decodable: true
+          evaluators:
+            - id: video_reply_asr_judge
+              kind: asr_judge
+              metric: transcript_nonempty
+              all_media: true
+              concurrency: 8
+              blocking: true
+              tolerance: {absolute_floor: 1.0}
+  - id: multimodal_perf
+    trigger: nightly
+    level: perf
+    deployment: local
+    restart_policy: per_run
+    runs:
+      - id: image_audio_text
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.examples.minicpmo_4_5.request:prepare_native
+          --requests "${MINICPMO_CI_PERF_REQUESTS:-16}"
+          --concurrency 8
+          --warmup "${MINICPMO_CI_PERF_WARMUP:-2}"
+          --min-duration-s "${MINICPMO_CI_MIN_DURATION_S:-180}"
+          --command-timeout-s 1200
+          --output "$OMNI_CI_OUTPUT_DIR/performance.json"
+          --protocol ndjson --require-stdout --require-file "{request_dir}/reply.wav"
+          --metrics-file "{request_dir}/client.json"
+          --allow-partial-metrics
+          --metric audio_ttft_ms=audio_timing.audio_ttft_ms
+          --metric audio_request_mean_gap_ms=audio_timing.audio_request_mean_gap_ms
+          --metric audio_request_gap_p95_ms=audio_timing.audio_request_gap_p95_ms
+          --metric audio_request_gap_p99_ms=audio_timing.audio_request_gap_p99_ms
+          --metric audio_request_gap_max_ms=audio_timing.audio_request_gap_max_ms
+          --metric audio_chunk_count=audio_timing.chunk_count
+          --metric audio_interval_count=audio_timing.audio_interval_count
+          --metric audio_playback_stall_count=audio_timing.playback_stall_count
+          --metric audio_playback_stall_total_ms=audio_timing.playback_stall_total_ms
+          --metric audio_playback_stall_max_ms=audio_timing.playback_stall_max_ms
+          --metric audio_duration_s=audio.duration_s
+          --metric audio_frames=audio.frames --
+          ${OMNI_CI_PYTHON:-python3} omni_flow/examples/minicpmo_4_5/request.py
+          --image omni_flow/ci/assets/image/beach_dog.jpeg
+          --audio omni_flow/ci/assets/audio/speech_question.wav
+          --output-audio "{request_dir}/reply.wav"
+          --min-audio-duration-s 0.1
+          --result-json "{request_dir}/client.json" --require-text
+        input_modalities: [text, image, audio]
+        input_cardinality: {text: 1, image: 1, audio: 1}
+        input_transport: raw
+        output_modalities: [text, audio]
+        output_cardinality: {text: 1, audio: 1}
+        output_evidence_metrics: {text: output_tokens}
+        case_type: performance
+        timeout_s: 7200
+        assertions:
+          output_modalities: [audio]
+          audio_decodable: true
+          audio_min_duration_s: 0.1
+          evaluators:
+            - id: image_audio_perf_asr_judge
+              kind: asr_judge
+              metric: transcript_nonempty
+              all_media: true
+              concurrency: 8
+              blocking: true
+              tolerance: {absolute_floor: 1.0}
+        performance:
+          baseline: "omni_flow/examples/minicpmo_4_5/ci/baselines/promoted/performance/{baseline_key}.json"
+          timing_identity: rust-client-send-to-drain-v1
+          blocking: true
+          missing_baseline: record
+          result_path: "${OMNI_CI_OUTPUT_DIR}/performance.json"
+          warmup: {minimum_successes: 1}
+          field_map:
+            request_throughput_rps: request_throughput_rps
+            request_duration_ms: request_duration_ms
+          metrics:
+            audio_ttft_ms:
+              path: audio_ttft_ms
+              unit: ms
+              required: false
+              direction: lower
+              percentiles: [p50, p95, p99]
+              minimum: 0.0
+            audio_request_mean_gap_ms:
+              path: audio_request_mean_gap_ms
+              unit: ms/chunk
+              required: false
+              direction: lower
+              percentiles: [p50, p95, p99]
+              minimum: 0.0
+            audio_request_gap_p95_ms:
+              path: audio_request_gap_p95_ms
+              unit: ms/chunk
+              required: false
+              direction: lower
+              percentiles: [p50, p95, p99]
+              minimum: 0.0
+            audio_request_gap_p99_ms:
+              path: audio_request_gap_p99_ms
+              unit: ms/chunk
+              required: false
+              direction: lower
+              percentiles: [p50, p95, p99]
+              minimum: 0.0
+            audio_request_gap_max_ms:
+              path: audio_request_gap_max_ms
+              unit: ms/chunk
+              required: false
+              direction: lower
+              percentiles: [p50, p95, p99]
+              minimum: 0.0
+            audio_chunk_count:
+              path: audio_chunk_count
+              unit: chunks
+              minimum: 0.0
+            audio_interval_count:
+              path: audio_interval_count
+              unit: intervals
+              minimum: 0.0
+            audio_playback_stall_count:
+              path: audio_playback_stall_count
+              unit: stalls
+              minimum: 0.0
+            audio_playback_stall_total_ms:
+              path: audio_playback_stall_total_ms
+              unit: ms
+              required: false
+              direction: lower
+              percentiles: [p50, p95, p99]
+              minimum: 0.0
+            audio_playback_stall_max_ms:
+              path: audio_playback_stall_max_ms
+              unit: ms
+              required: false
+              direction: lower
+              percentiles: [p50, p95, p99]
+              minimum: 0.0
+            output_tokens:
+              path: output_tokens
+              unit: tokens
+            ttft_ms:
+              path: ttft_ms
+              direction: lower
+              percentiles: [p50, p95, p99]
+              max_regression_ratio: "${MINICPMO_CI_MAX_TTFT_INCREASE:-0.15}"
+              absolute_slack: "${MINICPMO_CI_TTFT_SLACK_MS:-100}"
+              unit: ms
+            tpot_ms:
+              path: tpot_ms
+              direction: lower
+              percentiles: [p50, p95, p99]
+              max_regression_ratio: "${MINICPMO_CI_MAX_TPOT_INCREASE:-0.15}"
+              absolute_slack: "${MINICPMO_CI_TPOT_SLACK_MS:-2}"
+              unit: ms/token
+            output_throughput_tokens_s:
+              path: output_throughput_tokens_s
+              direction: higher
+              max_regression_ratio: "${MINICPMO_CI_MAX_TOKEN_THROUGHPUT_DROP:-0.10}"
+              unit: tokens/s
+            audio_duration_s:
+              path: audio_duration_s
+              minimum: 0.001
+              unit: s
+            audio_frames:
+              path: audio_frames
+              minimum: 1
+              unit: frames
+          max_regression_ratio: "${MINICPMO_CI_PERF_DEFAULT_REGRESSION:-0.15}"
+          max_throughput_drop_ratio: "${MINICPMO_CI_MAX_THROUGHPUT_DROP:-0.10}"
+          max_p50_increase_ratio: "${MINICPMO_CI_MAX_P50_INCREASE:-0.10}"
+          max_p95_increase_ratio: "${MINICPMO_CI_MAX_P95_INCREASE:-0.15}"
+          max_p99_increase_ratio: "${MINICPMO_CI_MAX_P99_INCREASE:-0.20}"
+          absolute_slack: {request_duration_ms: 250.0, ttft_ms: 100.0}
+      - id: synthetic_video_load
+        command: |
+          set -e
+          fixture="$OMNI_CI_OUTPUT_DIR/inputs/synthetic_motion_v1.mp4"
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/assets/scripts/generate_video_fixture.py \
+            --output "$fixture" >/dev/null
+          exec ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.examples.minicpmo_4_5.request:prepare_native \
+            --requests "${MINICPMO_CI_VIDEO_PERF_REQUESTS:-16}" \
+            --concurrency 8 \
+            --warmup "${MINICPMO_CI_VIDEO_PERF_WARMUP:-1}" \
+            --min-duration-s "${MINICPMO_CI_MIN_DURATION_S:-180}" \
+            --command-timeout-s 1200 \
+            --output "$OMNI_CI_OUTPUT_DIR/video_performance.json" \
+            --protocol ndjson --require-stdout \
+            --require-file "{request_dir}/reply.wav" \
+            --metrics-file "{request_dir}/client.json" \
+            --allow-partial-metrics \
+            --metric audio_ttft_ms=audio_timing.audio_ttft_ms \
+            --metric audio_request_mean_gap_ms=audio_timing.audio_request_mean_gap_ms \
+            --metric audio_request_gap_p95_ms=audio_timing.audio_request_gap_p95_ms \
+            --metric audio_request_gap_p99_ms=audio_timing.audio_request_gap_p99_ms \
+            --metric audio_request_gap_max_ms=audio_timing.audio_request_gap_max_ms \
+            --metric audio_chunk_count=audio_timing.chunk_count \
+            --metric audio_interval_count=audio_timing.audio_interval_count \
+            --metric audio_playback_stall_count=audio_timing.playback_stall_count \
+            --metric audio_playback_stall_total_ms=audio_timing.playback_stall_total_ms \
+            --metric audio_playback_stall_max_ms=audio_timing.playback_stall_max_ms \
+            --metric audio_duration_s=audio.duration_s \
+            --metric audio_frames=audio.frames -- \
+            ${OMNI_CI_PYTHON:-python3} omni_flow/examples/minicpmo_4_5/request.py \
+            --video "$fixture" \
+            --text "Describe the motion in this synthetic video briefly." \
+            --output-audio "{request_dir}/reply.wav" \
+            --min-audio-duration-s 0.1 \
+            --result-json "{request_dir}/client.json" \
+            --require-text --max-new-tokens 64
+        input_modalities: [text, video]
+        input_cardinality: {text: 1, video: 1}
+        input_transport: raw
+        output_modalities: [text, audio]
+        output_cardinality: {text: 1, audio: 1}
+        output_evidence_metrics: {text: output_tokens}
+        case_type: performance
+        synthetic: true
+        timeout_s: 7200
+        assertions:
+          output_modalities: [audio]
+          audio_decodable: true
+          audio_min_duration_s: 0.1
+          evaluators:
+            - id: video_perf_asr_judge
+              kind: asr_judge
+              metric: transcript_nonempty
+              all_media: true
+              concurrency: 8
+              blocking: true
+              tolerance: {absolute_floor: 1.0}
+        performance:
+          baseline: "omni_flow/examples/minicpmo_4_5/ci/baselines/promoted/performance/{baseline_key}.json"
+          timing_identity: rust-client-send-to-drain-v1
+          blocking: true
+          missing_baseline: record
+          result_path: "${OMNI_CI_OUTPUT_DIR}/video_performance.json"
+          warmup: {minimum_successes: 1}
+          field_map:
+            request_throughput_rps: request_throughput_rps
+            request_duration_ms: request_duration_ms
+          metrics:
+            audio_ttft_ms:
+              path: audio_ttft_ms
+              unit: ms
+              required: false
+              direction: lower
+              percentiles: [p50, p95, p99]
+              minimum: 0.0
+            audio_request_mean_gap_ms:
+              path: audio_request_mean_gap_ms
+              unit: ms/chunk
+              required: false
+              direction: lower
+              percentiles: [p50, p95, p99]
+              minimum: 0.0
+            audio_request_gap_p95_ms:
+              path: audio_request_gap_p95_ms
+              unit: ms/chunk
+              required: false
+              direction: lower
+              percentiles: [p50, p95, p99]
+              minimum: 0.0
+            audio_request_gap_p99_ms:
+              path: audio_request_gap_p99_ms
+              unit: ms/chunk
+              required: false
+              direction: lower
+              percentiles: [p50, p95, p99]
+              minimum: 0.0
+            audio_request_gap_max_ms:
+              path: audio_request_gap_max_ms
+              unit: ms/chunk
+              required: false
+              direction: lower
+              percentiles: [p50, p95, p99]
+              minimum: 0.0
+            audio_chunk_count:
+              path: audio_chunk_count
+              unit: chunks
+              minimum: 0.0
+            audio_interval_count:
+              path: audio_interval_count
+              unit: intervals
+              minimum: 0.0
+            audio_playback_stall_count:
+              path: audio_playback_stall_count
+              unit: stalls
+              minimum: 0.0
+            audio_playback_stall_total_ms:
+              path: audio_playback_stall_total_ms
+              unit: ms
+              required: false
+              direction: lower
+              percentiles: [p50, p95, p99]
+              minimum: 0.0
+            audio_playback_stall_max_ms:
+              path: audio_playback_stall_max_ms
+              unit: ms
+              required: false
+              direction: lower
+              percentiles: [p50, p95, p99]
+              minimum: 0.0
+            output_tokens:
+              path: output_tokens
+              unit: tokens
+            ttft_ms:
+              path: ttft_ms
+              direction: lower
+              percentiles: [p50, p95, p99]
+              max_regression_ratio: "${MINICPMO_CI_MAX_VIDEO_TTFT_INCREASE:-0.15}"
+              absolute_slack: "${MINICPMO_CI_VIDEO_TTFT_SLACK_MS:-150}"
+              unit: ms
+            tpot_ms:
+              path: tpot_ms
+              direction: lower
+              percentiles: [p50, p95, p99]
+              max_regression_ratio: "${MINICPMO_CI_MAX_VIDEO_TPOT_INCREASE:-0.15}"
+              absolute_slack: "${MINICPMO_CI_VIDEO_TPOT_SLACK_MS:-3}"
+              unit: ms/token
+            output_throughput_tokens_s:
+              path: output_throughput_tokens_s
+              direction: higher
+              max_regression_ratio: "${MINICPMO_CI_MAX_VIDEO_TOKEN_THROUGHPUT_DROP:-0.10}"
+              unit: tokens/s
+            audio_duration_s:
+              path: audio_duration_s
+              minimum: 0.001
+              unit: s
+            audio_frames:
+              path: audio_frames
+              minimum: 1
+              unit: frames
+          max_regression_ratio: "${MINICPMO_CI_VIDEO_PERF_DEFAULT_REGRESSION:-0.15}"
+          max_throughput_drop_ratio: "${MINICPMO_CI_MAX_VIDEO_THROUGHPUT_DROP:-0.10}"
+          max_p50_increase_ratio: "${MINICPMO_CI_MAX_VIDEO_P50_INCREASE:-0.10}"
+          max_p95_increase_ratio: "${MINICPMO_CI_MAX_VIDEO_P95_INCREASE:-0.15}"
+          max_p99_increase_ratio: "${MINICPMO_CI_MAX_VIDEO_P99_INCREASE:-0.20}"
+          absolute_slack: {request_duration_ms: 350.0, ttft_ms: 150.0}
+  - id: audio_ab_quality
+    trigger: nightly
+    level: quality
+    deployment: local
+    restart_policy: per_run
+    runs:
+      - id: generated_reply_fixed16_c8_distinct
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.examples.minicpmo_4_5.request:prepare_native
+          --requests 16 --concurrency 8 --warmup 0 --command-timeout-s 1200
+          --output "$OMNI_CI_OUTPUT_DIR/audio_ab.json"
+          --protocol ndjson --require-stdout
+          --require-file "{request_dir}/reply.wav"
+          --require-file "{request_dir}/prompt.txt"
+          --require-file "{request_dir}/reference.txt" --
+          ${OMNI_CI_PYTHON:-python3} omni_flow/examples/minicpmo_4_5/request.py
+          --text-catalog omni_flow/examples/minicpmo_4_5/ci/cases/audio_ab_prompts.txt
+          --reference-catalog omni_flow/examples/minicpmo_4_5/ci/cases/audio_ab_references.txt
+          --output-audio "{request_dir}/reply.wav"
+          --min-audio-duration-s 0.1 --require-text --max-new-tokens 64
+          --session-id "minicpmo-audio-ab-{phase}-{request_id}"
+        input_modalities: [text]
+        input_cardinality: {text: 1}
+        input_transport: raw
+        output_modalities: [text, audio]
+        output_cardinality: {text: 1, audio: 1}
+        case_type: accuracy
+        timeout_s: 3600
+        assertions:
+          text_nonempty: true
+          output_modalities: [audio]
+          audio_decodable: true
+          audio_min_duration_s: 0.1
+          evaluators:
+            - id: generated_reply_asr_pairwise
+              kind: asr_pairwise_judge
+              metric: cer
+              prompt_profile: qwen_asr_pairwise_v1
+              baseline_manifest: "${MINICPMO_CI_AUDIO_AB_BASELINE:-omni_flow/examples/minicpmo_4_5/ci/baselines/pairwise/audio_generation/baseline/artifacts.json}"
+              pairwise_sample_count: 16
+              pairwise_max_position_bias: 0.05
+              pairwise_min_order_consistency: 0.95
+              pairwise_max_candidate_loss_rate: 0.0625
+              all_media: true
+              concurrency: 8
+              blocking: true
+              tolerance: {absolute_floor: "${MINICPMO_CI_AUDIO_AB_FLOOR:-0.80}"}

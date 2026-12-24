@@ -1,0 +1,6 @@
+{
+  "source": "retained historical performance artifacts; not current candidate outputs",
+  "reference_report_sha256": "7595edcc575a2546e5da36ef0f85484809299349f361802bf31caf4c08047efc",
+  "quality_contract": "standard swapped-order qwen_vl_pairwise_v1; unchanged default thresholds",
+  "historical_comparison": "/tmp/omni-diffusion-perf-validation-20261015/cosmos-historical-quality/nano_forward-pairwise.json"
+}

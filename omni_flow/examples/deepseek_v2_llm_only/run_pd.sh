@@ -5,31 +5,59 @@
 # signals a recorded PID and removes only the two run-owned Ray resource groups.
 set -euo pipefail
 
+# CI follows start only after its full topology and stability checks. Verify
+# that the same service is still live without bootstrapping the Ray SDK again.
+if [[ "${1:-}" == ready ]]; then
+  [[ $# == 3 ]] || exit 2
+  expected_topology="$2"
+  expected_run="$3"
+  state="${OMNI_FLOW_PD_RUN_ROOT:-$(command -p dirname -- "${BASH_SOURCE[0]}")/runs}/active.env"
+  [[ -r "${state}" ]] || exit 1
+  # shellcheck disable=SC1090
+  source "${state}"
+  [[ "${RUN_ID:-}" == "${expected_run}" && "${TOPOLOGY:-}" == "${expected_topology}" && "${RUN_STATUS:-}" == running ]] || exit 1
+  [[ -n "${RUN_TAG:-}" && "${SERVICE_PID:-}" =~ ^[1-9][0-9]*$ && -n "${ENTRY_HOST:-}" && "${ENTRY_PORT:-}" =~ ^[1-9][0-9]*$ ]] || exit 1
+  command -p grep -zFqx -- "OMNI_FLOW_PD_SERVICE_MARKER=${RUN_TAG}-service" "/proc/${SERVICE_PID}/environ" || exit 1
+  http_status="$(command -p curl --disable -sS --noproxy '*' --max-time 3 -o /dev/null -w '%{http_code}' -- "http://${ENTRY_HOST}:${ENTRY_PORT}/health")" || exit 1
+  [[ "${http_status}" == 200 ]] || exit 1
+  printf 'run=%s status=%s topology=%s\n' "${RUN_ID}" "${RUN_STATUS}" "${TOPOLOGY}"
+  exit 0
+fi
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
 cd "${PROJECT_ROOT}"
+
+# Preserve the selected SSH policy wrapper when Python changes PATH.
+PD_SSH_BINARY="$(type -P ssh)"
+export OMNI_FLOW_PD_SSH_BINARY="${PD_SSH_BINARY}"
 
 # CI/SSH shells are non-interactive and must not depend on a previously
 # activated virtualenv.  Put the explicitly selected interpreter first before
 # create_env.sh resolves and freezes PYTHON.
 OMNI_FLOW_PD_PYTHON_BIN="${OMNI_FLOW_PD_PYTHON_BIN:-}"
 OMNI_FLOW_PD_REMOTE_PYTHON_BIN="${OMNI_FLOW_PD_REMOTE_PYTHON_BIN:-${OMNI_FLOW_PD_PYTHON_BIN}}"
+PREFILL_MC_GID_INDEX_OVERRIDE="${PREFILL_MC_GID_INDEX:-}"
+DECODE_MC_GID_INDEX_OVERRIDE="${DECODE_MC_GID_INDEX:-}"
 if [[ -n "${OMNI_FLOW_PD_PYTHON_BIN}" ]]; then
   [[ -x "${OMNI_FLOW_PD_PYTHON_BIN}" ]] || {
     echo "OMNI_FLOW_PD_PYTHON_BIN is not executable: ${OMNI_FLOW_PD_PYTHON_BIN}" >&2
     exit 2
   }
   export PATH="$(dirname "${OMNI_FLOW_PD_PYTHON_BIN}"):${PATH}"
-  # create_env.sh preserves a virtualenv entry path only when this explicit
-  # variable is set; otherwise it resolves the symlink to the base interpreter
-  # and loses the virtualenv site-packages.
+  # Keep the same interpreter when create_env.sh freezes the runtime entry.
   export OMNI_FLOW_PYTHON_BIN="${OMNI_FLOW_PYTHON_BIN:-${OMNI_FLOW_PD_PYTHON_BIN}}"
 fi
 
 # shellcheck disable=SC1091
 source "${PROJECT_ROOT}/omni_flow/deploy/create_env.sh"
 
-OMNI_FLOW_PD_PYTHON_OVERLAY="${OMNI_FLOW_PD_PYTHON_OVERLAY:-/tmp/omni_pd_py_overlay_20260816_v2}"
+# Resolve the coordinator's Ray CLI auth once; SSH does not inherit its HOME/env.
+ray_auth_exports="$("${PYTHON}" -m omni_flow.deploy.launch.ray_startup_env)"
+eval "${ray_auth_exports}"
+unset ray_auth_exports
+
+OMNI_FLOW_PD_PYTHON_OVERLAY="${OMNI_FLOW_PD_PYTHON_OVERLAY:-${PROJECT_ROOT}}"
 if [[ -d "${OMNI_FLOW_PD_PYTHON_OVERLAY}" ]]; then
   export PYTHONPATH="${OMNI_FLOW_PD_PYTHON_OVERLAY}${PYTHONPATH:+:${PYTHONPATH}}"
 fi
@@ -37,8 +65,6 @@ export PYTHONPATH="${PROJECT_ROOT}:${PYTHONPATH}"
 
 # The runtime preflight runs inside freshly started Ray workers before role
 # actor env is injected. Keep both daemons on the same IPC implementation.
-export __OMNI_FLOW_USE_RUST_ZMQ_IPC_CLIENT__="${__OMNI_FLOW_USE_RUST_ZMQ_IPC_CLIENT__:-0}"
-export __OMNI_FLOW_USE_RUST_ZMQ_IPC_SERVER__="${__OMNI_FLOW_USE_RUST_ZMQ_IPC_SERVER__:-0}"
 
 # Ray deliberately sanitizes generic LD_PRELOAD during cluster connection.
 # Keep the native C++ runtime needed by Mooncake in a dedicated, narrowly
@@ -82,29 +108,37 @@ RAY_HEAD_IP="${RAY_HEAD_IP:-10.245.0.216}"
 DECODE_NODE_IP="${DECODE_NODE_IP:-33.29.16.119}"
 BASE_RAY_PORT="${RAY_PORT:-6380}"
 BASE_REDIS_PORT="${REDIS_PORT:-17379}"
+REDIS_PASSWORD="${OMNI_FLOW_PD_REDIS_PASSWORD:-}"
 BASE_ENTRY_PORT="${ENTRY_PORT:-8181}"
 RAY_PORT="${BASE_RAY_PORT}"
 REDIS_PORT="${BASE_REDIS_PORT}"
 ENTRY_PORT="${BASE_ENTRY_PORT}"
-PREFILL_IB="${PREFILL_IB:-mlx5_5}"
-DECODE_IB="${DECODE_IB:-mlx5_1}"
-OMNI_FLOW_MODEL_ROOT="${OMNI_FLOW_MODEL_ROOT:-}"
+# Probe results, resolved on each host before preflight. Runtime MM actors
+# independently use the same shared selector on their own host.
+PREFILL_IB="auto"
+DECODE_IB="auto"
+OMNI_FLOW_MODEL_ROOT="${OMNI_FLOW_MODEL_ROOT:-/mnt/hdfs/zw04mlnn01/checkpoint/llm_platform/model/DeepSeek-V2-Lite}"
 OMNI_FLOW_PD_RUN_ROOT="${OMNI_FLOW_PD_RUN_ROOT:-${SCRIPT_DIR}/runs}"
 # The PD harness enables safe-only maintenance by default.  Production still
 # defaults to disabled globally; this resource is strict-metadata on both
 # sides, and the runtime skips any L1 victim that would remove the last
 # complete remote provider.
 OMNI_FLOW_WATERMARK_ENABLED="${OMNI_FLOW_WATERMARK_ENABLED:-true}"
+OMNI_FLOW_WATERMARK_MAX_SLOTS_PER_TASK="${OMNI_FLOW_WATERMARK_MAX_SLOTS_PER_TASK:-8}"
 OMNI_FLOW_PD_RAY_GPUS_PER_HOST="${OMNI_FLOW_PD_RAY_GPUS_PER_HOST:-2}"
 OMNI_FLOW_PD_RAY_CPUS_PER_HOST="${OMNI_FLOW_PD_RAY_CPUS_PER_HOST:-16}"
 OMNI_FLOW_PD_OBJECT_STORE_MEMORY_BYTES="${OMNI_FLOW_PD_OBJECT_STORE_MEMORY_BYTES:-2147483648}"
-OMNI_FLOW_PD_START_TIMEOUT_S="${OMNI_FLOW_PD_START_TIMEOUT_S:-900}"
+OMNI_FLOW_PD_START_TIMEOUT_S="${OMNI_FLOW_PD_START_TIMEOUT_S:-1800}"
+# Ray workers on a cold shared filesystem can spend several minutes importing
+# the backend before model loading begins.  Keep the launcher timeout separate
+# from the outer service-readiness timeout and make it operator-configurable.
+OMNI_FLOW_PD_LAUNCH_WAIT_TIMEOUT_S="${OMNI_FLOW_PD_LAUNCH_WAIT_TIMEOUT_S:-1200}"
 OMNI_FLOW_PD_READY_PROBE_TIMEOUT_S="${OMNI_FLOW_PD_READY_PROBE_TIMEOUT_S:-2}"
 OMNI_FLOW_PD_STABILITY_WINDOW_S="${OMNI_FLOW_PD_STABILITY_WINDOW_S:-90}"
 OMNI_FLOW_PD_STABILITY_INTERVAL_S="${OMNI_FLOW_PD_STABILITY_INTERVAL_S:-10}"
 OMNI_FLOW_PD_USE_EXISTING_RAY="${OMNI_FLOW_PD_USE_EXISTING_RAY:-1}"
-PREFILL_MC_GID_INDEX="${PREFILL_MC_GID_INDEX:-7}"
-DECODE_MC_GID_INDEX="${DECODE_MC_GID_INDEX:-11}"
+PREFILL_MC_GID_INDEX="${PREFILL_MC_GID_INDEX_OVERRIDE}"
+DECODE_MC_GID_INDEX="${DECODE_MC_GID_INDEX_OVERRIDE}"
 
 BASE_RAY_CLIENT_PORT="${OMNI_FLOW_PD_RAY_CLIENT_PORT:-10031}"
 BASE_NODE_MANAGER_PORT="${OMNI_FLOW_PD_NODE_MANAGER_PORT:-19001}"
@@ -132,12 +166,14 @@ RESOURCE_CONFIG="${RESOURCE_CONFIG:-${DEFAULT_RESOURCE_CONFIG}}"
 APP_CONFIG="${APP_CONFIG:-${SCRIPT_DIR}/config_pd.yaml}"
 OWNED_HELPER="${SCRIPT_DIR}/pd_owned_processes.py"
 RAY_CLEANUP_HELPER="${SCRIPT_DIR}/pd_ray_owned_cleanup.py"
-SERVICE_READINESS_HELPER="${SCRIPT_DIR}/pd_service_readiness.py"
+PD_CI_DIR="${PROJECT_ROOT}/omni_flow/ci/pd"
+SERVICE_READINESS_HELPER="${PD_CI_DIR}/readiness.py"
+LAYOUT_EVIDENCE_HELPER="${PD_CI_DIR}/layout_evidence.py"
 IPC_PATH_GUARD="${SCRIPT_DIR}/pd_ipc_path_guard.py"
 ACTIVE_STATE="${OMNI_FLOW_PD_RUN_ROOT}/active.env"
 
 SSH=(
-  ssh -o BatchMode=yes -o ConnectTimeout=10
+  "${PD_SSH_BINARY}" -o BatchMode=yes -o ConnectTimeout=10
 )
 if [[ -n "${OMNI_FLOW_PD_SSH_IDENTITY:-}" ]]; then
   SSH+=(-i "${OMNI_FLOW_PD_SSH_IDENTITY}")
@@ -147,21 +183,29 @@ if [[ -n "${OMNI_FLOW_PD_SSH_KNOWN_HOSTS:-}" ]]; then
     -o StrictHostKeyChecking=yes
     -o "UserKnownHostsFile=${OMNI_FLOW_PD_SSH_KNOWN_HOSTS}"
   )
-else
-  SSH+=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null)
 fi
+# With no explicit CI identity policy, use the user's existing SSH config.
 
 usage() {
   cat <<'EOF'
 Usage:
-  run_pd.sh preflight [p1d1|p1d2|p2d1]
-  run_pd.sh start     [p1d1|p1d2|p2d1] [run-id]
-  run_pd.sh benchmark [p1d1|p1d2|p2d1] [ignored-run-id]
+  run_pd.sh preflight [p1d1|p1d2|p2d1|ptp1dtp2|ptp2dtp1|ptp2dtp2]
+  run_pd.sh start     [p1d1|p1d2|p2d1|ptp1dtp2|ptp2dtp1|ptp2dtp2] [run-id]
+  run_pd.sh benchmark [p1d1|p1d2|p2d1|ptp1dtp2|ptp2dtp1|ptp2dtp2] [ignored-run-id]
   run_pd.sh analyze
+  run_pd.sh ready <topology> <run-id>
   run_pd.sh status
   run_pd.sh stop
 
-The benchmark/analyze/status/stop actions use runs/active.env. Only one active
+PP/attention-DP/CP topologies also accept <source>_to_<target>, where each side is
+single, tp2, dpa2, pp2, or cp2; at least one side is dpa2, pp2, or cp2.
+CP on prefill uses attention CP; CP on decode uses decode context parallelism.
+These presets declare a test matrix, not GPU/KV qualification. Example:
+  run_pd.sh start pp2_to_dpa2 <run-id>
+This allocates two GPUs per host: prefill PP2/TP1 and decode TP2/attention-DP2.
+Attention DP partitions TP; it is not an extra independent replica multiplier.
+
+The ready/benchmark/analyze/status/stop actions use runs/active.env. Only one active
 run is managed at a time. A stale state file must be inspected and stopped
 explicitly; start never adopts or removes unrelated processes.
 EOF
@@ -183,36 +227,86 @@ validate_derived_ipc_paths() {
 }
 
 set_topology() {
-  case "$1" in
-    p1d1)
-      OMNI_FLOW_PREFILL_REPLICAS=1
-      OMNI_FLOW_PREFILL_TP=2
-      OMNI_FLOW_DECODE_REPLICAS=1
-      OMNI_FLOW_DECODE_TP=2
-      OMNI_FLOW_PD_EXPECTED_STRICT_GROUPS=2
-      ;;
-    p1d2)
-      OMNI_FLOW_PREFILL_REPLICAS=1
-      OMNI_FLOW_PREFILL_TP=2
-      OMNI_FLOW_DECODE_REPLICAS=2
-      OMNI_FLOW_DECODE_TP=1
-      OMNI_FLOW_PD_EXPECTED_STRICT_GROUPS=2
-      ;;
-    p2d1)
-      OMNI_FLOW_PREFILL_REPLICAS=2
-      OMNI_FLOW_PREFILL_TP=1
-      OMNI_FLOW_DECODE_REPLICAS=1
-      OMNI_FLOW_DECODE_TP=2
-      OMNI_FLOW_PD_EXPECTED_STRICT_GROUPS=2
-      ;;
-    *)
-      echo "topology must be p1d1, p1d2, or p2d1, got: $1" >&2
-      return 2
-      ;;
-  esac
+  local axes shared_hosts
+  axes="$("${PYTHON}" -c '
+import sys
+from omni_flow.examples.deepseek_v2_llm_only.pd_preflight import topology
+t = topology(sys.argv[1])
+print(t.prefill_replicas, t.prefill_tp, t.prefill_pp, t.prefill_attention_dp,
+      t.decode_replicas, t.decode_tp, t.decode_pp, t.decode_attention_dp,
+      t.prefill_cp, t.decode_cp, t.prefill_nodes, t.decode_nodes, int(t.shared_hosts))
+' "$1")" || return 2
+  read -r OMNI_FLOW_PREFILL_REPLICAS OMNI_FLOW_PREFILL_TP \
+    OMNI_FLOW_PREFILL_PP OMNI_FLOW_PREFILL_ATTN_DP \
+    OMNI_FLOW_DECODE_REPLICAS OMNI_FLOW_DECODE_TP \
+    OMNI_FLOW_DECODE_PP OMNI_FLOW_DECODE_ATTN_DP \
+    OMNI_FLOW_PREFILL_CP OMNI_FLOW_DECODE_CP \
+    OMNI_FLOW_PREFILL_NODES OMNI_FLOW_DECODE_NODES shared_hosts <<<"${axes}"
+
+  OMNI_FLOW_PD_TMP_CPU_GB=4
+  OMNI_FLOW_PREFILL_PLACEMENT=PACK
+  OMNI_FLOW_DECODE_PLACEMENT=PACK
+  OMNI_FLOW_PREFILL_NODE_SELECTOR=prefill
+  OMNI_FLOW_DECODE_NODE_SELECTOR=decode
+  if (( shared_hosts )); then
+    OMNI_FLOW_PD_TMP_CPU_GB=2
+    OMNI_FLOW_PREFILL_PLACEMENT=STRICT_SPREAD
+    OMNI_FLOW_DECODE_PLACEMENT=STRICT_SPREAD
+    OMNI_FLOW_PREFILL_NODE_SELECTOR='in(prefill,decode)'
+    OMNI_FLOW_DECODE_NODE_SELECTOR='in(prefill,decode)'
+  fi
+  OMNI_FLOW_PREFILL_ENABLE_CP=false
+  OMNI_FLOW_PREFILL_CP_STRATEGY=null
+  OMNI_FLOW_PREFILL_ATTENTION_BACKEND="${OMNI_FLOW_PREFILL_ATTENTION_BACKEND_OVERRIDE:-triton}"
+  OMNI_FLOW_DECODE_ATTENTION_BACKEND="${OMNI_FLOW_DECODE_ATTENTION_BACKEND_OVERRIDE:-triton}"
+  OMNI_FLOW_PREFILL_ENGINE_MAX_REQUESTS=64
+  # This validator counts MM configuration declarations, not physical MM
+  # actors. P/D have two declarations even when each spans both hosts.
+  OMNI_FLOW_PD_EXPECTED_STRICT_GROUPS=2
+  if (( OMNI_FLOW_PREFILL_CP > 1 )); then
+    OMNI_FLOW_PREFILL_ENABLE_CP=true
+    OMNI_FLOW_PREFILL_CP_STRATEGY=zigzag
+    # Official MLA prefill-CP qualification uses bundled FA3 and batch size one.
+    OMNI_FLOW_PREFILL_ATTENTION_BACKEND=fa3
+    OMNI_FLOW_PREFILL_ENGINE_MAX_REQUESTS=1
+  fi
+  if (( OMNI_FLOW_DECODE_CP > 1 )); then
+    # MLA DCP consumes gathered queries and returns per-shard LSE to its
+    # caller. The bundled FlashInfer MLA backend implements that contract;
+    # Triton's DCP path currently implements the MHA communication contract.
+    OMNI_FLOW_DECODE_ATTENTION_BACKEND=flashinfer
+  fi
+  # Under pure L1Block(P) per-page ownership (PageStripe), both Prefill and
+  # Decode share the same logical storage page size P = 128 / OMNI_FLOW_DECODE_CP
+  # (64 when DCP=2, 128 otherwise) so every KV page transfers zero-permute 1:1.
+  if (( 128 % OMNI_FLOW_DECODE_CP != 0 )); then
+    echo "canonical KV page must be divisible by decode context width" >&2
+    return 2
+  fi
+  local pd_page_size=$((128 / OMNI_FLOW_DECODE_CP))
+  OMNI_FLOW_PREFILL_PAGE_SIZE="${pd_page_size}"
+  OMNI_FLOW_DECODE_PAGE_SIZE="${pd_page_size}"
+  OMNI_FLOW_PREFILL_ACCELERATORS=$((OMNI_FLOW_PREFILL_TP * OMNI_FLOW_PREFILL_PP))
+  OMNI_FLOW_DECODE_ACCELERATORS=$((OMNI_FLOW_DECODE_TP * OMNI_FLOW_DECODE_PP))
+  if [[ "${OMNI_FLOW_PREFILL_PLACEMENT}" == PACK ]] && (( OMNI_FLOW_PREFILL_REPLICAS * OMNI_FLOW_PREFILL_NODES > 1 )); then
+    OMNI_FLOW_PREFILL_PLACEMENT=SPREAD
+  fi
+  if [[ "${OMNI_FLOW_DECODE_PLACEMENT}" == PACK ]] && (( OMNI_FLOW_DECODE_REPLICAS * OMNI_FLOW_DECODE_NODES > 1 )); then
+    OMNI_FLOW_DECODE_PLACEMENT=SPREAD
+  fi
   export \
+    OMNI_FLOW_PD_TMP_CPU_GB OMNI_FLOW_PREFILL_NODES OMNI_FLOW_DECODE_NODES \
+    OMNI_FLOW_PREFILL_PLACEMENT OMNI_FLOW_DECODE_PLACEMENT \
+    OMNI_FLOW_PREFILL_NODE_SELECTOR OMNI_FLOW_DECODE_NODE_SELECTOR \
     OMNI_FLOW_PREFILL_REPLICAS OMNI_FLOW_PREFILL_TP \
     OMNI_FLOW_DECODE_REPLICAS OMNI_FLOW_DECODE_TP \
+    OMNI_FLOW_PREFILL_CP OMNI_FLOW_DECODE_CP \
+    OMNI_FLOW_PREFILL_PAGE_SIZE OMNI_FLOW_DECODE_PAGE_SIZE \
+    OMNI_FLOW_PREFILL_ENABLE_CP OMNI_FLOW_PREFILL_CP_STRATEGY \
+    OMNI_FLOW_PREFILL_ATTENTION_BACKEND OMNI_FLOW_DECODE_ATTENTION_BACKEND OMNI_FLOW_PREFILL_ENGINE_MAX_REQUESTS \
+    OMNI_FLOW_PREFILL_PP OMNI_FLOW_DECODE_PP \
+    OMNI_FLOW_PREFILL_ATTN_DP OMNI_FLOW_DECODE_ATTN_DP \
+    OMNI_FLOW_PREFILL_ACCELERATORS OMNI_FLOW_DECODE_ACCELERATORS \
     OMNI_FLOW_PD_EXPECTED_STRICT_GROUPS
 }
 
@@ -227,11 +321,27 @@ set_topology_ports() {
     p1d1) multiplier=0 ;;
     p1d2) multiplier=1 ;;
     p2d1) multiplier=2 ;;
+    ptp1dtp2) multiplier=3 ;;
+    ptp2dtp1) multiplier=4 ;;
+    ptp2dtp2) multiplier=5 ;;
+    *_to_*|p2dpa2_x2)
+      multiplier="$("${PYTHON}" -c '
+import sys
+from omni_flow.examples.deepseek_v2_llm_only.pd_preflight import SUPPORTED_TOPOLOGIES
+print(SUPPORTED_TOPOLOGIES.index(sys.argv[1]))
+' "$1")" || return 2
+      ;;
     *) echo "unsupported topology for port allocation: $1" >&2; return 2 ;;
   esac
   local offset=$((multiplier * TOPOLOGY_PORT_STRIDE))
   RAY_PORT=$((BASE_RAY_PORT + offset))
   REDIS_PORT=$((BASE_REDIS_PORT + offset))
+  # An explicitly provisioned resource service spans the whole topology matrix.
+  # Its persisted membership and port outlive individual model deployments.
+  if [[ -n "${OMNI_FLOW_PD_REDIS_SERVICE:-}" ]]; then
+    REDIS_PORT="${OMNI_FLOW_PD_REDIS_PORT:?shared resource Redis requires its existing port}"
+    export OMNI_FLOW_PD_ALLOW_EXISTING_REDIS=1
+  fi
   ENTRY_PORT=$((BASE_ENTRY_PORT + offset))
   RAY_CLIENT_PORT=$((BASE_RAY_CLIENT_PORT + offset))
   NODE_MANAGER_PORT=$((BASE_NODE_MANAGER_PORT + offset))
@@ -261,13 +371,24 @@ write_state() {
   for key in \
     RUN_ID RUN_TAG RUN_DIR RUN_STATUS TOPOLOGY \
     RESOURCE_CONFIG APP_CONFIG GRAPH_CONFIG \
+    OMNI_FLOW_PD_TMP_CPU_GB OMNI_FLOW_PREFILL_NODES OMNI_FLOW_DECODE_NODES \
+    OMNI_FLOW_PREFILL_PLACEMENT OMNI_FLOW_DECODE_PLACEMENT \
+    OMNI_FLOW_PREFILL_NODE_SELECTOR OMNI_FLOW_DECODE_NODE_SELECTOR \
     OMNI_FLOW_PREFILL_REPLICAS OMNI_FLOW_PREFILL_TP \
     OMNI_FLOW_DECODE_REPLICAS OMNI_FLOW_DECODE_TP \
-    OMNI_FLOW_PD_EXPECTED_STRICT_GROUPS \
+    OMNI_FLOW_PREFILL_CP OMNI_FLOW_DECODE_CP \
+    OMNI_FLOW_PREFILL_PAGE_SIZE OMNI_FLOW_DECODE_PAGE_SIZE \
+    OMNI_FLOW_PREFILL_ENABLE_CP OMNI_FLOW_PREFILL_CP_STRATEGY \
+    OMNI_FLOW_PREFILL_ATTENTION_BACKEND OMNI_FLOW_DECODE_ATTENTION_BACKEND OMNI_FLOW_PREFILL_ENGINE_MAX_REQUESTS \
+    OMNI_FLOW_PREFILL_PP OMNI_FLOW_DECODE_PP \
+    OMNI_FLOW_PREFILL_ATTN_DP OMNI_FLOW_DECODE_ATTN_DP \
+    OMNI_FLOW_PREFILL_ACCELERATORS OMNI_FLOW_DECODE_ACCELERATORS \
+    OMNI_FLOW_PD_EXPECTED_STRICT_GROUPS OMNI_FLOW_VERIFY_REMOTE_BYTES \
     OMNI_FLOW_PD_PREFILL_GROUP OMNI_FLOW_PD_DECODE_GROUP \
-    OMNI_FLOW_GP_NAMESPACE REDIS_PID REDIS_START_TICKS SERVICE_PID SERVICE_PGID \
+    OMNI_FLOW_GP_NAMESPACE REDIS_PASSWORD REDIS_PID REDIS_START_TICKS SERVICE_PID SERVICE_PGID \
     HEAD_RAY_MARKER DECODE_RAY_MARKER HEAD_RAY_PIDS DECODE_RAY_PIDS \
-    RAY_HEAD_IP DECODE_NODE_IP RAY_PORT REDIS_PORT ENTRY_PORT \
+    HEAD_AGENT_MARKER DECODE_AGENT_MARKER HEAD_NODE_ID DECODE_NODE_ID HEAD_AGENT_PIDS DECODE_AGENT_PIDS \
+    RAY_HEAD_IP DECODE_NODE_IP RAY_PORT REDIS_PORT ENTRY_HOST ENTRY_PORT \
     RAY_CLIENT_PORT NODE_MANAGER_PORT OBJECT_MANAGER_PORT \
     DASHBOARD_AGENT_PORT DASHBOARD_AGENT_GRPC_PORT \
     RUNTIME_ENV_AGENT_PORT METRICS_PORT MIN_WORKER_PORT MAX_WORKER_PORT \
@@ -291,16 +412,13 @@ load_state() {
 }
 
 record_pids() {
-  local marker="$1"
-  "${PYTHON}" "${OWNED_HELPER}" list --marker "${marker}" |
-    "${PYTHON}" -c 'import json,sys; print(",".join(str(x["pid"]) for x in json.load(sys.stdin)["processes"]))'
+  "${PYTHON}" "${OWNED_HELPER}" list --marker "$1" --pids-only
 }
 
 record_remote_pids() {
-  local marker="$1"
-  "${SSH[@]}" "${REMOTE_SSH}" \
-    python3 "${OWNED_HELPER}" list --marker "${marker}" |
-    "${PYTHON}" -c 'import json,sys; print(",".join(str(x["pid"]) for x in json.load(sys.stdin)["processes"]))'
+  timeout --signal=TERM --kill-after=2s 15s \
+    "${SSH[@]}" "${REMOTE_SSH}" \
+    python3 "${OWNED_HELPER}" list --marker "$1" --pids-only
 }
 
 merge_pid_lists() {
@@ -318,11 +436,19 @@ PY
 wait_ray_ports_released() {
   local host="$1"
   local timeout_s="${2:-30}"
-  "${PYTHON}" - "${host}" "${timeout_s}" \
+  # A failed connect does not prove a port can be rebound: Ray's runtime-env
+  # agent binds without SO_REUSEADDR and can fail on TIME_WAIT after shutdown.
+  # Check on the owning host. This is a readiness check, not a port reservation.
+  local -a probe_command=("${PYTHON}")
+  if [[ "${host}" != "${RAY_HEAD_IP}" ]]; then
+    probe_command=("${SSH[@]}" "${REMOTE_SSH}" python3)
+  fi
+  "${probe_command[@]}" - "${host}" "${timeout_s}" \
     "${RAY_PORT}" "${RAY_CLIENT_PORT}" "${NODE_MANAGER_PORT}" \
     "${OBJECT_MANAGER_PORT}" "${DASHBOARD_AGENT_PORT}" \
     "${DASHBOARD_AGENT_GRPC_PORT}" "${RUNTIME_ENV_AGENT_PORT}" \
     "${METRICS_PORT}" <<'PY'
+import errno
 import socket
 import sys
 import time
@@ -331,17 +457,20 @@ host = sys.argv[1]
 deadline = time.monotonic() + float(sys.argv[2])
 ports = [int(value) for value in sys.argv[3:]]
 while True:
-    listening = []
+    unavailable = []
     for port in ports:
         with socket.socket() as sock:
-            sock.settimeout(0.2)
-            if sock.connect_ex((host, port)) == 0:
-                listening.append(port)
-    if not listening:
+            try:
+                sock.bind((host, port))
+            except OSError as error:
+                if error.errno != errno.EADDRINUSE:
+                    raise
+                unavailable.append(port)
+    if not unavailable:
         raise SystemExit(0)
     if time.monotonic() >= deadline:
         print(
-            f"Ray ports still listening on {host}: {listening}",
+            f"Ray ports not yet bindable on {host}: {unavailable}",
             file=sys.stderr,
         )
         raise SystemExit(1)
@@ -350,13 +479,34 @@ PY
 }
 
 start_owned_redis() {
+  if [[ -n "${OMNI_FLOW_PD_REDIS_SERVICE:-}" ]]; then
+    # Resource membership/lifecycle is owned by the shared Redis manager.
+    # Require both assigned nodes to be synchronized before model launch.
+    export REDIS_PASSWORD RAY_HEAD_IP DECODE_NODE_IP REDIS_PORT
+    "${PYTHON:-python3}" - <<'PY'
+import os
+from omni_flow.utils.redis_management.deployment import connection_config, wait_for_members
+e = os.environ
+hosts = [e["RAY_HEAD_IP"], e["DECODE_NODE_IP"]]
+password = e["REDIS_PASSWORD"]
+port = int(e["REDIS_PORT"])
+sentinel_port = int(e["OMNI_FLOW_PD_REDIS_SENTINEL_PORT"])
+wait_for_members(
+    [connection_config(host, sentinel_port, 0, password) for host in hosts],
+    e["OMNI_FLOW_PD_REDIS_SERVICE"], password,
+    [(host, port) for host in hosts],
+)
+PY
+    return $?
+  fi
   local marker="${RUN_TAG}-redis"
   local log_path="${RUN_DIR}/logs/redis.log"
   setsid env OMNI_FLOW_PD_REDIS_MARKER="${marker}" \
-    redis-server \
+    "${PYTHON:-python3}" -m omni_flow.utils.redis_management server \
       --bind 127.0.0.1 "${RAY_HEAD_IP}" \
       --port "${REDIS_PORT}" \
-      --protected-mode no \
+      --protected-mode yes \
+      --requirepass "${REDIS_PASSWORD}" \
       --pidfile "${RUN_DIR}/redis.pid" \
       --save "" \
       --appendonly no \
@@ -369,12 +519,15 @@ start_owned_redis() {
       echo "run-owned Redis exited during startup; see ${log_path}" >&2
       return 1
     fi
-    if redis-cli -h "${RAY_HEAD_IP}" -p "${REDIS_PORT}" ping \
+    if REDISCLI_AUTH="${REDIS_PASSWORD}" \
+        "${PYTHON:-python3}" -m omni_flow.utils.redis_management client -h "${RAY_HEAD_IP}" -p "${REDIS_PORT}" ping \
         2>/dev/null | grep -Fxq PONG; then
-      redis-cli -h "${RAY_HEAD_IP}" -p "${REDIS_PORT}" \
+      REDISCLI_AUTH="${REDIS_PASSWORD}" \
+        "${PYTHON:-python3}" -m omni_flow.utils.redis_management client -h "${RAY_HEAD_IP}" -p "${REDIS_PORT}" \
         set omni_flow_pd_owner "${RUN_TAG}" >/dev/null
     fi
-    if [[ "$(redis-cli -h "${RAY_HEAD_IP}" -p "${REDIS_PORT}" \
+    if [[ "$(REDISCLI_AUTH="${REDIS_PASSWORD}" \
+          "${PYTHON:-python3}" -m omni_flow.utils.redis_management client -h "${RAY_HEAD_IP}" -p "${REDIS_PORT}" \
           get omni_flow_pd_owner 2>/dev/null)" == "${RUN_TAG}" ]] \
       && "${SSH[@]}" "${REMOTE_SSH}" \
         "timeout 2 bash -c 'exec 3<>/dev/tcp/${RAY_HEAD_IP}/${REDIS_PORT}'" \
@@ -398,7 +551,8 @@ stop_owned_redis() {
   local owner=""
   current_start_ticks="$(awk '{print $22}' "/proc/${REDIS_PID}/stat" 2>/dev/null || true)"
   command="$(tr '\0' ' ' <"/proc/${REDIS_PID}/cmdline" 2>/dev/null || true)"
-  owner="$(redis-cli -h "${RAY_HEAD_IP}" -p "${REDIS_PORT}" \
+  owner="$(REDISCLI_AUTH="${REDIS_PASSWORD}" \
+    "${PYTHON:-python3}" -m omni_flow.utils.redis_management client -h "${RAY_HEAD_IP}" -p "${REDIS_PORT}" \
     get omni_flow_pd_owner 2>/dev/null || true)"
   if [[ ! -r "${pidfile}" ]] \
       || [[ "$(tr -d '[:space:]' <"${pidfile}")" != "${REDIS_PID}" ]] \
@@ -416,7 +570,8 @@ stop_owned_redis() {
   done
   if kill -0 "${REDIS_PID}" 2>/dev/null; then
     current_start_ticks="$(awk '{print $22}' "/proc/${REDIS_PID}/stat" 2>/dev/null || true)"
-    owner="$(redis-cli -h "${RAY_HEAD_IP}" -p "${REDIS_PORT}" \
+    owner="$(REDISCLI_AUTH="${REDIS_PASSWORD}" \
+      "${PYTHON:-python3}" -m omni_flow.utils.redis_management client -h "${RAY_HEAD_IP}" -p "${REDIS_PORT}" \
       get omni_flow_pd_owner 2>/dev/null || true)"
     if [[ "${current_start_ticks}" == "${REDIS_START_TICKS}" ]] \
         && [[ "${owner}" == "${RUN_TAG}" ]]; then
@@ -442,9 +597,34 @@ detect_model_dimensions() {
 }
 
 run_preflight() {
-  : "${OMNI_FLOW_MODEL_ROOT:?set OMNI_FLOW_MODEL_ROOT to the DeepSeek-V2 checkpoint directory}"
   set_topology "${TOPOLOGY_ARG}"
   set_topology_ports "${TOPOLOGY_ARG}"
+  PREFILL_IB="$("${PYTHON}" "${SCRIPT_DIR}/ib_device.py" \
+    --hostname "${RAY_HEAD_IP}")" || return 1
+  local selector_command
+  printf -v selector_command '%q - --hostname %q' \
+    "${OMNI_FLOW_PD_REMOTE_PYTHON_BIN:-python3}" "${DECODE_NODE_IP}"
+  if [[ -n "${OMNI_FLOW_IB_DEVICE:-}" ]]; then
+    local selector_override
+    printf -v selector_override ' --device %q' "${OMNI_FLOW_IB_DEVICE}"
+    selector_command+="${selector_override}"
+  fi
+  DECODE_IB="$("${SSH[@]}" "${REMOTE_SSH}" \
+    "${selector_command}" \
+    < "${SCRIPT_DIR}/ib_device.py")" || return 1
+  if [[ -z "${PREFILL_MC_GID_INDEX}" ]]; then
+    PREFILL_MC_GID_INDEX="$("${PYTHON}" \
+      "${SCRIPT_DIR}/ib_device.py" --device "${PREFILL_IB}" \
+      --gid-index --hostname "${RAY_HEAD_IP}")" || return 1
+  fi
+  if [[ -z "${DECODE_MC_GID_INDEX}" ]]; then
+    printf -v selector_command '%q - --device %q --gid-index --hostname %q' \
+      "${OMNI_FLOW_PD_REMOTE_PYTHON_BIN:-python3}" "${DECODE_IB}" \
+      "${DECODE_NODE_IP}"
+    DECODE_MC_GID_INDEX="$("${SSH[@]}" "${REMOTE_SSH}" \
+      "${selector_command}" \
+      < "${SCRIPT_DIR}/ib_device.py")" || return 1
+  fi
   export REMOTE_SSH RAY_HEAD_IP RAY_PORT REDIS_PORT ENTRY_PORT
   export PREFILL_IB DECODE_IB OMNI_FLOW_MODEL_ROOT
   export OMNI_FLOW_PD_PYTHON_OVERLAY
@@ -456,8 +636,11 @@ run_preflight() {
     --topology "${TOPOLOGY_ARG}" \
     --model-root "${OMNI_FLOW_MODEL_ROOT}" \
     --resource "${RESOURCE_CONFIG}" \
+    --app-config "${APP_CONFIG}" \
     --python-overlay "${OMNI_FLOW_PD_PYTHON_OVERLAY}" \
     --remote-python "${OMNI_FLOW_PD_REMOTE_PYTHON_BIN:-python3}" \
+    --prefill-mc-gid-index "${PREFILL_MC_GID_INDEX}" \
+    --decode-mc-gid-index "${DECODE_MC_GID_INDEX}" \
     "${existing_args[@]}" \
     --output "${PREFLIGHT_OUTPUT:-/dev/null}"
 }
@@ -498,8 +681,14 @@ start_head_ray() {
   # Ray's daemon children otherwise retain the caller's process group. Some
   # orchestration environments reap that group as soon as `run_pd.sh start`
   # returns. A detached session makes run ownership independent of the shell.
+  local ray_system_config
+  ray_system_config='{"agent_register_timeout_ms":120000}'
+  if [[ -n "${OMNI_FLOW_PD_RAY_SYSTEM_CONFIG:-}" ]]; then
+    ray_system_config="${OMNI_FLOW_PD_RAY_SYSTEM_CONFIG}"
+  fi
   setsid env OMNI_FLOW_LOG_DIR="${RUN_DIR}/logs/roles/prefill" \
     OMNI_FLOW_PD_RAY_MARKER="${HEAD_RAY_MARKER}" \
+    RAY_raylet_start_wait_time_s="${RAY_raylet_start_wait_time_s:-180}" \
     "${PYTHON}" -m ray.scripts.scripts start --head \
     --node-ip-address="${RAY_HEAD_IP}" \
     --port="${RAY_PORT}" \
@@ -517,13 +706,17 @@ start_head_ray() {
     --object-store-memory="${OMNI_FLOW_PD_OBJECT_STORE_MEMORY_BYTES}" \
     --labels="omni_flow.role=prefill" \
     --temp-dir="${HEAD_RAY_MARKER}" \
+    --system-config="${ray_system_config}" \
     --include-dashboard=false \
     --disable-usage-stats \
     >"${RUN_DIR}/logs/ray_head_start.log" 2>&1
 }
 
 start_decode_ray() {
-  "${SSH[@]}" "${REMOTE_SSH}" bash -s -- \
+  # SSH joins command arguments into a remote shell command. Quote each one
+  # explicitly so paths and inherited library values remain literal there.
+  local remote_command
+  printf -v remote_command '%q ' env -u BASH_ENV bash -s -- \
     "${PROJECT_ROOT}" "${RAY_HEAD_IP}" "${DECODE_NODE_IP}" "${RAY_PORT}" \
     "${RAY_CLIENT_PORT}" "${NODE_MANAGER_PORT}" "${OBJECT_MANAGER_PORT}" \
     "${DASHBOARD_AGENT_PORT}" "${DASHBOARD_AGENT_GRPC_PORT}" \
@@ -532,9 +725,16 @@ start_decode_ray() {
     "${OMNI_FLOW_PD_RAY_CPUS_PER_HOST}" \
     "${OMNI_FLOW_PD_OBJECT_STORE_MEMORY_BYTES}" "${DECODE_RAY_MARKER}" \
     "${RUN_DIR}/logs/roles/decode" "${OMNI_FLOW_PD_PYTHON_OVERLAY}" \
-    "${__OMNI_FLOW_USE_RUST_ZMQ_IPC_CLIENT__}" \
-    "${__OMNI_FLOW_USE_RUST_ZMQ_IPC_SERVER__}" \
     "${OMNI_FLOW_PD_REMOTE_PYTHON_BIN:-python3}" \
+    "${OMNI_FLOW_DATA_FLOW_VERSION:-v2}" "${OMNI_FLOW_V2_DAEMON:-}" \
+    "${OMNI_FLOW_V2_NATIVE_PYTHONPATH:-}" "${OMNI_FLOW_V2_TRANSFER_LIBRARY:-}" \
+    "${LD_LIBRARY_PATH:-}" \
+    "${CC:-}" "${CXX:-}" "${NVCC_CCBIN:-}" "${CUDA_HOME:-}" \
+    "${CPATH:-}" "${TRITON_PTXAS_PATH:-}" \
+    "${PYTHONPYCACHEPREFIX:-}" "${PYTHONDONTWRITEBYTECODE:-}" \
+    "${RAY_AUTH_MODE:-}" "${RAY_AUTH_TOKEN_PATH:-}" \
+    "${SGLANG_ENABLE_TP_MEMORY_INBALANCE_CHECK:-}"
+  "${SSH[@]}" "${REMOTE_SSH}" "${remote_command}" \
     >"${RUN_DIR}/logs/ray_decode_start.log" 2>&1 <<'REMOTE'
 set -euo pipefail
 project_root="$1"; head_ip="$2"; node_ip="$3"; ray_port="$4"
@@ -542,8 +742,34 @@ client_port="$5"; node_port="$6"; object_port="$7"; agent_port="$8"
 agent_grpc="$9"; shift 9
 runtime_port="$1"; metrics_port="$2"; worker_min="$3"; worker_max="$4"
 num_gpus="$5"; num_cpus="$6"; object_store_memory="$7"; marker="$8"
-log_dir="$9"; python_overlay="${10}"; rust_client="${11}"; rust_server="${12}"
-python_bin="${13}"
+log_dir="$9"; python_overlay="${10}"
+python_bin="${11}"
+# SSH does not inherit the orchestrator's environment. Pin the same explicit
+# native artifacts before create_env.sh constructs the worker Python path.
+export OMNI_FLOW_DATA_FLOW_VERSION="${12}" OMNI_FLOW_V2_DAEMON="${13}"
+export OMNI_FLOW_V2_NATIVE_PYTHONPATH="${14}" OMNI_FLOW_V2_TRANSFER_LIBRARY="${15}"
+export LD_LIBRARY_PATH="${16}"
+# JIT kernels must use the same host compiler and CUDA headers on both nodes.
+# In particular, CUDA C++20 code cannot fall back to an older system GCC.
+shift 16
+for toolchain_name in CC CXX NVCC_CCBIN CUDA_HOME CPATH TRITON_PTXAS_PATH \
+    PYTHONPYCACHEPREFIX PYTHONDONTWRITEBYTECODE RAY_AUTH_MODE RAY_AUTH_TOKEN_PATH \
+    SGLANG_ENABLE_TP_MEMORY_INBALANCE_CHECK; do
+  if [[ -n "$1" ]]; then
+    export "${toolchain_name}=$1"
+  else
+    unset "${toolchain_name}"
+  fi
+  shift
+done
+# SSH does not inherit the selected environment's user-site isolation. Ray
+# workers must resolve packages from the pinned interpreter on both nodes.
+export PYTHONNOUSERSITE=1
+unset RAY_AUTH_TOKEN
+unset PYTHONHOME PYTHONEXECUTABLE __PYVENV_LAUNCHER__
+if [[ "${python_bin}" != */* ]]; then
+  python_bin="$(command -v -- "${python_bin}" || true)"
+fi
 [[ -x "${python_bin}" ]] || { echo "remote Python is not executable: ${python_bin}" >&2; exit 2; }
 export PATH="$(dirname "${python_bin}"):${PATH}"
 # Pin create_env.sh to the interpreter explicitly passed by the orchestrator.
@@ -553,14 +779,15 @@ export PATH="$(dirname "${python_bin}"):${PATH}"
 export OMNI_FLOW_PYTHON_BIN="${python_bin}"
 # shellcheck disable=SC1090
 source "${project_root}/omni_flow/deploy/create_env.sh" >/dev/null
+# Fail here if the assigned node cannot use the same file-backed auth.
+"${PYTHON}" -m omni_flow.deploy.launch.ray_startup_env >/dev/null
 if [[ -d "${python_overlay}" ]]; then
   export PYTHONPATH="${python_overlay}${PYTHONPATH:+:${PYTHONPATH}}"
 fi
 export PYTHONPATH="${project_root}:${PYTHONPATH}"
-export __OMNI_FLOW_USE_RUST_ZMQ_IPC_CLIENT__="${rust_client}"
-export __OMNI_FLOW_USE_RUST_ZMQ_IPC_SERVER__="${rust_server}"
 setsid env OMNI_FLOW_LOG_DIR="${log_dir}" \
   OMNI_FLOW_PD_RAY_MARKER="${marker}" \
+  RAY_raylet_start_wait_time_s="${RAY_raylet_start_wait_time_s:-180}" \
   "${PYTHON}" -m ray.scripts.scripts start \
   --address="${head_ip}:${ray_port}" \
   --node-ip-address="${node_ip}" \
@@ -605,6 +832,148 @@ PY
   return 1
 }
 
+start_head_node_agent() {
+  setsid env OMNI_FLOW_LOG_DIR="${RUN_DIR}/logs/roles/prefill" \
+    OMNI_FLOW_PD_RAY_MARKER="${HEAD_AGENT_MARKER}" \
+    "${PYTHON}" -m omni_flow.deploy.launch.cli node-agent \
+    --redis-host "${RAY_HEAD_IP}" --redis-port "${REDIS_PORT}" \
+    --redis-password "${REDIS_PASSWORD}" \
+    --namespace "${RUN_TAG}" \
+    --node-id "${HEAD_NODE_ID}" \
+    --host-ip "${RAY_HEAD_IP}" \
+    --health-port 0 \
+    --label "omni_flow.role=prefill" \
+    >"${RUN_DIR}/logs/roles/prefill/node_agent.log" 2>&1 </dev/null &
+}
+
+start_decode_node_agent() {
+  local remote_command
+  printf -v remote_command '%q ' env -u BASH_ENV bash -s -- \
+    "${PROJECT_ROOT}" "${RAY_HEAD_IP}" "${REDIS_PORT}" "${DECODE_NODE_IP}" \
+    "${RUN_TAG}" "${DECODE_NODE_ID}" "${DECODE_AGENT_MARKER}" \
+    "${RUN_DIR}/logs/roles/decode" "${OMNI_FLOW_PD_PYTHON_OVERLAY}" \
+    "${OMNI_FLOW_PD_REMOTE_PYTHON_BIN:-python3}" \
+    "${OMNI_FLOW_DATA_FLOW_VERSION:-v2}" "${OMNI_FLOW_V2_DAEMON:-}" \
+    "${OMNI_FLOW_V2_NATIVE_PYTHONPATH:-}" "${OMNI_FLOW_V2_TRANSFER_LIBRARY:-}" \
+    "${OMNI_FLOW_NATIVE_LIBRARY:-}" "${OMNI_FLOW_DATA_FLOW_KERNEL_LIBRARY:-}" \
+    "${OMNI_FLOW_TORCH_COLLECTIVE_LIBRARY:-}" "${LD_LIBRARY_PATH:-}" \
+    "${CC:-}" "${CXX:-}" "${NVCC_CCBIN:-}" "${CUDA_HOME:-}" \
+    "${CPATH:-}" "${TRITON_PTXAS_PATH:-}" \
+    "${PYTHONPYCACHEPREFIX:-}" "${PYTHONDONTWRITEBYTECODE:-}" \
+    "${SGLANG_ENABLE_TP_MEMORY_INBALANCE_CHECK:-}" \
+    "${REDIS_PASSWORD}"
+  "${SSH[@]}" "${REMOTE_SSH}" "${remote_command}" \
+    >"${RUN_DIR}/logs/node_agent_decode_start.log" 2>&1 <<'REMOTE_AGENT'
+set -euo pipefail
+project_root="$1"; redis_host="$2"; redis_port="$3"; node_ip="$4"
+namespace="$5"; node_id="$6"; marker="$7"; log_dir="$8"
+python_overlay="$9"; shift 9
+python_bin="$1"
+export OMNI_FLOW_DATA_FLOW_VERSION="$2" OMNI_FLOW_V2_DAEMON="$3"
+export OMNI_FLOW_V2_NATIVE_PYTHONPATH="$4" OMNI_FLOW_V2_TRANSFER_LIBRARY="$5"
+export OMNI_FLOW_NATIVE_LIBRARY="$6" OMNI_FLOW_DATA_FLOW_KERNEL_LIBRARY="$7"
+export OMNI_FLOW_TORCH_COLLECTIVE_LIBRARY="$8" LD_LIBRARY_PATH="$9"
+shift 9
+for toolchain_name in CC CXX NVCC_CCBIN CUDA_HOME CPATH TRITON_PTXAS_PATH \
+    PYTHONPYCACHEPREFIX PYTHONDONTWRITEBYTECODE \
+    SGLANG_ENABLE_TP_MEMORY_INBALANCE_CHECK; do
+  if [[ -n "$1" ]]; then
+    export "${toolchain_name}=$1"
+  else
+    unset "${toolchain_name}"
+  fi
+  shift
+done
+redis_password="$1"
+export PYTHONNOUSERSITE=1
+unset PYTHONHOME PYTHONEXECUTABLE __PYVENV_LAUNCHER__
+if [[ "${python_bin}" != */* ]]; then
+  python_bin="$(command -v -- "${python_bin}" || true)"
+fi
+[[ -x "${python_bin}" ]] || { echo "remote Python is not executable: ${python_bin}" >&2; exit 2; }
+export PATH="$(dirname "${python_bin}"):${PATH}"
+if [[ -n "${OMNI_FLOW_V2_DAEMON:-}" ]]; then
+  export PATH="$(dirname "${OMNI_FLOW_V2_DAEMON}"):${PATH}"
+fi
+export OMNI_FLOW_PYTHON_BIN="${python_bin}"
+# shellcheck disable=SC1090
+source "${project_root}/omni_flow/deploy/create_env.sh" >/dev/null
+if [[ -d "${python_overlay}" ]]; then
+  export PYTHONPATH="${python_overlay}${PYTHONPATH:+:${PYTHONPATH}}"
+fi
+export PYTHONPATH="${project_root}:${PYTHONPATH}"
+if [[ -n "${OMNI_FLOW_V2_NATIVE_PYTHONPATH:-}" ]]; then
+  export PYTHONPATH="${OMNI_FLOW_V2_NATIVE_PYTHONPATH}:${PYTHONPATH}"
+fi
+mkdir -p "${log_dir}"
+setsid env OMNI_FLOW_LOG_DIR="${log_dir}" \
+  OMNI_FLOW_PD_RAY_MARKER="${marker}" \
+  "${PYTHON}" -m omni_flow.deploy.launch.cli node-agent \
+  --redis-host "${redis_host}" --redis-port "${redis_port}" \
+  --redis-password "${redis_password}" \
+  --namespace "${namespace}" \
+  --node-id "${node_id}" \
+  --host-ip "${node_ip}" \
+  --health-port 0 \
+  --label "omni_flow.role=decode" \
+  >"${log_dir}/node_agent.log" 2>&1 </dev/null &
+REMOTE_AGENT
+}
+
+wait_node_agents() {
+  local deadline=$((SECONDS + 60))
+  while (( SECONDS < deadline )); do
+    if REDIS_PASSWORD="${REDIS_PASSWORD}" "${PYTHON}" - \
+      "${RAY_HEAD_IP}" "${REDIS_PORT}" "${RUN_TAG}" "${HEAD_NODE_ID}" "${DECODE_NODE_ID}" <<'PY' >/dev/null 2>&1
+import os, sys
+from omni_flow.control_flow import native as cf_native
+host, port, ns, head_id, decode_id = sys.argv[1:6]
+pw = os.environ.get("REDIS_PASSWORD", "")
+auth = f":{pw}@" if pw else ""
+sched = cf_native().ClusterScheduler(f"redis://{auth}{host}:{int(port)}/0", ns)
+nodes = {str(n.get("node_id")): n for n in sched.live_nodes()}
+head = nodes.get(head_id)
+dec = nodes.get(decode_id)
+ok = (
+    head is not None and (head.get("labels") or {}).get("omni_flow.role") == "prefill"
+    and dec is not None and (dec.get("labels") or {}).get("omni_flow.role") == "decode"
+    and len(head.get("accelerator_ids") or []) >= 2
+    and len(dec.get("accelerator_ids") or []) >= 2
+)
+raise SystemExit(0 if ok else 1)
+PY
+    then
+      return 0
+    fi
+    sleep 1
+  done
+  echo "NodeAgents did not register prefill+decode nodes in ClusterScheduler" >&2
+  return 1
+}
+
+stop_node_agents() {
+  local live_head_agent="" live_decode_agent=""
+  if [[ -n "${HEAD_AGENT_MARKER:-}" ]]; then
+    live_head_agent="$(record_pids "${HEAD_AGENT_MARKER}" 2>/dev/null || true)"
+    HEAD_AGENT_PIDS="$(merge_pid_lists "${HEAD_AGENT_PIDS:-}" "${live_head_agent}")"
+    if [[ -n "${HEAD_AGENT_PIDS:-}" ]]; then
+      "${PYTHON}" "${OWNED_HELPER}" terminate \
+        --marker "${HEAD_AGENT_MARKER}" --expected-pids "${HEAD_AGENT_PIDS}" \
+        >"${RUN_DIR}/logs/node_agent_head_stop.json" 2>&1 || true
+    fi
+  fi
+  if [[ -n "${DECODE_AGENT_MARKER:-}" ]]; then
+    live_decode_agent="$(record_remote_pids "${DECODE_AGENT_MARKER}" 2>/dev/null || true)"
+    DECODE_AGENT_PIDS="$(merge_pid_lists "${DECODE_AGENT_PIDS:-}" "${live_decode_agent}")"
+    if [[ -n "${DECODE_AGENT_PIDS:-}" ]]; then
+      timeout --signal=TERM --kill-after=2s 30s \
+        "${SSH[@]}" "${REMOTE_SSH}" python3 "${OWNED_HELPER}" terminate \
+        --marker "${DECODE_AGENT_MARKER}" --expected-pids "${DECODE_AGENT_PIDS}" \
+        >"${RUN_DIR}/logs/node_agent_decode_stop.json" 2>&1 || true
+    fi
+  fi
+}
+
 run_service_stability_gate() {
   local window="${OMNI_FLOW_PD_STABILITY_WINDOW_S}"
   local interval="${OMNI_FLOW_PD_STABILITY_INTERVAL_S}"
@@ -621,20 +990,25 @@ run_service_stability_gate() {
       return 1
     fi
     if ! "${PYTHON}" "${SERVICE_READINESS_HELPER}" \
+      --cluster-namespace "${RUN_TAG}" \
+      --owned-group "${OMNI_FLOW_PD_PREFILL_GROUP}" \
+      --owned-group "${OMNI_FLOW_PD_DECODE_GROUP}" \
       --service-log "${RUN_DIR}/logs/service.log" \
       --redis-host "${RAY_HEAD_IP}" --redis-port "${REDIS_PORT}" \
-      --entry-host "${RAY_HEAD_IP}" --entry-port "${ENTRY_PORT}" \
-      --expected-role "llm=${OMNI_FLOW_DECODE_REPLICAS}" \
-      --expected-role "llm_prefill=${OMNI_FLOW_PREFILL_REPLICAS}" \
+      --redis-password "${REDIS_PASSWORD}" \
+      --entry-host "${ENTRY_HOST:?resolved HTTP entry host is required}" --entry-port "${ENTRY_PORT}" \
+      --expected-role "llm=$((OMNI_FLOW_DECODE_REPLICAS * OMNI_FLOW_DECODE_NODES))" \
+      --expected-role "llm_prefill=$((OMNI_FLOW_PREFILL_REPLICAS * OMNI_FLOW_PREFILL_NODES))" \
       --timeout "${OMNI_FLOW_PD_READY_PROBE_TIMEOUT_S}" \
       --output "${output}" >/dev/null 2>&1; then
       echo "service lost role-level readiness during stability window" >&2
       return 1
     fi
     if [[ "${OMNI_FLOW_PD_USE_EXISTING_RAY}" != "1" ]]; then
-      if [[ -z "$(record_pids "${HEAD_RAY_MARKER}")" \
-            || -z "$(record_remote_pids "${DECODE_RAY_MARKER}")" ]]; then
-        echo "run-owned Ray process disappeared during stability window" >&2
+      if ! "${PYTHON}" "${OWNED_HELPER}" check --marker "${HEAD_RAY_MARKER}" --expected-pids "${HEAD_RAY_PIDS}" \
+         || ! timeout --signal=TERM --kill-after=2s 15s "${SSH[@]}" "${REMOTE_SSH}" \
+              python3 "${OWNED_HELPER}" check --marker "${DECODE_RAY_MARKER}" --expected-pids "${DECODE_RAY_PIDS}"; then
+        echo "run-owned Ray liveness could not be confirmed during stability window" >&2
         return 1
       fi
     fi
@@ -646,39 +1020,54 @@ run_service_stability_gate() {
 
 launch_service() {
   export OMNI_FLOW_PD_PREFILL_GROUP OMNI_FLOW_PD_DECODE_GROUP
-  export OMNI_FLOW_PREFILL_REPLICAS OMNI_FLOW_PREFILL_TP
-  export OMNI_FLOW_DECODE_REPLICAS OMNI_FLOW_DECODE_TP
   export OMNI_FLOW_GP_NAMESPACE PREFILL_IB DECODE_IB
   export OMNI_FLOW_MODEL_ROOT ENTRY_PORT OMNI_FLOW_WATERMARK_ENABLED
+  export OMNI_FLOW_WATERMARK_MAX_SLOTS_PER_TASK
   export PREFILL_MC_GID_INDEX DECODE_MC_GID_INDEX
-  export OMNI_FLOW_TIMELINE_ENABLED=true
-  export OMNI_FLOW_REQUEST_TIMELINE_ENABLED=true
+  # Keep diagnostic defaults while allowing uninstrumented performance runs.
+  export OMNI_FLOW_TIMELINE_ENABLED="${OMNI_FLOW_TIMELINE_ENABLED:-true}"
+  export OMNI_FLOW_REQUEST_TIMELINE_ENABLED="${OMNI_FLOW_REQUEST_TIMELINE_ENABLED:-true}"
   export OMNI_FLOW_LOG_DIR="${RUN_DIR}/logs/roles"
-  export OMNI_FLOW_MM_RPC_DIAGNOSTICS=1
-  export OMNI_FLOW_MM_RPC_SLOW_LOG=1
+  export OMNI_FLOW_MM_RPC_DIAGNOSTICS="${OMNI_FLOW_MM_RPC_DIAGNOSTICS:-1}"
+  export OMNI_FLOW_MM_RPC_SLOW_LOG="${OMNI_FLOW_MM_RPC_SLOW_LOG:-1}"
   export OMNI_FLOW_MM_RPC_SLOW_MS="${OMNI_FLOW_MM_RPC_SLOW_MS:-20}"
   export OMNI_FLOW_TRANSFER_DIAGNOSTICS="${OMNI_FLOW_TRANSFER_DIAGNOSTICS:-1}"
+  export OMNI_FLOW_VERIFY_REMOTE_BYTES="${OMNI_FLOW_VERIFY_REMOTE_BYTES:-0}"
   # Ray normally collapses structurally similar actor stdout.  Transfer
   # diagnostics are one bounded record per physical batch; preserve every
   # record so percentile analysis is based on samples rather than a
   # "repeated Nx" summary line.  Keep a caller-provided allow regex intact.
   export RAY_DEDUP_LOGS_ALLOW_REGEX="${RAY_DEDUP_LOGS_ALLOW_REGEX:-\\[TRANSFER-DIAG\\]}"
   export OMNI_FLOW_ARCHITECTURES=DeepseekV2OmniTestForCausalLM
-  export __OMNI_FLOW_USE_RUST_ZMQ_IPC_CLIENT__=0
-  export __OMNI_FLOW_USE_RUST_ZMQ_IPC_SERVER__=0
 
   # Preserve Python's real argv[0].  Replacing it with ``exec -a`` makes the
   # relocatable Python 3.11 runtime infer /install as its prefix and prevents
   # even the stdlib ``encodings`` module from loading.  Ownership is carried
   # in /proc/<pid>/environ instead.
+  local redis_resource_args=()
+  if [[ -n "${OMNI_FLOW_PD_REDIS_SERVICE:-}" ]]; then
+    redis_resource_args=(
+      --redis-mode resource --redis-master-ip "${RAY_HEAD_IP}"
+      --redis-service "${OMNI_FLOW_PD_REDIS_SERVICE}"
+      --redis-sentinel-port "${OMNI_FLOW_PD_REDIS_SENTINEL_PORT}"
+      --redis-state-dir "${OMNI_FLOW_PD_REDIS_STATE_DIR}"
+      --redis-sentinel "${RAY_HEAD_IP}:${OMNI_FLOW_PD_REDIS_SENTINEL_PORT}"
+      --redis-sentinel "${DECODE_NODE_IP}:${OMNI_FLOW_PD_REDIS_SENTINEL_PORT}"
+    )
+  fi
   setsid env OMNI_FLOW_PD_SERVICE_MARKER="${RUN_TAG}-service" \
+    OMNI_DEPLOYMENT_ID="${RUN_TAG}" \
+    OMNI_FLOW_NODE_ID="${HEAD_NODE_ID}" \
+    OMNI_FLOW_USE_CLUSTER_SCHEDULER=1 \
     "${PYTHON}" -m omni_flow.deploy.launch.cli serve \
     --graph-config "${GRAPH_CONFIG}" \
     --resource-config "${RESOURCE_CONFIG}" \
     --config-path "${APP_CONFIG}" \
     --redis-host "${RAY_HEAD_IP}" --redis-port "${REDIS_PORT}" \
+    --redis-password "${REDIS_PASSWORD}" \
+    "${redis_resource_args[@]}" \
     --ray-address "${RAY_HEAD_IP}:${RAY_PORT}" \
-    --wait-timeout 600 --no-daemon \
+    --wait-timeout "${OMNI_FLOW_PD_LAUNCH_WAIT_TIMEOUT_S}" --no-daemon \
     >"${RUN_DIR}/logs/service.log" 2>&1 &
   SERVICE_PID=$!
   # ``setsid`` changes the child's process group asynchronously with respect
@@ -718,16 +1107,25 @@ launch_service() {
   local readiness_rc=1
   while (( SECONDS < deadline )); do
     if "${PYTHON}" "${SERVICE_READINESS_HELPER}" \
+      --cluster-namespace "${RUN_TAG}" \
+      --owned-group "${OMNI_FLOW_PD_PREFILL_GROUP}" \
+      --owned-group "${OMNI_FLOW_PD_DECODE_GROUP}" \
       --service-log "${RUN_DIR}/logs/service.log" \
       --redis-host "${RAY_HEAD_IP}" --redis-port "${REDIS_PORT}" \
-      --entry-host "${RAY_HEAD_IP}" --entry-port "${ENTRY_PORT}" \
-      --expected-role "llm=${OMNI_FLOW_DECODE_REPLICAS}" \
-      --expected-role "llm_prefill=${OMNI_FLOW_PREFILL_REPLICAS}" \
+      --redis-password "${REDIS_PASSWORD}" \
+      --entry-role entry --entry-port "${ENTRY_PORT}" \
+      --expected-role "llm=$((OMNI_FLOW_DECODE_REPLICAS * OMNI_FLOW_DECODE_NODES))" \
+      --expected-role "llm_prefill=$((OMNI_FLOW_PREFILL_REPLICAS * OMNI_FLOW_PREFILL_NODES))" \
       --timeout "${OMNI_FLOW_PD_READY_PROBE_TIMEOUT_S}" \
       --output "${readiness_output}" \
       >/dev/null 2>&1; then
+      ENTRY_HOST="$("${PYTHON}" -c 'import json,sys; print(json.load(open(sys.argv[1]))["entry"]["host"])' "${readiness_output}")"
+      export ENTRY_HOST
+      write_state
       echo "service readiness gate passed: Entry healthy; llm and llm_prefill routable"
-      run_service_stability_gate
+      if ! run_service_stability_gate; then
+        return 1
+      fi
       echo "service stability gate passed: ${OMNI_FLOW_PD_STABILITY_WINDOW_S}s"
       return 0
     else
@@ -750,7 +1148,6 @@ launch_service() {
 }
 
 start_run() {
-  : "${OMNI_FLOW_MODEL_ROOT:?set OMNI_FLOW_MODEL_ROOT to the DeepSeek-V2 checkpoint directory}"
   set_topology "${TOPOLOGY_ARG}"
   set_topology_ports "${TOPOLOGY_ARG}"
   TOPOLOGY="${TOPOLOGY_ARG}"
@@ -762,6 +1159,14 @@ start_run() {
   generated_id="${TOPOLOGY_ARG}-$(date -u +%Y%m%dT%H%M%SZ)-$$"
   RUN_ID="$(sanitize "${RUN_ID_ARG:-${generated_id}}")"
   RUN_TAG="omni_flow_pd_${RUN_ID}_${TOPOLOGY}"
+  if [[ -n "${OMNI_FLOW_PD_REDIS_SERVICE:-}" ]]; then
+    : "${OMNI_FLOW_PD_REDIS_PASSWORD:?shared resource Redis requires its existing password}"
+    : "${OMNI_FLOW_PD_REDIS_SENTINEL_PORT:?shared resource Redis requires its Sentinel port}"
+    : "${OMNI_FLOW_PD_REDIS_STATE_DIR:?shared resource Redis requires its node-local state root}"
+  fi
+  if [[ -z "${REDIS_PASSWORD}" ]]; then
+    REDIS_PASSWORD="$("${PYTHON}" -c 'import secrets; print(secrets.token_hex(32))')"
+  fi
   RUN_DIR="${OMNI_FLOW_PD_RUN_ROOT}/${RUN_ID}"
   RUN_STATUS="starting"
   OMNI_FLOW_PD_PREFILL_GROUP="pd_prefill_${RUN_ID}_${TOPOLOGY}"
@@ -781,7 +1186,12 @@ start_run() {
     "${RUN_TAG}")"
   HEAD_RAY_MARKER="/tmp/ofpd_${marker_digest}_p"
   DECODE_RAY_MARKER="/tmp/ofpd_${marker_digest}_d"
-  REDIS_PID=""; REDIS_START_TICKS=""; SERVICE_PID=""; SERVICE_PGID=""; HEAD_RAY_PIDS=""; DECODE_RAY_PIDS=""
+  HEAD_AGENT_MARKER="/tmp/ofpd_${marker_digest}_na_p"
+  DECODE_AGENT_MARKER="/tmp/ofpd_${marker_digest}_na_d"
+  HEAD_NODE_ID="ofpd_${marker_digest}_prefill"
+  DECODE_NODE_ID="ofpd_${marker_digest}_decode"
+  REDIS_PID=""; REDIS_START_TICKS=""; SERVICE_PID=""; SERVICE_PGID=""
+  HEAD_RAY_PIDS=""; DECODE_RAY_PIDS=""; HEAD_AGENT_PIDS=""; DECODE_AGENT_PIDS=""
   export OMNI_FLOW_MODEL_ROOT
 
   if [[ -e "${RUN_DIR}" ]]; then
@@ -801,7 +1211,7 @@ start_run() {
   cp "${GRAPH_CONFIG}" "${RESOURCE_CONFIG}" "${APP_CONFIG}" \
     "${SCRIPT_DIR}/pd.env.example" "${SCRIPT_DIR}/run_pd.sh" \
     "${SCRIPT_DIR}/benchmark_pd.py" "${SCRIPT_DIR}/analyze_pd_logs.py" \
-    "${SCRIPT_DIR}/pd_preflight.py" "${SERVICE_READINESS_HELPER}" \
+    "${SCRIPT_DIR}/pd_preflight.py" "${LAYOUT_EVIDENCE_HELPER}" "${SERVICE_READINESS_HELPER}" \
     "${IPC_PATH_GUARD}" \
     "${SCRIPT_DIR}/PD_RESULT_TEMPLATE.md" \
     "${RUN_DIR}/"
@@ -854,6 +1264,24 @@ start_run() {
     stop_run
     return 1
   fi
+  if ! start_head_node_agent; then
+    RUN_STATUS="failed_head_agent_start"; write_state
+    stop_run
+    return 1
+  fi
+  if ! start_decode_node_agent; then
+    RUN_STATUS="failed_decode_agent_start"; write_state
+    stop_run
+    return 1
+  fi
+  if ! wait_node_agents; then
+    RUN_STATUS="failed_node_agents_ready"; write_state
+    stop_run
+    return 1
+  fi
+  HEAD_AGENT_PIDS="$(record_pids "${HEAD_AGENT_MARKER}" 2>/dev/null || true)"
+  DECODE_AGENT_PIDS="$(record_remote_pids "${DECODE_AGENT_MARKER}" 2>/dev/null || true)"
+  write_state
   if ! launch_service; then
     RUN_STATUS="failed_service_start"; write_state
     stop_run
@@ -861,18 +1289,30 @@ start_run() {
   fi
   RUN_STATUS="running"
   write_state
-  echo "run=${RUN_ID} topology=${TOPOLOGY_ARG} entry=http://${RAY_HEAD_IP}:${ENTRY_PORT}/request"
+  echo "run=${RUN_ID} topology=${TOPOLOGY_ARG} entry=http://${ENTRY_HOST:?resolved HTTP entry host is required}:${ENTRY_PORT}/v1/chat/completions"
   echo "artifacts=${RUN_DIR}"
 }
 
 collect_logs() {
-  mkdir -p "${RUN_DIR}/logs/ray_head" "${RUN_DIR}/logs/ray_decode"
-  if [[ -d "${HEAD_RAY_MARKER}/session_latest/logs" ]]; then
-    cp -a "${HEAD_RAY_MARKER}/session_latest/logs/." "${RUN_DIR}/logs/ray_head/" || true
-  fi
-  "${SSH[@]}" "${REMOTE_SSH}" \
-    tar -C "${DECODE_RAY_MARKER}/session_latest" -cf - logs 2>/dev/null |
-    tar -C "${RUN_DIR}/logs/ray_decode" --strip-components=1 -xf - 2>/dev/null || true
+  mkdir -p "${RUN_DIR}/logs/ray_head" "${RUN_DIR}/logs/ray_decode" "${RUN_DIR}/logs/roles/decode_remote"
+  # Ray is still writing these files while benchmark snapshots are collected.
+  # Keep collection best-effort and bounded: a stale SSH/tar stream must not
+  # block the next warmup or measured benchmark indefinitely.
+  timeout --signal=TERM --kill-after=2s 30s \
+    cp -a "${HEAD_RAY_MARKER}/session_latest/logs/." \
+      "${RUN_DIR}/logs/ray_head/" 2>/dev/null || true
+  timeout --signal=TERM --kill-after=2s 30s \
+    "${SSH[@]}" "${REMOTE_SSH}" \
+      tar -C "${DECODE_RAY_MARKER}/session_latest" -cf - logs 2>/dev/null |
+    timeout --signal=TERM --kill-after=2s 30s \
+      tar -C "${RUN_DIR}/logs/ray_decode" --strip-components=1 -xf - \
+        2>/dev/null || true
+  timeout --signal=TERM --kill-after=2s 30s \
+    "${SSH[@]}" "${REMOTE_SSH}" \
+      tar -C "${RUN_DIR}/logs/roles" -cf - decode 2>/dev/null |
+    timeout --signal=TERM --kill-after=2s 30s \
+      tar -C "${RUN_DIR}/logs/roles/decode_remote" --strip-components=1 -xf - \
+        2>/dev/null || true
 }
 
 stop_service() {
@@ -944,6 +1384,7 @@ stop_run() {
   write_state
   collect_logs
   stop_service
+  stop_node_agents
   cleanup_ray_objects
   # Ray spawns the raylet and agents after ``ray start`` returns.  The first
   # ownership snapshot therefore cannot be the final termination allowlist.
@@ -964,7 +1405,8 @@ stop_run() {
       "${HEAD_RAY_MARKER}" >"${RUN_DIR}/logs/ray_head_stop.json"
   fi
   if [[ -n "${DECODE_RAY_PIDS:-}" ]]; then
-    "${SSH[@]}" "${REMOTE_SSH}" python3 "${OWNED_HELPER}" terminate \
+    timeout --signal=TERM --kill-after=2s 30s \
+      "${SSH[@]}" "${REMOTE_SSH}" python3 "${OWNED_HELPER}" terminate \
       --marker "${DECODE_RAY_MARKER}" --expected-pids "${DECODE_RAY_PIDS}" \
       >"${RUN_DIR}/logs/ray_decode_stop.json" 2>&1 || true
   else
@@ -1025,16 +1467,33 @@ benchmark_run() {
   # State is evidence, not liveness. Revalidate the entry and both role
   # endpoints immediately before accepting any benchmark request.
   if ! "${PYTHON}" "${SERVICE_READINESS_HELPER}" \
-    --service-log "${RUN_DIR}/logs/service.log" \
+    --cluster-namespace "${RUN_TAG}" \
+      --owned-group "${OMNI_FLOW_PD_PREFILL_GROUP}" \
+      --owned-group "${OMNI_FLOW_PD_DECODE_GROUP}" \
+      --service-log "${RUN_DIR}/logs/service.log" \
     --redis-host "${RAY_HEAD_IP}" --redis-port "${REDIS_PORT}" \
-    --entry-host "${RAY_HEAD_IP}" --entry-port "${ENTRY_PORT}" \
-    --expected-role "llm=${OMNI_FLOW_DECODE_REPLICAS}" \
-    --expected-role "llm_prefill=${OMNI_FLOW_PREFILL_REPLICAS}" \
+    --redis-password "${REDIS_PASSWORD}" \
+    --entry-host "${ENTRY_HOST:?resolved HTTP entry host is required}" --entry-port "${ENTRY_PORT}" \
+    --expected-role "llm=$((OMNI_FLOW_DECODE_REPLICAS * OMNI_FLOW_DECODE_NODES))" \
+    --expected-role "llm_prefill=$((OMNI_FLOW_PREFILL_REPLICAS * OMNI_FLOW_PREFILL_NODES))" \
     --timeout "${OMNI_FLOW_PD_READY_PROBE_TIMEOUT_S}" \
     --output "${RUN_DIR}/benchmark_readiness.json" >/dev/null 2>&1; then
     echo "benchmark refused: fresh service readiness failed" >&2
     return 2
   fi
+  # Capture actual sealed layouts before measurement. A TP width change does
+  # not imply KV resharding when every rank stores the same physical view.
+  REDIS_PASSWORD="${REDIS_PASSWORD}" "${PYTHON}" "${LAYOUT_EVIDENCE_HELPER}" collect \
+    --run-dir "${RUN_DIR}" --redis-host "${RAY_HEAD_IP}" --redis-port "${REDIS_PORT}" \
+    --namespace "${OMNI_FLOW_GP_NAMESPACE}" \
+    --cluster-namespace "${RUN_TAG}" --remote-node-ip "${DECODE_NODE_IP}" \
+    --prefill-group "${OMNI_FLOW_PD_PREFILL_GROUP}" --decode-group "${OMNI_FLOW_PD_DECODE_GROUP}" \
+    --remote "${REMOTE_SSH}" --python-overlay "${OMNI_FLOW_PD_PYTHON_OVERLAY}" \
+    --remote-python "${OMNI_FLOW_PD_REMOTE_PYTHON_BIN:-${PYTHON}}" \
+    >"${RUN_DIR}/layout_evidence_collection.log" 2>&1 || {
+      echo "benchmark refused: native layout evidence collection failed" >&2
+      return 2
+    }
   local output="${RUN_DIR}/benchmark.json"
   local failure_diagnostic="${RUN_DIR}/benchmark_failure.json"
   local service_log="${RUN_DIR}/logs/service.log"
@@ -1042,6 +1501,11 @@ benchmark_run() {
   if [[ -f "${service_log}" ]]; then
     service_log_offset="$(stat --format='%s' -- "${service_log}")"
   fi
+  local decode_agent_log_offset=0
+  decode_agent_log_offset="$("${SSH[@]}" "${REMOTE_SSH}" \
+    "stat --format='%s' -- '${RUN_DIR}/logs/roles/decode/node_agent.log' 2>/dev/null || echo 0" \
+    2>/dev/null | tr -dc '0-9')"
+  decode_agent_log_offset="${decode_agent_log_offset:-0}"
   # Request failure monitoring must start at this invocation's exact byte
   # offset.  Transfer-path qualification may intentionally cover a wider
   # warmup+measurement window: a warmup can be the only cold request which
@@ -1055,11 +1519,17 @@ benchmark_run() {
       return 2
       ;;
   esac
+  local decode_analysis_log_offset="${OMNI_FLOW_PD_DECODE_AGENT_LOG_OFFSET:-${decode_agent_log_offset}}"
+  if [[ -z "${OMNI_FLOW_PD_DECODE_AGENT_LOG_OFFSET:-}" && "${analysis_log_offset}" == "0" ]]; then
+    decode_analysis_log_offset=0
+  fi
   local benchmark_rc=0
   "${PYTHON}" "${SCRIPT_DIR}/benchmark_pd.py" \
-    --url "http://${RAY_HEAD_IP}:${ENTRY_PORT}/request" \
+    --url "http://${ENTRY_HOST:?resolved HTTP entry host is required}:${ENTRY_PORT}/v1/chat/completions" \
     --requests "${OMNI_FLOW_PD_REQUESTS:-512}" \
     --concurrency "${OMNI_FLOW_PD_CONCURRENCY:-8}" \
+    --workload-profile "${OMNI_FLOW_PD_WORKLOAD_PROFILE:-stress}" \
+    --request-index-offset "${OMNI_FLOW_PD_REQUEST_INDEX_OFFSET:-0}" \
     --synthetic-repetitions "${OMNI_FLOW_PD_SYNTHETIC_REPETITIONS:-128}" \
     --max-new-tokens "${OMNI_FLOW_PD_MAX_NEW_TOKENS:-64}" \
     --timeout "${OMNI_FLOW_PD_REQUEST_TIMEOUT_S:-300}" \
@@ -1078,10 +1548,9 @@ benchmark_run() {
   local -a transfer_evidence_args=()
   case "${OMNI_FLOW_PD_REQUIRE_REMOTE_COPY_EVIDENCE:-1}" in
     1|true|TRUE|yes|YES|on|ON)
-      transfer_evidence_args=(--require-remote-copy)
-      if [[ "${OMNI_FLOW_PREFILL_TP}" != "${OMNI_FLOW_DECODE_TP}" ]]; then
-        transfer_evidence_args+=(--require-permute)
-      fi
+      transfer_evidence_args=(--require-remote-copy --require-layout-transfer
+        --source-ranks "$((OMNI_FLOW_PREFILL_PP * OMNI_FLOW_PREFILL_TP * OMNI_FLOW_PREFILL_REPLICAS))"
+        --target-ranks "$((OMNI_FLOW_DECODE_PP * OMNI_FLOW_DECODE_TP * OMNI_FLOW_DECODE_REPLICAS))")
       ;;
     0|false|FALSE|no|NO|off|OFF)
       ;;
@@ -1091,11 +1560,15 @@ benchmark_run() {
       analysis_rc=2
       ;;
   esac
+  if [[ "${OMNI_FLOW_VERIFY_REMOTE_BYTES:-0}" == 1 ]]; then
+    transfer_evidence_args+=(--require-remote-integrity)
+  fi
   "${PYTHON}" "${SCRIPT_DIR}/analyze_pd_logs.py" "${RUN_DIR}" \
     --resource "${RUN_DIR}/$(basename "${RESOURCE_CONFIG}")" \
     --expected-strict-groups "${OMNI_FLOW_PD_EXPECTED_STRICT_GROUPS}" \
     --output "${RUN_DIR}/analysis.json" \
     --service-log-offset "${analysis_log_offset}" \
+    --decode-agent-log-offset "${decode_analysis_log_offset}" \
     "${transfer_evidence_args[@]}" || analysis_rc=$?
   if (( benchmark_rc != 0 )); then
     return "${benchmark_rc}"
@@ -1106,10 +1579,14 @@ benchmark_run() {
 analyze_run() {
   load_state
   collect_logs
+  local -a integrity=()
+  if [[ "${OMNI_FLOW_VERIFY_REMOTE_BYTES:-0}" == 1 ]]; then
+    integrity=(--require-remote-integrity)
+  fi
   "${PYTHON}" "${SCRIPT_DIR}/analyze_pd_logs.py" "${RUN_DIR}" \
     --resource "${RUN_DIR}/$(basename "${RESOURCE_CONFIG}")" \
     --expected-strict-groups "${OMNI_FLOW_PD_EXPECTED_STRICT_GROUPS}" \
-    --output "${RUN_DIR}/analysis.json"
+    --output "${RUN_DIR}/analysis.json" "${integrity[@]}"
 }
 
 case "${ACTION}" in

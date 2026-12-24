@@ -1,0 +1,115 @@
+{
+  "baseline_key": "lance_pipeline--gpu--local--performance--editing_perf--video_edit_load",
+  "dimensions": {
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "lance_pipeline",
+    "model_ready_identity": {
+      "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/bytedance-research/Lance/Lance_3B_Video/llm_config.json": {
+        "sha256": "7ed3eed5be6924cc800e8a5e53fc405c1aab1aaf36bad65c33403b36c56827f5",
+        "size_bytes": 1373
+      },
+      "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/bytedance-research/Lance/Qwen2.5-VL-ViT/vit.safetensors": {
+        "sha256": "78714e560781576a00c030e60383db3c71698083d0c5d493dc628c10dc1a9094",
+        "size_bytes": 1337407560
+      },
+      "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/bytedance-research/Lance/Wan2.2_VAE.pth": {
+        "sha256": "20eb789667fa5e60e7516bf509512f6cb61f01b0aa0695eadaea930c13892b36",
+        "size_bytes": 2818839170
+      }
+    },
+    "model_revision": "7395315758865e6f56ab87ad06a88c7ac172f056",
+    "platform": "gpu",
+    "run_ids": [
+      "video_edit_load"
+    ],
+    "strategy": "local",
+    "suite": "editing_perf",
+    "topology": "local",
+    "variant": "local"
+  },
+  "git_sha": "df77222cc1cc44181eba4e009b9daf794ad115a4",
+  "kind": "performance",
+  "metadata": {
+    "baseline_key_migration": "content hashes retained as provenance but excluded from baseline identity",
+    "bootstrap_reason": "user-authorized current measured result for missing baseline",
+    "previous_baseline_key": "lance_pipeline--gpu--local--a9211ae53c34ba92",
+    "run_id": "video_edit_load",
+    "source_aggregate": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/omni-flow3/artifacts/ci/examples-main-all-final2-20260829/models/lance_pipeline/lance_pipeline-c8c13906c8/examples-main-all-final2-20260829.lance_pipeline-c8c13906c8/aggregate/editing_perf/performance/video_edit_load.json",
+    "source_aggregate_sha256": "c4907b8626de86272b796457b4064959268d62f149e3d0d8c0f4a2a8efa46bfc",
+    "source_git_sha": "df77222cc1cc44181eba4e009b9daf794ad115a4",
+    "source_manifest": "omni_flow/examples/lance_pipeline/ci/ci.yaml",
+    "source_manifest_sha256_at_materialization": "34ff510c3248fdc86b37f9d9535471d1224d597e54eac784cdcec1813a5920c7",
+    "source_run_id": "examples-main-all-final2-20260829.lance_pipeline-c8c13906c8",
+    "source_stage_verdict": "failed",
+    "suite": "editing_perf"
+  },
+  "metric_policies": {
+    "generated_media_bytes": {
+      "direction": "neutral",
+      "required": true,
+      "statistic": "p50"
+    },
+    "request_duration_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    },
+    "request_throughput_rps": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "p50"
+    }
+  },
+  "metrics": {
+    "generated_media_bytes": {
+      "count": 4,
+      "max": 24066.0,
+      "mean": 24018.0,
+      "min": 23967.0,
+      "p50": 24019.5,
+      "p95": 24061.2,
+      "p99": 24065.04,
+      "total": 96072.0,
+      "unit": "bytes"
+    },
+    "request_duration_ms": {
+      "count": 4,
+      "max": 31028.29121798277,
+      "mean": 31011.94753497839,
+      "min": 30973.673939704895,
+      "p50": 31022.912491112947,
+      "p95": 31027.954563871026,
+      "p99": 31028.22388716042
+    },
+    "request_throughput_rps": {
+      "count": 1,
+      "max": 0.12887270522958927,
+      "mean": 0.12887270522958927,
+      "min": 0.12887270522958927,
+      "p50": 0.12887270522958927,
+      "p95": 0.12887270522958927,
+      "p99": 0.12887270522958927,
+      "value": 0.12887270522958927
+    }
+  },
+  "schema_version": "2.0"
+}

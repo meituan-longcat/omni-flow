@@ -1,0 +1,44 @@
+{
+  "modality": "image",
+  "sample_count": 4,
+  "samples": [
+    {
+      "path": "files/000000-request-000000.png",
+      "prompt": "A brown and white dog is running on the grass",
+      "reference": "A brown and white dog is running on the grass",
+      "sample_id": "request-000000",
+      "sha256": "9761d6c332b1701a83edc6f3c9f8f6391ec57d5a9f10ca4c269ff4b48b7251df",
+      "size_bytes": 1304750,
+      "source_sha256": "9761d6c332b1701a83edc6f3c9f8f6391ec57d5a9f10ca4c269ff4b48b7251df"
+    },
+    {
+      "path": "files/000001-request-000001.png",
+      "prompt": "生成图片：斗兽场里，一个女人和一头熊展开搏斗竞技，场内被火把映照。画面以3D风格展现。",
+      "reference": "生成图片：斗兽场里，一个女人和一头熊展开搏斗竞技，场内被火把映照。画面以3D风格展现。",
+      "sample_id": "request-000001",
+      "sha256": "8e57af16b11a7a60412a9a8ad0074f47142661904f62a20301b80573085aaa1f",
+      "size_bytes": 1424829,
+      "source_sha256": "8e57af16b11a7a60412a9a8ad0074f47142661904f62a20301b80573085aaa1f"
+    },
+    {
+      "path": "files/000002-request-000002.png",
+      "prompt": "A cinematic medium shot of a single Asian woman seated on a deep red velvet vintage armchair in a dimly lit room, with dramatic gobo lighting, rich teal and red colors, shallow depth of field, and intricate photorealistic textures.",
+      "reference": "A cinematic medium shot of a single Asian woman seated on a deep red velvet vintage armchair in a dimly lit room, with dramatic gobo lighting, rich teal and red colors, shallow depth of field, and intricate photorealistic textures.",
+      "sample_id": "request-000002",
+      "sha256": "2a743e25dc816f46cf3712f376ea4179d8d3de5985a20abb2aad93d21dcbcbd4",
+      "size_bytes": 1176795,
+      "source_sha256": "2a743e25dc816f46cf3712f376ea4179d8d3de5985a20abb2aad93d21dcbcbd4"
+    },
+    {
+      "path": "files/000003-request-000003.png",
+      "prompt": "A cinematic photorealistic urban street corner with a warm orange stucco wall, horizontal white stripes, a shuttered window and black pendant lamp, divided by sharp natural sunlight and deep brown shadow, with a walking person's silhouette on the sidewalk.",
+      "reference": "A cinematic photorealistic urban street corner with a warm orange stucco wall, horizontal white stripes, a shuttered window and black pendant lamp, divided by sharp natural sunlight and deep brown shadow, with a walking person's silhouette on the sidewalk.",
+      "sample_id": "request-000003",
+      "sha256": "476f6d638c8dc211b1cad06f203d693b98f59eb1e800e71ceb1357220910d6bb",
+      "size_bytes": 1291441,
+      "source_sha256": "476f6d638c8dc211b1cad06f203d693b98f59eb1e800e71ceb1357220910d6bb"
+    }
+  ],
+  "schema_version": "1.0",
+  "source_run_id": "hunyuan-image3-diffusion-v2-c4-20260826.hunyuan_image3_e2e-e5fcedc563"
+}

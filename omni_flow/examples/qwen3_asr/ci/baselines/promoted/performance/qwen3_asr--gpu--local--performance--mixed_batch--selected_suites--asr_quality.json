@@ -1,0 +1,224 @@
+{
+  "baseline_key": "qwen3_asr--gpu--local--performance--mixed_batch--selected_suites--asr_quality",
+  "dimensions": {
+    "batch_parallel_runs": 2,
+    "batch_scope": [
+      "selected_suites",
+      "asr_quality"
+    ],
+    "batch_suites": [
+      "asr_quality"
+    ],
+    "batch_workload": [
+      {
+        "declared_samples": 16,
+        "iteration": 1,
+        "min_duration_s": 180.0,
+        "run": "fleurs_en_zh",
+        "suite": "asr_quality"
+      },
+      {
+        "declared_samples": 16,
+        "iteration": 1,
+        "min_duration_s": 180.0,
+        "run": "librispeech_test_clean",
+        "suite": "asr_quality"
+      }
+    ],
+    "datasets": {
+      "fleurs_en_zh": {
+        "checksum": null,
+        "content_files": {
+          "data/cmn_hans_cn/audio/test.tar.gz": "sha256:09d19ad18f5d7e91076880807e866cd16abd924c7052b55f71cdae91714fc166",
+          "data/cmn_hans_cn/test.tsv": "sha256:5734461648f816181d7dab5fc79204b18c4b9bc2cd5138225b25c72d18385d21",
+          "data/en_us/audio/test.tar.gz": "sha256:d9c2e37b41aacd41bc283554a0a82b5476b36887049774ecb2819dcaaa55a356",
+          "data/en_us/test.tsv": "sha256:74c046239374deeb60fa63f258f907388093a32bcaa3140965f70ef05c79f7ca"
+        },
+        "limit": 16,
+        "receipt": null,
+        "revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/mllminfer-hub/omni-flow/benchmark/FLEURS-en-zh"
+      },
+      "librispeech_asr": {
+        "checksum": null,
+        "content_files": {
+          "clean/test/0000.parquet": "sha256:7113aa4c3cf963fb54697145719a7725f984c8836d1c494a554cbb9f1a017df0"
+        },
+        "limit": 16,
+        "receipt": null,
+        "revision": "71cacbfb7e2354c4226d01e70d77d5fca3d04ba1",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/mllminfer-hub/omni-flow/benchmark/LibriSpeech-ASR"
+      }
+    },
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 1,
+        "cuda_version": "12.9",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "qwen3_asr",
+    "model_revision": "7278e1e70fe206f11671096ffdd38061171dd6e5",
+    "platform": "gpu",
+    "run_ids": [
+      "all_benchmarks"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "mixed_batch",
+    "timing_identity": {
+      "fleurs_en_zh": "rust-client-send-to-drain-v1",
+      "librispeech_test_clean": "rust-client-send-to-drain-v1"
+    },
+    "topology": "local",
+    "variant": "local",
+    "warmup_policy": {
+      "fleurs_en_zh": {
+        "concurrency": 8,
+        "execution_schedule": "mixed",
+        "successes": 8
+      },
+      "librispeech_test_clean": {
+        "concurrency": 8,
+        "execution_schedule": "mixed",
+        "successes": 8
+      }
+    },
+    "workload_profile": "release"
+  },
+  "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+  "kind": "performance",
+  "metadata": {
+    "run_instance_ids": [
+      "asr_quality.librispeech_test_clean.001",
+      "asr_quality.fleurs_en_zh.001"
+    ],
+    "schedule": "execution/schedule.json",
+    "scope": "mixed_batch"
+  },
+  "metric_policies": {
+    "mixed_batch_duration_ms": {
+      "direction": "lower",
+      "max_regression_ratio": 0.2,
+      "required": true,
+      "statistic": "p50"
+    },
+    "mixed_batch_measured_requests": {
+      "direction": "neutral",
+      "required": false,
+      "statistic": "value"
+    },
+    "mixed_batch_output_throughput_tokens_s": {
+      "direction": "higher",
+      "max_regression_ratio": 0.2,
+      "required": false,
+      "statistic": "value"
+    },
+    "mixed_batch_output_token_requests": {
+      "direction": "neutral",
+      "required": false,
+      "statistic": "value"
+    },
+    "mixed_batch_output_tokens": {
+      "direction": "neutral",
+      "required": false,
+      "statistic": "value"
+    },
+    "mixed_batch_throughput_requests_s": {
+      "direction": "higher",
+      "max_regression_ratio": 0.2,
+      "required": true,
+      "statistic": "p50"
+    },
+    "success_rate": {
+      "direction": "neutral",
+      "minimum": 1.0,
+      "required": true,
+      "statistic": "value"
+    }
+  },
+  "metrics": {
+    "mixed_batch_duration_ms": {
+      "count": 1,
+      "max": 197968.62675994635,
+      "mean": 197968.62675994635,
+      "min": 197968.62675994635,
+      "p50": 197968.62675994635,
+      "p95": 197968.62675994635,
+      "p99": 197968.62675994635,
+      "value": 197968.62675994635
+    },
+    "mixed_batch_measured_requests": {
+      "count": 1,
+      "max": 3399.0,
+      "mean": 3399.0,
+      "min": 3399.0,
+      "p50": 3399.0,
+      "p95": 3399.0,
+      "p99": 3399.0,
+      "value": 3399.0
+    },
+    "mixed_batch_output_throughput_tokens_s": {
+      "count": 1,
+      "max": 453.3193035117678,
+      "mean": 453.3193035117678,
+      "min": 453.3193035117678,
+      "p50": 453.3193035117678,
+      "p95": 453.3193035117678,
+      "p99": 453.3193035117678,
+      "value": 453.3193035117678
+    },
+    "mixed_batch_output_token_requests": {
+      "count": 1,
+      "max": 3399.0,
+      "mean": 3399.0,
+      "min": 3399.0,
+      "p50": 3399.0,
+      "p95": 3399.0,
+      "p99": 3399.0,
+      "value": 3399.0
+    },
+    "mixed_batch_output_tokens": {
+      "count": 1,
+      "max": 89743.0,
+      "mean": 89743.0,
+      "min": 89743.0,
+      "p50": 89743.0,
+      "p95": 89743.0,
+      "p99": 89743.0,
+      "value": 89743.0
+    },
+    "mixed_batch_throughput_requests_s": {
+      "count": 1,
+      "max": 17.169387168208093,
+      "mean": 17.169387168208093,
+      "min": 17.169387168208093,
+      "p50": 17.169387168208093,
+      "p95": 17.169387168208093,
+      "p99": 17.169387168208093,
+      "value": 17.169387168208093
+    },
+    "success_rate": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    }
+  },
+  "schema_version": "2.0"
+}

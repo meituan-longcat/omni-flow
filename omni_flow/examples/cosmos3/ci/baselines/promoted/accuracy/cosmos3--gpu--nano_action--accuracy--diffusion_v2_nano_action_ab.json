@@ -1,0 +1,81 @@
+{
+  "baseline_key": "cosmos3--gpu--nano_action--accuracy--diffusion_v2_nano_action_ab",
+  "dimensions": {
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "accuracy",
+    "model": "cosmos3",
+    "model_revision": "9eff1178c4e6dcbed1e27c8113109a6cd6d3706e;nano=411f42a8fdfb8c5b2583cb8786e0938f49796eaa",
+    "platform": "gpu",
+    "run_ids": [
+      "nano_heterogeneous_action_c4"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "diffusion_v2_nano_action_ab",
+    "topology": "nano_action",
+    "variant": "nano_action",
+    "workload_profile": "release"
+  },
+  "git_sha": "d1afed87c1dd23dfe1e8b46ea7bce5e92c9747f6",
+  "kind": "accuracy",
+  "metadata": {
+    "authorization": "如果一些ci没有baseline以当前测试数据为baseline写入",
+    "git_sha_role": "baseline import repository revision; source execution SHA is only attested when source_git_sha is present",
+    "initialization": "user_authorized_current_measurements",
+    "missing_baseline_only_failure_accepted": false,
+    "protected_master_eligible": false,
+    "source_files": {
+      "aggregate": {
+        "path": "artifacts/ci/other9-cosmos3-release-20260910-r2/models/cosmos3/cosmos3-nano_action-a69d7316af/other9-cosmos3-release-20260910-r2.cosmos3-nano_action-a69d7316af/aggregate/diffusion_v2_nano_action_ab/accuracy.json",
+        "sha256": "185d6fe48bd4aa6a24bb0def937d378c22aba1023f1622b7d4661bd1514a29af"
+      },
+      "evaluation_0": {
+        "path": "artifacts/ci/other9-cosmos3-release-20260910-r2/models/cosmos3/cosmos3-nano_action-a69d7316af/other9-cosmos3-release-20260910-r2.cosmos3-nano_action-a69d7316af/cases/cosmos3/nano_action/quality/diffusion_v2_nano_action_ab/nano_heterogeneous_action_c4/iteration-001/case/metrics/evaluations.json",
+        "sha256": "cfa5ca1b46f9efadb989721202b08f476c58b4d9e799623a4816b291a900fd5e"
+      },
+      "plan": {
+        "path": "artifacts/ci/other9-cosmos3-release-20260910-r2/models/cosmos3/cosmos3-nano_action-a69d7316af/other9-cosmos3-release-20260910-r2.cosmos3-nano_action-a69d7316af/plan.json",
+        "sha256": "935bafb38135e555bf21b96f4522fd3d7cca31c50236bd188b666ce6779847f9"
+      },
+      "summary": {
+        "path": "artifacts/ci/other9-cosmos3-release-20260910-r2/models/cosmos3/cosmos3-nano_action-a69d7316af/other9-cosmos3-release-20260910-r2.cosmos3-nano_action-a69d7316af/summary.json",
+        "sha256": "b78cfdb86aac1f2484abae3b243b70cccfe6b15f561bc10f87b85363e104806b"
+      }
+    },
+    "source_git_sha": null,
+    "source_run_id": "other9-cosmos3-release-20260910-r2.cosmos3-nano_action-a69d7316af",
+    "source_run_verdict": "passed",
+    "source_worktree_cleanliness": "unverified"
+  },
+  "metric_policies": {
+    "cosmos3_nano_action_tensor_ab": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "score"
+    }
+  },
+  "metrics": {
+    "cosmos3_nano_action_tensor_ab": {
+      "count": 1,
+      "score": 1.0
+    }
+  },
+  "schema_version": "2.0"
+}

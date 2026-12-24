@@ -68,7 +68,7 @@ def _load_managed_codec(
             checkpoint=None,
             device=str(owner.device),
             load_weights=False,
-            tp_context=TensorParallelContext.from_torch_distributed(),
+            tp_context=owner.model_parallel_context,
             component=component,
         ),
         load_weights=lambda model: model.load_checkpoint(checkpoint),
@@ -148,6 +148,7 @@ class PersonaPlexMimiEncoderHook(AudioEncoderHook):
     """Batched one-frame encoder with request-private streaming state."""
 
     model_family = "personaplex_mimi"
+    prepare_in_admission = False
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
@@ -158,13 +159,16 @@ class PersonaPlexMimiEncoderHook(AudioEncoderHook):
             _checkpoint(self.model_path, self.config.get("checkpoint")),
             component="encoder",
         )
-        self.codec.streaming_init(1)
+        # Request-private codec state is also created inside inference mode.
+        with torch.inference_mode():
+            self.codec.streaming_init(1)
         self._active_stream: str | None = None
         self._states: dict[str, dict[str, object]] = {}
         self._next_sequence: dict[str, int] = {}
         self._requires_reset: set[str] = set()
         self._codec_lock = threading.RLock()
 
+    @torch.inference_mode()
     def compile_specs(self):
         from omni_flow.compute_flow.encoder.audio_encoder.compile import (
             AudioEncoderCompileSpec,
@@ -172,9 +176,10 @@ class PersonaPlexMimiEncoderHook(AudioEncoderHook):
 
         transformer = self.codec.encoder_transformer
         parameter = next(transformer.parameters())
+        # encode_frame feeds the transposed [B, D, T] convolution output.
         probe = torch.zeros(
-            1, 2, transformer.dim, device=parameter.device, dtype=parameter.dtype
-        )
+            1, transformer.dim, 2, device=parameter.device, dtype=parameter.dtype
+        ).transpose(1, 2)
         return (
             AudioEncoderCompileSpec(
                 name="personaplex_mimi.encoder_transformer.step",

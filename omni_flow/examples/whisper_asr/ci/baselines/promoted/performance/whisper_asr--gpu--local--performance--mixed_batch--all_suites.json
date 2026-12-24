@@ -1,0 +1,223 @@
+{
+  "baseline_key": "whisper_asr--gpu--local--performance--mixed_batch--all_suites",
+  "dimensions": {
+    "batch_parallel_runs": 2,
+    "batch_scope": [
+      "all_suites"
+    ],
+    "batch_suites": [
+      "asr_quality"
+    ],
+    "batch_workload": [
+      {
+        "declared_samples": 16,
+        "iteration": 1,
+        "min_duration_s": 180.0,
+        "run": "fleurs_en_zh",
+        "suite": "asr_quality"
+      },
+      {
+        "declared_samples": 16,
+        "iteration": 1,
+        "min_duration_s": 180.0,
+        "run": "librispeech_test_clean",
+        "suite": "asr_quality"
+      }
+    ],
+    "datasets": {
+      "fleurs_en_zh": {
+        "checksum": null,
+        "content_files": {
+          "data/cmn_hans_cn/audio/test.tar.gz": "sha256:09d19ad18f5d7e91076880807e866cd16abd924c7052b55f71cdae91714fc166",
+          "data/cmn_hans_cn/test.tsv": "sha256:5734461648f816181d7dab5fc79204b18c4b9bc2cd5138225b25c72d18385d21",
+          "data/en_us/audio/test.tar.gz": "sha256:d9c2e37b41aacd41bc283554a0a82b5476b36887049774ecb2819dcaaa55a356",
+          "data/en_us/test.tsv": "sha256:74c046239374deeb60fa63f258f907388093a32bcaa3140965f70ef05c79f7ca"
+        },
+        "limit": 16,
+        "receipt": null,
+        "revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/mllminfer-hub/omni-flow/benchmark/FLEURS-en-zh"
+      },
+      "librispeech_asr": {
+        "checksum": null,
+        "content_files": {
+          "clean/test/0000.parquet": "sha256:7113aa4c3cf963fb54697145719a7725f984c8836d1c494a554cbb9f1a017df0"
+        },
+        "limit": 16,
+        "receipt": null,
+        "revision": "71cacbfb7e2354c4226d01e70d77d5fca3d04ba1",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/mllminfer-hub/omni-flow/benchmark/LibriSpeech-ASR"
+      }
+    },
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 1,
+        "cuda_version": "12.9",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "whisper_asr",
+    "model_revision": "whisper-large-v3-turbo-cfg-c5b526b3e3cd64cd",
+    "platform": "gpu",
+    "run_ids": [
+      "all_benchmarks"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 8,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "mixed_batch",
+    "timing_identity": {
+      "fleurs_en_zh": "rust-client-send-to-drain-v1",
+      "librispeech_test_clean": "rust-client-send-to-drain-v1"
+    },
+    "topology": "local",
+    "variant": "local",
+    "warmup_policy": {
+      "fleurs_en_zh": {
+        "concurrency": 8,
+        "execution_schedule": "mixed",
+        "successes": 8
+      },
+      "librispeech_test_clean": {
+        "concurrency": 8,
+        "execution_schedule": "mixed",
+        "successes": 8
+      }
+    },
+    "workload_profile": "release"
+  },
+  "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+  "kind": "performance",
+  "metadata": {
+    "run_instance_ids": [
+      "asr_quality.librispeech_test_clean.001",
+      "asr_quality.fleurs_en_zh.001"
+    ],
+    "schedule": "execution/schedule.json",
+    "scope": "mixed_batch"
+  },
+  "metric_policies": {
+    "mixed_batch_duration_ms": {
+      "direction": "lower",
+      "max_regression_ratio": 0.2,
+      "required": true,
+      "statistic": "p50"
+    },
+    "mixed_batch_measured_requests": {
+      "direction": "neutral",
+      "required": false,
+      "statistic": "value"
+    },
+    "mixed_batch_output_throughput_tokens_s": {
+      "direction": "higher",
+      "max_regression_ratio": 0.2,
+      "required": false,
+      "statistic": "value"
+    },
+    "mixed_batch_output_token_requests": {
+      "direction": "neutral",
+      "required": false,
+      "statistic": "value"
+    },
+    "mixed_batch_output_tokens": {
+      "direction": "neutral",
+      "required": false,
+      "statistic": "value"
+    },
+    "mixed_batch_throughput_requests_s": {
+      "direction": "higher",
+      "max_regression_ratio": 0.2,
+      "required": true,
+      "statistic": "p50"
+    },
+    "success_rate": {
+      "direction": "neutral",
+      "minimum": 1.0,
+      "required": true,
+      "statistic": "value"
+    }
+  },
+  "metrics": {
+    "mixed_batch_duration_ms": {
+      "count": 1,
+      "max": 209791.7628660798,
+      "mean": 209791.7628660798,
+      "min": 209791.7628660798,
+      "p50": 209791.7628660798,
+      "p95": 209791.7628660798,
+      "p99": 209791.7628660798,
+      "value": 209791.7628660798
+    },
+    "mixed_batch_measured_requests": {
+      "count": 1,
+      "max": 5984.0,
+      "mean": 5984.0,
+      "min": 5984.0,
+      "p50": 5984.0,
+      "p95": 5984.0,
+      "p99": 5984.0,
+      "value": 5984.0
+    },
+    "mixed_batch_output_throughput_tokens_s": {
+      "count": 1,
+      "max": 987.5125561161707,
+      "mean": 987.5125561161707,
+      "min": 987.5125561161707,
+      "p50": 987.5125561161707,
+      "p95": 987.5125561161707,
+      "p99": 987.5125561161707,
+      "value": 987.5125561161707
+    },
+    "mixed_batch_output_token_requests": {
+      "count": 1,
+      "max": 5984.0,
+      "mean": 5984.0,
+      "min": 5984.0,
+      "p50": 5984.0,
+      "p95": 5984.0,
+      "p99": 5984.0,
+      "value": 5984.0
+    },
+    "mixed_batch_output_tokens": {
+      "count": 1,
+      "max": 207172.0,
+      "mean": 207172.0,
+      "min": 207172.0,
+      "p50": 207172.0,
+      "p95": 207172.0,
+      "p99": 207172.0,
+      "value": 207172.0
+    },
+    "mixed_batch_throughput_requests_s": {
+      "count": 1,
+      "max": 28.523522173841858,
+      "mean": 28.523522173841858,
+      "min": 28.523522173841858,
+      "p50": 28.523522173841858,
+      "p95": 28.523522173841858,
+      "p99": 28.523522173841858,
+      "value": 28.523522173841858
+    },
+    "success_rate": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    }
+  },
+  "schema_version": "2.0"
+}

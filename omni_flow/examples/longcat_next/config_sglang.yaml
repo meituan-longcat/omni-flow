@@ -1,4 +1,5 @@
 llm:
+  max_running_requests: auto
   backend_params:
     model_path: ${OMNI_FLOW_MODEL_ROOT}
     json_model_override_args:
@@ -27,16 +28,17 @@ llm:
     base_gpu_id: 0
     trust_remote_code:
     port: 8008
-    max_total_tokens: 65536
+
     chunked_prefill_size: 8192
     mem_fraction_static: 0.7
     host: 0.0.0.0
     schedule_conservativeness: 5
     max_running_requests: 16
     log_level: info
+    # FlashMLA requires 64 tokens per physical KV page.
+    page_size: 64
     attention_backend: flashmla
     decode_log_interval: 10
-    watchdog_timeout: 9999999
     # disable-overlap-schedule:
     cuda_graph_max_bs: 16
     load_balance_method: round_robin
@@ -45,18 +47,28 @@ llm:
     # disable_cuda_graph:
 
     request_cache_config:
+      request_cache_sparse_input_names: [input_embs]
       request_cache_name_dtype_dim:
         [
+          "sequence_input_ids,int32,1",
+          "sequence_hash_ids,int32,1",
           "multi_tokens,int64,8",
-          "history_input_embs,bfloat16,${OMNI_FLOW_MODEL_HIDDEN_SIZE}",
+          "embedding_controls,int64,2",
+          "input_embs,bfloat16,${OMNI_FLOW_MODEL_HIDDEN_SIZE}",
         ]
-      request_cache_input_names: ["history_input_embs"]
+      request_cache_input_names: ["input_embs"]
       request_cache_output_names:
-        ["multi_tokens", "history_input_embs"]
-      request_cache_server_output_names: ["multi_tokens"]
-      request_cache_feedback_names: ["history_input_embs"]
+        [
+          "sequence_input_ids",
+          "sequence_hash_ids",
+          "multi_tokens",
+          "embedding_controls",
+          "input_embs",
+        ]
+      request_cache_server_output_names: ["multi_tokens", "embedding_controls"]
 
 vision_encoder:
+  max_running_requests: auto
   dynamic_batching:
     encode: {max_batch_size: 8, max_wait_ms: 2.0, max_concurrent_batches: 1}
   backend_params:
@@ -69,6 +81,7 @@ vision_encoder:
     enable_cuda_graph: false
 
 audio_encoder:
+  max_running_requests: auto
   dynamic_batching:
     encode: {max_batch_size: 8, max_wait_ms: 2.0, max_concurrent_batches: 1}
   backend_params:
@@ -81,6 +94,7 @@ audio_encoder:
     enable_cuda_graph: false
 
 image_decoder:
+  max_running_requests: auto
   dynamic_batching:
     decode: {max_batch_size: 4, max_wait_ms: 10.0, max_concurrent_batches: 1}
   backend_params:
@@ -90,6 +104,7 @@ image_decoder:
     enable_cuda_graph: false
 
 audio_decoder:
+  max_running_requests: auto
   backend_params:
     model_path: ${OMNI_FLOW_MODEL_ROOT}
     dtype: bfloat16

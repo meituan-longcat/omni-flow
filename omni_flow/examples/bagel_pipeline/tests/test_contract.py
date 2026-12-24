@@ -1,4 +1,5 @@
 import ast
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -9,7 +10,7 @@ import pytest
 import torch
 import yaml
 
-from omni_flow.compute_flow.utils.sglang_custom_mask import (
+from omni_flow.compute_flow.utils.attention_masks import (
     FULL_EXTEND_ATTENTION_KEY,
     materialize_compact_attention_mask,
 )
@@ -17,8 +18,8 @@ from omni_flow.compute_flow.utils.sglang_custom_mask import (
 from omni_flow.compute_flow.entry import EntryImpl
 from omni_flow.compute_flow.encoder.output import declared_output_device
 from omni_flow.compute_flow.encoder.vision_encoder.base import VisionEncoderBatch
-from omni_flow.control_flow.graph import ABC_MERGE_GROUP, compile_graph
-from omni_flow.control_flow.graph.graph_parser import GraphParser
+from omni_flow.control_flow.sdk.graph import ABC_MERGE_GROUP, compile_graph
+from omni_flow.control_flow.sdk.graph import GraphParser
 from omni_flow.examples.bagel_pipeline.entry import Entry
 from omni_flow.examples.bagel_pipeline.request import (
     build_payload,
@@ -42,6 +43,22 @@ ROOT = Path(__file__).parents[1]
 
 def _source(relative):
     return ROOT.joinpath(relative).read_text(encoding="utf-8")
+
+
+def test_ci_entry_admission_has_headroom_over_mixed_baseline():
+    root = Path(__file__).resolve().parents[1]
+    config = yaml.safe_load((root / "config.yaml").read_text())
+    manifest = yaml.safe_load((root / "ci/ci.yaml").read_text())
+    baseline_root = root / "ci/baselines"
+    catalog = json.loads((baseline_root / "index.json").read_text())
+    entry = next(
+        item for item in catalog["active"]
+        if item["key"].endswith("--performance--mixed_batch--all_suites")
+    )
+    baseline = json.loads((baseline_root / entry["path"]).read_text())
+    admission = manifest["execution"]["max_service_concurrency"]
+    assert config["entry"]["max_running_requests"] > admission
+    assert baseline["dimensions"]["service_request_queue"]["max_concurrency"] == admission
 
 
 def test_python_sources_parse_and_do_not_use_legacy_backends():
@@ -174,7 +191,7 @@ def test_vae_checkpoint_loading_is_strict_and_in_place():
 def test_external_model_has_both_mot_routes_and_native_weight_mapping():
     source = _source("role_impl/modeling/bagel.py")
     common = ROOT.parents[1].joinpath(
-        "compute_flow/llm/modeling/modeling_mot.py"
+        "compute_flow/utils/modeling/sglang_mot.py"
     ).read_text(encoding="utf-8")
     for term in (
         "vae2llm",
@@ -323,15 +340,14 @@ def test_generate_graph_uses_common_apis_and_seeded_vae_options():
     assert "vae_encoder.encode" in source
     assert "diffusion_params" in source.split("vae_encoder.encode", 1)[1]
     assert "as_llm_prefill" not in source
-    # join_input commits the condition tensors and compact layout to
-    # history_info.  Later roles receive only control dependencies.
-    for redundant_edge in (
+    # Current condition tensors travel with their absolute start.
+    for current_edge in (
         "joined_input_ids",
         "joined_hash_ids",
         "joined_emb",
-        "history_extra_metadata",
+        "input_start_len",
     ):
-        assert redundant_edge not in source
+        assert current_edge in source
     assert "activate_by_count" in source
     assert (
         "BatchingStrategy.DynamicBatching" in source.split("vae_decoder.decode", 1)[1]
@@ -340,8 +356,10 @@ def test_generate_graph_uses_common_apis_and_seeded_vae_options():
 
 def test_join_counts_source_names_before_forward_input_rename():
     parsed = GraphParser(str(ROOT / "graph_generate.py")).structured_graph
+    parameters = {item.name: item.params for item in parsed.global_parameters}
+    assert "history_info" not in parameters
     plan = compile_graph(parsed)
-    node = "llm.interface.join_input"
+    node = "llm.interface.generate"
     abc = plan.group_plan(node, ABC_MERGE_GROUP)
     assert dict(abc.count_thresholds) == {
         "image_emb": "vit_count",
@@ -359,9 +377,8 @@ def test_understanding_graph_has_no_diffusion_call():
     source = _source("graph_understand.py")
     assert "llm.generate" in source
     assert "diffusion.generate_image" not in source
-    assert "joined_input_ids" not in source
-    assert "joined_hash_ids" not in source
-    assert "joined_emb" not in source
+    assert 'config={"assemble_input": True}' in source
+    assert 'activate_by_count={"image_emb": vit_count, "full_text_ids": 1}' in source
 
 
 def test_webui_declares_all_bagel_tasks():
@@ -407,7 +424,7 @@ def test_webui_declares_all_bagel_tasks():
 
 def test_entry_and_native_request_use_common_graph_adapter():
     assert issubclass(Entry, EntryImpl)
-    assert Entry.WEBUI_API == "graph_ndjson"
+    assert Entry.WEBUI_API == "openai_chat"
     payload = build_payload(task="text2img", prompt="a red panda")
     assert payload["name"] == "send_request"
     request = payload["input_params"]["input_request"]
@@ -441,17 +458,23 @@ def test_request_stream_requires_known_frames_and_terminal_finish():
     forward_validated_stream([
         b'{"kind":"wait","data":{"output_text":"beach"}}\n',
         b'{"kind":"finish","data":{"full_output_text":"beach"}}\n',
+        b'{"kind":"finish","data":{"__system_finish__":[]}}\n',
     ], emitted.append)
-    assert len(emitted) == 2
+    assert len(emitted) == 3
 
     invalid_streams = [
         [b"not-json\n"],
         [b'{"kind":"bogus","data":{}}\n'],
         [b'{"kind":"error","data":{"message":"failed"}}\n'],
         [b'{"kind":"wait","data":{"output_text":"beach"}}\n'],
+        [b'{"kind":"finish","data":{"full_output_text":"beach"}}\n'],
         [
-            b'{"kind":"finish","data":{"full_output_text":"beach"}}\n',
+            b'{"kind":"finish","data":{"__system_finish__":[]}}\n',
             b'{"kind":"wait","data":{"output_text":"late"}}\n',
+        ],
+        [
+            b'{"kind":"finish","data":{"__system_finish__":[]}}\n',
+            b'{"kind":"finish","data":{"__system_finish__":[]}}\n',
         ],
     ]
     for stream in invalid_streams:
@@ -463,13 +486,14 @@ def test_bagel_generation_defaults_match_official_app(tmp_path):
     backend = object.__new__(BagelLlmBackend)
 
     text_request = {"task": "text2img"}
-    backend._canonicalize_sampling_params(text_request)
+    from omni_flow.examples.bagel_pipeline.tests.test_bagel_pipeline_native_request import parse
+    text_request["diffusion_params"] = json.loads(parse("text2img")[-1]["diffusion_params"])
     assert text_request["diffusion_params"]["cfg_img_scale"] == 1.5
     assert text_request["diffusion_params"]["cfg_interval"] == [0.4, 1.0]
     assert text_request["diffusion_params"]["cfg_renorm_type"] == "global"
 
     edit_request = {"task": "img2img"}
-    backend._canonicalize_sampling_params(edit_request)
+    edit_request["diffusion_params"] = json.loads(parse("img2img", {"url":"sample"})[-1]["diffusion_params"])
     assert edit_request["diffusion_params"]["cfg_img_scale"] == 2.0
     assert edit_request["diffusion_params"]["cfg_interval"] == [0.0, 1.0]
     assert edit_request["diffusion_params"]["cfg_renorm_type"] == "text_channel"
@@ -480,7 +504,7 @@ def test_bagel_generation_defaults_match_official_app(tmp_path):
         "cfg_interval": [0.25, 0.75],
         "cfg_renorm_type": "channel",
     }
-    backend._canonicalize_sampling_params(explicit)
+    explicit["diffusion_params"] = json.loads(parse("img2img", {"url":"sample"}, **{k:v for k,v in explicit.items() if k != "task"})[-1]["diffusion_params"])
     assert explicit["diffusion_params"]["cfg_img_scale"] == 3.0
     assert explicit["diffusion_params"]["cfg_interval"] == [0.25, 0.75]
     assert explicit["diffusion_params"]["cfg_renorm_type"] == "channel"
@@ -503,12 +527,6 @@ def test_bagel_webui_edit_defaults_match_official_app():
     assert params["cfg_img_scale"] == 2.0
     assert edit["request_defaults"]["cfg_interval"] == [0.0, 1.0]
     assert edit["request_defaults"]["cfg_renorm_type"] == "text_channel"
-
-
-def test_readme_does_not_claim_unavailable_generation_support():
-    readme = " ".join(_source("README.md").split())
-    assert "Image generation is not yet end-to-end enabled" in readme
-    assert "must not be presented as a valid service result" in readme
 
 
 def test_request_direct_script_help_does_not_require_pythonpath(tmp_path):

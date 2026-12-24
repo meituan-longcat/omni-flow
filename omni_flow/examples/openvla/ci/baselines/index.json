@@ -1,0 +1,167 @@
+{
+  "active": [
+    {
+      "git_sha": "d1afed87c1dd23dfe1e8b46ea7bce5e92c9747f6",
+      "key": "openvla--gpu--vanilla_local--accuracy--heterogeneous_action_ab",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/openvla--gpu--vanilla_local--accuracy--heterogeneous_action_ab.json",
+      "sha256": "6bda861d354e93844f89022cd4bd26adb1fb16d7317a0c7161cb9d99af512080"
+    },
+    {
+      "git_sha": "d0263e2b2",
+      "key": "openvla--gpu--oft_local--performance--mixed_batch--selected_suites--oft_contract",
+      "kind": "performance",
+      "path": "promoted/performance/openvla--gpu--oft_local--performance--mixed_batch--selected_suites--oft_contract.json",
+      "sha256": "5acb179a4009e0076789af5cf7e576902b56324ab4a45891f0c7adb145232113"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "openvla--gpu--oft_local--performance--mixed_batch--selected_suites--oft_perf",
+      "kind": "performance",
+      "path": "promoted/performance/openvla--gpu--oft_local--performance--mixed_batch--selected_suites--oft_perf.json",
+      "sha256": "324c1b6adb7dc6fd0953531b279a4d5a41bceae6b821fb0bae558ae5821ea1fe"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "openvla--gpu--oft_local--performance--oft_perf--fixed_libero_goal_observation",
+      "kind": "performance",
+      "path": "promoted/performance/openvla--gpu--oft_local--performance--oft_perf--fixed_libero_goal_observation.json",
+      "sha256": "b9751d4fa2fd48e2b11255f0ae14176cf0d272fa9346e04c4beb1d812c6df16f"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "openvla--gpu--vanilla_local--performance--heterogeneous_action_ab--bridge_c4",
+      "kind": "performance",
+      "path": "promoted/performance/openvla--gpu--vanilla_local--performance--heterogeneous_action_ab--bridge_c4.json",
+      "sha256": "f7ca84c4adc0551c85c2f27fff253ef9bd44054a51be999a9458033b3df85817"
+    },
+    {
+      "git_sha": "d0263e2b2",
+      "key": "openvla--gpu--vanilla_local--performance--heterogeneous_action_perf--bridge_c4",
+      "kind": "performance",
+      "path": "promoted/performance/openvla--gpu--vanilla_local--performance--heterogeneous_action_perf--bridge_c4.json",
+      "sha256": "90a63252501f48d1752142f34b50194618f16cff62ed7d3527b1de9ae7570f12"
+    },
+    {
+      "git_sha": "d0263e2b2",
+      "key": "openvla--gpu--vanilla_local--performance--mixed_batch--selected_suites--heterogeneous_action_ab--heterogeneous_action_perf--vanilla_perf",
+      "kind": "performance",
+      "path": "promoted/performance/openvla--gpu--vanilla_local--performance--mixed_batch--selected_suites--heterogeneous_action_ab--heterogeneous_action_perf--vanilla_perf.json",
+      "sha256": "5f2c158ebfa75e0ced02a59d8be10398307ea1a6b77257173493a36a5cc850b8"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "openvla--gpu--vanilla_local--performance--mixed_batch--selected_suites--heterogeneous_action_ab--vanilla_perf",
+      "kind": "performance",
+      "path": "promoted/performance/openvla--gpu--vanilla_local--performance--mixed_batch--selected_suites--heterogeneous_action_ab--vanilla_perf.json",
+      "sha256": "bae44b47cd6c69098d1dbbc1ab66c1bb7664a2b83c53d88844ad3bcb2b5b8634"
+    },
+    {
+      "git_sha": "d0263e2b2",
+      "key": "openvla--gpu--vanilla_local--performance--mixed_batch--selected_suites--heterogeneous_action_functional--vanilla_contract",
+      "kind": "performance",
+      "path": "promoted/performance/openvla--gpu--vanilla_local--performance--mixed_batch--selected_suites--heterogeneous_action_functional--vanilla_contract.json",
+      "sha256": "20cd6135569100b7b5713fc1f22958f8bc401205c046868090bc478da3a76a15"
+    },
+    {
+      "git_sha": "f3afd34bc5bd61e76e340e7d06ffda5e0a81ccba",
+      "key": "openvla--gpu--vanilla_local--performance--mixed_batch--selected_suites--vanilla_perf",
+      "kind": "performance",
+      "path": "promoted/performance/openvla--gpu--vanilla_local--performance--mixed_batch--selected_suites--vanilla_perf.json",
+      "sha256": "734a3d8e5ba6d37e7d8978eb113f4c2be5ee7e95f28f9c559966a7a653ef83d6"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "openvla--gpu--vanilla_local--performance--vanilla_perf--fixed_bridge_observation",
+      "kind": "performance",
+      "path": "promoted/performance/openvla--gpu--vanilla_local--performance--vanilla_perf--fixed_bridge_observation.json",
+      "sha256": "78dfff218a5fdbe9165dafe761c6ed31897b01442b11e2a9da374d6f3bb96be0"
+    }
+  ],
+  "example": "openvla",
+  "planned": [
+    {
+      "kind": "accuracy",
+      "reason": "A historical action payload exists without a complete source summary and immutable artifact hashes; recapture before provisional use.",
+      "suite": "heterogeneous_action_ab/bridge_c4"
+    },
+    {
+      "kind": "performance",
+      "reason": "A historical performance payload exists without a complete source summary and immutable artifact hashes; recapture before provisional use.",
+      "suite": "heterogeneous_action_perf/bridge_c4"
+    },
+    {
+      "kind": "accuracy",
+      "reason": "A pinned BridgeData/OpenVLA action reference and blocking parity evaluator are not integrated.",
+      "suite": "vanilla_contract"
+    },
+    {
+      "kind": "accuracy",
+      "reason": "LIBERO Goal rollouts and monolithic OpenVLA-OFT boundary parity are not integrated.",
+      "suite": "oft_contract"
+    },
+    {
+      "kind": "performance",
+      "reason": "The fixed Bridge-shaped workload is executable; no promoted latency baseline exists.",
+      "suite": "vanilla_perf"
+    },
+    {
+      "kind": "performance",
+      "reason": "The fixed LIBERO Goal workload is executable; no promoted latency baseline exists.",
+      "suite": "oft_perf"
+    }
+  ],
+  "provisional": [
+    {
+      "artifact_root": "artifacts/ci/examples-vla-easy-fixed4-20260830",
+      "dirty_or_unverified_source": {
+        "code": "dirty_worktree_candidate",
+        "detail": "The concurrent C16 run passed, but the source worktree was dirty; use as the current provisional reference only."
+      },
+      "files": {
+        "aggregate": {
+          "path": "models/openvla/openvla-200b91807d/examples-vla-easy-fixed4-20260830.openvla-200b91807d/aggregate/oft_perf/performance.json",
+          "sha256": "aaf6ee81cbcf05d3318a50e772d887f33713a5a1f6472a3ea36d8d7aa7456ee9"
+        },
+        "evaluation": {
+          "path": "models/openvla/openvla-200b91807d/examples-vla-easy-fixed4-20260830.openvla-200b91807d/aggregate/oft_perf/regression.json",
+          "sha256": "4da9b6ea4e92d1f83c8afc702913f608e56c864f0df8a2964f490f445a4ded00"
+        },
+        "summary": {
+          "path": "summary.json",
+          "sha256": "5bd6a2cf6d10df2f797b384bd56fb68bfd568ceae78f185dd270a3c679440075"
+        }
+      },
+      "kind": "performance",
+      "run_id": "examples-vla-easy-fixed4-20260830",
+      "source_git_sha": "df77222cc1cc44181eba4e009b9daf794ad115a4",
+      "suite": "oft_perf"
+    },
+    {
+      "artifact_root": "artifacts/ci/examples-vla-easy-fixed4-20260830",
+      "dirty_or_unverified_source": {
+        "code": "dirty_worktree_candidate",
+        "detail": "The concurrent C16 run passed, but the source worktree was dirty; use as the current provisional reference only."
+      },
+      "files": {
+        "aggregate": {
+          "path": "models/openvla/openvla-3b145f8b5d/examples-vla-easy-fixed4-20260830.openvla-3b145f8b5d/aggregate/vanilla_perf/performance.json",
+          "sha256": "aa307be7ce5fe3a1ce776fa4a533de88279a00c70ca380c582aae9da46295b43"
+        },
+        "evaluation": {
+          "path": "models/openvla/openvla-3b145f8b5d/examples-vla-easy-fixed4-20260830.openvla-3b145f8b5d/aggregate/vanilla_perf/regression.json",
+          "sha256": "8099bd81172b182bad0d7d4606cda5f06319a369dbf17fa0a05d835d54436fac"
+        },
+        "summary": {
+          "path": "summary.json",
+          "sha256": "5bd6a2cf6d10df2f797b384bd56fb68bfd568ceae78f185dd270a3c679440075"
+        }
+      },
+      "kind": "performance",
+      "run_id": "examples-vla-easy-fixed4-20260830",
+      "source_git_sha": "df77222cc1cc44181eba4e009b9daf794ad115a4",
+      "suite": "vanilla_perf"
+    }
+  ],
+  "schema_version": "1.0"
+}

@@ -15,8 +15,33 @@ from omni_flow.examples.cosmos3.role_impl.patch_processor import (
 )
 from omni_flow.examples.cosmos3.role_impl.vision_encoder import (
     Cosmos3EdgeVisionModel,
+    _EdgeAttention,
+    _load_reasoner_vision_weights,
     build_timestamped_video_sequence,
 )
+
+
+def test_edge_attention_shared_packed_backend_matches_independent_sequences():
+    torch.manual_seed(27)
+    attention = _EdgeAttention(16, 2, device="cpu", dtype=torch.float32).eval()
+    hidden = torch.randn(12, 16)
+    lengths = (3, 5, 4)
+    expected = []
+    with torch.inference_mode():
+        for value in hidden.split(lengths):
+            q, k, v = [projection(value).view(-1, 2, 8).transpose(0, 1)
+                       for projection in (attention.q_proj, attention.k_proj, attention.v_proj)]
+            output = torch.nn.functional.scaled_dot_product_attention(q, k, v)
+            expected.append(output.transpose(0, 1).reshape(-1, 16))
+        expected = attention.out_proj(torch.cat(expected))
+        metadata = materialize_packed_sequence_metadata(lengths, token_count=12, device=hidden.device)
+        actual = attention(hidden, metadata)
+        torch.testing.assert_close(actual, expected)
+        modified = hidden.clone()
+        modified[3:8] += 10
+        changed = attention(modified, metadata)
+        torch.testing.assert_close(changed[:3], actual[:3], rtol=0, atol=0)
+        torch.testing.assert_close(changed[8:], actual[8:], rtol=0, atol=0)
 
 
 def test_cosmos_patch_processor_uses_block_major_merge_layout():
@@ -37,6 +62,26 @@ def test_cosmos_patch_processor_uses_block_major_merge_layout():
     torch.testing.assert_close(
         first[2], -torch.ones_like(first[2]), atol=1e-6, rtol=0
     )
+
+
+def test_nano_vision_loader_executes_qwen_weight_loading(monkeypatch, tmp_path):
+    calls = []
+
+    def load(model, path):
+        calls.append((model, path))
+        return "loaded"
+
+    monkeypatch.setattr(
+        "omni_flow.examples.cosmos3.role_impl.vision_encoder."
+        "load_qwen3_vl_vision_weights",
+        load,
+    )
+    model = object()
+
+    result = _load_reasoner_vision_weights(model, tmp_path, is_edge=False)
+
+    assert result == "loaded"
+    assert calls == [(model, tmp_path / "vision_encoder")]
 
 
 def test_patch_processor_resizes_uint8_before_normalization():
@@ -200,3 +245,32 @@ def test_video_encoder_builds_aligned_timestamp_tokens_and_embeddings():
     assert not dense_deepstack[~visual_rows].any()
     assert hashes[~visual_rows].tolist() == ids[~visual_rows].tolist()
     assert len(set(hashes[visual_rows].tolist())) == 4
+
+
+def test_reasoner_mixed_video_batch_uses_its_aligned_layout_without_null_outputs():
+    from omni_flow.compute_flow.encoder.vision_encoder.base import VisionEncoderBatch
+    from omni_flow.compute_flow.encoder.vision_encoder.role import BatchedVisionEncoderRole
+    from omni_flow.examples.cosmos3.role_impl.vision_encoder import Cosmos3ReasonerVisionHook
+    hook = object.__new__(Cosmos3ReasonerVisionHook)
+    hook.hidden_size, hook.deepstack_count = 2, 1
+    hook.device, hook.config = torch.device('cpu'), {}
+    hook.video_token_id, hook.vision_start_token_id, hook.vision_end_token_id = 8, 9, 10
+    batch = VisionEncoderBatch(tensors={}, token_lengths=torch.tensor([1, 2]), metadata={
+        'grid_thw_cpu': torch.tensor([[1, 2, 2], [2, 2, 2]]),
+        'modalities': ['image', 'video'], 'token_layouts': [None, None],
+        'timestamps': [None, torch.tensor([0.1, 0.2])],
+        'timestamp_token_ids': [(), ((11,), (12,))],
+        'source_offsets': [0, 1], 'source_lengths': [1, 1],
+        'pad_token_ids': [7, 8], 'content_hashes': [123, 456]})
+    output = torch.arange(12, dtype=torch.float32).reshape(3, 4)
+    results = hook.split(output, batch)
+    for result in results:
+        BatchedVisionEncoderRole._normalize_result(result)
+        assert all(isinstance(value, torch.Tensor) for value in result.auxiliary.values())
+        assert 'modality_token_ids' not in result.auxiliary
+        assert 'modality_source_context' not in result.auxiliary
+    assert results[1].auxiliary['ext_input_ids'].tolist() == [11, 9, 8, 10, 12, 9, 8, 10]
+    assert results[1].auxiliary['ext_modality_offset'].item() == 0
+    assert results[1].auxiliary['ext_modality_source_length'].item() == 3
+    torch.testing.assert_close(results[0].embedding, output[:1, :2])
+    torch.testing.assert_close(results[1].embedding[[2, 6]], output[1:, :2])

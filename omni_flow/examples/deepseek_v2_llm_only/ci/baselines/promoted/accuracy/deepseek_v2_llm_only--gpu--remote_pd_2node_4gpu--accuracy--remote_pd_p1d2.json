@@ -1,0 +1,106 @@
+{
+  "baseline_key": "deepseek_v2_llm_only--gpu--remote_pd_2node_4gpu--accuracy--remote_pd_p1d2",
+  "dimensions": {
+    "datasets": {
+      "gsm8k": {
+        "checksum": "sha256:ee7b8da9e381df27b9e3f7758a159ab2bdaa4dbaa910546cbbc47e0cb44e4f59",
+        "content_files": {},
+        "limit": 512,
+        "receipt": null,
+        "revision": "740312add88f781978c0658806c59bc2815b9866",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/benchmark/GSM8K/main/test-00000-of-00001.parquet"
+      },
+      "mmlu_pro": {
+        "checksum": "sha256:0e24a191921c2f453518a537a8b2117bd137e7714d4ef1565e9ba06c1ecb9ad8",
+        "content_files": {},
+        "limit": 512,
+        "receipt": null,
+        "revision": "b189ec765aa7ed75c8acfea42df31fdae71f97be",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/benchmark/MMLU-Pro/data/test-00000-of-00001.parquet"
+      }
+    },
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "pd-local-prefill",
+        "node": "orchestrator",
+        "platform": "gpu",
+        "runtime_version": null
+      },
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": null,
+        "device": "NVIDIA H20-3e",
+        "driver_version": null,
+        "dtype": null,
+        "machine_id": "pd-remote-decode",
+        "node": "remote_decode",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "accuracy",
+    "model": "deepseek_v2_llm_only",
+    "model_ready_identity": {
+      "/mnt/hdfs/zw04mlnn01/checkpoint/llm_platform/model/DeepSeek-V2-Lite/config.json": {
+        "sha256": "f346286b0f1c8b044252fd54cb4fa78b9fab6472a6e8bebb9edfe03d414ea03d",
+        "size_bytes": 1522
+      }
+    },
+    "model_revision": "f346286b0f1c8b044252fd54cb4fa78b9fab6472a6e8bebb9edfe03d414ea03d",
+    "platform": "gpu",
+    "run_ids": [
+      "gsm8k_rule_accuracy",
+      "mmlu_pro_accuracy",
+      "pd_stress"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "distributed",
+    "suite": "remote_pd_p1d2",
+    "topology": "remote_pd_2node_4gpu",
+    "variant": "remote_pd_2node_4gpu_p1d2",
+    "workload_profile": "release"
+  },
+  "git_sha": "93f80b487cd5534d508d6331f21e344b89fec43e-dirty-content-hash",
+  "kind": "accuracy",
+  "metadata": {
+    "materialized_from_passed_ci_result": true,
+    "source_aggregate": "artifacts/ci/deepseek-remote-release-r32/models/deepseek_v2_llm_only/deepseek_v2_llm_only-02287d34a9/deepseek-remote-release-r32.deepseek_v2_llm_only-02287d34a9/aggregate/remote_pd_p1d2/accuracy.json",
+    "source_aggregate_sha256": "51f6041fabf7a40dc913a5ee6360b66083e01f2e1661d3d7656ee4ddade7307c",
+    "source_run_id": "deepseek-remote-release-r32",
+    "source_summary": "artifacts/ci/deepseek-remote-release-r32/summary.json",
+    "source_summary_sha256": "53356236bea251c5b91bc1dba74d7cb1f31c17b97dd3f7c7f2840baecf28e1b7"
+  },
+  "metric_policies": {
+    "gsm8k_accuracy": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "score"
+    },
+    "mmlu_pro_accuracy": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "score"
+    }
+  },
+  "metrics": {
+    "gsm8k_accuracy": {
+      "count": 1,
+      "score": 0.34375
+    },
+    "mmlu_pro_accuracy": {
+      "count": 1,
+      "score": 0.25
+    }
+  },
+  "schema_version": "2.0"
+}

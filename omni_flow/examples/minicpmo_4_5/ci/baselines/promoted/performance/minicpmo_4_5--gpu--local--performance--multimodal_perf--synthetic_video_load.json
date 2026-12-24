@@ -1,0 +1,395 @@
+{
+  "baseline_key": "minicpmo_4_5--gpu--local--performance--multimodal_perf--synthetic_video_load",
+  "dimensions": {
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.9",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "minicpmo_4_5",
+    "model_revision": "1f7613b0ea4d1ac5615650936f5a7bedaf8cff65",
+    "platform": "gpu",
+    "run_ids": [
+      "synthetic_video_load"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 8,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "multimodal_perf",
+    "timing_identity": {
+      "synthetic_video_load": "rust-client-send-to-drain-v1"
+    },
+    "topology": "local",
+    "variant": "local",
+    "workload_profile": "release"
+  },
+  "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+  "kind": "performance",
+  "metadata": {
+    "hardware": [
+      {
+        "attributes": {
+          "accelerator_count": "2",
+          "accelerator_model": "NVIDIA H20-3e",
+          "accelerator_type": "gpu",
+          "cuda_version": "12.9",
+          "device_ids": "0,1",
+          "driver_version": "550.127.08",
+          "machine_id": "local-h20",
+          "pd": "supported",
+          "pool": "multimodal"
+        },
+        "host": "127.0.0.1",
+        "node": "service"
+      }
+    ],
+    "run_id": "synthetic_video_load",
+    "run_instance_ids": [
+      "multimodal_perf.synthetic_video_load.001"
+    ]
+  },
+  "metric_policies": {
+    "audio_chunk_count": {
+      "direction": "neutral",
+      "required": true,
+      "statistic": "p50"
+    },
+    "audio_duration_s": {
+      "direction": "neutral",
+      "required": true,
+      "statistic": "p50"
+    },
+    "audio_frames": {
+      "direction": "neutral",
+      "required": true,
+      "statistic": "p50"
+    },
+    "audio_interval_count": {
+      "direction": "neutral",
+      "required": true,
+      "statistic": "p50"
+    },
+    "audio_playback_stall_count": {
+      "direction": "neutral",
+      "required": true,
+      "statistic": "p50"
+    },
+    "audio_playback_stall_max_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    },
+    "audio_playback_stall_total_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    },
+    "audio_request_gap_max_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    },
+    "audio_request_gap_p95_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    },
+    "audio_request_gap_p99_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    },
+    "audio_request_mean_gap_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    },
+    "audio_ttft_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    },
+    "output_throughput_tokens_s": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "p50"
+    },
+    "output_tokens": {
+      "direction": "neutral",
+      "required": true,
+      "statistic": "p50"
+    },
+    "request_duration_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    },
+    "request_throughput_rps": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "p50"
+    },
+    "tpot_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    },
+    "ttft_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    }
+  },
+  "metrics": {
+    "audio_chunk_count": {
+      "count": 250,
+      "max": 5.0,
+      "mean": 4.732,
+      "min": 4.0,
+      "p50": 5.0,
+      "p95": 5.0,
+      "p99": 5.0,
+      "total": 1183.0,
+      "unit": "chunks"
+    },
+    "audio_duration_s": {
+      "count": 250,
+      "max": 4.4,
+      "mean": 4.148,
+      "min": 3.44,
+      "p50": 4.4,
+      "p95": 4.4,
+      "p99": 4.4,
+      "total": 1037.0,
+      "unit": "s"
+    },
+    "audio_frames": {
+      "count": 250,
+      "max": 105600.0,
+      "mean": 99552.0,
+      "min": 82560.0,
+      "p50": 105600.0,
+      "p95": 105600.0,
+      "p99": 105600.0,
+      "total": 24888000.0,
+      "unit": "frames"
+    },
+    "audio_interval_count": {
+      "count": 250,
+      "max": 4.0,
+      "mean": 3.732,
+      "min": 3.0,
+      "p50": 4.0,
+      "p95": 4.0,
+      "p99": 4.0,
+      "total": 933.0,
+      "unit": "intervals"
+    },
+    "audio_playback_stall_count": {
+      "count": 250,
+      "max": 0.0,
+      "mean": 0.0,
+      "min": 0.0,
+      "p50": 0.0,
+      "p95": 0.0,
+      "p99": 0.0,
+      "total": 0.0,
+      "unit": "stalls"
+    },
+    "audio_playback_stall_max_ms": {
+      "count": 250,
+      "max": 0.0,
+      "mean": 0.0,
+      "min": 0.0,
+      "p50": 0.0,
+      "p95": 0.0,
+      "p99": 0.0,
+      "total": 0.0,
+      "unit": "ms"
+    },
+    "audio_playback_stall_total_ms": {
+      "count": 250,
+      "max": 0.0,
+      "mean": 0.0,
+      "min": 0.0,
+      "p50": 0.0,
+      "p95": 0.0,
+      "p99": 0.0,
+      "total": 0.0,
+      "unit": "ms"
+    },
+    "audio_request_gap_max_ms": {
+      "count": 250,
+      "max": 431.17742240428925,
+      "mean": 273.2814782857895,
+      "min": 201.40014588832855,
+      "p50": 275.3228507936001,
+      "p95": 331.6361539065838,
+      "p99": 423.93082305788994,
+      "total": 68320.36957144737,
+      "unit": "ms/chunk"
+    },
+    "audio_request_gap_p95_ms": {
+      "count": 250,
+      "max": 408.96734371781343,
+      "mean": 269.2148160934448,
+      "min": 196.76046520471573,
+      "p50": 273.29627722501755,
+      "p95": 325.1635285280645,
+      "p99": 401.608225736767,
+      "total": 67303.7040233612,
+      "unit": "ms/chunk"
+    },
+    "audio_request_gap_p99_ms": {
+      "count": 250,
+      "max": 426.7354066669941,
+      "mean": 272.46814584732056,
+      "min": 200.472209751606,
+      "p50": 274.5605356246233,
+      "p95": 329.94735049828887,
+      "p99": 419.4663035936654,
+      "total": 68117.03646183014,
+      "unit": "ms/chunk"
+    },
+    "audio_request_mean_gap_ms": {
+      "count": 250,
+      "max": 302.86650359630585,
+      "mean": 220.5352146277825,
+      "min": 169.8044091463089,
+      "p50": 211.5342579782009,
+      "p95": 278.89285627752537,
+      "p99": 293.21331955492496,
+      "total": 55133.80365694562,
+      "unit": "ms/chunk"
+    },
+    "audio_ttft_ms": {
+      "count": 250,
+      "max": 1676.8567934632301,
+      "mean": 611.8948994278908,
+      "min": 454.4546380639076,
+      "p50": 557.11779743433,
+      "p95": 707.8591246157885,
+      "p99": 1662.7900188416243,
+      "total": 152973.7248569727,
+      "unit": "ms"
+    },
+    "output_throughput_tokens_s": {
+      "count": 250,
+      "max": 16.118434566069965,
+      "mean": 11.962377559388585,
+      "min": 6.103115059867721,
+      "p50": 11.2560652605071,
+      "p95": 14.453064114514895,
+      "p99": 14.582742158884686,
+      "total": 2990.5943898471464,
+      "unit": "tokens/s"
+    },
+    "output_tokens": {
+      "count": 250,
+      "max": 17.0,
+      "mean": 16.744,
+      "min": 16.0,
+      "p50": 17.0,
+      "p95": 17.0,
+      "p99": 17.0,
+      "total": 4186.0,
+      "unit": "tokens"
+    },
+    "request_duration_ms": {
+      "count": 250,
+      "max": 2785.462806,
+      "mean": 1445.740889968,
+      "min": 992.652229,
+      "p50": 1510.2968864999998,
+      "p95": 1758.866219549999,
+      "p99": 2672.8053837299994,
+      "unit": "ms"
+    },
+    "request_throughput_rps": {
+      "count": 1,
+      "max": 1.3832161120923587,
+      "mean": 1.3832161120923587,
+      "min": 1.3832161120923587,
+      "p50": 1.3832161120923587,
+      "p95": 1.3832161120923587,
+      "p99": 1.3832161120923587,
+      "value": 1.3832161120923587
+    },
+    "tpot_ms": {
+      "count": 250,
+      "max": 10.887252632528543,
+      "mean": 8.22615409704546,
+      "min": 7.675426546484232,
+      "p50": 7.961838971823454,
+      "p95": 9.875602601096034,
+      "p99": 10.302418977953494,
+      "total": 2056.538524261365,
+      "unit": "ms/token"
+    },
+    "ttft_ms": {
+      "count": 250,
+      "max": 95.763251,
+      "mean": 63.010775348,
+      "min": 55.840164,
+      "p50": 59.7080115,
+      "p95": 88.44983415,
+      "p99": 90.83122258,
+      "total": 15752.693837,
+      "unit": "ms"
+    }
+  },
+  "schema_version": "2.0"
+}

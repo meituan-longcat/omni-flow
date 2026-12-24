@@ -1,0 +1,104 @@
+{
+  "active": [
+    {
+      "git_sha": "df77222cc1cc44181eba4e009b9daf794ad115a4",
+      "key": "qwen3_omni--gpu--local--accuracy--combined_quality",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/qwen3_omni--gpu--local--accuracy--combined_quality.json",
+      "sha256": "312665e7394a670ebcfe9467a1c3ce76ea779e00acaa9f4afe4c81069d8fa5ca"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "qwen3_omni--gpu--local--accuracy--omnibench",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/qwen3_omni--gpu--local--accuracy--omnibench.json",
+      "sha256": "184f14bd71a398ffd6ef0204fd8120e2203093d5563923a559504b1dc4ec7843"
+    },
+    {
+      "git_sha": "3d75a18a0bde1281ee055c1edab22900309be9c5-dirty-content-hash",
+      "key": "qwen3_omni--gpu--local--quick--accuracy--combined_quality",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/qwen3_omni--gpu--local--quick--accuracy--combined_quality.json",
+      "sha256": "d7baffc3d1eae894e9b5ad422bd57981812e20c36c0a4a15fd3e4c122f1d7eb1"
+    },
+    {
+      "git_sha": "dcc32392569f5a7e87942980bad1b2cf25eeea57",
+      "key": "qwen3_omni--gpu--local_pd--accuracy--combined_quality_pd",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/qwen3_omni--gpu--local_pd--accuracy--combined_quality_pd.json",
+      "sha256": "2aedd3c0cd8353b82c86ad4d1bc7329a275ee001c4283d5510c41b2ca6ce20be"
+    },
+    {
+      "git_sha": "d1afed87c1dd23dfe1e8b46ea7bce5e92c9747f6",
+      "key": "qwen3_omni--gpu--local--performance--mixed_batch--selected_suites--audio_ab_quality",
+      "kind": "performance",
+      "path": "promoted/performance/qwen3_omni--gpu--local--performance--mixed_batch--selected_suites--audio_ab_quality.json",
+      "sha256": "1bfa2939d6fa7d883aaf5b513766114d33164db88624fec77829eba0cede7829"
+    },
+    {
+      "git_sha": "7a8f7ed97458c2089b11189064cd4b45f4a52cd1",
+      "key": "qwen3_omni--gpu--local--performance--mixed_batch--selected_suites--realtime_cancel_stability",
+      "kind": "performance",
+      "path": "promoted/performance/qwen3_omni--gpu--local--performance--mixed_batch--selected_suites--realtime_cancel_stability.json",
+      "sha256": "17bf56c350d5fbdd5ff3286701f139a9b2884cde0736798bd26c4960a01e42d8"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "qwen3_omni--gpu--local--performance--omnibench--image_audio",
+      "kind": "performance",
+      "path": "promoted/performance/qwen3_omni--gpu--local--performance--omnibench--image_audio.json",
+      "sha256": "400758c7d9106d124a04ba07ded01763f6a11e058650353a14b97bb94a0e0ac4"
+    },
+    {
+      "git_sha": "6aafce6fe06d02e0052cc253c878a97bec149ae0",
+      "key": "qwen3_omni--gpu--streaming_c1--performance--mixed_batch--all_suites",
+      "kind": "performance",
+      "path": "promoted/performance/qwen3_omni--gpu--streaming_c1--performance--mixed_batch--all_suites.json",
+      "sha256": "8336866cd9673950616241ee6e14423874caa11751e733d414f8460c46a80400"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "qwen3_omni--gpu--streaming_c1--performance--streaming_audio--image_audio_c1",
+      "kind": "performance",
+      "path": "promoted/performance/qwen3_omni--gpu--streaming_c1--performance--streaming_audio--image_audio_c1.json",
+      "sha256": "6f272d746f91e6b48e1b7342b2fefd5781ab37c6aabab6635703d4a94d40d104"
+    },
+    {
+      "git_sha": "dcc32392569f5a7e87942980bad1b2cf25eeea57",
+      "key": "qwen3_omni--gpu--streaming_c1_pd--performance--streaming_audio_pd--image_audio_c1",
+      "kind": "performance",
+      "path": "promoted/performance/qwen3_omni--gpu--streaming_c1_pd--performance--streaming_audio_pd--image_audio_c1.json",
+      "sha256": "d0da3f6f95021f35d5c317e03e651e578464d95a6f652729bf9e485f7ad47f69"
+    }
+  ],
+  "example": "qwen3_omni",
+  "planned": [],
+  "provisional": [
+    {
+      "artifact_root": "artifacts/ci/qomni-real-5",
+      "dirty_or_unverified_source": {
+        "code": "source_cleanliness_not_attested",
+        "detail": "The run summary records a commit but does not attest that its worktree was clean; the ignored local artifact cannot seed active/promoted baselines."
+      },
+      "files": {
+        "aggregate": {
+          "path": "aggregate/combined_quality/accuracy.json",
+          "sha256": "780a9a839e711e1a7b441bfc430786c22ad7f9d302d5e82ebd40eca3e5ba849e"
+        },
+        "evaluation": {
+          "path": "cases/qwen3_omni/local/quality/combined_quality/image_audio_reply/iteration-001/case/metrics/evaluations.json",
+          "sha256": "20bcf46328eeef1036b52630858438e1e4523495a9ac98d9e7828ebfbcc68ba0"
+        },
+        "summary": {
+          "path": "summary.json",
+          "sha256": "6ff83cfeb35132796cb53978e151e28e8a1455084ee5075687bff9ba08b19aec"
+        }
+      },
+      "kind": "accuracy",
+      "run_id": "qomni-real-5",
+      "source_git_sha": "dd6052a65ed588fc90c54cab588ecb383cd5cc32",
+      "suite": "combined_quality"
+    }
+  ],
+  "schema_version": "1.0"
+}

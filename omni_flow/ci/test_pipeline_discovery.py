@@ -17,11 +17,17 @@ from omni_flow.ci.discovery import (
     discovery_report,
     select_discovered_stages,
 )
-from omni_flow.ci.manifest import load_manifest
+from omni_flow.ci.manifest import WorkloadBudgetSpec, load_manifest
 from omni_flow.ci.runner import SuiteRunner
 
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def _fixture_profiles(suite_ids):
+    budget = {name: 8 for name in WorkloadBudgetSpec.model_fields if name != "include_suites"}
+    budget["include_suites"] = list(suite_ids)
+    return {profile: dict(budget) for profile in ("quick", "release")}
 
 
 def _write_manifest(
@@ -31,6 +37,7 @@ def _write_manifest(
     value = {
         "schema_version": "1.0",
         "name": name,
+        "profiles": _fixture_profiles(suite_id for suite_id, _, _ in suites),
         "runtime": {"accelerator_cleanup": False, "cleanup_shm": False},
         "deployments": {
             "local": {
@@ -58,6 +65,7 @@ def _write_strategy_manifest(path: Path, *, name: str = "mixed") -> None:
     value = {
         "schema_version": "1.0",
         "name": name,
+        "profiles": _fixture_profiles(["local_nightly", "remote_nightly"]),
         "runtime": {"accelerator_cleanup": False, "cleanup_shm": False},
         "deployments": {
             "single_host": {
@@ -256,7 +264,7 @@ def test_dirty_capture_is_rejected_before_preflight(tmp_path, monkeypatch):
     monkeypatch.setattr(
         pipeline,
         "_source_state",
-        lambda root: {"dirty": True, "entry_count": 3, "digest": "d" * 64},
+        lambda root, **kwargs: {"dirty": True, "entry_count": 3, "digest": "d" * 64},
     )
     monkeypatch.setattr(
         pipeline,
@@ -312,7 +320,7 @@ def test_dirty_update_reports_original_failure_without_masking_it(tmp_path, monk
     monkeypatch.setattr(
         pipeline,
         "_source_state",
-        lambda root: {"dirty": True, "entry_count": 3, "digest": "d" * 64},
+        lambda root, **kwargs: {"dirty": True, "entry_count": 3, "digest": "d" * 64},
     )
     monkeypatch.setattr(
         pipeline,
@@ -398,8 +406,9 @@ def test_repository_pipeline_has_no_hardcoded_models_and_discovers_every_suite()
     manifest_paths = {item["manifest"] for item in stages}
     expected = {
         path.relative_to(ROOT).as_posix()
-        for path in (ROOT / "omni_flow/examples").rglob("ci.yaml")
-        if not {"output", "outputs", "vendor"} & set(path.relative_to(ROOT).parts)
+        # Repository examples own this layout; archived source trees under
+        # runs/ are not additional examples to discover.
+        for path in (ROOT / "omni_flow/examples").glob("*/ci/ci.yaml")
     }
     assert manifest_paths == expected
     assert all(Path(label).parts[-2:] == ("ci", "ci.yaml") for label in manifest_paths)
@@ -484,7 +493,7 @@ def test_examples_command_runs_all_discovered_suites_without_static(
     assert summary["discovery"]["selection_mode"] == "run_by_default"
     assert progress["status"] == "completed"
     assert progress["resume_command"].endswith(
-        "run_ci.sh local examples --resume examples-command-unit"
+        "run_ci.sh examples --resume examples-command-unit"
     )
 
 
@@ -976,6 +985,7 @@ def test_local_strategy_cli_persists_discovery_and_resume_invocation(
                 "coverage": {"enabled": False},
                 "discovery": {"root": str(examples), "run_by_default": False},
                 "baseline": {"mode": "compare"},
+                "managed_judges": {"enabled": True},
             }
         ),
         encoding="utf-8",
@@ -1023,6 +1033,7 @@ def test_local_strategy_cli_persists_discovery_and_resume_invocation(
         "skip_suites": [],
         "tier": None,
         "deployment_strategies": ["local"],
+        "workload_profile": "release",
     }
     assert [item["suite"] for item in discovery["selected"]] == ["local_nightly"]
     assert discovery["selected"][0]["deployment_strategy"] == "local"
@@ -1253,7 +1264,10 @@ def test_preflight_only_suite_can_be_selected_but_never_constructs_runner(
     assert summary["models"][0]["artifact_root"] is None
 
 
-def test_explicit_tier_runs_each_matching_suite_as_its_own_stage(tmp_path, monkeypatch):
+@pytest.mark.parametrize("pending_judge", [False, True])
+def test_explicit_tier_runs_each_matching_suite_as_its_own_stage(
+    tmp_path, monkeypatch, pending_judge
+):
     examples = tmp_path / "examples"
     _write_manifest(
         examples / "model/ci.yaml",
@@ -1310,7 +1324,13 @@ def test_explicit_tier_runs_each_matching_suite_as_its_own_stage(tmp_path, monke
                     "suite_ids": suite_ids,
                 }
             )
-            return {"verdict": "planned", "level": level}
+            result = {"verdict": "planned", "level": level}
+            if pending_judge:
+                result.update(
+                    judge_phase={"pending": True},
+                    suites=[{"suite_id": suite_ids[0], "verdict": "passed"}],
+                )
+            return result
 
     def fake_preflight(config, **kwargs):
         selected_for_preflight.extend(kwargs["selected_models"])
@@ -1353,6 +1373,7 @@ def test_explicit_tier_runs_each_matching_suite_as_its_own_stage(tmp_path, monke
         (tmp_path / "artifacts/discovery-tier-unit/summary.json").read_text()
     )
     baseline = summary["baseline"]
+    assert summary["verdict"] == "planned"
     assert baseline["automatic_promotion"] is False
     assert baseline["candidate_only"] is True
     assert baseline["mode"] == "capture"
@@ -1379,7 +1400,15 @@ def test_resume_requires_complete_model_artifact_tree(tmp_path):
     summary_path = tmp_path / "artifacts/stage/summary.json"
     assert pipeline._model_artifacts_complete(summary_path) is True
 
-    (summary_path.parent / "plan.json").unlink()
+    # A completed dataset run need not retain the runner's intermediate
+    # checkpoint files in order for the model stage to be resumable.
+    plan_path = summary_path.parent / "plan.json"
+    plan = json.loads(plan_path.read_text())
+    plan["suites"][0]["runs"][0]["dataset"] = "fixture"
+    plan_path.write_text(json.dumps(plan), encoding="utf-8")
+    assert pipeline._model_artifacts_complete(summary_path) is True
+
+    plan_path.unlink()
     assert pipeline._model_artifacts_complete(summary_path) is False
 
 
@@ -1485,7 +1514,7 @@ def test_pipeline_fingerprint_excludes_untracked_execution_helpers(tmp_path):
         cwd=repository,
         check=True,
     )
-    helper = repository / "omni_flow/examples/benchmark/command_stress.py"
+    helper = repository / "omni_flow/ci/benchmark/command_stress.py"
     helper.parent.mkdir(parents=True)
     helper.write_text("VERSION = 1\n", encoding="utf-8")
     first = pipeline._pipeline_fingerprint(
@@ -1577,3 +1606,50 @@ def test_preflight_failure_quarantines_whole_shared_deployment_group():
         "preflight_group_failure"
     }
     assert groups[0]["failed_suites"] == ["second"]
+
+
+@pytest.mark.parametrize(
+    ("suite_verdict", "pending", "expected"),
+    [("passed", True, "planned"), ("failed", True, "failed"), ("passed", False, "passed")],
+)
+def test_suite_stage_preserves_retained_media_judge_gate(suite_verdict, pending, expected):
+    # The runner closes candidate generation at suite scope, while retained
+    # media remains pending at model scope until authenticated judge finalize.
+    model = {
+        "suite": "realtime_perf",
+        "summary": {
+            "verdict": "planned" if pending else "passed",
+            "judge_phase": {"mode": "deferred_candidate", "pending": pending},
+            "suites": [{"suite_id": "realtime_perf", "verdict": suite_verdict}],
+        },
+    }
+    assert pipeline._model_stage_verdict(model) == expected
+
+
+@pytest.mark.parametrize("pending", [False, True])
+def test_suite_stage_preserves_model_wide_failure(pending):
+    model = {
+        "suite": "deterministic_accuracy",
+        "summary": {
+            "verdict": "failed",
+            "failure": "baseline capture failed: incompatible metric policies",
+            "judge_phase": {"pending": pending},
+            "suites": [{"suite_id": "deterministic_accuracy", "verdict": "passed"}],
+        },
+    }
+    assert pipeline._model_stage_verdict(model) == "failed"
+
+
+def test_suite_stage_does_not_inherit_another_suite_failure():
+    model = {
+        "suite": "quality",
+        "summary": {
+            "verdict": "failed",
+            "failure": None,
+            "suites": [
+                {"suite_id": "quality", "verdict": "passed"},
+                {"suite_id": "performance", "verdict": "failed"},
+            ],
+        },
+    }
+    assert pipeline._model_stage_verdict(model) == "passed"

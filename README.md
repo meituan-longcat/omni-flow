@@ -1,296 +1,129 @@
 ![Omni-Flow Logo](assets/omni_flow.png)
 
 
-A unified workflow orchestration and distributed KV cache sharing framework for multimodal inference.
+A Rust-native workflow orchestration and distributed KV cache sharing framework for multimodal inference.
 
 ## About
 
-As multimodal models rapidly evolve from text-only to image, audio, and video, inference systems face three core challenges: flexible workflow orchestration across heterogeneous components, low-latency data transfer between roles, and safe KV cache & weight sharing among multiple consumers. Omni-Flow addresses these through a three-layer abstraction:
+Multimodal inference pipelines span vision and audio encoders, disaggregated Prefill/Decode LLMs, Diffusion, and realtime media frontends. Omni-Flow unifies them through three clean layers backed by built-in service discovery and a self-forming Redis metadata service:
 
-- **Control Flow** — Exposes a Python DSL for composing heterogeneous computing units into a unified dataflow graph. It supports both static DAGs and dynamic conditional routing, and ships with built-in service discovery and a suite of load-balancing strategies, making it straightforward to wire up arbitrarily complex multimodal pipelines.
-- **Data Flow** — Provides a distributed KV cache abstraction that transcends the conventional prefill/decode boundary. It unifies cache allocation across roles, delivers direct cross-role transmission over a three-tier paged storage hierarchy (GPU → CPU → SSD), and employs zero-copy channels to minimise end-to-end transfer latency.
-- **Compute Flow** — Implements sophisticated multimodal prefix matching for KV reuse across multi-turn dialogues, and assumes full control of KV cache management and sampling logic through a unified [SGLang](https://github.com/sgl-project/sglang) interface. This lets diffusion models share the same LLM forward path and operate under identical parallel semantics without any bespoke adaptation.
+- **Control Flow** — Rust-native declarative graph engine (`y = a(x); z = b(y)`) isolating role interfaces to enable affinity routing, live role conversion, and unified graph-call fault cleanup.
+- **Data Flow** — Disaggregated Rust data plane managing globally pooled L1/L2/L3 KV cache (`global_param`), sharded transient tensor LRU pools (`tmp_param`), and zero-copy shared weights (`weight_share`) across HBM, host RAM, local NVMe SSD, and shared cold storage over NVLink and RDMA.
+- **Compute Flow** — Building-block multimodal components covering encoders, decoders, [SGLang](https://github.com/sgl-project/sglang) LLMs, Diffusion, tokenizers, realtime media frontends, and unified NVIDIA GPU / Ascend NPU adapters.
 
 > 📄 See the technical report: [arxiv](https://arxiv.org/pdf/2606.31093)
 
+## What's New in v0.4.0
+
+> 📖 Detailed Technical Report ([English](docs/TECHNICAL_REPORT_v0.4.0.md) | [中文](docs/TECHNICAL_REPORT_v0.4.0_zh.md)) · Release Notes ([English](docs/RELEASE_NOTES_v0.4.0.md) | [中文](docs/RELEASE_NOTES_v0.4.0_zh.md))
+
+**Omni-Flow v0.4.0** is a full production overhaul — **zero external centralized services required**, deploying as simply as a stateless service:
+
+- **Full-Stack Rust Rewrite**: 500K+ lines of native Rust across orchestration, data plane, HTTP entry, and preprocessing deliver microsecond dispatch, zero overhead vs. standalone SGLang, and faster cross-node disaggregated PD.
+- **Control Flow · Live Role Conversion, Affinity Routing & Fault Cleanup**: Zero-downtime role switching with strict KV/weight reuse, Short/Long Prefill TTFT protection, free multi-topology mixing, 4D affinity routing, and unified `graph call` resource release on any role failure.
+- **Data Flow · Global KV Pooling, Fine/Macro Pages & Multi-Way Loading**: Logical macro-page management over physical fine-page storage shrinks global metadata by `64×–256×`, accelerates both global and local prefix matching, natively attaches SWA/Linear checkpoints, and unifies Prefill→Decode preloading, Decode→Prefill writeback, and Long→Short Prefill relay.
+- **Session Hold & Peer Subscription**: Long-lived KV residency eliminates repeated KV allocation churn on full-duplex streaming short Prefills while shielding active sessions from LRU eviction, paired with symmetric P/D peer sync over NVLink and RDMA.
+- **Building-Block Ecosystem & Hardware**: Reusable multimodal components with unified Diffusion, native Rust Realtime VAD, NVIDIA GPU + Ascend 910B NPU support, and WebUI operations console across 22 open-source examples.
+
+## Release History
+
+| Version | Date | Highlights |
+| --- | --- | --- |
+| **v0.4.0** | **2026-12-23** | Full-stack **Rust** rewrite with near-zero overhead, live role conversion with max KV/weight reuse, macro/fine-page Data Flow, and long-lived Session Hold. |
+| **v0.3.0** | 2026-09-03 | Expanded open-source multimodal model support across LLM, VL, ASR, TTS, Diffusion, World Models, and VLA, validating generality of the framework. |
+| **v0.2.0** | 2026-07-20 | Stability improvements and functional bug fixes across serving and distributed cache paths. |
+| **v0.1.0** | 2026-07-01 | Initial open-source release delivering core inference orchestration and defining the three-layer abstraction (**Control Flow / Data Flow / Compute Flow**). |
+
 ## Supported Models
 
-Each model example README contains its prerequisites, launch command, request
-format, and model-specific configuration. The table below tracks integration,
-accuracy alignment, and performance optimization progress by model category.
+Each example README provides model-specific prerequisites, launch commands, and request formats.
 
-<table>
-  <thead>
-    <tr>
-      <th>Category</th>
-      <th>Model</th>
-      <th>Integration</th>
-      <th>Accuracy Alignment</th>
-      <th>Performance Optimization</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>LLM</td>
-      <td><a href="omni_flow/examples/deepseek_v2_llm_only/README.md">DeepSeek-V2</a></td>
-      <td>✅ Completed</td>
-      <td>✅ Completed</td>
-      <td>✅ Completed</td>
-    </tr>
-    <tr>
-      <td rowspan="3">ASR</td>
-      <td><a href="omni_flow/examples/llama_moe_asr/README.md">LlamaMoE-ASR</a></td>
-      <td>✅ Completed</td>
-      <td>🚧 In Progress</td>
-      <td>🚧 In Progress</td>
-    </tr>
-    <tr>
-      <td><a href="omni_flow/examples/qwen3_asr/README.md">Qwen3-ASR</a></td>
-      <td>✅ Completed</td>
-      <td>🚧 In Progress</td>
-      <td>🚧 In Progress</td>
-    </tr>
-    <tr>
-      <td><a href="omni_flow/examples/whisper_asr/README.md">Whisper large-v3 / large-v3-turbo</a></td>
-      <td>✅ Completed</td>
-      <td>🚧 In Progress</td>
-      <td>🚧 In Progress</td>
-    </tr>
-    <tr>
-      <td rowspan="2">TTS</td>
-      <td><a href="omni_flow/examples/qwen3_tts/README.md">Qwen3-TTS</a></td>
-      <td>✅ Completed</td>
-      <td>🚧 In Progress</td>
-      <td>🚧 In Progress</td>
-    </tr>
-    <tr>
-      <td><a href="omni_flow/examples/fish_speech_s2_pro/README.md">Fish Speech S2-Pro</a></td>
-      <td>✅ Completed</td>
-      <td>🚧 In Progress</td>
-      <td>🚧 In Progress</td>
-    </tr>
-    <tr>
-      <td>VL</td>
-      <td><a href="omni_flow/examples/qwen3_vl/README.md">Qwen3-VL</a></td>
-      <td>✅ Completed</td>
-      <td>✅ Completed</td>
-      <td>✅ Completed</td>
-    </tr>
-    <tr>
-      <td rowspan="3">Complex Multimodal (Omni)</td>
-      <td><a href="omni_flow/examples/longcat_next/README.md">LongCat-Next</a></td>
-      <td>✅ Completed</td>
-      <td>✅ Completed</td>
-      <td>✅ Completed</td>
-    </tr>
-    <tr>
-      <td><a href="omni_flow/examples/longcat_lion/README.md">LongCat-Lion</a></td>
-      <td>✅ Completed</td>
-      <td>🚧 In Progress</td>
-      <td>🚧 In Progress</td>
-    </tr>
-    <tr>
-      <td><a href="omni_flow/examples/qwen3_omni/README.md">Qwen3-Omni</a></td>
-      <td>✅ Completed</td>
-      <td>🚧 In Progress</td>
-      <td>🚧 In Progress</td>
-    </tr>
-    <tr>
-      <td rowspan="2">Realtime Interactive</td>
-      <td><a href="omni_flow/examples/minicpmo_4_5/README.md">MiniCPM-o 4.5</a></td>
-      <td>✅ Completed</td>
-      <td>🚧 In Progress</td>
-      <td>🚧 In Progress</td>
-    </tr>
-    <tr>
-      <td><a href="omni_flow/examples/personaplex/README.md">PersonaPlex / Moshi</a></td>
-      <td>✅ Completed</td>
-      <td>🚧 In Progress</td>
-      <td>🚧 In Progress</td>
-    </tr>
-    <tr>
-      <td rowspan="3">Image / Video Generation (MoT)</td>
-      <td><a href="omni_flow/examples/hunyuan_image3_pipeline/README.md">HunyuanImage-3</a></td>
-      <td>✅ Completed</td>
-      <td>✅ Completed</td>
-      <td>🚧 In Progress</td>
-    </tr>
-    <tr>
-      <td><a href="omni_flow/examples/bagel_pipeline/README.md">BAGEL</a></td>
-      <td>✅ Completed</td>
-      <td>🚧 In Progress</td>
-      <td>🚧 In Progress</td>
-    </tr>
-    <tr>
-      <td><a href="omni_flow/examples/lance_pipeline/README.md">Lance</a></td>
-      <td>✅ Completed</td>
-      <td>🚧 In Progress</td>
-      <td>🚧 In Progress</td>
-    </tr>
-    <tr>
-      <td>Image / Video Generation</td>
-      <td><a href="omni_flow/examples/minimax_h3_pipeline/">MiniMax H3 (joint audio-video)</a></td>
-      <td>✅ Completed</td>
-      <td>🚧 In Progress</td>
-      <td>🚧 In Progress</td>
-    </tr>
-    <tr>
-      <td rowspan="2">VLA</td>
-      <td><a href="omni_flow/examples/openvla/README.md">OpenVLA family</a></td>
-      <td>✅ Completed</td>
-      <td>🚧 In Progress</td>
-      <td>🚧 In Progress</td>
-    </tr>
-    <tr>
-      <td><a href="omni_flow/examples/smolvla/README.md">SmolVLA</a></td>
-      <td>✅ Completed</td>
-      <td>🚧 In Progress</td>
-      <td>🚧 In Progress</td>
-    </tr>
-    <tr>
-      <td>World Model</td>
-      <td><a href="omni_flow/examples/cosmos3/README.md">Cosmos3 Edge/Nano</a></td>
-      <td>✅ Completed</td>
-      <td>🚧 In Progress</td>
-      <td>🚧 In Progress</td>
-    </tr>
-  </tbody>
-</table>
+| Category | Supported Models |
+| --- | --- |
+| **LLM** | [DeepSeek-V2](omni_flow/examples/deepseek_v2_llm_only/README.md), [Unified LLM-Only (Gemma-4 / Qwen3.6 / Qwen3 / DeepSeek-V2)](omni_flow/examples/llm_only/README.md) |
+| **VL / EPD** | [Qwen3-VL](omni_flow/examples/qwen3_vl/README.md), [Qwen4 (Disaggregated EPD)](omni_flow/examples/qwen4/README.md), [DeepSeek-V4.1-Flash (EPD)](omni_flow/examples/deepseek_v41_flash/README.md) |
+| **ASR** | [Qwen3-ASR](omni_flow/examples/qwen3_asr/README.md), [Whisper large-v3 / large-v3-turbo](omni_flow/examples/whisper_asr/README.md) |
+| **TTS** | [Qwen3-TTS](omni_flow/examples/qwen3_tts/README.md), [Fish Speech S2-Pro](omni_flow/examples/fish_speech_s2_pro/README.md) |
+| **Multimodal (Omni)** | [LongCat-Next](omni_flow/examples/longcat_next/README.md), [Qwen3-Omni](omni_flow/examples/qwen3_omni/README.md) |
+| **Realtime Interactive** | [MiniCPM-o 4.5](omni_flow/examples/minicpmo_4_5/README.md), [PersonaPlex / Moshi](omni_flow/examples/personaplex/README.md) |
+| **Image / Video MoT** | [HunyuanImage-3](omni_flow/examples/hunyuan_image3_pipeline/README.md), [BAGEL](omni_flow/examples/bagel_pipeline/README.md), [Lance](omni_flow/examples/lance_pipeline/README.md) |
+| **Video / World Generation** | [MiniMax H3](omni_flow/examples/minimax_h3_pipeline/README.md), [LingBot World V2 14B](omni_flow/examples/lingbot_world_v2_pipeline/README.md), [SolarWM H3](omni_flow/examples/solar_h3_pipeline/README.md), [Cosmos3 Edge/Nano](omni_flow/examples/cosmos3/README.md) |
+| **VLA (Robotics)** | [OpenVLA family](omni_flow/examples/openvla/README.md), [SmolVLA](omni_flow/examples/smolvla/README.md) |
 
 ## Quick Start
 
-### 1. Pull the Base Docker Image
+### 1. Initialize the Pinned SGLang Submodule
 
-Omni-Flow builds on top of the official [SGLang](https://github.com/sgl-project/sglang) image. Pull the recommended version before proceeding:
+SGLang is pinned as a Git submodule ([`omni-flow-sglang`](https://github.com/meituan-longcat/omni-flow-sglang), SGLang 1.0.0). Initialize the recorded commit before building:
 
 ```bash
-docker pull lmsysorg/sglang:v0.5.10.post1-cu130
+git submodule sync --recursive
+git submodule update --init --recursive
 ```
 
-> **Note:** Use `v0.5.10.post1` (without `-cu130`) if your NVIDIA driver is older than 570 (CUDA < 13.0).
+### 2. Build the Docker Image (Recommended)
 
-Start a container (adjust volume mounts and GPU flags as needed):
+`docker/Dockerfile` packages CUDA 12.9, Torch 2.14.1, SGLang 1.0.0, `sglang-kernel 0.4.11`, FlashInfer 0.7.4, Mooncake 0.3.14, `tokenizers 0.23.2`, and all Omni-Flow Rust native extensions. For Ascend 910B NPU or custom base images, see `docker/Dockerfile.npu` and [docker/README.md](docker/README.md).
 
 ```bash
-docker run -it --gpus all \
-  -v /path/to/omni-flow:/workspace/omni-flow \
-  lmsysorg/sglang:v0.5.10.post1-cu130 bash
+docker build -f docker/Dockerfile -t omni-flow:sglang100-cu129 .
+docker run -it --gpus all omni-flow:sglang100-cu129 bash
 ```
 
-### 2. Install Dependencies
+### 3. Install on Host (Optional)
 
-Inside the container (or directly on the host if not using Docker), run:
+On a host that already provides a compatible SGLang 1.0.0 / Torch 2.14.1 / CUDA 12.9 stack:
 
 ```bash
-cd /workspace/omni-flow
-git submodule update --init
-bash install.sh
+bash docker/install.sh                # full runtime + example dependencies
+# bash docker/install.sh --no-examples # shared runtime only
 ```
 
-This will install the project in editable mode along with all required dependencies (including `sglang-kernel`).
+Override the PyPI mirror via `OMNI_FLOW_PYPI_INDEX_URL` if needed.
 
-### 3. Redis Setup (Optional)
+### 4. Launch & Test a Service
 
-Redis is used for distributed coordination. Choose **one** of the following options:
-
-**Option A — Local Redis (for development / single-node testing):**
+Omni-Flow **manages its built-in Redis metadata service automatically** — local launches start Redis out of the box, and multi-node clusters form a self-contained HA Redis cluster via `--redis-mode resource`. Set `REDIS_HOST` and `REDIS_PORT` only when connecting to an external Redis cluster.
 
 ```bash
-bash omni_flow/deploy/start_redis.sh
-```
-
-**Option B — External Redis cluster (recommended for production):**
-
-If you already have a Redis cluster, set the connection info via environment variables before launching any service:
-
-```bash
-export REDIS_HOST=<your-redis-host>
-export REDIS_PORT=<your-redis-port>
-# export REDIS_PASSWORD=<your-redis-password>  # if auth is enabled
-```
-
-### 4. Launch a Service (DeepSeek-V2 example)
-
-```bash
+# Launch DeepSeek-V2 example (also supports --stop / --status)
+export OMNI_FLOW_MODEL_ROOT=/path/to/DeepSeek-V2-Lite
 bash omni_flow/examples/deepseek_v2_llm_only/start.sh --foreground
-```
 
-Other launch options:
-
-```bash
-bash omni_flow/examples/deepseek_v2_llm_only/start.sh              # daemon mode
-bash omni_flow/examples/deepseek_v2_llm_only/start.sh --foreground # foreground debug
-bash omni_flow/examples/deepseek_v2_llm_only/start.sh --stop       # stop
-bash omni_flow/examples/deepseek_v2_llm_only/start.sh --status     # check status
-```
-
-### 5. Send a Request
-
-```bash
+# Send a request from another terminal
 bash omni_flow/examples/deepseek_v2_llm_only/request.sh
 ```
 
-### 6. Try the WebUI (Optional)
-
-Start the WebUI:
+### 5. Try the WebUI (Optional)
 
 ```bash
 bash omni_flow/deploy/webui/start.sh
 ```
 
-The WebUI supports both desktop and mobile browsers. Mobile access is
-especially convenient for real-time interaction testing, so give it a try.
-
-Open <http://localhost:7860/>. The Entry URL defaults to
-`http://127.0.0.1:8181`; to use another Entry, enter its origin in the top bar
-and click **Connect**. Once connected, select a model and a supported mode, then
-send text or attach the media required by that mode. The WebUI may be started
-before the Entry because it polls the service until it becomes available.
-
-See [`deploy/webui/README.md`](omni_flow/deploy/webui/README.md) for connection,
-runtime, and optional port configuration details.
+Open <http://localhost:7860/> on desktop or mobile (connects to `http://127.0.0.1:8181` by default). Beyond multimodal chat and realtime audio/video testing, WebUI serves as a live operations console for **cluster topology & KV monitoring, online dynamic role conversion (`/resources/convert`), and scheduling / `ratio_auto` policy control**. See [`deploy/webui/README.md`](omni_flow/deploy/webui/README.md) for details.
 
 ## Continuous Integration
 
-Repository CI uses one model-agnostic launcher. Quick and release execute the
-same example task set; quick only reduces example-owned workload parameters:
+Run model-agnostic regression and unit suites through the unified CI launcher:
 
 ```bash
-bash omni_flow/ci/run_ci.sh quick examples-quick-001
 bash omni_flow/ci/run_ci.sh release examples-release-001
 bash omni_flow/ci/run_ci.sh tests --run-id tests-001
 ```
 
-Shared configuration, resource inventories, and reviewed fixtures live under
-`omni_flow/ci/`. Each example owns one `examples/<example>/ci/ci.yaml` and
-stable checked-in baseline paths. Benchmark payloads and model weights may be
-external; other CI dependencies are repository-relative. See the
-[CI guide](omni_flow/ci/README.md) for ownership and profile conventions.
+Shared CI configs and fixtures live in `omni_flow/ci/`, with per-example manifests under `omni_flow/examples/<model>/ci/ci.yaml`. See the [CI guide](omni_flow/ci/README.md) for details.
 
 ## Deployment
 
-Omni-Flow uses Ray for single- and multi-node deployment. The v2
-`resource.yaml` describes role replicas and resource requirements, while the
-launcher handles device placement, role co-location, capacity checks, Memory
-Managers, and failure recovery.
-
-By default, the CLI starts a background daemon:
+Omni-Flow deploys natively on single- and multi-node clusters via `NodeAgent` and its built-in self-forming Redis cluster — no external scheduler required. `resource.yaml` declares role replicas, device co-location (`layer`), and GPU/NPU budgets; the launcher handles placement, Memory Managers, online dynamic role conversion, and failure recovery:
 
 ```bash
-omni-flow serve \
-  --graph-config graph.py \
-  --resource-config resource.yaml
-
+omni-flow serve --graph-config graph.py --resource-config resource.yaml   # add --no-daemon for foreground
 omni-flow status
 omni-flow shutdown
 ```
 
-Use `--no-daemon` for foreground debugging or `--ray-address HOST:PORT` to
-connect to an existing Ray cluster.
-
-See the [launch guide](omni_flow/deploy/launch/README.md) for CLI, daemon, and
-operational details, and the [resource schema](omni_flow/deploy/launch/SCHEMA_V2.md)
-for all v2 fields, placement rules, and migration guidance.
+For multi-node HA clusters, pass `--redis-mode resource --redis-service <name>`. See the [launch guide](omni_flow/deploy/launch/README.md), [resource schema](omni_flow/deploy/launch/SCHEMA_V2.md), and [Kubernetes scale-in guide](omni_flow/deploy/k8s/README.md).
 
 ## Contact
 

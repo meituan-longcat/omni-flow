@@ -6,7 +6,6 @@ resources:
       min_group_count: 1
       accelerator_kind: GPU
       memory_manager:
-        hbm_capacity_gb: [1]
         cpu_capacity_gb: 16
         global_params_cpu_radio: 0.0
         global_params_ssd_radio: 0.0
@@ -38,7 +37,7 @@ resources:
               OMNI_FLOW_MODEL_ROOT: ${OMNI_FLOW_MODEL_ROOT}
         - name: entry
           role_class: omni_flow.examples.openvla.entry.Entry
-          resource: {replicas: 1, cpu: 2}
+          resource: {replicas: 1, cpu: 4}
           ray_actor_options:
             env_vars:
               OMNI_FLOW_VLA_HTTP_HOST: "0.0.0.0"

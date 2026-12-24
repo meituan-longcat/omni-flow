@@ -1,0 +1,44 @@
+{
+  "modality": "image",
+  "sample_count": 4,
+  "samples": [
+    {
+      "path": "files/000000-request-000000.png",
+      "prompt": "A small red robot holds a blue umbrella on a rainy neon street, cinematic lighting, sharp details.",
+      "reference": "A small red robot holds a blue umbrella on a rainy neon street, cinematic lighting, sharp details.",
+      "sample_id": "request-000000",
+      "sha256": "ba73aeaeb2779fccd066bd6d1c6a2ab13e94b0d371dbf89689d02e7c56f43f73",
+      "size_bytes": 765836,
+      "source_sha256": "ba73aeaeb2779fccd066bd6d1c6a2ab13e94b0d371dbf89689d02e7c56f43f73"
+    },
+    {
+      "path": "files/000001-request-000001.png",
+      "prompt": "A paper sailboat crosses a turquoise mountain lake at sunrise, photorealistic reflections and soft mist.",
+      "reference": "A paper sailboat crosses a turquoise mountain lake at sunrise, photorealistic reflections and soft mist.",
+      "sample_id": "request-000001",
+      "sha256": "82b1c5982c9a72207e660d6841296b57b1dfcb7a27e52e3add2211718abe9708",
+      "size_bytes": 648041,
+      "source_sha256": "82b1c5982c9a72207e660d6841296b57b1dfcb7a27e52e3add2211718abe9708"
+    },
+    {
+      "path": "files/000002-request-000002.png",
+      "prompt": "A red panda astronaut repairs a silver satellite above Earth, crisp stars and realistic fabric texture.",
+      "reference": "A red panda astronaut repairs a silver satellite above Earth, crisp stars and realistic fabric texture.",
+      "sample_id": "request-000002",
+      "sha256": "4db7844a7cba4d07be42f5046d75608caa9d6636fb9e3718c32d02ad130684e2",
+      "size_bytes": 898227,
+      "source_sha256": "4db7844a7cba4d07be42f5046d75608caa9d6636fb9e3718c32d02ad130684e2"
+    },
+    {
+      "path": "files/000003-request-000003.png",
+      "prompt": "A glass greenhouse filled with orange flowers stands in fresh snow under a clear blue winter sky.",
+      "reference": "A glass greenhouse filled with orange flowers stands in fresh snow under a clear blue winter sky.",
+      "sample_id": "request-000003",
+      "sha256": "fe4688df70706fa4d7d1b296948f2fa5013ce9d65ead5ed08d455482dfa34ca5",
+      "size_bytes": 783082,
+      "source_sha256": "fe4688df70706fa4d7d1b296948f2fa5013ce9d65ead5ed08d455482dfa34ca5"
+    }
+  ],
+  "schema_version": "1.0",
+  "source_run_id": "diffusion-perf-20261016-bagel-clean-head-control-r1"
+}

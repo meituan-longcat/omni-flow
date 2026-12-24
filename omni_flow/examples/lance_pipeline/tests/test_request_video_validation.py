@@ -12,6 +12,39 @@ from omni_flow.ci.assets.scripts.generate_video_fixture import generate_video
 from omni_flow.examples.lance_pipeline.request import validate_media
 
 
+def test_cli_retains_actual_prompt_for_deferred_media_judgement(tmp_path, monkeypatch):
+    import hashlib
+    import json
+    import sys
+    from PIL import Image
+    from omni_flow.examples.lance_pipeline import request
+    from omni_flow.ci.comparisons.artifacts import write_retained_case_manifest
+
+    request_dir = tmp_path / "case/requests/request-000001"
+    request_dir.mkdir(parents=True)
+    media = request_dir / "generated.png"
+    prompt = "A white sailboat moves across a turquoise bay."
+
+    def send_request(**kwargs):
+        Image.new("RGB", (4, 4), "blue").save(kwargs["output_media"])
+        return {"passed": True}
+
+    monkeypatch.setattr(request, "send_request", send_request)
+    monkeypatch.setattr(sys, "argv", ["request", "--task", "text2img", "--prompt", prompt,
+                                     "--output-media", str(media)])
+    assert request.main() == 0
+    manifest = write_retained_case_manifest(
+        case_dir=tmp_path / "case", run_root=tmp_path, modality="image",
+        records=[{"path": str(media.relative_to(tmp_path)),
+                  "source_path": str(media.relative_to(tmp_path)), "phase": "measured",
+                  "sha256": hashlib.sha256(media.read_bytes()).hexdigest()}],
+        source_run_id="request-prompt", measured_only=True,
+    )
+    sample = json.loads(manifest.read_text())["samples"][0]
+    assert sample["prompt"] == prompt
+    assert sample["reference"] == prompt
+
+
 class _DurationMaskedStream:
     def __init__(self, stream):
         self._stream = stream

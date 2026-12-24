@@ -23,8 +23,10 @@ resources:
         # Encoder cache bundles are published on their producer GPU.  Since
         # layer-3 encoders can land on either colocated device, both devices
         # need a local HBM tmp pool, matching the single-LLM deployment.
-        hbm_capacity_gb: [4, 4]
         cpu_capacity_gb: 4
+        # Retained multimodal history includes host IDs and sequence metadata.
+        # This independent host budget does not change automatic GPU KV sizing.
+        native_session_retained_mb: 128
         global_params_cpu_radio: 2
         global_params_ssd_radio: 0.0
 
@@ -146,3 +148,6 @@ resources:
           ray_actor_options:
             env_vars:
               SERVING_APPKEY: "com.sankuai.llm.multimodal.worker"
+              # Entry owns the request parser and resolves the source LLM config.
+              OMNI_FLOW_MODEL_ROOT: "${OMNI_FLOW_LONGCATNEXT_MODEL_ROOT}"
+              OMNI_FLOW_ARCHITECTURES: "LongcatNextForCausalLM"

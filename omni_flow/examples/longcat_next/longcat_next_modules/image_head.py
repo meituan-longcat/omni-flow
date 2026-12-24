@@ -1,3 +1,4 @@
+from omni_flow.compute_flow.utils.modeling.backend import tensor_parallel_context
 import torch
 from torch import nn
 from omni_flow.compute_flow.utils.modeling import (
@@ -16,7 +17,7 @@ def _tp_context(
 ) -> TensorParallelContext:
     if not enable_tp:
         return TensorParallelContext()
-    return context or TensorParallelContext.from_torch_distributed()
+    return tensor_parallel_context(context)
 
 
 def load_tp_state_dict(model, state_dict, *_legacy_rank_size):

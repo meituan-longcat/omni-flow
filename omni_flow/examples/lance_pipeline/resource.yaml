@@ -9,14 +9,19 @@ resources:
         # Device-resident graph outputs use one compact pool per TP rank.  The
         # final image/video latent is published as equivalent replicas and the
         # independent VAE decoder selects its local allocation by CUDA IPC.
-        hbm_capacity_gb: [1, 1]
         # This is a fixed tmp-buffer correctness contract, not a tuning knob.
         # Deployment preflight must reserve all 16 GiB rather than lower it to
         # fit a busy shared host.
         cpu_capacity_gb: 16
+        # Session accounting counts all history fields and TP/layer replicas,
+        # independently of the token slots in the shared KV pool. A 128K row
+        # context has 2048 pages * (144 KV streams + 5 history fields), and
+        # sixteen admitted contexts can retain three 128-B/row checkpoints.
+        native_session_retained_mb: 1024
+        native_session_max_pages: 524288
+        native_session_retained_pages: 8388608
         # Keep the fixed 16-GiB correctness capacity while using the 64-MiB
         # Mooncake memory-region size verified on this H20 host.
-        transfer_engine_chunk_size_limit_gb: 0.0625
         # CPU L2 is an optional cache for this single-node functional profile.
         # Keep it disabled so correctness does not depend on an additional
         # workload-shaped /dev/shm allocation beyond the fixed tmp pool.

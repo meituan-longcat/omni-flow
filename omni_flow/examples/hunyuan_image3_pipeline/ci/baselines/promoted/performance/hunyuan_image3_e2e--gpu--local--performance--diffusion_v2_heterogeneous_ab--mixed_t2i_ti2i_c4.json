@@ -1,0 +1,90 @@
+{
+  "baseline_eligible": true,
+  "baseline_exclusion_reason": null,
+  "baseline_key": "hunyuan_image3_e2e--gpu--local--performance--diffusion_v2_heterogeneous_ab--mixed_t2i_ti2i_c4",
+  "dimensions": {
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.9",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "hunyuan_image3_e2e",
+    "model_revision": "unconfigured",
+    "platform": "gpu",
+    "run_ids": [
+      "mixed_t2i_ti2i_c4"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 8,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "diffusion_v2_heterogeneous_ab",
+    "timing_identity": {
+      "mixed_t2i_ti2i_c4": "rust-client-send-to-drain-v1"
+    },
+    "topology": "local",
+    "variant": "local",
+    "workload_profile": "release"
+  },
+  "git_sha": "17554d4f7",
+  "kind": "performance",
+  "metadata": {
+    "materialized_from_passed_ci_result": true,
+    "source_aggregate": "artifacts/ci/ops-s6-hunyuan-v2/models/hunyuan_image3_e2e/hunyuan_image3_e2e-local-47c313094e/ops-s6-hunyuan-v2.hunyuan_image3_e2e-local-47c313094e/aggregate/diffusion_v2_heterogeneous_ab/performance.json",
+    "source_aggregate_sha256": "ccdaa694353d4f0a760b6ace55ef00eebc4b13789ed45ca3ec01dd2fff2a4d55",
+    "source_git_sha": "17554d4f7",
+    "source_run_id": "ops-s6-hunyuan-v2",
+    "source_summary": "artifacts/ci/ops-s6-hunyuan-v2/summary.json",
+    "source_summary_sha256": "2f9c5b547d52fcf5681f594baf4dbbeba80d981539c599816d19cf6a44887d67"
+  },
+  "metrics": {
+    "generated_media_bytes": {
+      "count": 4,
+      "max": 2129206.0,
+      "mean": 1857748.0,
+      "min": 1678100.0,
+      "p50": 1811843.0,
+      "p95": 2097026.65,
+      "p99": 2122770.13,
+      "total": 7430992.0,
+      "unit": "bytes"
+    },
+    "request_duration_ms": {
+      "count": 4,
+      "max": 368621.796461,
+      "mean": 332282.4588515,
+      "min": 265325.618881,
+      "p50": 347591.210032,
+      "p95": 366697.84160345,
+      "p99": 368237.00548949,
+      "unit": "ms"
+    },
+    "request_throughput_rps": {
+      "count": 1,
+      "max": 0.010851203036451129,
+      "mean": 0.010851203036451129,
+      "min": 0.010851203036451129,
+      "p50": 0.010851203036451129,
+      "p95": 0.010851203036451129,
+      "p99": 0.010851203036451129,
+      "value": 0.010851203036451129
+    }
+  },
+  "run_id": "mixed_t2i_ti2i_c4",
+  "run_instance_ids": [
+    "diffusion_v2_heterogeneous_ab.mixed_t2i_ti2i_c4.001"
+  ],
+  "schema_version": "1.0"
+}

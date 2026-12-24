@@ -109,9 +109,7 @@ def test_planner_single_member_no_barrier():
 def test_planner_tp_2_co_locate():
     """TP=2 + 共卡：diffusion 和 decoder 都跨同一对 GPU（dev 0+1）。
 
-    新语义：sglang TP=N 会 spawn 出 N 个 scheduler 子进程，每个子进程在
-    ``profile_max_num_token`` 里对 *全部* barrier 都 INCR 一次。每 role 在
-    每个 device 上贡献 ``tp_size=2`` 次抵达事件 → expected = 2 role × 2 = 4。
+    每个 rank 只等待所在 device 的 barrier；每 device 有两个参与者。
     """
     from _loader import load_kv_barrier_planner_module
     plan_kv_barriers = load_kv_barrier_planner_module().plan_kv_barriers
@@ -128,10 +126,75 @@ def test_planner_tp_2_co_locate():
     for a in asn.values():
         assert len(a.barriers) == 2  # dev 0 + dev 1
         for _, exp in a.barriers:
-            # 老 stub 无 role_local_ids 字段 → planner fallback 用
-            # acc_per_node=2 作为每 role 的 incr_per_device，即 2*2=4
-            assert exp == 4
+            assert exp == 2
     print("  ✓ test_planner_tp_2_co_locate")
+
+
+def test_capacity_quorum_only_on_shared_physical_device():
+    from _loader import load_kv_barrier_planner_module
+    planner = load_kv_barrier_planner_module()
+    group = _build_group_with_local_ids("g", 2, [
+        ("thinker", [[0]], [[[0, 1]]]),
+        ("talker", [[0]], [[[1]]]),
+    ])
+    flags = {"thinker": True, "talker": True}
+    barriers = planner.plan_kv_barriers([group], flags, epoch="e")
+    capacities = planner.plan_kv_capacity_groups([group], flags, epoch="e")
+    assert len(barriers[("g", "thinker", 0)].barriers) == 1
+    assert len(barriers[("g", "talker", 0)].barriers) == 1
+    assert barriers[("g", "thinker", 0)].barriers[0][1] == 2
+    assert capacities[("g", "thinker", 0)].capacity_groups == (
+        capacities[("g", "talker", 0)].capacity_groups
+    )
+    assert ":0:1:" in capacities[("g", "thinker", 0)].capacity_groups[0][0]
+
+
+def test_capacity_quorums_count_three_roles_per_device():
+    from _loader import load_kv_barrier_planner_module
+    planner = load_kv_barrier_planner_module()
+    group = _build_group_with_local_ids("g", 2, [
+        ("thinker", [[0]], [[[0, 1]]]),
+        ("talker", [[0]], [[[1]]]),
+        ("reasoner", [[0]], [[[1]]]),
+        ("auxiliary", [[0]], [[[0]]]),
+    ])
+    flags = {name: True for name in ("thinker", "talker", "reasoner", "auxiliary")}
+    capacities = planner.plan_kv_capacity_groups([group], flags, epoch="e")
+    by_role = {role: assignment.capacity_groups
+               for (_group, role, _replica), assignment in capacities.items()}
+    assert by_role["thinker"] == [
+        ("omni_flow:kv_capacity:g:0:0:e", 2),
+        ("omni_flow:kv_capacity:g:0:1:e", 3),
+    ]
+    assert by_role["auxiliary"] == [("omni_flow:kv_capacity:g:0:0:e", 2)]
+    assert by_role["talker"] == by_role["reasoner"] == [
+        ("omni_flow:kv_capacity:g:0:1:e", 3)
+    ]
+
+
+def test_diffusion_backbone_is_included_as_kv_owner():
+    from _loader import load_kv_barrier_planner_module
+    from pathlib import Path
+    import yaml
+
+    planner = load_kv_barrier_planner_module()
+    config = yaml.safe_load((Path(_PROJ_ROOT) / "omni_flow/examples/lance_pipeline/config.yaml").read_text())
+    assert planner.has_sglang_kv_config(config["llm"])
+    assert planner.has_sglang_kv_config(config["diffusion"])
+    assert not planner.has_sglang_kv_config(config["vision_encoder"])
+    assert planner.has_sglang_kv_config({"backend_params": {
+        "model_path": "model", "tensor_parallel_size": 1,
+    }}, "omni_flow.compute_flow.llm.llm_backend.SglangBackend")
+    assert planner.has_sglang_kv_config(
+        {}, "omni_flow.compute_flow.llm.llm_backend.SglangBackend"
+    )
+    assert not planner.has_sglang_kv_config({"backend_params": {
+        "tensor_parallel_size": 2,
+    }}, "omni_flow.examples.minimax_h3_pipeline.role_impl.roles.H3DiffusionRole")
+    asr = yaml.safe_load((Path(_PROJ_ROOT) / "omni_flow/examples/qwen3_asr/config.yaml").read_text())
+    assert not planner.has_sglang_kv_config(asr["audio_encoder"])
+    asr["audio_encoder"]["backend_params"]["forced_aligner"]["enabled"] = True
+    assert planner.has_sglang_kv_config(asr["audio_encoder"])
 
 
 def test_planner_separate_groups_independent():
@@ -374,3 +437,20 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+def test_private_kv_participant_waits_for_weights_but_not_shared_pages():
+    from _loader import load_kv_barrier_planner_module
+    planner = load_kv_barrier_planner_module()
+    group = _build_group_with_local_ids("asr", acc_per_node=1, role_specs=[
+        ("llm", [[0]], [[[0]]]),
+        ("audio_encoder", [[0]], [[[0]]]),
+    ])
+    flags = {"llm": True, "audio_encoder": True}
+    barriers = planner.plan_kv_barriers([group], flags, epoch="test")
+    assert len(barriers) == 2
+    assert all(a.barriers[0][1] == 2 for a in barriers.values())
+    expected = planner.plan_kv_sync_expected_by_role(
+        group, flags, [[0]], {"llm": ("kv_cache",), "audio_encoder": ()},
+    )
+    assert expected == {(0, "llm"): 1}

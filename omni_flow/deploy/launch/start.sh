@@ -8,6 +8,7 @@
 #   3. 调用 omni-flow serve（自动初始化 Ray 单机/集群）
 #
 # 用法（从项目根目录执行）：
+#   # Data Flow 使用 V2 Rust MM
 #   # 单机 daemon 模式（默认）
 #   bash omni_flow/deploy/launch/start.sh \
 #       --graph-config  <graph.py>      \
@@ -42,6 +43,7 @@ cd "${PROJECT_ROOT}"
 # 把多个 .py 路径并列传给底层 ``omni-flow serve``（cli.py 用
 # click.option(multiple=True) 接收）。
 GRAPH_CONFIGS=()
+REDIS_MODE_ARGS=()
 RESOURCE_CONFIG=""
 CONFIG_PATH=""                  # 应用配置文件路径（config.yaml），内容按角色名切割后传入各 Role
 RESOURCE_GROUP=""
@@ -51,6 +53,10 @@ REDIS_PASSWORD="${REDIS_PASSWORD:-}"
 RAY_ADDRESS=""                  # 空 = 单机自动（CPU/GPU 自动探测）；非空 = 连接指定 head
 WAIT_TIMEOUT=600
 MODE="daemon"                   # daemon | foreground
+ENABLE_RESOURCE_CONVERSION=0
+DEPLOYMENT_ID=""
+MODEL_VERSION=""
+SERVICE_VERSION=""
 
 # ==============================================================================
 # 解析命令行参数
@@ -65,6 +71,10 @@ while [[ $# -gt 0 ]]; do
             CONFIG_PATH="$2"; shift 2 ;;
         --resource-group)
             RESOURCE_GROUP="$2"; shift 2 ;;
+        --redis-mode|--redis-service|--redis-sentinel|--redis-peers|--redis-max-memory|--redis-master-ip|--redis-sentinel-port|--redis-state-dir)
+            REDIS_MODE_ARGS+=("$1" "$2"); shift 2 ;;
+        --redis-bootstrap)
+            REDIS_MODE_ARGS+=("$1"); shift ;;
         --redis-host)
             REDIS_HOST="$2"; shift 2 ;;
         --redis-port)
@@ -75,6 +85,14 @@ while [[ $# -gt 0 ]]; do
             RAY_ADDRESS="$2"; shift 2 ;;
         --wait-timeout)
             WAIT_TIMEOUT="$2"; shift 2 ;;
+        --enable-resource-conversion)
+            ENABLE_RESOURCE_CONVERSION=1; shift ;;
+        --deployment-id)
+            DEPLOYMENT_ID="$2"; shift 2 ;;
+        --model-version)
+            MODEL_VERSION="$2"; shift 2 ;;
+        --service-version)
+            SERVICE_VERSION="$2"; shift 2 ;;
         --foreground|-f)
             MODE="foreground"; shift ;;
         --stop)
@@ -101,9 +119,15 @@ while [[ $# -gt 0 ]]; do
 可选选项:
   --config-path,     -c PATH    应用配置文件路径（config.yaml），按角色名切割后传入各 Role
   --resource-group NAME         直接模式：只启动指定资源组，跳过资源等待
-  --redis-host HOST             Redis 地址（默认 127.0.0.1，也可用环境变量 REDIS_HOST）
+  --redis-mode MODE             remote | resource | local（未指定时 loopback 默认 local）
+  --redis-host HOST             Redis 地址 / 初始主节点或存活节点 IP（默认 127.0.0.1，也可用 REDIS_HOST）
   --redis-port PORT             Redis 端口（默认 6379，也可用环境变量 REDIS_PORT）
   --redis-password PASS         Redis 密码（可选）
+  --redis-service NAME          跨资源组共享的应用级 Redis 服务名（resource/sentinel 模式）
+  --redis-sentinel HOST:PORT    Sentinel 种子（支持逗号分隔或重复指定）
+  --redis-bootstrap             显式创建全新 resource 集群（仅首次）
+  --redis-max-memory SIZE       Redis maxmemory 上限（如 4gb / 512mib），启动时评估安全页预算
+                                （其余高级项如 state_dir/appendonly/gpage_buckets 见 resource.yaml 的 resources.redis）
 
   --ray-address HOST:PORT       连接已有 Ray head 节点（多机集群模式）
                                 不指定时：自动尝试 address=auto，失败则单机启动（CPU/GPU 自动探测）
@@ -154,7 +178,7 @@ fi
 
 
 # ==============================================================================
-# 1. 激活 Python 环境（Redis 检测需要 redis-cli，从 Python redis-server 包查找）
+# 1. 激活 Python 环境
 # ==============================================================================
 if [ "${OMNI_FLOW_USE_FLUENTLLM:-0}" = "1" ]; then
     source omni_flow/deploy/create_env_fluentllm.sh
@@ -167,10 +191,7 @@ fi
 # megatron-mlp 是迁移参考 checkout，不得仅因目录存在就进入模型运行闭包。
 # legacy 部署必须通过对应显式开关选择它们。
 _PROJ_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-_OMNI_FLOW_RUNTIME_PY_PATHS=("${_PROJ_ROOT}/sglang/python")
-if [[ "${OMNI_FLOW_USE_FLUENTLLM:-0}" == "1" ]]; then
-    _OMNI_FLOW_RUNTIME_PY_PATHS+=("${_PROJ_ROOT}/fluentllm/python")
-fi
+source "${_PROJ_ROOT}/omni_flow/deploy/llm_runtime_paths.sh" || exit 1
 if [[ "${OMNI_FLOW_ENABLE_MEGATRON_MLP:-0}" == "1" ]]; then
     _OMNI_FLOW_RUNTIME_PY_PATHS+=("${_PROJ_ROOT}/megatron-mlp")
 fi
@@ -181,26 +202,7 @@ for _extra_py_path in "${_OMNI_FLOW_RUNTIME_PY_PATHS[@]}"; do
 done
 
 # ==============================================================================
-# 2. 启动 Redis（如果尚未运行）
-# ==============================================================================
-# redis-cli 可能不在系统 PATH，从 Python redis-server 包中自动查找
-_REDIS_CLI=$(command -v redis-cli 2>/dev/null \
-    || find "${HOME}" -name "redis-cli" -path "*/redis_server/bin/*" -type f 2>/dev/null | head -1 \
-    || echo "redis-cli")
-# 找到后将其目录加入 PATH（redis-server 同目录，start_redis.sh 也能用）
-[[ -x "${_REDIS_CLI}" && "${_REDIS_CLI}" != "redis-cli" ]] \
-    && export PATH="$(dirname "${_REDIS_CLI}"):${PATH}"
-
-REDIS_CLI_ARGS="-h ${REDIS_HOST} -p ${REDIS_PORT}"
-[[ -n "${REDIS_PASSWORD}" ]] && REDIS_CLI_ARGS="${REDIS_CLI_ARGS} -a ${REDIS_PASSWORD}"
-
-if ${_REDIS_CLI} ${REDIS_CLI_ARGS} ping &>/dev/null 2>&1; then
-    echo "==== Redis 已在 ${REDIS_HOST}:${REDIS_PORT} 运行 ===="
-else
-    echo "==== Redis 未运行 !!!... ===="
-    exit 1
-fi
-
+# 2. Redis ownership is resolved by the launcher on the actual resource nodes.
 # ==============================================================================
 # 2. 清理旧的相关进程（逻辑抽到 cleanup_stale.sh，供各 start 脚本复用）
 # ==============================================================================
@@ -216,6 +218,7 @@ for _gc in "${GRAPH_CONFIGS[@]}"; do
 done
 SERVE_ARGS+=(
     "--resource-config" "${RESOURCE_CONFIG}"
+    "${REDIS_MODE_ARGS[@]}"
     "--redis-host"      "${REDIS_HOST}"
     "--redis-port"      "${REDIS_PORT}"
     "--wait-timeout"    "${WAIT_TIMEOUT}"
@@ -224,6 +227,10 @@ SERVE_ARGS+=(
 [[ -n "${REDIS_PASSWORD}" ]]  && SERVE_ARGS+=("--redis-password" "${REDIS_PASSWORD}")
 [[ -n "${RESOURCE_GROUP}" ]]  && SERVE_ARGS+=("--resource-group" "${RESOURCE_GROUP}")
 [[ -n "${RAY_ADDRESS}" ]]     && SERVE_ARGS+=("--ray-address"    "${RAY_ADDRESS}")
+[[ "${ENABLE_RESOURCE_CONVERSION}" == "1" ]] && SERVE_ARGS+=("--enable-resource-conversion")
+[[ -n "${DEPLOYMENT_ID}" ]]   && SERVE_ARGS+=("--deployment-id" "${DEPLOYMENT_ID}")
+[[ -n "${MODEL_VERSION}" ]]   && SERVE_ARGS+=("--model-version" "${MODEL_VERSION}")
+[[ -n "${SERVICE_VERSION}" ]] && SERVE_ARGS+=("--service-version" "${SERVICE_VERSION}")
 
 if [[ "${MODE}" == "foreground" ]]; then
     SERVE_ARGS+=("--no-daemon")
@@ -239,18 +246,24 @@ echo "==== 启动 Omni-flow 服务 ===="
 echo "  Graph config(s): ${GRAPH_CONFIGS[*]}"
 echo "  Resource config: ${RESOURCE_CONFIG}"
 [[ -n "${CONFIG_PATH}" ]] && echo "  Config path:     ${CONFIG_PATH}"
-echo "  Redis:           ${REDIS_HOST}:${REDIS_PORT}"
+if (( ${#REDIS_MODE_ARGS[@]} > 0 )); then
+    echo "  Redis:           ${REDIS_MODE_ARGS[*]} (fallback=${REDIS_HOST}:${REDIS_PORT})"
+else
+    echo "  Redis:           ${REDIS_HOST}:${REDIS_PORT}"
+fi
 echo "  Ray:             ${RAY_ADDRESS:-单机自动模式}"
 echo "  Mode:            ${MODE}"
 [[ -n "${RESOURCE_GROUP}" ]] && echo "  Resource group:  ${RESOURCE_GROUP}"
 echo ""
 
-"${PYTHON:-python}" -m omni_flow.deploy.launch.cli serve "${SERVE_ARGS[@]}"
+if [[ "${MODE}" == "foreground" ]]; then
+    exec "${PYTHON:-python}" -m omni_flow.deploy.launch.cli serve "${SERVE_ARGS[@]}"
+else
+    "${PYTHON:-python}" -m omni_flow.deploy.launch.cli serve "${SERVE_ARGS[@]}"
 
-# ==============================================================================
-# 5. daemon 模式下打印操作提示
-# ==============================================================================
-if [[ "${MODE}" == "daemon" ]]; then
+    # ==========================================================================
+    # 5. daemon 模式下打印操作提示
+    # ==========================================================================
     echo ""
     echo "✅ 服务已在后台启动"
     echo ""

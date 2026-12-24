@@ -28,3 +28,14 @@ Both roles use the shared `utils.device.DeviceAdapter`, exactly like encoder
 roles. CUDA and Ascend NPU activation/autocast/cache operations are available today. The diffusion
 stack must also support the selected accelerator; device resolution alone does
 not make a CUDA-only model operator portable.
+
+`video_io.write_rgb_video` lives in this package because it is an output
+adapter for VAE-decoded RGB frame batches. Model implementations may reuse it
+without moving codec-specific behavior into the repository-wide utility layer.
+
+Complete videos, streaming H.264 fragments and joint audio/video muxers share
+`compute_flow.decoder.video_encoding.configure_canonical_h264`. It selects
+x264 CPU-independent algorithms before encoding, retaining caller CRF, preset,
+thread count and latency policy. This avoids CPU-dependent pixel variability
+without disabling SIMD; it does not promise identical output across codec
+versions, thread configurations or compression settings.

@@ -16,9 +16,11 @@ from torchvision.transforms import functional as TVF
 from omni_flow.examples.openvla.checkpoint_oft import load_openvla_oft_checkpoint
 from omni_flow.compute_flow.utils.modeling import (
     ParallelModule,
-    dinov2_vit_large_patch14,
     load_model,
     load_module_from_safetensors,
+)
+from .vision_transformer import (
+    dinov2_vit_large_patch14,
     siglip_vit_so400m_patch14,
 )
 from omni_flow.compute_flow.llm.vla.checkpoint import load_json_object

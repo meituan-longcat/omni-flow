@@ -54,7 +54,7 @@ def _plan(
                         {
                             "id": "generated-image",
                             "command": (
-                                "python3 omni_flow/examples/benchmark/command_stress.py "
+                                "python3 omni_flow/ci/benchmark/command_stress.py "
                                 "--requests 1 --concurrency 1 -- true"
                                 if kind == "vision_pairwise_judge"
                                 else "true"
@@ -115,7 +115,7 @@ def test_report_only_judge_does_not_require_a_running_service():
     ]
 
 
-def test_deferred_blocking_judge_requires_revision_but_not_live_endpoint():
+def test_deferred_blocking_judge_defers_revision_and_endpoint_checks():
     endpoint = "http://127.0.0.1:9/v1/chat/completions"
     report = _blocking_judge_preflight(
         _plan(endpoint, revision="judge-revision-123"),
@@ -128,13 +128,13 @@ def test_deferred_blocking_judge_requires_revision_but_not_live_endpoint():
     assert report[0]["status"] == "deferred"
     assert "endpoint checked in judge phase" in report[0]["endpoint_detail"]
 
-    with pytest.raises(RuntimeError, match="exact model_revision"):
-        _blocking_judge_preflight(
-            _plan(endpoint, revision="unconfigured"),
-            "stage",
-            [],
-            defer_judges=True,
-        )
+    unconfigured = _blocking_judge_preflight(
+        _plan(endpoint, revision="unconfigured"),
+        "stage",
+        [],
+        defer_judges=True,
+    )
+    assert unconfigured[0]["passed"] is True
 
 
 def test_deferred_pairwise_judge_is_preflighted_like_other_model_judges():

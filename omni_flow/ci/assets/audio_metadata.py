@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from omni_flow.compute_flow.audio_metadata import (
+from omni_flow.utils.audio_metadata import (
     WavMetadataError,
     wav_duration_seconds,
 )

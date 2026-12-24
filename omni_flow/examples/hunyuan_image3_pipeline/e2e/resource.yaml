@@ -23,13 +23,26 @@ resources:
         # (4,096-page) C4 KV pool. The 10-GiB temporary arena is independent
         # from the model-owned KV buffers; runtime admission prevents a waiting
         # allocation from blocking already-admitted sessions.
-        hbm_capacity_gb: [10, 10]
+        # TP2 shares the LLM and diffusion weights on each device. Budget
+        # 96 GiB per rank for the ~157-GiB checkpoint plus replicated tensors
+        # and alignment, rather than the default whole-checkpoint-per-device
+        # budget (~173 GiB). Physical weights are allocated on demand.
+        native_weight_capacity_gb: 96
+        # Request Tmp is independent of the model-owned KV arena. Mixed
+        # C4 image suites retain condition tensors while external forward
+        # reserves input/output bundles; the implicit 1-GiB pool exhausted
+        # before any admitted image could advance. Keep the 4-GiB Tmp budget
+        # explicit on each physical device, without changing KV or concurrency.
+        native_device_tmp_gb: 4
+        # C4 x 32K tokens x up to 3 live checkpoint versions x 128 B/token
+        # needs 48 MiB of derived metadata, plus bounded JSON/schema overhead.
+        # Keep explicit headroom; GPU/CPU page-pool limits remain independent.
+        native_session_retained_mb: 128
         cpu_capacity_gb: 8
         # This host's RDMA provider rejects multi-GiB memory regions.  Keep
         # the same pool capacity while registering it as 128-MiB MRs.  The
         # canonical 1024px Hunyuan token embedding is ~64.52 MiB, so the
         # otherwise common 64-MiB chunks cannot satisfy one contiguous output.
-        transfer_engine_chunk_size_limit_gb: 0.125
         # Enable CPU L2 for evictable KV histories.
         global_params_cpu_radio: 1.0
         global_params_ssd_radio: 0.0
@@ -37,9 +50,6 @@ resources:
         # leases can still create bounded pressure. Apply backpressure long
         # enough for an earlier request to release pages instead of failing at
         # the MemoryManager's generic 60-second default.
-        offload_timeout_s: 300
-        upload_timeout_s: 300
-        disaggregation_ib_device: ${OMNI_FLOW_IB_DEVICE}
         # Model-scoped Redis namespace: isolates KV layout / provider / session
         # metadata from other models (e.g. MLA) that share the same Redis.
         # LLM and Diffusion in the same resource_group connect to the same MM
@@ -111,6 +121,7 @@ resources:
             env_vars:
               SERVING_APPKEY: "com.sankuai.llm.multimodal.worker"
               OMNI_FLOW_HUNYUAN3_MODEL_ROOT: "${OMNI_FLOW_HUNYUAN3_MODEL_ROOT}"
+              PYTORCH_CUDA_ALLOC_CONF: "expandable_segments:True"
               OMNI_FLOW_VAE_ENCODE_CACHE: "${OMNI_FLOW_VAE_ENCODE_CACHE}"
 
         # ── vae (VAE decoder) — layer 3 的第二个单卡 role，使用 cuda:1 ──

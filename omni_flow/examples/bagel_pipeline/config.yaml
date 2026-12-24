@@ -1,4 +1,5 @@
 vision_encoder:
+  max_running_requests: auto
   dynamic_batching:
     encode: {max_batch_size: 4, max_wait_ms: 10, max_concurrent_batches: 1}
   backend_params:
@@ -8,6 +9,7 @@ vision_encoder:
     output_name: image_emb
 
 vae_encoder:
+  max_running_requests: auto
   dynamic_batching:
     encode: {max_batch_size: 4, max_wait_ms: 10, max_concurrent_batches: 1}
   backend_params:
@@ -19,6 +21,7 @@ vae_encoder:
     latent_sample_mode: sample
 
 llm:
+  max_running_requests: auto
   backend_params:
     model_path: ${OMNI_FLOW_MODEL_ROOT}
     decrypted_config_file: llm_config.json
@@ -39,22 +42,23 @@ llm:
     tp_size: 1
     dp_size: 1
     mem_fraction_static: 0.25
-    max_running_requests: 4
+    max_running_requests: 16
     max_prefill_tokens: 32768
     chunked_prefill_size: -1
-    page_size: 64
+    page_size: 128
     attention_backend: triton
     disable_cuda_graph: true
     disable_piecewise_cuda_graph: true
     trust_remote_code: false
     request_cache_config:
+      request_cache_sparse_input_names: [input_embs]
       request_cache_name_dtype_dim: []
       request_cache_input_names: []
       request_cache_output_names: []
       request_cache_server_output_names: []
-      request_cache_feedback_names: []
 
 diffusion:
+  max_running_requests: auto
   model_class: omni_flow.examples.bagel_pipeline.role_impl.modeling.bagel.OmniFlowBagelForConditionalGeneration
   runtime:
     # On one diffusion GPU, request fusion disables per-request Cache-DiT and
@@ -71,10 +75,10 @@ diffusion:
     decrypted_config_file: llm_config.json
     json_model_override_args: *bagel_model_overrides
     tensor_parallel_size: 1
-    max_running_requests: 4
+    max_running_requests: 16
     mem_fraction_static: 0.25
     chunked_prefill_size: -1
-    page_size: 64
+    page_size: 128
     attention_backend: triton
     # Diffusion-only weight/activation quantization experiment. The LLM and
     # shared KV cache stay BF16; retain only after BAGEL image-quality A/B.
@@ -97,6 +101,7 @@ diffusion:
         max_continuous_skips: 2
 
 vae_decoder:
+  max_running_requests: auto
   dynamic_batching:
     decode: {max_batch_size: 4, max_wait_ms: 10, max_concurrent_batches: 1}
   backend_params:
@@ -105,4 +110,6 @@ vae_decoder:
     output_dir: ${OMNI_FLOW_MOT_OUTPUT_DIR}
     output_name: response_json
 
-entry: {max_running_requests: 4}
+# Entry and both backends admit up to sixteen requests. Physical model
+# execution remains constrained by each backend's token and memory budgets.
+entry: {max_running_requests: 16}

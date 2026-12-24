@@ -1,0 +1,81 @@
+{
+  "baseline_key": "smolvla--gpu--local--accuracy--diffusion_v2_action_ab",
+  "dimensions": {
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "accuracy",
+    "model": "smolvla",
+    "model_revision": "c83c3163b8ca9b7e67c509fffd9121e66cb96205",
+    "platform": "gpu",
+    "run_ids": [
+      "heterogeneous_c4"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "diffusion_v2_action_ab",
+    "topology": "local",
+    "variant": "local",
+    "workload_profile": "release"
+  },
+  "git_sha": "d1afed87c1dd23dfe1e8b46ea7bce5e92c9747f6",
+  "kind": "accuracy",
+  "metadata": {
+    "authorization": "如果一些ci没有baseline以当前测试数据为baseline写入",
+    "git_sha_role": "baseline import repository revision; source execution SHA is only attested when source_git_sha is present",
+    "initialization": "user_authorized_current_measurements",
+    "missing_baseline_only_failure_accepted": false,
+    "protected_master_eligible": false,
+    "source_files": {
+      "aggregate": {
+        "path": "artifacts/ci/other9-smolvla-release-20260910-r2/models/smolvla/smolvla-local-28a4746c2a/other9-smolvla-release-20260910-r2.smolvla-local-28a4746c2a/aggregate/diffusion_v2_action_ab/accuracy.json",
+        "sha256": "c7ce4947a93536c114074a06276b442481e718026e30944125a019307aa41fb0"
+      },
+      "evaluation_0": {
+        "path": "artifacts/ci/other9-smolvla-release-20260910-r2/models/smolvla/smolvla-local-28a4746c2a/other9-smolvla-release-20260910-r2.smolvla-local-28a4746c2a/cases/smolvla/local/quality/diffusion_v2_action_ab/heterogeneous_c4/iteration-001/case/metrics/evaluations.json",
+        "sha256": "8f7f202d1350db1036e2a2ea5065277a0a8d6fbb8f24426e7a5fd55e2b41bcfe"
+      },
+      "plan": {
+        "path": "artifacts/ci/other9-smolvla-release-20260910-r2/models/smolvla/smolvla-local-28a4746c2a/other9-smolvla-release-20260910-r2.smolvla-local-28a4746c2a/plan.json",
+        "sha256": "ba4825fa3995c7627932fb03a3988a5494c14de166d26466c8aebdb0bb66ea17"
+      },
+      "summary": {
+        "path": "artifacts/ci/other9-smolvla-release-20260910-r2/models/smolvla/smolvla-local-28a4746c2a/other9-smolvla-release-20260910-r2.smolvla-local-28a4746c2a/summary.json",
+        "sha256": "636f4030f358413e824a84ab7656db0f8c3d65a57f938a7cf8b2041383ccd412"
+      }
+    },
+    "source_git_sha": null,
+    "source_run_id": "other9-smolvla-release-20260910-r2.smolvla-local-28a4746c2a",
+    "source_run_verdict": "passed",
+    "source_worktree_cleanliness": "unverified"
+  },
+  "metric_policies": {
+    "smolvla_action_tensor_ab": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "score"
+    }
+  },
+  "metrics": {
+    "smolvla_action_tensor_ab": {
+      "count": 1,
+      "score": 1.0
+    }
+  },
+  "schema_version": "2.0"
+}

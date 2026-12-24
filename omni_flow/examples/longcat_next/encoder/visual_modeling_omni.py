@@ -1,4 +1,5 @@
 from typing import List, Optional, Tuple, Union
+from omni_flow.compute_flow.utils.modeling.backend import tensor_parallel_context
 import torch
 import torch.utils.checkpoint
 from torch import nn
@@ -36,7 +37,7 @@ class DiscreteQwenVitEncoder(PreTrainedModel):
         self.image_channel = 3
 
         start = time.time()
-        self.tp_context = context or TensorParallelContext()
+        self.tp_context = tensor_parallel_context(context)
         self.visual_model = OmniVisualEncoder(
             config.visual_config,
             context=self.tp_context,

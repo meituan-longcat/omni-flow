@@ -1,0 +1,99 @@
+{
+  "baseline_key": "lance_pipeline--gpu--image_local--performance--image_generation_perf--t2i_upstream_shape_c4",
+  "dimensions": {
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.9",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "lance_pipeline",
+    "model_revision": "7395315758865e6f56ab87ad06a88c7ac172f056",
+    "platform": "gpu",
+    "run_ids": [
+      "t2i_upstream_shape_c4"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "image_generation_perf",
+    "timing_identity": {
+      "t2i_upstream_shape_c4": "rust-client-send-to-drain-v1"
+    },
+    "topology": "image_local",
+    "variant": "image_local",
+    "workload_profile": "release"
+  },
+  "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+  "kind": "performance",
+  "metadata": {
+    "hardware": [
+      {
+        "attributes": {
+          "accelerator_count": "2",
+          "accelerator_model": "NVIDIA H20-3e",
+          "accelerator_type": "gpu",
+          "cuda_version": "12.9",
+          "device_ids": "0,1",
+          "driver_version": "550.127.08",
+          "machine_id": "local-h20",
+          "pd": "supported",
+          "pool": "multimodal"
+        },
+        "host": "127.0.0.1",
+        "node": "service"
+      }
+    ],
+    "run_id": "t2i_upstream_shape_c4",
+    "run_instance_ids": [
+      "image_generation_perf.t2i_upstream_shape_c4.001"
+    ]
+  },
+  "metric_policies": {},
+  "metrics": {
+    "generated_media_bytes": {
+      "count": 32,
+      "max": 997758.0,
+      "mean": 997753.75,
+      "min": 997741.0,
+      "p50": 997758.0,
+      "p95": 997758.0,
+      "p99": 997758.0,
+      "total": 31928120.0,
+      "unit": "bytes"
+    },
+    "request_duration_ms": {
+      "count": 32,
+      "max": 28607.909313,
+      "mean": 26045.967694,
+      "min": 11606.661268,
+      "p50": 27963.945587000002,
+      "p95": 28605.74401845,
+      "p99": 28607.26474829,
+      "unit": "ms"
+    },
+    "request_throughput_rps": {
+      "count": 1,
+      "max": 0.15357089587161224,
+      "mean": 0.15357089587161224,
+      "min": 0.15357089587161224,
+      "p50": 0.15357089587161224,
+      "p95": 0.15357089587161224,
+      "p99": 0.15357089587161224,
+      "value": 0.15357089587161224
+    }
+  },
+  "schema_version": "2.0"
+}

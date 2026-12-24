@@ -74,6 +74,6 @@ bash omni_flow/examples/cosmos3/start.sh nano
 ```
 
 The default checkpoint root is
-`/path/to/cosmos-checkpoints`.
+`/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models/nvidia`.
 Only complete checkpoints are accepted; no LoRA/PEFT discovery or merge path
 exists.

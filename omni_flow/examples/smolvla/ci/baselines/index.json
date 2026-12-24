@@ -1,0 +1,111 @@
+{
+  "active": [
+    {
+      "git_sha": "d1afed87c1dd23dfe1e8b46ea7bce5e92c9747f6",
+      "key": "smolvla--gpu--local--accuracy--diffusion_v2_action_ab",
+      "kind": "accuracy",
+      "path": "promoted/accuracy/smolvla--gpu--local--accuracy--diffusion_v2_action_ab.json",
+      "sha256": "57bfff7845af404c3ae949dc424d20a513790600f2df197cd1e13839a653e5d0"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "smolvla--gpu--local--performance--diffusion_v2_action_ab--heterogeneous_c4",
+      "kind": "performance",
+      "path": "promoted/performance/smolvla--gpu--local--performance--diffusion_v2_action_ab--heterogeneous_c4.json",
+      "sha256": "8a65459866c799aaf7e936dbea0060524275fbe50de56580d45b3589385f1105"
+    },
+    {
+      "git_sha": "d0263e2b2",
+      "key": "smolvla--gpu--local--performance--diffusion_v2_action_perf--heterogeneous_c4",
+      "kind": "performance",
+      "path": "promoted/performance/smolvla--gpu--local--performance--diffusion_v2_action_perf--heterogeneous_c4.json",
+      "sha256": "fc67a6b5d0641b8a5181e5b03d116d3f9e4b2cabde4fd9bac3467a2a90755c61"
+    },
+    {
+      "git_sha": "d0263e2b2",
+      "key": "smolvla--gpu--local--performance--mixed_batch--selected_suites--diffusion_v2_action_ab--diffusion_v2_action_perf--policy_perf",
+      "kind": "performance",
+      "path": "promoted/performance/smolvla--gpu--local--performance--mixed_batch--selected_suites--diffusion_v2_action_ab--diffusion_v2_action_perf--policy_perf.json",
+      "sha256": "c71380c35052f91355ae103ebeb92feed419d3a6a0b9015435e141c5261b4789"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "smolvla--gpu--local--performance--mixed_batch--selected_suites--diffusion_v2_action_ab--policy_perf",
+      "kind": "performance",
+      "path": "promoted/performance/smolvla--gpu--local--performance--mixed_batch--selected_suites--diffusion_v2_action_ab--policy_perf.json",
+      "sha256": "2e37e7bc277b7cceede57cc415b1d563dd93fcbfdc480a3739e937ead9c3f39f"
+    },
+    {
+      "git_sha": "d0263e2b2",
+      "key": "smolvla--gpu--local--performance--mixed_batch--selected_suites--diffusion_v2_action_functional--policy_contract",
+      "kind": "performance",
+      "path": "promoted/performance/smolvla--gpu--local--performance--mixed_batch--selected_suites--diffusion_v2_action_functional--policy_contract.json",
+      "sha256": "eece7b00d1c3d7e0970e5ad430ec3f478fd761c5bf9b8ac279164e0e42824ab9"
+    },
+    {
+      "git_sha": "754b1456accf8e1ef8518f31dfca1bb42691ec5c",
+      "key": "smolvla--gpu--local--performance--mixed_batch--selected_suites--policy_perf",
+      "kind": "performance",
+      "path": "promoted/performance/smolvla--gpu--local--performance--mixed_batch--selected_suites--policy_perf.json",
+      "sha256": "1660cdf191067d7db33fe80f7e2f021cc25baeb6cdbce7d2af462acdee790b63"
+    },
+    {
+      "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+      "key": "smolvla--gpu--local--performance--policy_perf--fixed_so100_observation",
+      "kind": "performance",
+      "path": "promoted/performance/smolvla--gpu--local--performance--policy_perf--fixed_so100_observation.json",
+      "sha256": "a2553993482817220182843e7516ad059e7399c7a8da7bd087af185c564d1984"
+    }
+  ],
+  "example": "smolvla",
+  "planned": [
+    {
+      "kind": "accuracy",
+      "reason": "A historical action payload exists without a complete source summary and immutable artifact hashes; recapture before provisional use.",
+      "suite": "diffusion_v2_action_ab"
+    },
+    {
+      "kind": "performance",
+      "reason": "A historical performance payload exists without a complete source summary and immutable artifact hashes; recapture before provisional use.",
+      "suite": "diffusion_v2_action_perf"
+    },
+    {
+      "kind": "accuracy",
+      "reason": "A pinned SO100 corpus and LeRobot monolithic action-parity evaluator are not integrated.",
+      "suite": "policy_contract"
+    },
+    {
+      "kind": "performance",
+      "reason": "The fixed observation workload is executable; no promoted control-tick latency baseline exists.",
+      "suite": "policy_perf"
+    }
+  ],
+  "provisional": [
+    {
+      "artifact_root": "artifacts/ci/examples-vla-easy-fixed4-20260830",
+      "dirty_or_unverified_source": {
+        "code": "dirty_worktree_candidate",
+        "detail": "The concurrent C16 run passed, but the source worktree was dirty; use as the current provisional reference only."
+      },
+      "files": {
+        "aggregate": {
+          "path": "models/smolvla/smolvla-af5820b759/examples-vla-easy-fixed4-20260830.smolvla-af5820b759/aggregate/policy_perf/performance.json",
+          "sha256": "f09b265dce97f9e1c8ed0e1739d40e506143cb4a4aa63278ebc2b4ebc0ac0e85"
+        },
+        "evaluation": {
+          "path": "models/smolvla/smolvla-af5820b759/examples-vla-easy-fixed4-20260830.smolvla-af5820b759/aggregate/policy_perf/regression.json",
+          "sha256": "339ea8d815204158e682cb52de7d259384b428686ccac74baea6455b6a4edd4f"
+        },
+        "summary": {
+          "path": "summary.json",
+          "sha256": "5bd6a2cf6d10df2f797b384bd56fb68bfd568ceae78f185dd270a3c679440075"
+        }
+      },
+      "kind": "performance",
+      "run_id": "examples-vla-easy-fixed4-20260830",
+      "source_git_sha": "df77222cc1cc44181eba4e009b9daf794ad115a4",
+      "suite": "policy_perf"
+    }
+  ],
+  "schema_version": "1.0"
+}

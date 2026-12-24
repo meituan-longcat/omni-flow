@@ -1,0 +1,570 @@
+{
+  "accuracy": {
+    "complete": true,
+    "kind": "absolute_and_judge_scores",
+    "scores": [
+      {
+        "artifact": "models/personaplex/personaplex-7a459bb686/e2e-final-personaplex-n16-c8-current-20260825.personaplex-7a459bb686/cases/personaplex/local/perf/realtime_perf/websocket_roundtrip/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 1,
+        "blocking": true,
+        "error": null,
+        "kind": "asr_judge",
+        "metric": "perf_reply_asr_judge",
+        "model": "personaplex",
+        "passed": true,
+        "run_id": "websocket_roundtrip",
+        "run_instance_id": "realtime_perf.websocket_roundtrip.001",
+        "score": 1.0,
+        "source": "evaluator",
+        "stage_id": "model.personaplex.realtime_perf.7a459bb686",
+        "suite": "realtime_perf",
+        "threshold": null
+      },
+      {
+        "artifact": "models/personaplex/personaplex-52a4a5f7bf/e2e-final-personaplex-n16-c8-current-20260825.personaplex-52a4a5f7bf/cases/personaplex/local/quality/realtime_quality/full_duplex_bench_v1/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 2,
+        "blocking": true,
+        "error": null,
+        "kind": "direct_score",
+        "metric": "full_duplex_bench_v1_audio_timing",
+        "model": "personaplex",
+        "passed": true,
+        "run_id": "full_duplex_bench_v1",
+        "run_instance_id": "realtime_quality.full_duplex_bench_v1.001",
+        "score": 0.8166666666666667,
+        "source": "evaluator",
+        "stage_id": "model.personaplex.realtime_quality.52a4a5f7bf",
+        "suite": "realtime_quality",
+        "threshold": null
+      },
+      {
+        "artifact": "models/personaplex/personaplex-52a4a5f7bf/e2e-final-personaplex-n16-c8-current-20260825.personaplex-52a4a5f7bf/cases/personaplex/local/quality/realtime_quality/full_duplex_bench_v1/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 2,
+        "blocking": true,
+        "error": null,
+        "kind": "direct_score",
+        "metric": "full_duplex_bench_v1_transport_success",
+        "model": "personaplex",
+        "passed": true,
+        "run_id": "full_duplex_bench_v1",
+        "run_instance_id": "realtime_quality.full_duplex_bench_v1.001",
+        "score": 1.0,
+        "source": "evaluator",
+        "stage_id": "model.personaplex.realtime_quality.52a4a5f7bf",
+        "suite": "realtime_quality",
+        "threshold": null
+      },
+      {
+        "artifact": "models/personaplex/personaplex-52a4a5f7bf/e2e-final-personaplex-n16-c8-current-20260825.personaplex-52a4a5f7bf/cases/personaplex/local/quality/realtime_quality/full_duplex_bench_v1/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 2,
+        "blocking": true,
+        "error": null,
+        "kind": "asr_judge",
+        "metric": "full_duplex_response_asr",
+        "model": "personaplex",
+        "passed": true,
+        "run_id": "full_duplex_bench_v1",
+        "run_instance_id": "realtime_quality.full_duplex_bench_v1.001",
+        "score": 1.0,
+        "source": "evaluator",
+        "stage_id": "model.personaplex.realtime_quality.52a4a5f7bf",
+        "suite": "realtime_quality",
+        "threshold": null
+      },
+      {
+        "artifact": "models/personaplex/personaplex-52a4a5f7bf/e2e-final-personaplex-n16-c8-current-20260825.personaplex-52a4a5f7bf/cases/personaplex/local/quality/realtime_quality/spoken_reply/iteration-001/case/metrics/evaluations.json",
+        "benchmark_order": 3,
+        "blocking": true,
+        "error": null,
+        "kind": "asr_judge",
+        "metric": "reply_asr_report",
+        "model": "personaplex",
+        "passed": true,
+        "run_id": "spoken_reply",
+        "run_instance_id": "realtime_quality.spoken_reply.001",
+        "score": 1.0,
+        "source": "evaluator",
+        "stage_id": "model.personaplex.realtime_quality.52a4a5f7bf",
+        "suite": "realtime_quality",
+        "threshold": null
+      }
+    ]
+  },
+  "audio_ab_accuracy": {
+    "applicable": true,
+    "asr_reference_revision": "7278e1e70fe206f11671096ffdd38061171dd6e5",
+    "candidate_loss_rate": 0.0,
+    "client_concurrency": 8,
+    "complete": true,
+    "decision_counts": {
+      "baseline": 0,
+      "candidate": 0,
+      "equal": 16,
+      "inconsistent": 0
+    },
+    "distinct_prompt_count": 16,
+    "engine_active_limit": 16,
+    "generation_requests": 16,
+    "manifest": {
+      "path": "omni_flow/examples/personaplex/ci/baselines/pairwise/audio_generation/baseline/artifacts.json",
+      "sha256": "2931be91657240deaf924e1db9e60bb9e04a2c10e794f5d78ef4c4476047a9f4",
+      "size_bytes": 8640
+    },
+    "order_consistency_rate": 1.0,
+    "position_bias": 0.0,
+    "self_compare": {
+      "path": "omni_flow/examples/personaplex/ci/baselines/pairwise/audio_generation/baseline/self_compare.json",
+      "sha256": "cdd81b33238f3e4e359c953b6b238cac66a8db185474416ddcdd8260cbd06f5c",
+      "size_bytes": 37962
+    }
+  },
+  "completeness": {
+    "benchmark_count": 4,
+    "performance_metric_count": 12,
+    "quality_score_count": 5,
+    "unexecuted_benchmark_count": 0
+  },
+  "hardware": {
+    "accelerator_count": 1,
+    "accelerator_model": "NVIDIA H20-3e",
+    "platform": "gpu",
+    "topology": "local"
+  },
+  "kind": "complete_current_model_baseline",
+  "model": "personaplex",
+  "model_revision": "sha256:5b835137e88f168b508841410b3dd08a9705d34009703b3f2cc9e248c5a560b4",
+  "performance": {
+    "complete": true,
+    "kind": "all_aggregate_metrics",
+    "metrics": [
+      {
+        "artifact": "models/personaplex/personaplex-7a459bb686/personaplex-realtime-perf-fixed16c8-candidate2-20260826.personaplex-7a459bb686/aggregate/realtime_perf/performance.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "audio_rtf",
+        "model": "personaplex",
+        "regressed": false,
+        "run_id": "websocket_roundtrip",
+        "stage_id": "model.personaplex.realtime_perf.7a459bb686",
+        "statistics": {
+          "count": 16,
+          "max": 6.230489312206806,
+          "mean": 5.901675283511622,
+          "min": 5.531193532307313,
+          "p50": 5.911491800539775,
+          "p95": 6.1979933612327756,
+          "p99": 6.223990122011999,
+          "total": 94.42680453618595,
+          "unit": "x"
+        },
+        "suite": "realtime_perf"
+      },
+      {
+        "artifact": "models/personaplex/personaplex-7a459bb686/personaplex-realtime-perf-fixed16c8-candidate2-20260826.personaplex-7a459bb686/aggregate/realtime_perf/performance.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "e2e_ms",
+        "model": "personaplex",
+        "regressed": false,
+        "run_id": "websocket_roundtrip",
+        "stage_id": "model.personaplex.realtime_perf.7a459bb686",
+        "statistics": {
+          "count": 16,
+          "max": 86479.19165343046,
+          "mean": 81915.25293514132,
+          "min": 76772.9662284255,
+          "p50": 82051.50619149208,
+          "p95": 86028.14785391092,
+          "p99": 86388.98289352655,
+          "total": 1310644.0469622612,
+          "unit": "ms"
+        },
+        "suite": "realtime_perf"
+      },
+      {
+        "artifact": "models/personaplex/personaplex-7a459bb686/personaplex-realtime-perf-fixed16c8-candidate2-20260826.personaplex-7a459bb686/aggregate/realtime_perf/performance.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "graph_frames_done",
+        "model": "personaplex",
+        "regressed": false,
+        "run_id": "websocket_roundtrip",
+        "stage_id": "model.personaplex.realtime_perf.7a459bb686",
+        "statistics": {
+          "count": 16,
+          "max": 175.0,
+          "mean": 175.0,
+          "min": 175.0,
+          "p50": 175.0,
+          "p95": 175.0,
+          "p99": 175.0,
+          "total": 2800.0,
+          "unit": "frames"
+        },
+        "suite": "realtime_perf"
+      },
+      {
+        "artifact": "models/personaplex/personaplex-7a459bb686/personaplex-realtime-perf-fixed16c8-candidate2-20260826.personaplex-7a459bb686/aggregate/realtime_perf/performance.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "input_frames_sent",
+        "model": "personaplex",
+        "regressed": false,
+        "run_id": "websocket_roundtrip",
+        "stage_id": "model.personaplex.realtime_perf.7a459bb686",
+        "statistics": {
+          "count": 16,
+          "max": 174.0,
+          "mean": 174.0,
+          "min": 174.0,
+          "p50": 174.0,
+          "p95": 174.0,
+          "p99": 174.0,
+          "total": 2784.0,
+          "unit": "frames"
+        },
+        "suite": "realtime_perf"
+      },
+      {
+        "artifact": "models/personaplex/personaplex-7a459bb686/personaplex-realtime-perf-fixed16c8-candidate2-20260826.personaplex-7a459bb686/aggregate/realtime_perf/performance.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "observed_frame_period_ms",
+        "model": "personaplex",
+        "regressed": false,
+        "run_id": "websocket_roundtrip",
+        "stage_id": "model.personaplex.realtime_perf.7a459bb686",
+        "statistics": {
+          "count": 16,
+          "max": 492.43725299142125,
+          "mean": 464.92294444659245,
+          "min": 436.87017335621425,
+          "p50": 464.0610543361237,
+          "p95": 488.8730404118812,
+          "p99": 491.72441047551325,
+          "total": 7438.767111145479,
+          "unit": "ms"
+        },
+        "suite": "realtime_perf"
+      },
+      {
+        "artifact": "models/personaplex/personaplex-7a459bb686/personaplex-realtime-perf-fixed16c8-candidate2-20260826.personaplex-7a459bb686/aggregate/realtime_perf/performance.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "observed_frame_rate_hz",
+        "model": "personaplex",
+        "regressed": false,
+        "run_id": "websocket_roundtrip",
+        "stage_id": "model.personaplex.realtime_perf.7a459bb686",
+        "statistics": {
+          "count": 16,
+          "max": 2.289009552466339,
+          "mean": 2.155480346965456,
+          "min": 2.030715576299872,
+          "p50": 2.157262271109545,
+          "p95": 2.2829981786063867,
+          "p99": 2.2878072776943483,
+          "total": 34.4876855514473,
+          "unit": "Hz"
+        },
+        "suite": "realtime_perf"
+      },
+      {
+        "artifact": "models/personaplex/personaplex-7a459bb686/personaplex-realtime-perf-fixed16c8-candidate2-20260826.personaplex-7a459bb686/aggregate/realtime_perf/performance.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "output_audio_duration_s",
+        "model": "personaplex",
+        "regressed": false,
+        "run_id": "websocket_roundtrip",
+        "stage_id": "model.personaplex.realtime_perf.7a459bb686",
+        "statistics": {
+          "count": 16,
+          "max": 13.92,
+          "mean": 13.92,
+          "min": 13.92,
+          "p50": 13.92,
+          "p95": 13.92,
+          "p99": 13.92,
+          "total": 222.72,
+          "unit": "s"
+        },
+        "suite": "realtime_perf"
+      },
+      {
+        "artifact": "models/personaplex/personaplex-7a459bb686/personaplex-realtime-perf-fixed16c8-candidate2-20260826.personaplex-7a459bb686/aggregate/realtime_perf/performance.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "output_audio_frames",
+        "model": "personaplex",
+        "regressed": false,
+        "run_id": "websocket_roundtrip",
+        "stage_id": "model.personaplex.realtime_perf.7a459bb686",
+        "statistics": {
+          "count": 16,
+          "max": 174.0,
+          "mean": 174.0,
+          "min": 174.0,
+          "p50": 174.0,
+          "p95": 174.0,
+          "p99": 174.0,
+          "total": 2784.0,
+          "unit": "frames"
+        },
+        "suite": "realtime_perf"
+      },
+      {
+        "artifact": "models/personaplex/personaplex-7a459bb686/personaplex-realtime-perf-fixed16c8-candidate2-20260826.personaplex-7a459bb686/aggregate/realtime_perf/performance.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "request_duration_ms",
+        "model": "personaplex",
+        "regressed": false,
+        "run_id": "websocket_roundtrip",
+        "stage_id": "model.personaplex.realtime_perf.7a459bb686",
+        "statistics": {
+          "count": 16,
+          "max": 86859.8029538989,
+          "mean": 82589.15755525231,
+          "min": 77693.59074532986,
+          "p50": 82725.17659515142,
+          "p95": 86480.98879121244,
+          "p99": 86784.04012136161
+        },
+        "suite": "realtime_perf"
+      },
+      {
+        "artifact": "models/personaplex/personaplex-7a459bb686/personaplex-realtime-perf-fixed16c8-candidate2-20260826.personaplex-7a459bb686/aggregate/realtime_perf/performance.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "request_throughput_rps",
+        "model": "personaplex",
+        "regressed": false,
+        "run_id": "websocket_roundtrip",
+        "stage_id": "model.personaplex.realtime_perf.7a459bb686",
+        "statistics": {
+          "count": 1,
+          "max": 0.09645477939409632,
+          "mean": 0.09645477939409632,
+          "min": 0.09645477939409632,
+          "p50": 0.09645477939409632,
+          "p95": 0.09645477939409632,
+          "p99": 0.09645477939409632,
+          "value": 0.09645477939409632
+        },
+        "suite": "realtime_perf"
+      },
+      {
+        "artifact": "models/personaplex/personaplex-7a459bb686/personaplex-realtime-perf-fixed16c8-candidate2-20260826.personaplex-7a459bb686/aggregate/realtime_perf/performance.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "text_length_chars",
+        "model": "personaplex",
+        "regressed": false,
+        "run_id": "websocket_roundtrip",
+        "stage_id": "model.personaplex.realtime_perf.7a459bb686",
+        "statistics": {
+          "count": 16,
+          "max": 125.0,
+          "mean": 50.8125,
+          "min": 18.0,
+          "p50": 35.0,
+          "p95": 124.25,
+          "p99": 124.85,
+          "total": 813.0,
+          "unit": "chars"
+        },
+        "suite": "realtime_perf"
+      },
+      {
+        "artifact": "models/personaplex/personaplex-7a459bb686/personaplex-realtime-perf-fixed16c8-candidate2-20260826.personaplex-7a459bb686/aggregate/realtime_perf/performance.json",
+        "baseline_key": null,
+        "benchmark_orders": [
+          1
+        ],
+        "blocking_regressed": false,
+        "metric": "ttfa_ms",
+        "model": "personaplex",
+        "regressed": false,
+        "run_id": "websocket_roundtrip",
+        "stage_id": "model.personaplex.realtime_perf.7a459bb686",
+        "statistics": {
+          "count": 16,
+          "max": 2065.1639252901077,
+          "mean": 1040.5850620009005,
+          "min": 551.2593910098076,
+          "p50": 1008.4856003522873,
+          "p95": 1955.481642857194,
+          "p99": 2043.227468803525,
+          "total": 16649.360992014408,
+          "unit": "ms"
+        },
+        "suite": "realtime_perf"
+      }
+    ],
+    "source": "examples_summary"
+  },
+  "promotion_eligible": false,
+  "promotion_note": "Complete current reference captured from a dirty reviewed worktree; a clean protected run must promote it before blocking master CI.",
+  "schema_version": "1.0",
+  "source": {
+    "accuracy": {
+      "examples_summary": {
+        "path": "artifacts/ci/e2e-final-personaplex-n16-c8-current-20260825/examples-summary.json",
+        "sha256": "b24889c6a06e3cda94080fba077c9fc1928f06b33e1afaffc2f014bbed39edd7",
+        "size_bytes": 52377
+      },
+      "git_sha": "a5bb3c72ca8d7cc3cb3bedc1b3722d5f5fae560d",
+      "pipeline_verdict": "passed",
+      "run_id": "e2e-final-personaplex-n16-c8-current-20260825",
+      "summary": {
+        "path": "artifacts/ci/e2e-final-personaplex-n16-c8-current-20260825/summary.json",
+        "sha256": "6eb05bf415b031b8565d9facfcd8c92f9f4d2016ad810d336aa08ee486830ffb",
+        "size_bytes": 938314
+      }
+    },
+    "audio_ab": {
+      "examples_summary": {
+        "path": "artifacts/ci/personaplex-eager-batching2-fixed16c8-candidate-20260826/examples-summary.json",
+        "sha256": "95be8b06c04179516456ad6974898565130a58e204e03b39e07764680176e015",
+        "size_bytes": 40629
+      },
+      "git_sha": "517baae8b3c466535ab3eb39d75ac82b86e543a9",
+      "pipeline_verdict": "failed",
+      "run_id": "personaplex-eager-batching2-fixed16c8-candidate-20260826",
+      "summary": {
+        "path": "artifacts/ci/personaplex-eager-batching2-fixed16c8-candidate-20260826/summary.json",
+        "sha256": "82a8a43a29423b8fe2e10212106521820e3b41634309f8a7fc5f10a994e00933",
+        "size_bytes": 932176
+      }
+    },
+    "performance": {
+      "examples_summary": {
+        "path": "artifacts/ci/personaplex-realtime-perf-fixed16c8-candidate2-20260826/examples-summary.json",
+        "sha256": "58c781b50c205aa6191fb30d02ae18e1a202d900ac36d4a76c6beeea40335184",
+        "size_bytes": 50247
+      },
+      "git_sha": "517baae8b3c466535ab3eb39d75ac82b86e543a9",
+      "pipeline_verdict": "planned",
+      "run_id": "personaplex-realtime-perf-fixed16c8-candidate2-20260826",
+      "summary": {
+        "path": "artifacts/ci/personaplex-realtime-perf-fixed16c8-candidate2-20260826/summary.json",
+        "sha256": "5926a0ff5e47785e291aedfb1aa96c92d6cce33e3abc4dd17c806cae998481bf",
+        "size_bytes": 950882
+      }
+    },
+    "phased": true
+  },
+  "status": "provisional_dirty_reference",
+  "workloads": [
+    {
+      "artifact": "models/personaplex/personaplex-7a459bb686/e2e-final-personaplex-n16-c8-current-20260825.personaplex-7a459bb686/cases/personaplex/local/perf/realtime_perf/websocket_roundtrip/iteration-001/case/case.json",
+      "case_type": "performance",
+      "dataset": null,
+      "duration_ms": 194801.2399673462,
+      "execution_order": 1,
+      "iteration": 1,
+      "level": "perf",
+      "model": "personaplex",
+      "run_id": "websocket_roundtrip",
+      "run_instance_id": "realtime_perf.websocket_roundtrip.001",
+      "stage_attempt_order": 1,
+      "stage_id": "model.personaplex.realtime_perf.7a459bb686",
+      "suite": "realtime_perf",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/personaplex/personaplex-52a4a5f7bf/e2e-final-personaplex-n16-c8-current-20260825.personaplex-52a4a5f7bf/cases/personaplex/local/quality/realtime_quality/full_duplex_bench_v1/iteration-001/case/case.json",
+      "case_type": "accuracy",
+      "dataset": "full_duplex_bench",
+      "duration_ms": 312896.8629837036,
+      "execution_order": 2,
+      "iteration": 1,
+      "level": "quality",
+      "model": "personaplex",
+      "run_id": "full_duplex_bench_v1",
+      "run_instance_id": "realtime_quality.full_duplex_bench_v1.001",
+      "stage_attempt_order": 2,
+      "stage_id": "model.personaplex.realtime_quality.52a4a5f7bf",
+      "suite": "realtime_quality",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/personaplex/personaplex-52a4a5f7bf/e2e-final-personaplex-n16-c8-current-20260825.personaplex-52a4a5f7bf/cases/personaplex/local/quality/realtime_quality/spoken_reply/iteration-001/case/case.json",
+      "case_type": "functional",
+      "dataset": null,
+      "duration_ms": 193890.49530029297,
+      "execution_order": 3,
+      "iteration": 1,
+      "level": "quality",
+      "model": "personaplex",
+      "run_id": "spoken_reply",
+      "run_instance_id": "realtime_quality.spoken_reply.001",
+      "stage_attempt_order": 2,
+      "stage_id": "model.personaplex.realtime_quality.52a4a5f7bf",
+      "suite": "realtime_quality",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    },
+    {
+      "artifact": "models/personaplex/personaplex-410abc27e1/personaplex-eager-batching2-fixed16c8-candidate-20260826.personaplex-410abc27e1/cases/personaplex/local/quality/audio_ab_quality/generated_reply_fixed16_c8_distinct/iteration-001/case/case.json",
+      "case_type": "accuracy",
+      "dataset": null,
+      "deferred_judge_artifacts": [
+        "models/personaplex/personaplex-410abc27e1/personaplex-eager-batching2-fixed16c8-candidate-20260826.personaplex-410abc27e1/cases/personaplex/local/quality/audio_ab_quality/generated_reply_fixed16_c8_distinct/iteration-001/case/metrics/deferred-evaluations.json"
+      ],
+      "duration_ms": 175614.7541999817,
+      "execution_order": 1,
+      "iteration": 1,
+      "judge_status": "pending",
+      "level": "quality",
+      "model": "personaplex",
+      "run_id": "generated_reply_fixed16_c8_distinct",
+      "run_instance_id": "audio_ab_quality.generated_reply_fixed16_c8_distinct.001",
+      "stage_attempt_order": 1,
+      "stage_id": "model.personaplex.audio_ab_quality.410abc27e1",
+      "suite": "audio_ab_quality",
+      "synthetic": false,
+      "variant": "local",
+      "verdict": "passed"
+    }
+  ]
+}

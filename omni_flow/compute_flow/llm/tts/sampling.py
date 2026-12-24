@@ -6,7 +6,7 @@ import hashlib
 import os
 
 
-SAMPLING_SEED_MASK = 0x7FFFFFFF
+from omni_flow.compute_flow.defaults import SAMPLING_SEED_MASK
 
 
 def new_sampling_seed() -> int:

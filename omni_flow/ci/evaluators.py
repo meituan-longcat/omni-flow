@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import errno
 import hashlib
 import importlib
 import io
@@ -11,19 +12,19 @@ import math
 import mimetypes
 import os
 import re
-import time
-import urllib.request
-import uuid
 import unicodedata
-from concurrent.futures import ThreadPoolExecutor, as_completed
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Protocol
 
 from .manifest import AccuracyToleranceSpec, EvaluatorSpec
 from .media import MediaValidationError, sample_video_frames
-from .protocol import NDJSONClient, canonical_text
 from .quality import character_error_rate, word_error_rate
+
+
+from omni_flow.utils.client import batch as native_client
+from omni_flow.utils.client import sync_http as http_native
 
 
 @dataclass
@@ -162,6 +163,7 @@ def evaluate_accuracy_tolerance(
     tolerance: AccuracyToleranceSpec,
     *,
     baseline: float | None = None,
+    require_checks: bool = False,
 ) -> dict[str, Any]:
     checks: list[dict[str, Any]] = []
     if score is None:
@@ -181,6 +183,8 @@ def evaluate_accuracy_tolerance(
             "checks": [],
             "reason": "accuracy baseline is not finite",
         }
+    direction = getattr(tolerance, "direction", "higher")
+    lower_is_better = direction == "lower"
     if tolerance.absolute_floor is not None:
         checks.append(
             {
@@ -190,8 +194,22 @@ def evaluate_accuracy_tolerance(
                 "passed": current >= tolerance.absolute_floor,
             }
         )
+    absolute_ceiling = getattr(tolerance, "absolute_ceiling", None)
+    if absolute_ceiling is not None:
+        checks.append(
+            {
+                "name": "absolute_ceiling",
+                "limit": absolute_ceiling,
+                "actual": current,
+                "passed": current <= absolute_ceiling,
+            }
+        )
     if baseline is not None and tolerance.max_absolute_drop_pp is not None:
-        drop_pp = (baseline - current) * 100.0
+        drop_pp = (
+            (current - baseline) * 100.0
+            if lower_is_better
+            else (baseline - current) * 100.0
+        )
         checks.append(
             {
                 "name": "max_absolute_drop_pp",
@@ -201,11 +219,18 @@ def evaluate_accuracy_tolerance(
             }
         )
     if baseline is not None and tolerance.max_relative_regression is not None:
-        regression = (
-            (baseline - current) / abs(baseline)
-            if baseline
-            else (0.0 if current >= 0 else 1.0)
-        )
+        if lower_is_better:
+            regression = (
+                (current - baseline) / abs(baseline)
+                if baseline
+                else (0.0 if current <= 0 else 1.0)
+            )
+        else:
+            regression = (
+                (baseline - current) / abs(baseline)
+                if baseline
+                else (0.0 if current >= 0 else 1.0)
+            )
         checks.append(
             {
                 "name": "max_relative_regression",
@@ -214,10 +239,19 @@ def evaluate_accuracy_tolerance(
                 "passed": regression <= tolerance.max_relative_regression,
             }
         )
+    if require_checks and not checks:
+        return {
+            "passed": False,
+            "checks": [],
+            "baseline": baseline,
+            "direction": direction,
+            "reason": "blocking accuracy evaluator has no active tolerance checks",
+        }
     return {
         "passed": all(item["passed"] for item in checks),
         "checks": checks,
         "baseline": baseline,
+        "direction": direction,
     }
 
 
@@ -227,11 +261,14 @@ def direct_score(spec: EvaluatorSpec, context: EvaluationContext) -> dict[str, A
     expected = _reference(spec, context)
     actual: Any = context.text
     score: float
+    error_rate: float | None = None
     if spec.result_path:
         path = _resolve_case_path(context.case_dir, spec.result_path)
         value = json.loads(path.read_text(encoding="utf-8"))
         actual = _nested(value, spec.score_field)
-    if metric == "exact_match":
+    if metric == "strict_exact":
+        score = float(str(actual) == str(expected))
+    elif metric == "exact_match":
         score = float(_normalize(str(actual)) == _normalize(str(expected)))
     elif metric == "contains":
         score = float(_normalize(str(expected)) in _normalize(str(actual)))
@@ -242,10 +279,10 @@ def direct_score(spec: EvaluatorSpec, context: EvaluationContext) -> dict[str, A
         if expected is not None and str(expected).strip():
             answers.append(str(expected))
         score = float(_classification_match(answers, str(actual)))
-    elif metric == "wer":
-        score = 1.0 - word_error_rate(str(expected), str(actual))
-    elif metric == "cer":
-        score = 1.0 - character_error_rate(str(expected), str(actual))
+    elif metric in {"wer", "cer"}:
+        measure = word_error_rate if metric == "wer" else character_error_rate
+        error_rate = measure(str(expected), str(actual))
+        score = max(0.0, 1.0 - error_rate)
     elif metric == "numeric":
         if isinstance(actual, bool) or not isinstance(actual, (int, float)):
             raise ValueError(f"score field {spec.score_field!r} is not numeric")
@@ -254,7 +291,10 @@ def direct_score(spec: EvaluatorSpec, context: EvaluationContext) -> dict[str, A
             raise ValueError(f"score field {spec.score_field!r} is not finite")
     else:
         raise ValueError(f"unsupported direct_score metric: {metric}")
-    return {"score": score, "metric": metric, "expected": expected, "actual": actual}
+    result = {"score": score, "metric": metric, "expected": expected, "actual": actual}
+    if error_rate is not None:
+        result["error_rate"] = error_rate
+    return result
 
 
 @register_evaluator("vision_judge")
@@ -322,7 +362,7 @@ def vision_judge(spec: EvaluatorSpec, context: EvaluationContext) -> dict[str, A
         )
     conditioning_content, conditioning_records = _conditioning_media(spec, context)
 
-    def judge(job: dict[str, Any]) -> dict[str, Any]:
+    def prepare(job: dict[str, Any]):
         job_prompt = str(job.get("judge_prompt", prompt))
         request_paths = job["request_paths"]
         sample_conditioning_content, sample_conditioning_records = (
@@ -376,18 +416,22 @@ def vision_judge(spec: EvaluatorSpec, context: EvaluationContext) -> dict[str, A
         if job["modality"] == "video":
             candidate_content = _chronological_video_content(candidate_content)
         content.extend(candidate_content)
-        output = _judge_request(spec, [{"role": "user", "content": content}])
-        parsed = _judge_json(output, required_dimensions=dimensions)
-        return {
-            "score": float(parsed["score"]),
-            "actual": parsed,
-            "response_summary": _response_summary(output),
-            "sample_count": sample_count,
-            "quality_dimensions": dimensions,
-            "conditioning_media": job_conditioning_records,
-        }
+        request = _judge_request_spec(spec, [{"role": "user", "content": content}])
+        def evaluate_response(value):
+            output = _judge_response_text(value)
+            parsed = _judge_json(output, required_dimensions=dimensions)
+            return {
+                "score": float(parsed["score"]),
+                "actual": parsed,
+                "response_summary": _response_summary(output),
+                "sample_count": sample_count,
+                "quality_dimensions": dimensions,
+                "conditioning_media": job_conditioning_records,
+            }
+        return request, evaluate_response
 
-    media_evaluations = _run_media_judges(spec, selected, prompt=prompt, judge=judge)
+    media_evaluations = _run_media_judges(spec, selected, prompt=prompt, prepare=prepare,
+        directory=context.case_dir/"metrics"/"native_judges"/uuid.uuid4().hex)
     return _aggregate_media_judgements(
         spec,
         media_evaluations,
@@ -597,17 +641,17 @@ def _sha256_file(path: Path) -> str:
 def asr_judge(spec: EvaluatorSpec, context: EvaluationContext) -> dict[str, Any]:
     if not context.audio:
         raise ValueError("ASR judge has no canonical audio")
-    reference = str(_reference(spec, context))
+    static_reference = str(_reference(spec, context))
     metric = spec.metric or "wer"
-    if metric not in {"wer", "cer", "transcript_nonempty"}:
+    if metric not in {"wer", "cer", "bilingual_wer_cer", "transcript_nonempty"}:
         raise ValueError(f"unsupported ASR metric: {metric}")
     if (
-        metric in {"wer", "cer"}
-        and spec.asr_reference_mode == "evaluator"
-        and not reference.strip()
+        metric in {"wer", "cer", "bilingual_wer_cer"}
+        and spec.reference_mode == "static"
+        and spec.asr_reference_mode != "artifact"
+        and not static_reference.strip()
     ):
         raise ValueError(f"ASR metric {metric} requires a non-empty reference")
-
     def artifact_reference(record: dict[str, Any]) -> str:
         retained = record.get("reference")
         if isinstance(retained, str) and retained.strip():
@@ -626,80 +670,94 @@ def asr_judge(spec: EvaluatorSpec, context: EvaluationContext) -> dict[str, Any]
             raise ValueError(f"artifact ASR reference is empty: {reference_path}")
         return value
 
-    jobs = [
-        {
+    jobs = []
+    for record in context.audio:
+        reference = (
+            artifact_reference(record)
+            if spec.asr_reference_mode == "artifact"
+            else record.get("reference")
+            if spec.reference_mode == "per_media"
+            else static_reference
+        )
+        if metric != "transcript_nonempty" and (
+            not isinstance(reference, str) or not reference.strip()
+        ):
+            raise ValueError(
+                f"retained audio {record.get('path')!r} has no per-media reference"
+            )
+        language = str(record.get("language") or "").casefold()
+        if metric == "bilingual_wer_cer" and language not in {"en", "zh"}:
+            raise ValueError(
+                f"retained audio {record.get('path')!r} has no en/zh language"
+            )
+        jobs.append({
             "modality": "audio",
             "record": record,
             "request_paths": [_record_path(context.case_dir, record)],
-            "reference": (
-                artifact_reference(record)
-                if spec.asr_reference_mode == "artifact"
-                else reference
-            ),
-        }
-        for record in context.audio
-    ]
+            "reference": str(reference or ""),
+            "language": language,
+        })
     selected = jobs if spec.all_media else jobs[: spec.sample_size]
     # OpenAI-compatible ASR endpoints receive an optional transcription prompt,
     # not a chat instruction.  Record exactly what was sent.
     prompt = spec.prompt or ""
 
-    def judge(job: dict[str, Any]) -> dict[str, Any]:
+    def prepare(job: dict[str, Any]):
         audio_path = job["request_paths"][0]
-        job_reference = str(job["reference"])
-        if spec.protocol == "openai_audio":
-            transcript = _openai_audio(spec, audio_path)
-        elif spec.protocol == "omniflow":
-            transcript = _omniflow_asr(spec, audio_path)
-        elif spec.protocol == "ndjson":
-            encoded = base64.b64encode(audio_path.read_bytes()).decode("ascii")
-            payload = {
-                "model": spec.model,
-                "audio": {"data": encoded, "mime_type": "audio/wav"},
-                "prompt": spec.prompt,
-            }
-            response = NDJSONClient().post(
-                spec.endpoint or "", payload, timeout_s=spec.timeout_s
+        reference = job["reference"]
+        if spec.protocol != "openai_audio":
+            raise ValueError("asr_judge requires protocol openai_audio")
+        language = job["language"] or (
+            "zh" if any("\u4e00" <= char <= "\u9fff" for char in reference) else "en"
+        )
+        request = _audio_request_spec(spec.model_copy(update={"asr_language": language}), audio_path)
+        def evaluate_response(value):
+            transcript = _audio_response_text(value)
+            effective_metric = (
+                "cer" if metric == "bilingual_wer_cer" and job["language"] == "zh"
+                else "wer" if metric == "bilingual_wer_cer"
+                else metric
             )
-            transcript = canonical_text(response)[0]
-        else:
-            raise ValueError(
-                "asr_judge requires protocol openai_audio, omniflow, or ndjson"
-            )
-        if metric == "wer":
-            error_rate = word_error_rate(job_reference, transcript)
-            score = 1.0 - error_rate
-        elif metric == "cer":
-            if spec.asr_reference_mode == "artifact":
-                # Punctuation is not acoustic content, and open-ended response
-                # text commonly differs from ASR only in punctuation choices.
-                def normalize(value: str) -> str:
-                    return "".join(
-                        char
-                        for char in value
-                        if not unicodedata.category(char).startswith("P")
-                    )
-
-                error_rate = character_error_rate(
-                    normalize(job_reference), normalize(transcript)
-                )
+            if effective_metric == "wer":
+                error_rate = word_error_rate(reference, transcript)
+            elif effective_metric == "cer":
+                if spec.asr_reference_mode == "artifact":
+                    def normalize(value: str) -> str:
+                        return "".join(c for c in value if not unicodedata.category(c).startswith("P"))
+                    error_rate = character_error_rate(normalize(reference), normalize(transcript))
+                else:
+                    error_rate = character_error_rate(reference, transcript)
             else:
-                error_rate = character_error_rate(job_reference, transcript)
-            score = 1.0 - error_rate
-        else:
-            error_rate = None
-            score = float(bool(transcript.strip()))
-        return {
-            "score": score,
-            "error_rate": error_rate,
-            "metric": metric,
-            "reference": job_reference,
-            "actual": transcript,
-            "transcript": transcript,
-            "response_summary": _response_summary(transcript),
-        }
+                error_rate = None
+            # Insertions can make CER/WER exceed one; retain the raw rate while
+            # keeping normalized accuracy compatible with deferred finalization.
+            score = (
+                max(0.0, 1.0 - error_rate)
+                if error_rate is not None else float(bool(transcript.strip()))
+            )
+            return {
+                "score": score,
+                "error_rate": error_rate,
+                "metric": effective_metric,
+                "reference": reference,
+                "language": job["language"],
+                "actual": transcript,
+                "transcript": transcript,
+                "response_summary": _response_summary(transcript),
+            }
+        return request, evaluate_response
 
-    media_evaluations = _run_media_judges(spec, selected, prompt=prompt, judge=judge)
+    media_evaluations = _run_media_judges(
+        spec, selected, prompt=prompt, prepare=prepare,
+        directory=context.case_dir/"metrics"/"native_judges"/uuid.uuid4().hex,
+        apply_tolerance=metric != "bilingual_wer_cer",
+    )
+    if metric == "bilingual_wer_cer":
+        return _aggregate_bilingual_asr(
+            spec,
+            media_evaluations,
+            discovered_count=len(jobs),
+        )
     return _aggregate_media_judgements(
         spec,
         media_evaluations,
@@ -707,7 +765,9 @@ def asr_judge(spec: EvaluatorSpec, context: EvaluationContext) -> dict[str, Any]
         expected=(
             "per-artifact generated response text"
             if spec.asr_reference_mode == "artifact"
-            else reference
+            else [item.get("reference") for item in media_evaluations]
+            if spec.reference_mode == "per_media"
+            else static_reference
         ),
         metric=metric,
     )
@@ -718,63 +778,169 @@ def _run_media_judges(
     jobs: list[dict[str, Any]],
     *,
     prompt: str,
-    judge: Callable[[dict[str, Any]], dict[str, Any]],
+    prepare: Callable[[dict[str, Any]], tuple[dict, Callable[[dict], dict]]],
+    directory: Path,
+    apply_tolerance: bool = True,
 ) -> list[dict[str, Any]]:
-    """Run one request per generated artifact and retain deterministic order."""
-
-    def invoke(sequence: int, job: dict[str, Any]) -> dict[str, Any]:
-        started = time.monotonic()
-        record = job["record"]
-        effective_prompt = str(job.get("judge_prompt", prompt))
-        identity = {
-            "sequence": sequence,
-            "modality": job["modality"],
-            "path": record.get("path"),
-            "sha256": record.get("sha256"),
-            "mime_type": record.get("mime_type"),
-            "size_bytes": record.get("size_bytes"),
-            "judge_model": spec.model,
-            "judge_model_revision": spec.model_revision,
-            "prompt": effective_prompt,
-            "transcript": None,
-        }
-        try:
-            result = judge(job)
-            score = result.get("score")
-            tolerance = evaluate_accuracy_tolerance(
-                score, spec.tolerance, baseline=None
-            )
-            return {
-                **identity,
-                **result,
-                "tolerance": tolerance,
-                "judge_duration_ms": (time.monotonic() - started) * 1000.0,
-                "passed": bool(result.get("passed", True)) and tolerance["passed"],
-            }
-        except Exception as error:
-            return {
-                **identity,
-                "passed": False,
-                "score": None,
-                "response_summary": None,
-                "judge_duration_ms": (time.monotonic() - started) * 1000.0,
-                "error": str(error),
-                "error_type": type(error).__name__,
-            }
-
+    """Prepare inputs once; Rust schedules all IO; Python scores drained replies."""
     if not jobs:
         return []
-    results: list[dict[str, Any] | None] = [None] * len(jobs)
-    workers = min(spec.concurrency, len(jobs))
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = {
-            pool.submit(invoke, sequence, job): sequence
-            for sequence, job in enumerate(jobs)
-        }
-        for future in as_completed(futures):
-            sequence = futures[future]
-            results[sequence] = future.result()
+    workers=min(spec.concurrency,len(jobs))
+    worker_cap=os.environ.get("OMNI_CI_MEDIA_JUDGE_MAX_WORKERS")
+    if worker_cap is not None:
+        try: parsed_cap=int(worker_cap)
+        except ValueError as error:
+            raise ValueError("OMNI_CI_MEDIA_JUDGE_MAX_WORKERS must be a positive integer") from error
+        if parsed_cap<1: raise ValueError("OMNI_CI_MEDIA_JUDGE_MAX_WORKERS must be a positive integer")
+        workers=min(workers,parsed_cap)
+    results=[None]*len(jobs)
+    prepared=[]
+    for sequence,job in enumerate(jobs):
+        record=job["record"]
+        identity=dict(sequence=sequence,modality=job["modality"],sample_id=record.get("sample_id"),
+            language=record.get("language"),path=record.get("path"),sha256=record.get("sha256"),
+            mime_type=record.get("mime_type"),size_bytes=record.get("size_bytes"),judge_model=spec.model,
+            judge_model_revision=spec.model_revision,prompt=str(job.get("judge_prompt",prompt)),transcript=None)
+        try:
+            request,evaluate_response=prepare(job)
+            prepared.append((sequence,identity,request,evaluate_response))
+        except Exception as error:
+            results[sequence]=dict(identity,passed=False,score=None,response_summary=None,judge_duration_ms=None,
+                error=str(error),error_type=type(error).__name__)
+    if prepared:
+        directory=directory.resolve()
+        startup_error=None
+        try:
+            raw=native_client.run_batch([item[2] for item in prepared],[],concurrency=min(workers,len(prepared)),
+                warmup_concurrency=1,timeout_s=spec.timeout_s,directory=directory)
+            rows={int(row["id"].rsplit("-",1)[1]):row for row in raw["requests"]}
+            if raw["errors"]: startup_error=RuntimeError(str(raw["errors"]))
+        except Exception as error:
+            rows={}
+            startup_error=error
+        for index,(sequence,identity,_,evaluate_response) in enumerate(prepared):
+            row=rows.get(index)
+            duration=(row["drained_ns"]-row["start_ns"])/1e6 if row else None
+            timing=dict(judge_duration_ms=duration,judge_timing_identity=native_client.TIMING_IDENTITY,
+                judge_client_runtime="rust",judge_native_log=str(directory/"native.log"))
+            if row:
+                timing["judge_events_file"]=str(directory/"events.json")
+                timing["judge_native_request_id"]=row["id"]
+                timing["judge_arrival"]={key:row[key] for key in ("lane","start_ns","drained_ns","status")}
+            try:
+                if row is None:
+                    raise RuntimeError(str(startup_error) if startup_error else "native judge request was not admitted")
+                if row["error"]:
+                    data=b"".join(base64.b64decode(event["data_base64"],validate=True) for event in row["events"])
+                    if not data:
+                        data=base64.b64decode(row.get("protocol_metadata",{}).get("http_error_body_base64",""))
+                    try: detail=json.loads(data).get("error")
+                    except (ValueError,TypeError,AttributeError): detail=None
+                    raise RuntimeError(str(detail)[:8192] if detail else row["error"])
+                value=json.loads(b"".join(base64.b64decode(event["data_base64"],validate=True) for event in row["events"]))
+                result=evaluate_response(value)
+                score=result.get("score")
+                tolerance=(evaluate_accuracy_tolerance(score,spec.tolerance,baseline=None)
+                    if apply_tolerance else {"passed":score is not None,"checks":[]})
+                results[sequence]={**identity,**result,"tolerance":tolerance,**timing,
+                    "passed":bool(result.get("passed",True)) and tolerance["passed"]}
+            except Exception as error:
+                results[sequence]=dict(identity,passed=False,score=None,response_summary=None,**timing,
+                    error=str(error),error_type=type(error).__name__)
     return [item for item in results if item is not None]
+
+
+def _percentile(values: list[float], fraction: float) -> float:
+    if not values:
+        return 0.0
+    ordered = sorted(values)
+    position = (len(ordered) - 1) * fraction
+    low = int(math.floor(position))
+    high = int(math.ceil(position))
+    if low == high:
+        return ordered[low]
+    return ordered[low] + (ordered[high] - ordered[low]) * (position - low)
+
+
+def _asr_tokens(value: str, *, characters: bool) -> list[str]:
+    normalized = unicodedata.normalize("NFKC", value).casefold()
+    words = re.findall(r"[^\W_]+(?:'[^\W_]+)?", normalized, flags=re.UNICODE)
+    return list("".join(words)) if characters else words
+
+
+def _edit_distance(reference: list[str], hypothesis: list[str]) -> int:
+    row = list(range(len(hypothesis) + 1))
+    for index, expected in enumerate(reference, 1):
+        previous, row = row, [index] + [0] * len(hypothesis)
+        for column, actual in enumerate(hypothesis, 1):
+            row[column] = min(
+                previous[column] + 1,
+                row[column - 1] + 1,
+                previous[column - 1] + (expected != actual),
+            )
+    return row[-1]
+
+
+def _asr_language_summary(
+    results: list[dict[str, Any]], *, language: str, metric: str
+) -> dict[str, Any]:
+    characters = metric == "cer"
+    errors = 0
+    units = 0
+    sample_rates: list[float] = []
+    for item in results:
+        reference = _asr_tokens(str(item.get("reference", "")), characters=characters)
+        hypothesis = _asr_tokens(str(item.get("transcript", "")), characters=characters)
+        errors += _edit_distance(reference, hypothesis)
+        units += len(reference)
+        if isinstance(item.get("error_rate"), (int, float)):
+            sample_rates.append(float(item["error_rate"]))
+    corpus_rate = errors / units if units else 1.0
+    return {
+        "language": language,
+        "metric": metric,
+        "sample_count": len(results),
+        "error_count": errors,
+        "reference_unit_count": units,
+        "corpus_error_rate": corpus_rate,
+        "score": max(0.0, 1.0 - corpus_rate),
+        "sample_error_rate": {
+            "p50": _percentile(sample_rates, 0.50),
+            "p95": _percentile(sample_rates, 0.95),
+        },
+    }
+
+
+def _aggregate_bilingual_asr(
+    spec: EvaluatorSpec,
+    results: list[dict[str, Any]],
+    *,
+    discovered_count: int,
+) -> dict[str, Any]:
+    english = [item for item in results if item.get("language") == "en"]
+    chinese = [item for item in results if item.get("language") == "zh"]
+    en_summary = _asr_language_summary(english, language="en", metric="wer")
+    zh_summary = _asr_language_summary(chinese, language="zh", metric="cer")
+    complete = (
+        len(results) == discovered_count
+        and bool(english)
+        and bool(chinese)
+        and all(item.get("score") is not None for item in results)
+    )
+    return {
+        "score": min(en_summary["score"], zh_summary["score"]),
+        "passed": complete,
+        "expected": [item.get("reference") for item in results],
+        "actual": [item.get("transcript") for item in results],
+        "metric": "bilingual_wer_cer",
+        "all_media": spec.all_media,
+        "discovered_count": discovered_count,
+        "required_count": len(results),
+        "judged_count": sum(item.get("score") is not None for item in results),
+        "passed_count": sum(item.get("passed") is True for item in results),
+        "language_metrics": {"en": en_summary, "zh": zh_summary},
+        "media_evaluations": results,
+    }
 
 
 def _aggregate_media_judgements(
@@ -834,73 +1000,33 @@ def _response_summary(value: str, *, limit: int = 1000) -> str:
     return collapsed if len(collapsed) <= limit else collapsed[: limit - 1] + "…"
 
 
-def _judge_request(spec: EvaluatorSpec, messages: list[dict[str, Any]]) -> str:
-    if spec.protocol == "omniflow":
-        payload = {
-            "name": "send_request",
-            "meta": {"session_id": f"omni-ci-judge-{uuid.uuid4().hex}"},
-            "timeout": spec.timeout_s,
-            "input_params": {
-                "input_request": {
-                    "messages": messages,
-                    "sampling_params": {
-                        "temperature": 0.0,
-                        "max_new_tokens": 512,
-                        "top_p": 1.0,
-                        "top_k": 1,
-                    },
-                    "input_extra_infos": {},
-                }
-            },
-        }
-        response = NDJSONClient().post(
-            spec.endpoint or "", payload, timeout_s=spec.timeout_s
-        )
-        return canonical_text(response)[0]
-    if spec.protocol == "ndjson":
-        payload = {"model": spec.model, "messages": messages, "temperature": 0}
-        response = NDJSONClient().post(
-            spec.endpoint or "", payload, timeout_s=spec.timeout_s
-        )
-        return canonical_text(response)[0]
+def _judge_request_spec(spec: EvaluatorSpec, messages: list[dict[str, Any]]) -> dict:
     if spec.protocol != "openai_chat":
-        raise ValueError(
-            "vision_judge requires protocol openai_chat, omniflow, or ndjson"
-        )
-    # Judge calls require one complete parseable response.  Some compatible
-    # gateways inherit a catalog default of stream=true, so make the standard
-    # OpenAI non-streaming behavior explicit instead of relying on that default.
-    payload = {"messages": messages, "temperature": 0, "stream": False}
-    if spec.model:
-        payload["model"] = spec.model
-    request = urllib.request.Request(
-        spec.endpoint or "",
-        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-        headers=_headers("application/json"),
-        method="POST",
-    )
-    with urllib.request.urlopen(request, timeout=spec.timeout_s) as response:
-        value = json.load(response)
-    try:
-        content = value["choices"][0]["message"]["content"]
-    except (KeyError, IndexError, TypeError) as error:
-        raise ValueError(
-            "judge response is not OpenAI chat-completions JSON"
-        ) from error
-    if isinstance(content, list):
-        content = "".join(
-            str(item.get("text", "")) for item in content if isinstance(item, dict)
-        )
+        raise ValueError("vision_judge requires protocol openai_chat")
+    payload={"messages":messages,"temperature":0,"stream":False}
+    if spec.model: payload["model"]=spec.model
+    return dict(url=spec.endpoint or "",body=json.dumps(payload,ensure_ascii=False).encode(),
+        headers=_headers("application/json"),framing="json",terminal=None)
+
+
+def _judge_response_text(value: dict) -> str:
+    try: content=value["choices"][0]["message"]["content"]
+    except (KeyError,IndexError,TypeError) as error:
+        raise ValueError("judge response is not OpenAI chat-completions JSON") from error
+    if isinstance(content,list):
+        content="".join(str(item.get("text","")) for item in content if isinstance(item,dict))
     return str(content)
 
 
-def _openai_audio(spec: EvaluatorSpec, path: Path) -> str:
+def _audio_request_spec(spec: EvaluatorSpec, path: Path) -> dict:
     boundary = f"omni-ci-{uuid.uuid4().hex}"
     fields = []
     if spec.model:
         fields.append(("model", spec.model))
     if spec.prompt:
         fields.append(("prompt", spec.prompt))
+    if spec.asr_language:
+        fields.append(("language", spec.asr_language))
     chunks: list[bytes] = []
     for name, value in fields:
         chunks.extend(
@@ -919,58 +1045,27 @@ def _openai_audio(spec: EvaluatorSpec, path: Path) -> str:
             f"--{boundary}--\r\n".encode(),
         ]
     )
-    request = urllib.request.Request(
-        spec.endpoint or "",
-        data=b"".join(chunks),
-        headers=_headers(f"multipart/form-data; boundary={boundary}"),
-        method="POST",
-    )
-    with urllib.request.urlopen(request, timeout=spec.timeout_s) as response:
-        value = json.load(response)
-    transcript = value.get("text") if isinstance(value, dict) else None
-    if not isinstance(transcript, str):
+    return dict(url=spec.endpoint or "",body=b"".join(chunks),
+        headers=_headers(f"multipart/form-data; boundary={boundary}"),framing="json",terminal=None)
+
+
+def _audio_response_text(value: dict) -> str:
+    transcript=value.get("text") if isinstance(value,dict) else None
+    if not isinstance(transcript,str):
+        if isinstance(value,dict) and value.get("error"):
+            raise ValueError(f"ASR service error: {value['error']}")
         raise ValueError("ASR response has no string text field")
     return transcript
 
 
-def _omniflow_asr(spec: EvaluatorSpec, path: Path) -> str:
-    payload = {
-        "name": "send_request",
-        "meta": {"session_id": f"omni-ci-asr-judge-{uuid.uuid4().hex}"},
-        "timeout": spec.timeout_s,
-        "input_params": {
-            "input_request": {
-                "messages": [
-                    {
-                        "role": "user",
-                        "content": [
-                            {
-                                "type": "audio_url",
-                                "audio_url": {"url": path.resolve().as_uri()},
-                            }
-                        ],
-                    }
-                ],
-                "language": os.getenv("OMNI_CI_ASR_JUDGE_LANGUAGE", "auto"),
-                # Qwen3-ASR derives its token prefix from ``language`` and may
-                # ignore free-form text.  Keep the versioned instruction in
-                # the request/audit contract so a later ASR backend can consume
-                # it without changing pairwise selection logic.
-                "prompt": spec.prompt,
-                "sampling_params": {
-                    "temperature": 0.0,
-                    "max_new_tokens": 512,
-                    "top_p": 1.0,
-                    "top_k": 1,
-                },
-                "input_extra_infos": {"judge_prompt": spec.prompt},
-            }
-        },
-    }
-    response = NDJSONClient().post(
-        spec.endpoint or "", payload, timeout_s=spec.timeout_s
-    )
-    return canonical_text(response)[0]
+def _judge_request(spec: EvaluatorSpec, messages: list[dict[str, Any]]) -> str:
+    with http_native.NativeResponse.launch(_judge_request_spec(spec,messages),spec.timeout_s) as response:
+        return _judge_response_text(json.load(response))
+
+
+def _openai_audio(spec: EvaluatorSpec, path: Path) -> str:
+    with http_native.NativeResponse.launch(_audio_request_spec(spec,path),spec.timeout_s) as response:
+        return _audio_response_text(json.load(response))
 
 
 def _headers(content_type: str) -> dict[str, str]:
@@ -1041,7 +1136,15 @@ def _is_relative_to(path: Path, root: Path) -> bool:
 def _reference(spec: EvaluatorSpec, context: EvaluationContext) -> Any:
     if spec.reference:
         path = Path(spec.reference)
-        if path.is_file():
+        try:
+            is_file = path.is_file()
+        except OSError as error:
+            # Inline references may exceed a filesystem component limit.
+            # Keep genuine filesystem failures visible to the evaluator.
+            if error.errno != errno.ENAMETOOLONG:
+                raise
+            is_file = False
+        if is_file:
             return path.read_text(encoding="utf-8").strip()
         return spec.reference
     for key in ("text", "transcript", "answer", "score"):

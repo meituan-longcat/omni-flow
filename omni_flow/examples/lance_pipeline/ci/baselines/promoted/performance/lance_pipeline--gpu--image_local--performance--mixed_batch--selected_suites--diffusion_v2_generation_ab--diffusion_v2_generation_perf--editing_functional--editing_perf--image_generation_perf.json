@@ -1,0 +1,189 @@
+{
+  "baseline_key": "lance_pipeline--gpu--image_local--performance--mixed_batch--selected_suites--diffusion_v2_generation_ab--diffusion_v2_generation_perf--editing_functional--editing_perf--image_generation_perf",
+  "dimensions": {
+    "batch_parallel_runs": 5,
+    "batch_scope": [
+      "selected_suites",
+      "diffusion_v2_generation_ab",
+      "diffusion_v2_generation_perf",
+      "editing_functional",
+      "editing_perf",
+      "image_generation_perf"
+    ],
+    "batch_suites": [
+      "diffusion_v2_generation_ab",
+      "diffusion_v2_generation_perf",
+      "editing_functional",
+      "editing_perf",
+      "image_generation_perf"
+    ],
+    "batch_workload": [
+      {
+        "declared_samples": 4,
+        "iteration": 1,
+        "run": "text_to_image_c4_distinct",
+        "suite": "diffusion_v2_generation_ab"
+      },
+      {
+        "declared_samples": 4,
+        "iteration": 1,
+        "run": "text_to_image_c4_distinct",
+        "suite": "diffusion_v2_generation_perf"
+      },
+      {
+        "declared_samples": 4,
+        "iteration": 1,
+        "run": "image_edit",
+        "suite": "editing_functional"
+      },
+      {
+        "declared_samples": 4,
+        "iteration": 1,
+        "run": "image_edit_load",
+        "suite": "editing_perf"
+      },
+      {
+        "declared_samples": 12,
+        "iteration": 1,
+        "run": "t2i_upstream_shape_c4",
+        "suite": "image_generation_perf"
+      }
+    ],
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.4",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "lance_pipeline",
+    "model_revision": "7395315758865e6f56ab87ad06a88c7ac172f056",
+    "platform": "gpu",
+    "run_ids": [
+      "all_benchmarks"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 4,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "mixed_batch",
+    "topology": "image_local",
+    "variant": "image_local",
+    "workload_profile": "release"
+  },
+  "git_sha": "d1afed87c1dd23dfe1e8b46ea7bce5e92c9747f6",
+  "kind": "performance",
+  "metadata": {
+    "git_sha_role": "import revision; execution SHA is unverified unless recorded separately",
+    "independent_regression_validated": false,
+    "initialization": "user_authorized_current_measurements",
+    "protected_master_eligible": false,
+    "source_files": {
+      "aggregate": {
+        "path": "artifacts/ci/lance-image-final-r2-20260912/models/lance_pipeline/lance_pipeline-image_local-1dafe3545d/lance-image-final-r2-20260912.lance_pipeline-image_local-1dafe3545d/aggregate/mixed_batch/image_local.json",
+        "sha256": "1b172c1a60db9ef984df466d39acc1c07176fe31722986a584e1f7f75a4abb20"
+      },
+      "evaluation_0": {
+        "path": "artifacts/ci/lance-image-final-r2-20260912/models/lance_pipeline/lance_pipeline-image_local-1dafe3545d/lance-image-final-r2-20260912.lance_pipeline-image_local-1dafe3545d/cases/lance_pipeline/image_local/perf/cache_dit_image_perf/text_to_image_c4/iteration-001/case/metrics/evaluations.json",
+        "sha256": "8a28666bcf1d32796d6cd37f27df909f906c30597cb62b2af33018b2faec5a4a"
+      },
+      "evaluation_1": {
+        "path": "artifacts/ci/lance-image-final-r2-20260912/models/lance_pipeline/lance_pipeline-image_local-1dafe3545d/lance-image-final-r2-20260912.lance_pipeline-image_local-1dafe3545d/cases/lance_pipeline/image_local/perf/diffusion_v2_generation_ab/text_to_image_c4_distinct/iteration-001/case/metrics/evaluations.json",
+        "sha256": "7ee226106a891c6bd0827cef2560e4cb63e2c87425a76085b7680fb43b519ebb"
+      },
+      "evaluation_2": {
+        "path": "artifacts/ci/lance-image-final-r2-20260912/models/lance_pipeline/lance_pipeline-image_local-1dafe3545d/lance-image-final-r2-20260912.lance_pipeline-image_local-1dafe3545d/cases/lance_pipeline/image_local/perf/diffusion_v2_generation_perf/text_to_image_c4_distinct/iteration-001/case/metrics/evaluations.json",
+        "sha256": "b2666f8be359a034d11fd28c2ef0e1df04152147b121113d4f1efd6993bc7a5f"
+      },
+      "evaluation_3": {
+        "path": "artifacts/ci/lance-image-final-r2-20260912/models/lance_pipeline/lance_pipeline-image_local-1dafe3545d/lance-image-final-r2-20260912.lance_pipeline-image_local-1dafe3545d/cases/lance_pipeline/image_local/perf/editing_functional/image_edit/iteration-001/case/metrics/evaluations.json",
+        "sha256": "0bcd500aeb29de1011c403b81f77cf507b8b7adf5da2bb38dcae4deb56c9314a"
+      },
+      "evaluation_4": {
+        "path": "artifacts/ci/lance-image-final-r2-20260912/models/lance_pipeline/lance_pipeline-image_local-1dafe3545d/lance-image-final-r2-20260912.lance_pipeline-image_local-1dafe3545d/cases/lance_pipeline/image_local/perf/editing_perf/image_edit_load/iteration-001/case/metrics/evaluations.json",
+        "sha256": "292500d359e775818011fa90640f8142091cb5ce2e6aec5c3bcc4191dae21421"
+      },
+      "evaluation_5": {
+        "path": "artifacts/ci/lance-image-final-r2-20260912/models/lance_pipeline/lance_pipeline-image_local-1dafe3545d/lance-image-final-r2-20260912.lance_pipeline-image_local-1dafe3545d/cases/lance_pipeline/image_local/perf/image_generation_perf/t2i_upstream_shape_c4/iteration-001/case/metrics/evaluations.json",
+        "sha256": "fbc5ded4463ddfcd8eea350d8dc8e5cae9b30a4730f74b7f93ca36b06a1a0125"
+      },
+      "plan": {
+        "path": "artifacts/ci/lance-image-final-r2-20260912/models/lance_pipeline/lance_pipeline-image_local-1dafe3545d/lance-image-final-r2-20260912.lance_pipeline-image_local-1dafe3545d/plan.json",
+        "sha256": "7439a6ec4a05fe8d0dc657d780185cc8b7d15117bf0ff4eba502f4f19cf8937d"
+      },
+      "schedule": {
+        "path": "artifacts/ci/lance-image-final-r2-20260912/models/lance_pipeline/lance_pipeline-image_local-1dafe3545d/lance-image-final-r2-20260912.lance_pipeline-image_local-1dafe3545d/execution/schedule.json",
+        "sha256": "ff3c0c1144b215280505a8483029b3f64a453ad21046366d9dc95638a644d6cd"
+      },
+      "summary": {
+        "path": "artifacts/ci/lance-image-final-r2-20260912/models/lance_pipeline/lance_pipeline-image_local-1dafe3545d/lance-image-final-r2-20260912.lance_pipeline-image_local-1dafe3545d/summary.json",
+        "sha256": "a026354e23d5b1d1a8d1b35f77a93fd152b891e3e9c8f7e4e9f53e9d4a46342d"
+      }
+    },
+    "source_git_sha": null,
+    "source_run_id": "lance-image-final-r2-20260912.lance_pipeline-image_local-1dafe3545d",
+    "source_run_verdict": "passed",
+    "source_worktree_cleanliness": "unverified"
+  },
+  "metric_policies": {
+    "mixed_batch_duration_ms": {
+      "direction": "lower",
+      "required": true,
+      "statistic": "p50"
+    },
+    "mixed_batch_throughput_requests_s": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "p50"
+    },
+    "success_rate": {
+      "direction": "neutral",
+      "minimum": 1.0,
+      "required": true,
+      "statistic": "value"
+    }
+  },
+  "metrics": {
+    "mixed_batch_duration_ms": {
+      "count": 1,
+      "max": 108344.01880204678,
+      "mean": 108344.01880204678,
+      "min": 108344.01880204678,
+      "p50": 108344.01880204678,
+      "p95": 108344.01880204678,
+      "p99": 108344.01880204678,
+      "value": 108344.01880204678
+    },
+    "mixed_batch_throughput_requests_s": {
+      "count": 1,
+      "max": 0.2584360475972213,
+      "mean": 0.2584360475972213,
+      "min": 0.2584360475972213,
+      "p50": 0.2584360475972213,
+      "p95": 0.2584360475972213,
+      "p99": 0.2584360475972213,
+      "value": 0.2584360475972213
+    },
+    "success_rate": {
+      "count": 1,
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "value": 1.0
+    }
+  },
+  "schema_version": "2.0"
+}

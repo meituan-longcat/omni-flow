@@ -1,0 +1,119 @@
+{
+  "baseline_key": "openvla--gpu--oft_local--performance--oft_perf--fixed_libero_goal_observation",
+  "dimensions": {
+    "datasets": {},
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 1,
+        "cuda_version": "12.9",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "openvla",
+    "model_revision": "47a0ec7fc4ec123775a391911046cf33cf9ed83f;oft=c2d0f9fbbd82674683b397ff923168a12f6a307b",
+    "platform": "gpu",
+    "run_ids": [
+      "fixed_libero_goal_observation"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 8,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "oft_perf",
+    "timing_identity": {
+      "fixed_libero_goal_observation": "rust-client-send-to-drain-v1"
+    },
+    "topology": "oft_local",
+    "variant": "oft_local",
+    "workload_profile": "release"
+  },
+  "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+  "kind": "performance",
+  "metadata": {
+    "hardware": [
+      {
+        "attributes": {
+          "accelerator_count": "1",
+          "accelerator_model": "NVIDIA H20-3e",
+          "accelerator_type": "gpu",
+          "cuda_version": "12.9",
+          "device_ids": "0",
+          "driver_version": "550.127.08",
+          "machine_id": "local-h20",
+          "pd": "supported",
+          "pool": "multimodal"
+        },
+        "host": "127.0.0.1",
+        "node": "service"
+      }
+    ],
+    "run_id": "fixed_libero_goal_observation",
+    "run_instance_ids": [
+      "oft_perf.fixed_libero_goal_observation.001"
+    ]
+  },
+  "metric_policies": {
+    "action_values": {
+      "direction": "neutral",
+      "required": true,
+      "statistic": "p50"
+    },
+    "request_duration_ms": {
+      "direction": "lower",
+      "percentiles": [
+        "p50",
+        "p95",
+        "p99"
+      ],
+      "required": true
+    },
+    "request_throughput_rps": {
+      "direction": "higher",
+      "required": true,
+      "statistic": "p50"
+    }
+  },
+  "metrics": {
+    "action_values": {
+      "count": 2196,
+      "max": 56.0,
+      "mean": 56.0,
+      "min": 56.0,
+      "p50": 56.0,
+      "p95": 56.0,
+      "p99": 56.0,
+      "total": 122976.0,
+      "unit": "values"
+    },
+    "request_duration_ms": {
+      "count": 2196,
+      "max": 544.825401,
+      "mean": 492.47996803051007,
+      "min": 475.816363,
+      "p50": 492.867216,
+      "p95": 497.50664025000003,
+      "p99": 507.9179469,
+      "unit": "ms"
+    },
+    "request_throughput_rps": {
+      "count": 1,
+      "max": 12.181928089916815,
+      "mean": 12.181928089916815,
+      "min": 12.181928089916815,
+      "p50": 12.181928089916815,
+      "p95": 12.181928089916815,
+      "p99": 12.181928089916815,
+      "value": 12.181928089916815
+    }
+  },
+  "schema_version": "2.0"
+}

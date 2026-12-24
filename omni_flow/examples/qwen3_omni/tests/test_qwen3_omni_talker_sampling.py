@@ -2,12 +2,14 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
 import torch
 from torch import nn
 
 from omni_flow.compute_flow.llm.tts.modeling import hash_audio_code_rows
-from omni_flow.compute_flow.utils.gen_page_ids import (
-    HISTORY_INPUT_HASH_IDS_KEY,
+from omni_flow.data_flow.client.sequence.identity import (
+    SEQUENCE_INPUT_HASH_IDS_KEY,
+    SEQUENCE_INPUT_EMBS_KEY,
 )
 from omni_flow.examples.qwen3_omni.role_impl.layout import (
     TALKER_MROPE_DECODE_BASE_KEY,
@@ -80,7 +82,32 @@ def test_incremental_predictor_returns_all_codes_and_summed_feedback():
     torch.testing.assert_close(feedback, torch.full((2, 3), 6.5))
 
 
-def test_sample_hashes_every_talker_codebook_row():
+@pytest.mark.parametrize("dtype,large", [(torch.bfloat16, 256), (torch.float16, 2048)])
+@pytest.mark.parametrize("groups", [4, 16])
+def test_codebook_feedback_preserves_small_terms_across_cancellation(dtype, large, groups):
+    model = object.__new__(OmniQwen3OmniTalkerForCausalLM)
+    nn.Module.__init__(model)
+    model.num_codebooks = groups
+    model.model = SimpleNamespace(
+        embed_tokens=lambda ids: torch.full((*ids.shape, 3), large, dtype=dtype)
+    )
+    model.code_predictor = _IncrementalPredictor(groups - 1, 3, 32).to(dtype=dtype)
+    with torch.no_grad():
+        for embedding in model.code_predictor.embeddings[:-1]:
+            embedding.weight.fill_(1)
+        model.code_predictor.embeddings[-1].weight.fill_(-large)
+    model._sample_predictor_logits = lambda logits: torch.argmax(logits, dim=-1)
+    residual, feedback = model._code_predictor_forward_incremental(
+        torch.tensor([[2], [3]]), torch.zeros(2, 1, 3, dtype=dtype)
+    )
+    assert residual.shape == (2, groups - 1)
+    assert feedback.dtype == dtype
+    # Exact algebraic result: large + (groups - 2) unit terms - large.
+    torch.testing.assert_close(feedback, torch.full((2, 3), groups - 2, dtype=dtype), rtol=0, atol=0)
+
+
+@pytest.mark.parametrize("different_text", [False, True])
+def test_sample_hashes_every_talker_codebook_row(different_text):
     batch_size = 2
     hidden_size = 4
     num_codebooks = 16
@@ -88,7 +115,8 @@ def test_sample_hashes_every_talker_codebook_row():
     residual = torch.zeros(
         batch_size, num_codebooks - 1, dtype=torch.int64
     )
-    residual[1, 7] = 9
+    if not different_text:
+        residual[1, 7] = 9
 
     model = object.__new__(OmniQwen3OmniTalkerForCausalLM)
     model.config = SimpleNamespace(vocab_size=32)
@@ -102,16 +130,18 @@ def test_sample_hashes_every_talker_codebook_row():
         residual,
         torch.zeros(batch_size, hidden_size),
     )
-    model._request_text_feedback = lambda _req, step: (
-        torch.zeros(3, hidden_size),
+    model._live_codec_eos_allowed = lambda req: True
+    model._request_text_feedback = lambda req, step: (
+        torch.full((3, hidden_size), float(req.text_variant)),
         torch.zeros(hidden_size),
         step,
-        17 + step,
+        17 + step + req.text_variant,
     )
 
     reqs = [
         SimpleNamespace(
             output_ids=[],
+            text_variant=index if different_text else 0,
             input_extra_infos={
                 "omni_flow": {
                     TALKER_MROPE_DECODE_BASE_KEY: [0, 0, 0],
@@ -119,7 +149,7 @@ def test_sample_hashes_every_talker_codebook_row():
                 }
             }
         )
-        for _ in range(batch_size)
+        for index in range(batch_size)
     ]
     batch = SimpleNamespace(
         batch_size=batch_size,
@@ -143,19 +173,25 @@ def test_sample_hashes_every_talker_codebook_row():
         logits_output,
     )
 
+    assert outputs[SEQUENCE_INPUT_HASH_IDS_KEY][0].item() != (
+        outputs[SEQUENCE_INPUT_HASH_IDS_KEY][1].item()
+    )
     codes = torch.cat((sampled.unsqueeze(1), residual), dim=1)
-    expected_hash = hash_audio_code_rows(sampled, codes)
+    text_ids = torch.tensor([17, 18 if different_text else 17])
+    expected_hash = hash_audio_code_rows(text_ids, codes)
     assert next_token_ids is sampled
     assert outputs["audio_codes"].shape == (batch_size, num_codebooks)
     torch.testing.assert_close(
-        outputs[HISTORY_INPUT_HASH_IDS_KEY], expected_hash
+        outputs[SEQUENCE_INPUT_HASH_IDS_KEY], expected_hash
     )
-    assert outputs[HISTORY_INPUT_HASH_IDS_KEY].dtype == torch.int32
-    assert outputs[HISTORY_INPUT_HASH_IDS_KEY].shape == (batch_size, 1)
-    assert outputs[HISTORY_INPUT_HASH_IDS_KEY][0].item() != (
-        outputs[HISTORY_INPUT_HASH_IDS_KEY][1].item()
-    )
-    assert outputs[TALKER_THINKER_TOKEN_IDS_KEY].tolist() == [[17], [17]]
+    assert outputs[SEQUENCE_INPUT_HASH_IDS_KEY].dtype == torch.int32
+    assert outputs[SEQUENCE_INPUT_HASH_IDS_KEY].shape == (batch_size, 1)
+    # Decode persists the combined feedback embedding and its content hash;
+    # typed Thinker token rows belong to prompt preparation, not sample output.
+    expected_feedback = torch.tensor(
+        [req.text_variant for req in reqs], dtype=torch.float32
+    ).unsqueeze(1).expand(batch_size, hidden_size)
+    torch.testing.assert_close(outputs[SEQUENCE_INPUT_EMBS_KEY], expected_feedback)
 
 
 def test_talker_sample_positions_use_request_counter_not_mixed_batch_rows():
@@ -217,3 +253,85 @@ def test_personaplex_hash_includes_temporal_codebooks():
     assert hashes.dtype == torch.int32
     assert hashes.shape == (2, 1)
     assert hashes[0].item() != hashes[1].item()
+
+
+def test_forward_captures_local_last_states_without_requesting_ipc_hidden_states():
+    from sglang.srt.layers.logits_processor import LogitsMetadata, LogitsProcessor
+    from sglang.srt.model_executor.forward_batch_info import CaptureHiddenMode, ForwardMode
+    from omni_flow.data_flow.client.sequence.identity import SEQUENCE_INPUT_EMBS_KEY
+    from omni_flow.examples.qwen3_omni.role_impl.layout import (
+        TALKER_CODEC_TOKEN_IDS_KEY, TALKER_INPUT_FEEDBACK, TALKER_INPUT_MODE_KEY,
+        TALKER_THINKER_HIDDEN_KEY,
+    )
+
+    class Backbone(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.embed_tokens = nn.Embedding(2048, 2)
+
+        def forward(self, _ids, _positions, _batch, input_embeds):
+            return input_embeds * 2
+
+    for mode, lengths in [(ForwardMode.EXTEND, [2, 3]), (ForwardMode.DECODE, [1, 1])]:
+        model = object.__new__(OmniQwen3OmniTalkerForCausalLM)
+        nn.Module.__init__(model)
+        model.config = SimpleNamespace(vocab_size=2048, hidden_size=2)
+        model.codec_eos_token_id = 2047
+        model.model = Backbone()
+        model.lm_head = None
+        # Keep native row pruning and LAST-state capture; only replace the
+        # distributed LM-head kernel and the weight-heavy backbone/predictor.
+        processor = object.__new__(LogitsProcessor)
+        nn.Module.__init__(processor)
+        processor.multi_item_delimiter = None
+        processor.keep_last_hidden_states = False
+        processor.expected_aux_hidden_states = None
+        processor.sharded_verify = False
+        processor.beam_trie_output_head = None
+        processor._get_logits = lambda rows, *_: torch.zeros(len(rows), 2048)
+        model.logits_processor = processor
+        row_count = sum(lengths)
+        inputs = torch.arange(row_count * 2, dtype=torch.float32).reshape(row_count, 2)
+        expected_last = inputs[torch.tensor(lengths).cumsum(0) - 1] * 2
+        residual = torch.tensor([[1, 2], [3, 4]])
+        predictor_inputs = []
+
+        def predict(codes, hidden):
+            predictor_inputs.append(hidden.clone())
+            return residual, hidden[:, 0]
+
+        model._code_predictor_forward_graphed = predict
+        model._live_codec_eos_allowed = lambda req: True
+        model._request_text_feedback = lambda _req, _step: (
+            torch.ones(1, 2), torch.zeros(2), 0, 17,
+        )
+        batch = LogitsMetadata(
+            forward_mode=mode, capture_hidden_mode=CaptureHiddenMode.NULL,
+            extend_seq_lens=torch.tensor(lengths),
+        )
+        batch.return_hidden_states = False
+        batch.reqs = [SimpleNamespace(
+            return_hidden_states=False, output_ids=[],
+            input_extra_infos={'omni_flow': {
+                TALKER_MROPE_DECODE_BASE_KEY: [10, 20, 30], 'prefill_len': length,
+            }},
+        ) for length in lengths]
+        batch.request_cache_input = {
+            SEQUENCE_INPUT_EMBS_KEY: inputs,
+            TALKER_MROPE_POSITIONS_KEY: torch.zeros(row_count, 3, dtype=torch.int64),
+            TALKER_INPUT_MODE_KEY: torch.full((row_count,), TALKER_INPUT_FEEDBACK),
+            TALKER_THINKER_TOKEN_IDS_KEY: torch.zeros(row_count, dtype=torch.int32),
+            TALKER_THINKER_HIDDEN_KEY: torch.zeros(row_count, 2),
+            TALKER_CODEC_TOKEN_IDS_KEY: torch.zeros(row_count, dtype=torch.int32),
+        }
+        output = model.forward(torch.zeros(row_count, dtype=torch.long), None, batch)
+        assert batch.capture_hidden_mode is CaptureHiddenMode.LAST
+        torch.testing.assert_close(output.hidden_states, expected_last)
+        _, typed_output = model.sample(
+            batch, lambda *_: torch.tensor([2, 3]), output,
+        )
+        torch.testing.assert_close(predictor_inputs[0], expected_last.unsqueeze(1))
+        torch.testing.assert_close(typed_output['audio_codes'], torch.tensor([[2, 1, 2], [3, 3, 4]]))
+        torch.testing.assert_close(typed_output[SEQUENCE_INPUT_EMBS_KEY], expected_last + 1)
+        assert not batch.return_hidden_states
+        assert all(not req.return_hidden_states for req in batch.reqs)

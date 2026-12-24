@@ -1,0 +1,163 @@
+{
+  "baseline_key": "qwen3_tts--gpu--local--performance--tts_performance--fleurs_stream",
+  "dimensions": {
+    "datasets": {
+      "fleurs_en_zh": {
+        "checksum": null,
+        "content_files": {
+          "data/cmn_hans_cn/audio/test.tar.gz": "sha256:09d19ad18f5d7e91076880807e866cd16abd924c7052b55f71cdae91714fc166",
+          "data/cmn_hans_cn/test.tsv": "sha256:5734461648f816181d7dab5fc79204b18c4b9bc2cd5138225b25c72d18385d21",
+          "data/en_us/audio/test.tar.gz": "sha256:d9c2e37b41aacd41bc283554a0a82b5476b36887049774ecb2819dcaaa55a356",
+          "data/en_us/test.tsv": "sha256:74c046239374deeb60fa63f258f907388093a32bcaa3140965f70ef05c79f7ca"
+        },
+        "limit": 128,
+        "receipt": null,
+        "revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/benchmark/FLEURS-en-zh"
+      }
+    },
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 1,
+        "cuda_version": "12.9",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "qwen3_tts",
+    "model_revision": "unconfigured",
+    "platform": "gpu",
+    "run_ids": [
+      "fleurs_stream"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 8,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "tts_performance",
+    "timing_identity": {
+      "fleurs_stream": "rust-client-send-to-drain-v1"
+    },
+    "topology": "local",
+    "variant": "local",
+    "workload_profile": "release"
+  },
+  "git_sha": "d0263e2b2",
+  "kind": "performance",
+  "metadata": {
+    "materialized_from_passed_ci_result": true,
+    "source_aggregate": "sg100-v8-nvme-qwen3tts-nonstream-111/aggregate/tts_performance/performance/fleurs_stream.json",
+    "source_aggregate_sha256": "8e6a0de402711d8b1a1c4809ddb859e3952516d1826d893da7c08ef686a1ade1",
+    "source_git_sha": "d0263e2b2",
+    "source_run_id": "sg100-v8-nvme-qwen3tts-nonstream-111",
+    "source_summary": "sg100-v8-nvme-qwen3tts-nonstream-111.summary.json",
+    "source_summary_sha256": "9a7e68c9f764d3a61370a16834bd4e97033b2c02468f19b32e2500ba6ffb0fd6"
+  },
+  "metrics": {
+    "audio_chunks": {
+      "count": 128,
+      "max": 29.0,
+      "mean": 12.40625,
+      "min": 5.0,
+      "p50": 11.0,
+      "p95": 23.0,
+      "p99": 28.0,
+      "total": 1588.0,
+      "unit": "chunks"
+    },
+    "audio_duration_s": {
+      "count": 128,
+      "max": 27.84,
+      "mean": 11.2175,
+      "min": 4.32,
+      "p50": 10.36,
+      "p95": 20.019999999999996,
+      "p99": 25.014400000000006,
+      "total": 1435.84,
+      "unit": "s"
+    },
+    "audio_rtf": {
+      "count": 128,
+      "max": 0.209524501984127,
+      "mean": 0.19447292288025375,
+      "min": 0.16896175776450512,
+      "p50": 0.19414471837724764,
+      "p95": 0.20325668801792282,
+      "p99": 0.2089673307122466,
+      "total": 24.89253412867248,
+      "unit": "x"
+    },
+    "audio_throughput_s_per_s": {
+      "count": 1,
+      "max": 20.272061078519837,
+      "mean": 20.272061078519837,
+      "min": 20.272061078519837,
+      "p50": 20.272061078519837,
+      "p95": 20.272061078519837,
+      "p99": 20.272061078519837,
+      "value": 20.272061078519837
+    },
+    "e2e_ms": {
+      "count": 128,
+      "max": 5173.872313,
+      "mean": 2161.9336440859374,
+      "min": 871.400447,
+      "p50": 2012.150745,
+      "p95": 3734.5650317999994,
+      "p99": 4679.500672120002,
+      "total": 276727.506443,
+      "unit": "ms"
+    },
+    "inter_chunk_gap_ms": {
+      "count": 128,
+      "max": 433.784254,
+      "mean": 384.3371856953125,
+      "min": 346.49097,
+      "p50": 383.958217,
+      "p95": 412.00937849999997,
+      "p99": 423.42994274,
+      "total": 49195.159769,
+      "unit": "ms"
+    },
+    "inter_chunk_jitter_ms": {
+      "count": 128,
+      "max": 180.37432011376146,
+      "mean": 165.35564513716812,
+      "min": 132.83462131164023,
+      "p50": 167.59790617860642,
+      "p95": 175.5511297173201,
+      "p99": 178.58842263372458,
+      "total": 21165.52257755752,
+      "unit": "ms"
+    },
+    "request_duration_ms": {
+      "count": 128,
+      "max": 5173.872313,
+      "mean": 2161.9336440859374,
+      "min": 871.400447,
+      "p50": 2012.150745,
+      "p95": 3734.5650317999994,
+      "p99": 4679.500672120002,
+      "unit": "ms"
+    },
+    "request_throughput_rps": {
+      "count": 1,
+      "max": 1.8071817319830477,
+      "mean": 1.8071817319830477,
+      "min": 1.8071817319830477,
+      "p50": 1.8071817319830477,
+      "p95": 1.8071817319830477,
+      "p99": 1.8071817319830477,
+      "value": 1.8071817319830477
+    }
+  },
+  "schema_version": "2.0"
+}

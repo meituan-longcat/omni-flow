@@ -1,0 +1,2078 @@
+schema_version: "1.0"
+name: cosmos3
+profiles:
+  # quick and release run the same suites; quick only reduces workload cost.
+  quick: {concurrency: 4, text_requests: 8, audio_requests: 8, image_requests: 6, video_requests: 4, diffusion_steps: 8, image_height: 1024, image_width: 1024, video_height: 256, video_width: 448, video_frames: 61}
+  release: {concurrency: 8, text_requests: 24, audio_requests: 16, image_requests: 12, video_requests: 4, diffusion_steps: 20, image_height: 1024, image_width: 1024, video_height: 480, video_width: 832, video_frames: 121}
+
+runtime:
+  model_revision: "${COSMOS3_CI_MODEL_REVISION:-unconfigured}"
+  model_ready_checks:
+    - "${COSMOS3_CI_EDGE_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/nvidia/Cosmos3-Edge}/transformer/config.json"
+    - "${COSMOS3_CI_EDGE_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/nvidia/Cosmos3-Edge}/transformer/diffusion_pytorch_model.safetensors.index.json"
+    - "${COSMOS3_CI_NANO_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/nvidia/Cosmos3-Nano}/transformer/config.json"
+    - "${COSMOS3_CI_NANO_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/nvidia/Cosmos3-Nano}/transformer/diffusion_pytorch_model.safetensors.index.json"
+    - "${COSMOS3_CI_EDGE_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/nvidia/Cosmos3-Edge}/assets/example_i2v_input.jpg"
+    - "${COSMOS3_CI_EDGE_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/nvidia/Cosmos3-Edge}/assets/example_i2v_prompt.json"
+    - "${COSMOS3_CI_EDGE_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/nvidia/Cosmos3-Edge}/assets/example_reasoning_input.png"
+    - "${COSMOS3_CI_EDGE_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/nvidia/Cosmos3-Edge}/assets/example_action_id_av_0_input.mp4"
+    - "${COSMOS3_CI_EDGE_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/nvidia/Cosmos3-Edge}/assets/example_action_id_av_1_input.mp4"
+    - "${COSMOS3_CI_NANO_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/nvidia/Cosmos3-Nano}/assets/example_action_fd_agibotworld_first_frame.png"
+    - "${COSMOS3_CI_NANO_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/nvidia/Cosmos3-Nano}/assets/example_action_fd_agibotworld_action_chunks.json"
+    - "${COSMOS3_CI_NANO_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/nvidia/Cosmos3-Nano}/assets/example_t2v_prompt.json"
+    - "${COSMOS3_CI_NANO_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/nvidia/Cosmos3-Nano}/assets/example_i2v_input.jpg"
+    - "${COSMOS3_CI_NANO_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/nvidia/Cosmos3-Nano}/assets/example_i2v_prompt.json"
+    - "${COSMOS3_CI_NANO_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/nvidia/Cosmos3-Nano}/assets/negative_prompt.json"
+endpoint: {url: "http://127.0.0.1:8181/v1/chat/completions", timeout_s: 7200}
+datasets:
+  vbench_prompts:
+    uri: "${OMNI_FLOW_BENCHMARK_DATA_ROOT}/VBench-Prompts/VBench_full_info.json"
+    format: json
+    split: full
+    revision: "45e79ec14e69a2187202c675d2dbce1a71843d53"
+    checksum: "sha256:5dd2de80ee43cda750b2b72ea7023657c0b90d3702041c7e4608c65dbe50dccd"
+  realworldqa:
+    uri: "${OMNI_FLOW_BENCHMARK_DATA_ROOT}/RealWorldQA"
+    format: parquet
+    split: test
+    revision: 17e7f75e092e47169732462ea3cdfebe911105dd
+    receipt: .omni-flow-source-receipt.json
+    limit: "${COSMOS3_CI_REALWORLDQA_LIMIT:-100}"
+  mmmu:
+    uri: "${OMNI_FLOW_BENCHMARK_DATA_ROOT}/MMMU"
+    format: parquet
+    split: validation
+    revision: 98e6ac0cb9b7b2cd2c991b85a50762edc4aedc68
+    receipt: .omni-flow-source-receipt.json
+    limit: "${COSMOS3_CI_MMMU_LIMIT:-64}"
+  videomme:
+    uri: "${OMNI_FLOW_BENCHMARK_DATA_ROOT}/VideoMME"
+    format: parquet
+    split: test
+    revision: ead1408f75b618502df9a1d8e0950166bf0a2a0b
+    receipt: .omni-flow-source-receipt.json
+deployments:
+  edge_local:
+    ready_timeout_s: 2400
+    identity_files:
+      - omni_flow/examples/cosmos3/start.sh
+      - omni_flow/examples/cosmos3/graph_video.py
+      - omni_flow/examples/cosmos3/graph_action.py
+      - omni_flow/examples/cosmos3/graph_action_standalone.py
+      - omni_flow/examples/cosmos3/graph_forward.py
+      - omni_flow/examples/cosmos3/graph_reasoner_edge.py
+      - omni_flow/examples/cosmos3/graph_entry.py
+      - omni_flow/examples/cosmos3/config.yaml
+      - omni_flow/examples/cosmos3/resource.yaml
+      - omni_flow/examples/cosmos3/resource_generator.yaml
+      - omni_flow/examples/cosmos3/resource_action.yaml
+      - omni_flow/examples/cosmos3/resource_reasoner.yaml
+      - omni_flow/examples/cosmos3/sglang_config_edge.json
+      - omni_flow/examples/cosmos3/request.py
+      - omni_flow/examples/cosmos3/ci/cases/t2v_coastal_waves_2s.json
+      - omni_flow/examples/cosmos3/ci/tools/prepare_i2v_catalog.py
+      - omni_flow/examples/cosmos3/ci/cases/diffusion_v2_i2v_cases.json
+      - omni_flow/examples/cosmos3/ci/cases/diffusion_v2_generation_cases.json
+      - omni_flow/examples/cosmos3/ci/cases/diffusion_v2_action_cases.json
+      - omni_flow/examples/cosmos3/ci/cases/diffusion_v2_forward_cases.json
+      - omni_flow/examples/cosmos3/ci/cases/diffusion_v2_reasoner_cases.json
+      - omni_flow/examples/cosmos3/ci/tools/heterogeneous_task_command.py
+      - omni_flow/examples/cosmos3/ci/tools/run_c4_workload.py
+    nodes:
+      - id: service
+        role: world_model
+        service_ports: [8181]
+        start: >-
+          LOG_FILE="$OMNI_CI_ARTIFACT_DIR/service.log"
+          OMNI_FLOW_MODEL_ROOT="${COSMOS3_CI_EDGE_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/nvidia/Cosmos3-Edge}"
+          OMNI_FLOW_COSMOS_OUTPUT_DIR="$OMNI_CI_ARTIFACT_DIR/service_outputs"
+          bash omni_flow/examples/cosmos3/start.sh edge --ray-address local
+        stop: "true"
+        ready: curl --fail --silent http://127.0.0.1:8181/health >/dev/null
+        background: true
+        background_shutdown_signal: INT
+        env: {OMNI_FLOW_SKIP_STALE_CLEANUP: "1"}
+        resources:
+          accelerator_type: gpu
+          accelerator_count: 2
+          shared_memory_gb: 19
+  nano_local:
+    ready_timeout_s: 2400
+    identity_files:
+      - omni_flow/examples/cosmos3/start.sh
+      - omni_flow/examples/cosmos3/graph_video.py
+      - omni_flow/examples/cosmos3/graph_action.py
+      - omni_flow/examples/cosmos3/graph_action_standalone.py
+      - omni_flow/examples/cosmos3/graph_forward.py
+      - omni_flow/examples/cosmos3/graph_reasoner.py
+      - omni_flow/examples/cosmos3/graph_entry.py
+      - omni_flow/examples/cosmos3/config.yaml
+      - omni_flow/examples/cosmos3/resource.yaml
+      - omni_flow/examples/cosmos3/resource_generator.yaml
+      - omni_flow/examples/cosmos3/resource_action.yaml
+      - omni_flow/examples/cosmos3/resource_reasoner.yaml
+      - omni_flow/examples/cosmos3/sglang_config_nano.json
+      - omni_flow/examples/cosmos3/request.py
+      - omni_flow/examples/cosmos3/ci/cases/t2v_coastal_waves_2s.json
+    nodes:
+      - id: service
+        role: world_model
+        service_ports: [8181]
+        start: >-
+          LOG_FILE="$OMNI_CI_ARTIFACT_DIR/service.log"
+          OMNI_FLOW_MODEL_ROOT="${COSMOS3_CI_NANO_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/nvidia/Cosmos3-Nano}"
+          OMNI_FLOW_COSMOS_OUTPUT_DIR="$OMNI_CI_ARTIFACT_DIR/service_outputs"
+          bash omni_flow/examples/cosmos3/start.sh nano --ray-address local
+        stop: "true"
+        ready: curl --fail --silent http://127.0.0.1:8181/health >/dev/null
+        background: true
+        background_shutdown_signal: INT
+        env: {OMNI_FLOW_SKIP_STALE_CLEANUP: "1"}
+        resources:
+          accelerator_type: gpu
+          accelerator_count: 2
+          shared_memory_gb: 19
+  edge_generator: &edge_profile_deployment
+    ready_timeout_s: 2400
+    identity_files:
+      - omni_flow/examples/cosmos3/start.sh
+      - omni_flow/examples/cosmos3/config.yaml
+      - omni_flow/examples/cosmos3/resource_generator.yaml
+      - omni_flow/examples/cosmos3/resource_action.yaml
+      - omni_flow/examples/cosmos3/resource_reasoner.yaml
+      - omni_flow/examples/cosmos3/graph_video.py
+      - omni_flow/examples/cosmos3/graph_action.py
+      - omni_flow/examples/cosmos3/graph_action_standalone.py
+      - omni_flow/examples/cosmos3/graph_forward.py
+      - omni_flow/examples/cosmos3/graph_reasoner_edge.py
+      - omni_flow/examples/cosmos3/graph_entry.py
+      - omni_flow/examples/cosmos3/request.py
+      - omni_flow/examples/cosmos3/ci/tools/run_c4_workload.py
+      - omni_flow/examples/cosmos3/ci/cases/diffusion_v2_generation_cases.json
+      - omni_flow/examples/cosmos3/ci/cases/diffusion_v2_forward_cases.json
+    nodes:
+      - &edge_profile_node
+        id: service
+        role: world_model
+        service_ports: [8181]
+        start: >-
+          LOG_FILE="$OMNI_CI_ARTIFACT_DIR/service.log"
+          OMNI_FLOW_COSMOS_PROFILE=generator
+          OMNI_FLOW_MODEL_ROOT="${COSMOS3_CI_EDGE_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/nvidia/Cosmos3-Edge}"
+          OMNI_FLOW_COSMOS_OUTPUT_DIR="$OMNI_CI_ARTIFACT_DIR/service_outputs"
+          bash omni_flow/examples/cosmos3/start.sh edge --ray-address local
+        stop: "true"
+        ready: curl --fail --silent http://127.0.0.1:8181/health >/dev/null
+        background: true
+        background_shutdown_signal: INT
+        env: {OMNI_FLOW_SKIP_STALE_CLEANUP: "1"}
+        resources: {accelerator_type: gpu, accelerator_count: 2, shared_memory_gb: 19}
+  edge_action:
+    <<: *edge_profile_deployment
+    nodes:
+      - <<: *edge_profile_node
+        start: >-
+          LOG_FILE="$OMNI_CI_ARTIFACT_DIR/service.log"
+          OMNI_FLOW_COSMOS_PROFILE=action
+          OMNI_FLOW_MODEL_ROOT="${COSMOS3_CI_EDGE_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/nvidia/Cosmos3-Edge}"
+          OMNI_FLOW_COSMOS_OUTPUT_DIR="$OMNI_CI_ARTIFACT_DIR/service_outputs"
+          bash omni_flow/examples/cosmos3/start.sh edge --ray-address local
+  edge_reasoner:
+    <<: *edge_profile_deployment
+    nodes:
+      - <<: *edge_profile_node
+        start: >-
+          LOG_FILE="$OMNI_CI_ARTIFACT_DIR/service.log"
+          OMNI_FLOW_COSMOS_PROFILE=reasoner
+          OMNI_FLOW_MODEL_ROOT="${COSMOS3_CI_EDGE_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/nvidia/Cosmos3-Edge}"
+          OMNI_FLOW_COSMOS_OUTPUT_DIR="$OMNI_CI_ARTIFACT_DIR/service_outputs"
+          bash omni_flow/examples/cosmos3/start.sh edge --ray-address local
+  nano_generator: &nano_profile_deployment
+    <<: *edge_profile_deployment
+    identity_files:
+      - omni_flow/examples/cosmos3/start.sh
+      - omni_flow/examples/cosmos3/config.yaml
+      - omni_flow/examples/cosmos3/resource_generator.yaml
+      - omni_flow/examples/cosmos3/resource_action.yaml
+      - omni_flow/examples/cosmos3/resource_reasoner.yaml
+      - omni_flow/examples/cosmos3/graph_video.py
+      - omni_flow/examples/cosmos3/graph_action.py
+      - omni_flow/examples/cosmos3/graph_action_standalone.py
+      - omni_flow/examples/cosmos3/graph_forward.py
+      - omni_flow/examples/cosmos3/graph_reasoner.py
+      - omni_flow/examples/cosmos3/graph_entry.py
+      - omni_flow/examples/cosmos3/request.py
+      - omni_flow/examples/cosmos3/ci/tools/run_c4_workload.py
+      - omni_flow/examples/cosmos3/ci/cases/diffusion_v2_generation_cases.json
+      - omni_flow/examples/cosmos3/ci/cases/diffusion_v2_nano_forward_cases.json
+    nodes:
+      - &nano_profile_node
+        <<: *edge_profile_node
+        start: >-
+          LOG_FILE="$OMNI_CI_ARTIFACT_DIR/service.log"
+          OMNI_FLOW_COSMOS_PROFILE=generator
+          OMNI_FLOW_COSMOS_MAX_RUNNING_REQUESTS="${COSMOS3_CI_NANO_GENERATOR_MAX_RUNNING_REQUESTS:-2}"
+          OMNI_FLOW_COSMOS_MAX_INFLIGHT_REQUESTS="${COSMOS3_CI_NANO_GENERATOR_MAX_INFLIGHT_REQUESTS:-32}"
+          OMNI_FLOW_MODEL_ROOT="${COSMOS3_CI_NANO_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/nvidia/Cosmos3-Nano}"
+          OMNI_FLOW_COSMOS_OUTPUT_DIR="$OMNI_CI_ARTIFACT_DIR/service_outputs"
+          bash omni_flow/examples/cosmos3/start.sh nano --ray-address local
+  nano_action:
+    <<: *nano_profile_deployment
+    nodes:
+      - <<: *nano_profile_node
+        start: >-
+          LOG_FILE="$OMNI_CI_ARTIFACT_DIR/service.log"
+          OMNI_FLOW_COSMOS_PROFILE=action
+          OMNI_FLOW_MODEL_ROOT="${COSMOS3_CI_NANO_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/nvidia/Cosmos3-Nano}"
+          OMNI_FLOW_COSMOS_OUTPUT_DIR="$OMNI_CI_ARTIFACT_DIR/service_outputs"
+          bash omni_flow/examples/cosmos3/start.sh nano --ray-address local
+  nano_reasoner:
+    <<: *nano_profile_deployment
+    nodes:
+      - <<: *nano_profile_node
+        start: >-
+          LOG_FILE="$OMNI_CI_ARTIFACT_DIR/service.log"
+          OMNI_FLOW_COSMOS_PROFILE=reasoner
+          OMNI_FLOW_MODEL_ROOT="${COSMOS3_CI_NANO_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/nvidia/Cosmos3-Nano}"
+          OMNI_FLOW_COSMOS_OUTPUT_DIR="$OMNI_CI_ARTIFACT_DIR/service_outputs"
+          bash omni_flow/examples/cosmos3/start.sh nano --ray-address local
+platforms:
+  gpu:
+    status: supported
+    deployments: [edge_local, nano_local, edge_generator, edge_action, edge_reasoner, nano_generator, nano_action, nano_reasoner]
+    config: omni_flow/examples/cosmos3/config.yaml
+    resource: omni_flow/examples/cosmos3/resource.yaml
+  npu:
+    status: planned
+    reason: Cosmos3 has no checked-in NPU profile for its AR, diffusion, VAE, and action paths.
+execution:
+  schedule: mixed
+  max_parallel_runs: 16
+  max_service_concurrency: 4
+  modality_weights: {image: 4, audio: 2, text: 2, video: 1, action: 1}
+  batch_performance:
+    scope_by_suite_selection: true
+    baseline: "omni_flow/examples/cosmos3/ci/baselines/promoted/performance/{baseline_key}.json"
+    blocking: true
+    missing_baseline: record
+    max_duration_increase_ratio: 0.20
+    max_throughput_drop_ratio: 0.20
+    absolute_slack_ms: 5000
+coverage:
+  tasks:
+    - id: edge_image_reasoning
+      support_status: experimental
+      input_signature:
+        modalities: [text, image]
+        cardinality: {text: {minimum: 1, maximum: 1}, image: {minimum: 1, maximum: 1}}
+      output_modalities: [text]
+      output_cardinality: {text: 1}
+      required_metrics: [request_throughput_rps, request_duration_ms, output_tokens, ttft_ms, tpot_ms]
+      tiers:
+        accuracy:
+          status: covered
+          runs: [edge_reasoner_quality/realworldqa, edge_reasoner_quality/mmmu]
+          evidence: dataset
+          data_sources: [dataset:realworldqa, dataset:mmmu]
+        functional:
+          status: covered
+          runs: [edge_reasoner_contract/image_prompt]
+          evidence: synthetic_workload
+          data_sources: [reference:workloads/cosmos3-edge-reasoner-image]
+        performance:
+          status: covered
+          runs: [edge_reasoner_perf/image_prompt_c4]
+          evidence: synthetic_workload
+          data_sources: [reference:workloads/cosmos3-reasoner-image-50in-100out]
+    - id: edge_video_reasoning
+      support_status: experimental
+      input_signature:
+        modalities: [text, video]
+        cardinality: {text: {minimum: 1, maximum: 1}, video: {minimum: 1, maximum: 1}}
+      output_modalities: [text]
+      output_cardinality: {text: 1}
+      required_metrics: [request_throughput_rps, request_duration_ms, output_tokens, ttft_ms, tpot_ms]
+      tiers:
+        accuracy:
+          status: planned
+          evidence: dataset
+          data_sources: [dataset:videomme]
+          reason: VideoMME is the aligned Reasoner benchmark, but its 389 GB payload requires explicit license and storage review before CI activation.
+          blocked_by: license_review
+        functional:
+          status: covered
+          runs: [edge_reasoner_contract/video_prompt]
+          evidence: synthetic_workload
+          data_sources: [reference:workloads/cosmos3-edge-reasoner-video]
+        performance:
+          status: covered
+          runs: [edge_reasoner_perf/video_prompt_c4]
+          evidence: synthetic_workload
+          data_sources: [reference:workloads/cosmos3-reasoner-video-2fps-50in-100out]
+    - id: nano_image_reasoning
+      support_status: experimental
+      input_signature:
+        modalities: [text, image]
+        cardinality: {text: {minimum: 1, maximum: 1}, image: {minimum: 1, maximum: 1}}
+      output_modalities: [text]
+      output_cardinality: {text: 1}
+      required_metrics: [request_throughput_rps, request_duration_ms, output_tokens, ttft_ms, tpot_ms]
+      tiers:
+        accuracy:
+          status: covered
+          runs: [nano_reasoner_quality/realworldqa, nano_reasoner_quality/mmmu]
+          evidence: dataset
+          data_sources: [dataset:realworldqa, dataset:mmmu]
+        functional:
+          status: covered
+          runs: [nano_reasoner_contract/image_prompt]
+          evidence: synthetic_workload
+          data_sources: [reference:workloads/cosmos3-nano-reasoner-image]
+        performance:
+          status: covered
+          runs: [nano_reasoner_perf/image_prompt_c4]
+          evidence: synthetic_workload
+          data_sources: [reference:workloads/cosmos3-reasoner-image-50in-100out]
+    - id: nano_video_reasoning
+      support_status: experimental
+      input_signature:
+        modalities: [text, video]
+        cardinality: {text: {minimum: 1, maximum: 1}, video: {minimum: 1, maximum: 1}}
+      output_modalities: [text]
+      output_cardinality: {text: 1}
+      required_metrics: [request_throughput_rps, request_duration_ms, output_tokens, ttft_ms, tpot_ms]
+      tiers:
+        accuracy:
+          status: planned
+          evidence: dataset
+          data_sources: [dataset:videomme]
+          reason: VideoMME is the aligned Reasoner benchmark, but its 389 GB payload requires explicit license and storage review before CI activation.
+          blocked_by: license_review
+        functional:
+          status: covered
+          runs: [nano_reasoner_contract/video_prompt]
+          evidence: synthetic_workload
+          data_sources: [reference:workloads/cosmos3-nano-reasoner-video]
+        performance:
+          status: covered
+          runs: [nano_reasoner_perf/video_prompt_c4]
+          evidence: synthetic_workload
+          data_sources: [reference:workloads/cosmos3-reasoner-video-2fps-50in-100out]
+    - id: edge_text_to_video
+      support_status: experimental
+      input_signature:
+        modalities: [text]
+        cardinality: {text: {minimum: 1, maximum: 1}}
+      output_modalities: [video]
+      output_cardinality: {video: 1}
+      tiers:
+        accuracy:
+          status: planned
+          evidence: dataset
+          data_sources: [dataset:vbench_prompts]
+          reason: VBench prompts are pinned and received, but the batched dataset driver and sixteen-dimension evaluator are not implemented.
+          blocked_by: missing_evaluator
+        functional:
+          status: covered
+          runs: [edge_contract/text_to_video_coastal_waves]
+          evidence: synthetic_workload
+          data_sources: [reference:workloads/cosmos3-edge-t2v-smoke]
+        performance:
+          status: covered
+          runs: [edge_generator_perf/coastal_waves_c4]
+          evidence: synthetic_workload
+          data_sources: [reference:workloads/cosmos3-edge-t2v-c4-2gpu]
+    - id: edge_image_to_video
+      support_status: experimental
+      input_signature:
+        modalities: [text, image]
+        cardinality: {text: {minimum: 1, maximum: 1}, image: {minimum: 1, maximum: 1}}
+      output_modalities: [video]
+      output_cardinality: {video: 1}
+      tiers:
+        accuracy: {status: planned, reason: No pinned image-to-video prompt/reference set and temporal evaluator are integrated., blocked_by: missing_dataset}
+        functional:
+          status: covered
+          runs: [edge_contract/image_to_video]
+          evidence: synthetic_workload
+          data_sources: [reference:workloads/cosmos3-edge-i2v-smoke]
+        performance: {status: planned, reason: No image-conditioned production workload or promoted baseline exists., blocked_by: missing_request_case}
+    - id: edge_image_policy
+      support_status: experimental
+      input_signature:
+        modalities: [text, image]
+        cardinality: {text: {minimum: 1, maximum: 1}, image: {minimum: 1, maximum: 1}}
+      output_modalities: [action]
+      output_cardinality: {action: 1}
+      output_shapes:
+        action: &cosmos_action_output
+          dimensions:
+            - {minimum: 1, maximum: 120, label: horizon}
+            - {minimum: 1, maximum: 64, label: dimension}
+      tiers:
+        accuracy: {status: planned, reason: No pinned embodiment trajectory and reference action policy are integrated., blocked_by: missing_dataset}
+        functional:
+          status: covered
+          runs: [edge_contract/image_policy]
+          evidence: synthetic_workload
+          data_sources: [reference:workloads/cosmos3-edge-image-policy-smoke]
+        performance: {status: planned, reason: No fixed observation corpus or promoted control-tick latency baseline exists., blocked_by: missing_request_case}
+    - id: edge_video_policy
+      support_status: experimental
+      input_signature:
+        modalities: [text, video]
+        cardinality: {text: {minimum: 1, maximum: 1}, video: {minimum: 1, maximum: 1}}
+      output_modalities: [action]
+      output_cardinality: {action: 1}
+      output_shapes: {action: *cosmos_action_output}
+      tiers:
+        accuracy: {status: planned, reason: No pinned video-observation trajectory and reference policy actions are integrated., blocked_by: missing_dataset}
+        functional:
+          status: covered
+          runs: [edge_contract/video_policy]
+          evidence: synthetic_workload
+          data_sources: [reference:workloads/cosmos3-edge-video-policy-smoke]
+        performance: {status: planned, reason: No fixed video-observation corpus or promoted control-tick baseline exists., blocked_by: missing_request_case}
+    - id: edge_inverse_dynamics
+      support_status: experimental
+      input_signature:
+        modalities: [text, video]
+        cardinality: {text: {minimum: 1, maximum: 1}, video: {minimum: 1, maximum: 1}}
+      output_modalities: [action]
+      output_cardinality: {action: 1}
+      output_shapes: {action: *cosmos_action_output}
+      tiers:
+        accuracy: {status: planned, reason: No pinned transition/action corpus or inverse-dynamics reference evaluator is integrated., blocked_by: missing_dataset}
+        functional:
+          status: covered
+          runs: [edge_contract/inverse_dynamics]
+          evidence: synthetic_workload
+          data_sources: [reference:workloads/cosmos3-edge-inverse-smoke]
+        performance: {status: planned, reason: No fixed transition corpus or promoted inverse-dynamics latency baseline exists., blocked_by: missing_request_case}
+    - id: edge_image_forward_dynamics
+      support_status: experimental
+      input_signature:
+        modalities: [text, image, action]
+        cardinality: {text: {minimum: 1, maximum: 1}, image: {minimum: 1, maximum: 1}, action: {minimum: 1, maximum: 1}}
+        shapes:
+          action: &cosmos_action_input
+            dimensions:
+              - {minimum: 1, maximum: 120, label: horizon}
+              - {minimum: 1, maximum: 64, label: dimension}
+      output_modalities: [video]
+      output_cardinality: {video: 1}
+      tiers:
+        accuracy: {status: planned, reason: No pinned image/action/future-video trajectory set and temporal evaluator are integrated., blocked_by: missing_dataset}
+        functional:
+          status: covered
+          runs: [edge_contract/image_forward]
+          evidence: synthetic_workload
+          data_sources: [reference:workloads/cosmos3-edge-image-forward-smoke]
+        performance: {status: planned, reason: No fixed action-conditioned workload or promoted dynamics baseline exists., blocked_by: missing_request_case}
+    - id: edge_video_forward_dynamics
+      support_status: experimental
+      input_signature:
+        modalities: [text, video, action]
+        cardinality: {text: {minimum: 1, maximum: 1}, video: {minimum: 1, maximum: 1}, action: {minimum: 1, maximum: 1}}
+        shapes: {action: *cosmos_action_input}
+      output_modalities: [video]
+      output_cardinality: {video: 1}
+      tiers:
+        accuracy: {status: planned, reason: No pinned video/action/future-video trajectory set and temporal evaluator are integrated., blocked_by: missing_dataset}
+        functional:
+          status: covered
+          runs: [edge_contract/video_forward]
+          evidence: synthetic_workload
+          data_sources: [reference:workloads/cosmos3-edge-video-forward-smoke]
+        performance: {status: planned, reason: No fixed video/action workload or promoted dynamics baseline exists., blocked_by: missing_request_case}
+    - id: nano_text_to_video
+      support_status: experimental
+      input_signature:
+        modalities: [text]
+        cardinality: {text: {minimum: 1, maximum: 1}}
+      output_modalities: [video]
+      output_cardinality: {video: 1}
+      required_metrics: [request_throughput_rps, request_duration_ms, generated_media_bytes]
+      tiers:
+        accuracy:
+          status: planned
+          evidence: dataset
+          data_sources: [dataset:vbench_prompts]
+          reason: VBench prompts are pinned and received, but the batched dataset driver and sixteen-dimension evaluator are not implemented.
+          blocked_by: missing_evaluator
+        functional:
+          status: covered
+          runs: [nano_contract/text_to_video_coastal_waves]
+          evidence: synthetic_workload
+          data_sources: [reference:omni_flow/examples/cosmos3/ci/cases/t2v_coastal_waves_2s.json]
+        performance:
+          status: covered
+          runs: [nano_generator_perf/text_to_video_720p]
+          evidence: synthetic_workload
+          data_sources: [reference:vllm-omni/tests/dfx/perf/tests/test_cosmos3_vllm_omni.json, reference:cosmos/inference_benchmarks.md]
+    - id: nano_image_to_video
+      support_status: experimental
+      input_signature:
+        modalities: [text, image]
+        cardinality: {text: {minimum: 1, maximum: 1}, image: {minimum: 1, maximum: 1}}
+      output_modalities: [video]
+      output_cardinality: {video: 1}
+      required_metrics: [request_throughput_rps, request_duration_ms, generated_media_bytes]
+      tiers:
+        accuracy: {status: planned, reason: No pinned image-to-video reference set and temporal evaluator are integrated., blocked_by: missing_dataset}
+        functional:
+          status: planned
+          candidate_runs: [nano_contract/image_to_video]
+          evidence: synthetic_workload
+          data_sources: [reference:workloads/cosmos3-nano-i2v-smoke]
+          reason: The real-checkpoint frame is decodable, but the blocking Qwen3-VL judge found no object motion or prompt alignment.
+          blocked_by: uncertified_path
+        performance:
+          status: covered
+          runs: [nano_generator_perf/image_to_video_720p]
+          evidence: synthetic_workload
+          data_sources: [reference:vllm-omni/tests/dfx/perf/tests/test_cosmos3_vllm_omni.json, reference:cosmos/inference_benchmarks.md]
+    - id: nano_image_policy
+      support_status: experimental
+      input_signature:
+        modalities: [text, image]
+        cardinality: {text: {minimum: 1, maximum: 1}, image: {minimum: 1, maximum: 1}}
+      output_modalities: [action]
+      output_cardinality: {action: 1}
+      output_shapes: {action: *cosmos_action_output}
+      tiers:
+        accuracy: {status: planned, reason: No pinned Nano embodiment trajectory and reference actions are integrated., blocked_by: missing_dataset}
+        functional:
+          status: covered
+          runs: [nano_contract/image_policy]
+          evidence: synthetic_workload
+          data_sources: [reference:workloads/cosmos3-nano-image-policy-smoke]
+        performance: {status: planned, reason: No fixed observation corpus or promoted Nano control-tick baseline exists., blocked_by: missing_request_case}
+    - id: nano_video_policy
+      support_status: experimental
+      input_signature:
+        modalities: [text, video]
+        cardinality: {text: {minimum: 1, maximum: 1}, video: {minimum: 1, maximum: 1}}
+      output_modalities: [action]
+      output_cardinality: {action: 1}
+      output_shapes: {action: *cosmos_action_output}
+      tiers:
+        accuracy: {status: planned, reason: No pinned Nano video trajectory and reference actions are integrated., blocked_by: missing_dataset}
+        functional:
+          status: covered
+          runs: [nano_contract/video_policy]
+          evidence: synthetic_workload
+          data_sources: [reference:workloads/cosmos3-nano-video-policy-smoke]
+        performance: {status: planned, reason: No fixed video-observation corpus or promoted Nano baseline exists., blocked_by: missing_request_case}
+    - id: nano_inverse_dynamics
+      support_status: unsupported
+      input_signature:
+        modalities: [text, video]
+        cardinality: {text: {minimum: 1, maximum: 1}, video: {minimum: 1, maximum: 1}}
+      output_modalities: [action]
+      output_cardinality: {action: 1}
+      output_shapes: {action: *cosmos_action_output}
+      tiers:
+        accuracy: {status: not_applicable, reason: Nano does not expose inverse dynamics.}
+        functional: {status: not_applicable, reason: Nano does not expose inverse dynamics.}
+        performance: {status: not_applicable, reason: Nano does not expose inverse dynamics.}
+      reason: The checked-in Nano service catalog intentionally omits inverse_dynamics; only Edge exposes this mode.
+    - id: nano_image_forward_dynamics
+      support_status: experimental
+      input_signature:
+        modalities: [text, image, action]
+        cardinality: {text: {minimum: 1, maximum: 1}, image: {minimum: 1, maximum: 1}, action: {minimum: 1, maximum: 1}}
+        shapes: {action: *cosmos_action_input}
+      output_modalities: [video]
+      output_cardinality: {video: 1}
+      tiers:
+        accuracy: {status: planned, reason: No pinned Nano image/action/future-video trajectory set is integrated., blocked_by: missing_dataset}
+        functional:
+          status: covered
+          runs: [nano_contract/image_forward]
+          evidence: synthetic_workload
+          data_sources: [reference:workloads/cosmos3-nano-image-forward-smoke]
+        performance: {status: planned, reason: No fixed action-conditioned workload or promoted Nano baseline exists., blocked_by: missing_request_case}
+    - id: nano_video_forward_dynamics
+      support_status: experimental
+      input_signature:
+        modalities: [text, video, action]
+        cardinality: {text: {minimum: 1, maximum: 1}, video: {minimum: 1, maximum: 1}, action: {minimum: 1, maximum: 1}}
+        shapes: {action: *cosmos_action_input}
+      output_modalities: [video]
+      output_cardinality: {video: 1}
+      tiers:
+        accuracy: {status: planned, reason: No pinned Nano video/action/future-video trajectory set is integrated., blocked_by: missing_dataset}
+        functional:
+          status: planned
+          candidate_runs: [nano_contract/video_forward]
+          evidence: synthetic_workload
+          data_sources: [reference:workloads/cosmos3-nano-video-forward-smoke]
+          reason: The real-checkpoint output is decodable, but the blocking Qwen3-VL judge found it repeated the conditioning video's first frame instead of continuing motion.
+          blocked_by: uncertified_path
+        performance: {status: planned, reason: No fixed video/action workload or promoted Nano baseline exists., blocked_by: missing_request_case}
+    - id: official_edge_i2v_c4
+      support_status: experimental
+      input_signature:
+        modalities: [text, image]
+        cardinality: {text: {minimum: 1, maximum: 1}, image: {minimum: 1, maximum: 1}}
+      output_modalities: [video]
+      output_cardinality: {video: 1}
+      required_metrics: [request_throughput_rps, request_duration_ms, generated_media_bytes]
+      tiers:
+        accuracy:
+          status: covered
+          runs: [diffusion_v2_official_i2v_ab/official_i2v_c4_distinct]
+          evidence: synthetic_workload
+          data_sources: [reference:cosmos3-edge/model-card-i2v]
+        functional:
+          status: covered
+          runs: [diffusion_v2_official_i2v_functional/official_i2v_c4_distinct]
+          evidence: synthetic_workload
+          data_sources: [reference:cosmos3-edge/model-card-i2v]
+        performance:
+          status: covered
+          runs: [diffusion_v2_official_i2v_perf/official_i2v_c4_distinct]
+          evidence: synthetic_workload
+          data_sources: [reference:cosmos3-edge/model-card-i2v]
+    - &cosmos_edge_mixed_generation_task
+      id: edge_heterogeneous_generation_c4
+      support_status: experimental
+      input_signature:
+        modalities: [text, image]
+        cardinality: {text: {minimum: 1, maximum: 1}, image: {minimum: 0, maximum: 1}}
+      output_modalities: [video]
+      output_cardinality: {video: 1}
+      required_metrics: [request_throughput_rps, request_duration_ms, generated_media_bytes]
+      tiers:
+        accuracy: {status: planned, reason: The retained video budget remains assigned to official Edge I2V., blocked_by: missing_evaluator}
+        functional: {status: planned, reason: The heterogeneous envelope is validated by the protected C4 performance run., blocked_by: missing_request_case}
+        performance: {status: covered, runs: [diffusion_v2_edge_multitask_perf/edge_heterogeneous_generation_c4], evidence: synthetic_workload, data_sources: [reference:workloads/cosmos3-mixed-t2v-i2v-c4]}
+    - &cosmos_edge_mixed_action_task
+      id: edge_heterogeneous_action_c4
+      support_status: experimental
+      allow_accuracy_performance_run_reuse: true
+      input_signature:
+        modalities: [text, image, video]
+        cardinality: {text: {minimum: 1, maximum: 1}, image: {minimum: 0, maximum: 1}, video: {minimum: 0, maximum: 1}}
+      output_modalities: [action]
+      output_cardinality: {action: 1}
+      output_shapes: {action: *cosmos_action_output}
+      required_metrics: [request_throughput_rps, request_duration_ms, action_values]
+      tiers:
+        accuracy: {status: covered, runs: [diffusion_v2_edge_action_ab/edge_heterogeneous_action_c4], evidence: reference_parity, data_sources: [reference:cosmos3/model-card-action-assets]}
+        functional: {status: planned, reason: Per-mode functional cases remain represented by the existing Edge contract suite., blocked_by: missing_request_case}
+        performance: {status: covered, runs: [diffusion_v2_edge_action_ab/edge_heterogeneous_action_c4], evidence: reference_parity, data_sources: [reference:cosmos3/model-card-action-assets]}
+    - &cosmos_edge_mixed_forward_task
+      id: edge_heterogeneous_forward_dynamics_c4
+      support_status: experimental
+      input_signature:
+        modalities: [text, image, video, action]
+        cardinality: {text: {minimum: 1, maximum: 1}, image: {minimum: 0, maximum: 1}, video: {minimum: 0, maximum: 1}, action: {minimum: 1, maximum: 1}}
+        shapes: {action: *cosmos_action_input}
+      output_modalities: [video]
+      output_cardinality: {video: 1}
+      required_metrics: [request_throughput_rps, request_duration_ms, generated_media_bytes]
+      tiers:
+        accuracy: {status: planned, reason: No trajectory-level future-video evaluator is integrated., blocked_by: missing_evaluator}
+        functional: {status: planned, reason: Per-mode functional cases remain represented by the existing Edge contract suite., blocked_by: missing_request_case}
+        performance: {status: covered, runs: [diffusion_v2_edge_multitask_perf/edge_heterogeneous_forward_c4], evidence: curated_fixture, data_sources: [reference:cosmos3/model-card-action-assets]}
+    - &cosmos_edge_mixed_reason_task
+      id: edge_heterogeneous_reasoner_c4
+      support_status: experimental
+      input_signature:
+        modalities: [text, image, video]
+        cardinality: {text: {minimum: 1, maximum: 1}, image: {minimum: 0, maximum: 1}, video: {minimum: 0, maximum: 1}}
+      output_modalities: [text]
+      output_cardinality: {text: 1}
+      required_metrics: [request_throughput_rps, request_duration_ms, output_characters]
+      tiers:
+        accuracy: {status: planned, reason: Image and video Reasoner accuracy remain separate coverage tasks., blocked_by: missing_dataset}
+        functional: {status: planned, reason: Per-modality Reasoner contracts remain separate coverage tasks., blocked_by: missing_request_case}
+        performance: {status: covered, runs: [diffusion_v2_edge_reasoner_perf/edge_heterogeneous_reasoner_c4], evidence: synthetic_workload, data_sources: [reference:workloads/cosmos3-edge-reasoner-c4]}
+    - <<: *cosmos_edge_mixed_generation_task
+      id: nano_heterogeneous_generation_c4
+      tiers:
+        accuracy: {status: planned, reason: No retained Nano video evaluator is integrated., blocked_by: missing_evaluator}
+        functional: {status: planned, reason: The heterogeneous envelope is validated by the protected C4 performance run., blocked_by: missing_request_case}
+        performance: {status: covered, runs: [diffusion_v2_nano_multitask_perf/nano_heterogeneous_generation_c4], evidence: synthetic_workload, data_sources: [reference:workloads/cosmos3-mixed-t2v-i2v-c4]}
+    - <<: *cosmos_edge_mixed_action_task
+      id: nano_heterogeneous_action_c4
+      tiers:
+        accuracy: {status: covered, runs: [diffusion_v2_nano_action_ab/nano_heterogeneous_action_c4], evidence: reference_parity, data_sources: [reference:cosmos3/model-card-action-assets]}
+        functional: {status: planned, reason: Per-mode functional cases remain represented by the existing Nano contract suite., blocked_by: missing_request_case}
+        performance: {status: covered, runs: [diffusion_v2_nano_action_ab/nano_heterogeneous_action_c4], evidence: reference_parity, data_sources: [reference:cosmos3/model-card-action-assets]}
+    - <<: *cosmos_edge_mixed_forward_task
+      id: nano_heterogeneous_forward_dynamics_c4
+      tiers:
+        accuracy: {status: planned, reason: No trajectory-level future-video evaluator is integrated., blocked_by: missing_evaluator}
+        functional: {status: planned, reason: Per-mode functional cases remain represented by the existing Nano contract suite., blocked_by: missing_request_case}
+        performance: {status: covered, runs: [diffusion_v2_nano_multitask_perf/nano_heterogeneous_forward_c4], evidence: synthetic_workload, data_sources: [reference:workloads/cosmos3-nano-forward-c4]}
+    - <<: *cosmos_edge_mixed_reason_task
+      id: nano_heterogeneous_reasoner_c4
+      tiers:
+        accuracy: {status: planned, reason: Image and video Reasoner accuracy remain separate coverage tasks., blocked_by: missing_dataset}
+        functional: {status: planned, reason: Per-modality Reasoner contracts remain separate coverage tasks., blocked_by: missing_request_case}
+        performance: {status: covered, runs: [diffusion_v2_nano_reasoner_perf/nano_heterogeneous_reasoner_c4], evidence: synthetic_workload, data_sources: [reference:workloads/cosmos3-nano-reasoner-c4]}
+suites:
+  - id: edge_contract
+    trigger: nightly
+    level: smoke
+    deployment: edge_local
+    runs:
+      - &edge_t2v_run
+        id: text_to_video_coastal_waves
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/examples/cosmos3/request.py
+          --graph generate_video --mode text_to_video --variant edge
+          --prompt-file omni_flow/examples/cosmos3/ci/cases/t2v_coastal_waves_2s.json
+          --steps 20 --frames 61 --height 256 --width 256 --seed 0
+        profile_min_diffusion_steps: 20
+        profile_preserve_generation_dimensions: true
+        input_modalities: [text]
+        input_cardinality: {text: 1}
+        input_transport: raw
+        output_modalities: [video]
+        output_cardinality: {video: 1}
+        assertions:
+          output_modalities: [video]
+          video_decodable: true
+          video_min_frames: 61
+          video_min_duration_s: 2.5
+          evaluators:
+            - &cosmos_video_judge
+              id: temporal_video_vision_judge
+              kind: vision_judge
+              prompt: >-
+                Judge whether the generated video coherently shows ocean waves
+                rolling toward a rocky shore, breaking into foam and flowing
+                around the rocks. The camera should remain stationary and the
+                water motion should be visible. Penalize blank, effectively
+                static, smeared, incoherent, or unrelated output. Return only
+                the requested JSON object.
+              reference: ocean waves move and break into foam around coastal rocks
+              quality_dimensions: [prompt_alignment, visual_quality, temporal_consistency]
+              all_media: true
+              blocking: true
+              tolerance: {absolute_floor: 0.5}
+        timeout_s: 7200
+      - id: image_to_video
+        # The reviewed action completes near the tail of the 121-frame clip.
+        # Reducing steps, frames, or spatial resolution makes quick exercise a
+        # different (and visibly incorrect) contract, so preserve this one
+        # functional candidate while the rest of quick remains cost-bounded.
+        profile_min_diffusion_steps: 20
+        profile_preserve_generation_dimensions: true
+        command: |
+          set -euo pipefail
+          model_root="${COSMOS3_CI_EDGE_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/nvidia/Cosmos3-Edge}"
+          ${OMNI_CI_PYTHON:-python3} omni_flow/examples/cosmos3/ci/tools/prepare_i2v_catalog.py \
+            --model-root "$model_root" \
+            --case-specs omni_flow/examples/cosmos3/ci/cases/diffusion_v2_i2v_cases.json \
+            --output-media-catalog "$OMNI_CI_OUTPUT_DIR/inputs/media.txt" \
+            --output-prompt-catalog "$OMNI_CI_OUTPUT_DIR/inputs/prompts.txt"
+          source_fixture="${COSMOS3_CI_IMAGE:-$(sed -n '2p' "$OMNI_CI_OUTPUT_DIR/inputs/media.txt")}"
+          fixture="$OMNI_CI_OUTPUT_DIR/inputs/cosmos-condition.png"
+          install -m 0644 "$source_fixture" "$fixture"
+          prompt="${COSMOS3_CI_I2V_PROMPT:-$(sed -n '2p' "$OMNI_CI_OUTPUT_DIR/inputs/prompts.txt")}"
+          exec ${OMNI_CI_PYTHON:-python3} omni_flow/examples/cosmos3/request.py \
+            --graph generate_video --mode image_to_video --variant edge \
+            --media "$fixture" --prompt "$prompt" \
+            --negative-prompt-file "$model_root/assets/negative_prompt.json" \
+            --steps 20 --frames 121 --height 384 --width 672 --fps 24 \
+            --guidance 6 --flow-shift 12 --seed 1 \
+            --no-use-karras-sigmas --no-add-resolution-template --no-add-duration-template
+        input_modalities: [text, image]
+        input_cardinality: {text: 1, image: 1}
+        input_transport: raw
+        output_modalities: [video]
+        output_cardinality: {video: 1}
+        assertions:
+          output_modalities: [video]
+          video_decodable: true
+          video_min_frames: 121
+          video_min_duration_s: 4.9
+          evaluators:
+            - <<: *cosmos_video_judge
+              id: image_to_video_vision_judge
+              prompt: >-
+                Judge whether the generated video preserves the conditioning
+                scene and shows the white robot arm picking up the single
+                flower and placing it into the red bottle. The conditioning
+                flower already has a green stem and a red-and-yellow flower
+                head; changes in its apparent size, angle, or visible color
+                balance while it is grasped do not constitute replacement.
+                Penalize duplicated objects, missing transfer motion,
+                incoherent frames, or an unrelated result. Return only the
+                requested JSON object.
+              reference: "the robot puts the single flower into the red bottle"
+              quality_dimensions: [prompt_alignment, visual_quality, temporal_consistency]
+              conditioning_media: [outputs/inputs/cosmos-condition.png]
+        timeout_s: 7200
+      - &edge_image_policy_run
+        id: image_policy
+        command: |
+          set -euo pipefail
+          fixture="${COSMOS3_CI_IMAGE:-$OMNI_CI_OUTPUT_DIR/inputs/cosmos-condition.png}"
+          if [ -z "${COSMOS3_CI_IMAGE:-}" ]; then
+            mkdir -p "$(dirname "$fixture")"
+            OMNI_CI_FIXTURE="$fixture" ${OMNI_CI_PYTHON:-python3} - <<'PY'
+          import os
+          from PIL import Image
+          from PIL import ImageDraw
+          image = Image.new("RGB", (64, 64), (32, 96, 160))
+          ImageDraw.Draw(image).rectangle((20, 20, 44, 44), fill=(220, 35, 35))
+          image.save(os.environ["OMNI_CI_FIXTURE"])
+          PY
+          fi
+          exec ${OMNI_CI_PYTHON:-python3} omni_flow/examples/cosmos3/request.py \
+            --graph predict_action --mode policy --variant edge --media "$fixture" \
+            --prompt "move the gripper toward the object" --domain-name agibotworld \
+            --raw-action-dim 14 --steps 1 --frames 17
+        input_modalities: [text, image]
+        input_cardinality: {text: 1, image: 1}
+        input_transport: raw
+        output_modalities: [action]
+        output_cardinality: {action: 1}
+        output_shapes: {action: [16, 14]}
+        timeout_s: 3600
+      - &edge_video_policy_run
+        id: video_policy
+        command: |
+          set -euo pipefail
+          fixture="${COSMOS3_CI_VIDEO:-$OMNI_CI_OUTPUT_DIR/inputs/cosmos-condition.mp4}"
+          if [ -z "${COSMOS3_CI_VIDEO:-}" ]; then
+            ${OMNI_CI_PYTHON:-python3} omni_flow/ci/assets/scripts/generate_video_fixture.py \
+              --output "$fixture" --width 64 --height 64 --frames 17 >/dev/null
+          fi
+          exec ${OMNI_CI_PYTHON:-python3} omni_flow/examples/cosmos3/request.py \
+            --graph predict_action --mode policy --variant edge --media "$fixture" \
+            --prompt "continue the demonstrated motion" --domain-name agibotworld \
+            --raw-action-dim 14 --steps 1 --frames 17
+        input_modalities: [text, video]
+        input_cardinality: {text: 1, video: 1}
+        input_transport: raw
+        output_modalities: [action]
+        output_cardinality: {action: 1}
+        output_shapes: {action: [16, 14]}
+        timeout_s: 3600
+      - id: inverse_dynamics
+        command: |
+          set -euo pipefail
+          fixture="${COSMOS3_CI_VIDEO:-$OMNI_CI_OUTPUT_DIR/inputs/cosmos-condition.mp4}"
+          if [ -z "${COSMOS3_CI_VIDEO:-}" ]; then
+            ${OMNI_CI_PYTHON:-python3} omni_flow/ci/assets/scripts/generate_video_fixture.py \
+              --output "$fixture" --width 64 --height 64 --frames 17 >/dev/null
+          fi
+          exec ${OMNI_CI_PYTHON:-python3} omni_flow/examples/cosmos3/request.py \
+            --graph predict_action --mode inverse_dynamics --variant edge --media "$fixture" \
+            --prompt "infer the action that caused this transition" --domain-name agibotworld \
+            --raw-action-dim 14 --steps 1 --frames 17
+        input_modalities: [text, video]
+        input_cardinality: {text: 1, video: 1}
+        input_transport: raw
+        output_modalities: [action]
+        output_cardinality: {action: 1}
+        output_shapes: {action: [16, 14]}
+        timeout_s: 3600
+      - &edge_image_forward_run
+        id: image_forward
+        command: |
+          set -euo pipefail
+          fixture="${COSMOS3_CI_IMAGE:-$OMNI_CI_OUTPUT_DIR/inputs/cosmos-condition.png}"
+          if [ -z "${COSMOS3_CI_IMAGE:-}" ]; then
+            mkdir -p "$(dirname "$fixture")"
+            OMNI_CI_FIXTURE="$fixture" ${OMNI_CI_PYTHON:-python3} - <<'PY'
+          import os
+          from PIL import Image
+          from PIL import ImageDraw
+          image = Image.new("RGB", (64, 64), (32, 96, 160))
+          ImageDraw.Draw(image).rectangle((20, 20, 44, 44), fill=(220, 35, 35))
+          image.save(os.environ["OMNI_CI_FIXTURE"])
+          PY
+          fi
+          exec ${OMNI_CI_PYTHON:-python3} omni_flow/examples/cosmos3/request.py \
+            --graph forward_dynamics --mode forward_dynamics --variant edge \
+            --media "$fixture" --action '[[0,0,0,0,0,0,0]]' \
+            --prompt "with zero action, keep the red square stationary" --domain-name agibotworld \
+            --steps 1 --frames 1 --height 64 --width 64
+        input_modalities: [text, image, action]
+        input_cardinality: {text: 1, image: 1, action: 1}
+        input_shapes: {action: [1, 7]}
+        input_transport: raw
+        output_modalities: [video]
+        output_cardinality: {video: 1}
+        assertions:
+          output_modalities: [video]
+          video_decodable: true
+          video_min_frames: 1
+          video_min_duration_s: 0.04
+          evaluators:
+            - <<: *cosmos_video_judge
+              id: image_forward_vision_judge
+              prompt: >-
+                The supplied action is all zeros. Judge whether the generated
+                frame coherently preserves the stationary red square and blue
+                background from the conditioning image. Return only the
+                requested JSON object.
+              reference: "zero action preserves the stationary red square"
+              quality_dimensions: [prompt_alignment, visual_quality]
+              conditioning_media: [outputs/inputs/cosmos-condition.png]
+        timeout_s: 7200
+      - &edge_video_forward_run
+        id: video_forward
+        command: |
+          set -euo pipefail
+          fixture="${COSMOS3_CI_VIDEO:-$OMNI_CI_OUTPUT_DIR/inputs/cosmos-condition.mp4}"
+          if [ -z "${COSMOS3_CI_VIDEO:-}" ]; then
+            ${OMNI_CI_PYTHON:-python3} omni_flow/ci/assets/scripts/generate_video_fixture.py \
+              --output "$fixture" --width 64 --height 64 --frames 17 --stationary >/dev/null
+          fi
+          exec ${OMNI_CI_PYTHON:-python3} omni_flow/examples/cosmos3/request.py \
+            --graph forward_dynamics --mode forward_dynamics --variant edge \
+            --media "$fixture" --action '[[0,0,0,0,0,0,0]]' \
+            --prompt "with zero action, keep the red square stationary" --domain-name agibotworld \
+            --steps 1 --frames 1 --height 64 --width 64
+        input_modalities: [text, video, action]
+        input_cardinality: {text: 1, video: 1, action: 1}
+        input_shapes: {action: [1, 7]}
+        input_transport: raw
+        output_modalities: [video]
+        output_cardinality: {video: 1}
+        assertions:
+          output_modalities: [video]
+          video_decodable: true
+          video_min_frames: 1
+          video_min_duration_s: 0.04
+          evaluators:
+            - <<: *cosmos_video_judge
+              id: video_forward_vision_judge
+              prompt: >-
+                The conditioning video is stationary and the supplied action is
+                all zeros. Judge whether the generated frame coherently
+                preserves the stationary red square and blue background.
+                Return only the requested JSON object.
+              reference: "zero action preserves the stationary red square"
+              quality_dimensions: [prompt_alignment, visual_quality]
+              conditioning_media: [outputs/inputs/cosmos-condition.mp4]
+        timeout_s: 7200
+  - id: nano_contract
+    trigger: nightly
+    level: smoke
+    deployment: nano_local
+    runs:
+      - <<: *edge_t2v_run
+        id: text_to_video_coastal_waves
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/examples/cosmos3/request.py
+          --graph generate_video --mode text_to_video --variant nano
+          --prompt-file omni_flow/examples/cosmos3/ci/cases/t2v_coastal_waves_2s.json
+          --steps 20 --frames 61 --height 256 --width 256 --seed 0
+      - id: image_to_video
+        # Nano also needs the reviewed full clip to preserve the target bottle
+        # and complete the transfer; the generic quick preview is insufficient.
+        profile_min_diffusion_steps: 20
+        profile_preserve_generation_dimensions: true
+        command: |
+          set -euo pipefail
+          model_root="${COSMOS3_CI_NANO_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/nvidia/Cosmos3-Nano}"
+          ${OMNI_CI_PYTHON:-python3} omni_flow/examples/cosmos3/ci/tools/prepare_i2v_catalog.py \
+            --model-root "$model_root" \
+            --case-specs omni_flow/examples/cosmos3/ci/cases/diffusion_v2_i2v_cases.json \
+            --case-id robot_flower_to_red_bottle \
+            --output-media-catalog "$OMNI_CI_OUTPUT_DIR/inputs/media.txt" \
+            --output-prompt-catalog "$OMNI_CI_OUTPUT_DIR/inputs/prompts.txt"
+          source_fixture="${COSMOS3_CI_IMAGE:-$(sed -n '1p' "$OMNI_CI_OUTPUT_DIR/inputs/media.txt")}"
+          fixture="$OMNI_CI_OUTPUT_DIR/inputs/cosmos-condition.png"
+          install -m 0644 "$source_fixture" "$fixture"
+          prompt="${COSMOS3_CI_I2V_PROMPT:-$(sed -n '1p' "$OMNI_CI_OUTPUT_DIR/inputs/prompts.txt")}"
+          exec ${OMNI_CI_PYTHON:-python3} omni_flow/examples/cosmos3/request.py \
+            --graph generate_video --mode image_to_video --variant nano \
+            --media "$fixture" --prompt "$prompt" \
+            --negative-prompt-file "$model_root/assets/negative_prompt.json" \
+            --steps 20 --frames 121 --height 384 --width 672 --fps 24 \
+            --guidance 6 --flow-shift 12 --seed 1 \
+            --no-use-karras-sigmas --no-add-resolution-template --no-add-duration-template
+        input_modalities: [text, image]
+        input_cardinality: {text: 1, image: 1}
+        input_transport: raw
+        output_modalities: [video]
+        output_cardinality: {video: 1}
+        assertions:
+          output_modalities: [video]
+          video_decodable: true
+          video_min_frames: 121
+          video_min_duration_s: 4.9
+          evaluators:
+            - <<: *cosmos_video_judge
+              id: image_to_video_vision_judge
+              prompt: >-
+                Judge whether the generated video preserves the conditioning
+                scene and shows the white robot arm picking up the single
+                flower and placing it into the red bottle. Penalize duplicated
+                objects, missing transfer motion, incoherent frames, or an
+                unrelated result. Return only the requested JSON object.
+              reference: "the robot puts the single flower into the red bottle"
+              quality_dimensions: [prompt_alignment, visual_quality, temporal_consistency]
+              conditioning_media: [outputs/inputs/cosmos-condition.png]
+        timeout_s: 7200
+      - <<: *edge_image_policy_run
+        id: image_policy
+        command: |
+          set -euo pipefail
+          fixture="${COSMOS3_CI_IMAGE:-$OMNI_CI_OUTPUT_DIR/inputs/cosmos-condition.png}"
+          if [ -z "${COSMOS3_CI_IMAGE:-}" ]; then
+            mkdir -p "$(dirname "$fixture")"
+            OMNI_CI_FIXTURE="$fixture" ${OMNI_CI_PYTHON:-python3} - <<'PY'
+          import os
+          from PIL import Image
+          from PIL import ImageDraw
+          image = Image.new("RGB", (64, 64), (32, 96, 160))
+          ImageDraw.Draw(image).rectangle((20, 20, 44, 44), fill=(220, 35, 35))
+          image.save(os.environ["OMNI_CI_FIXTURE"])
+          PY
+          fi
+          exec ${OMNI_CI_PYTHON:-python3} omni_flow/examples/cosmos3/request.py \
+            --graph predict_action --mode policy --variant nano --media "$fixture" \
+            --prompt "move the gripper toward the object" --domain-name agibotworld \
+            --raw-action-dim 14 --steps 1 --frames 17
+      - <<: *edge_video_policy_run
+        id: video_policy
+        command: |
+          set -euo pipefail
+          fixture="${COSMOS3_CI_VIDEO:-$OMNI_CI_OUTPUT_DIR/inputs/cosmos-condition.mp4}"
+          if [ -z "${COSMOS3_CI_VIDEO:-}" ]; then
+            ${OMNI_CI_PYTHON:-python3} omni_flow/ci/assets/scripts/generate_video_fixture.py \
+              --output "$fixture" --width 64 --height 64 --frames 17 >/dev/null
+          fi
+          exec ${OMNI_CI_PYTHON:-python3} omni_flow/examples/cosmos3/request.py \
+            --graph predict_action --mode policy --variant nano --media "$fixture" \
+            --prompt "continue the demonstrated motion" --domain-name agibotworld \
+            --raw-action-dim 14 --steps 1 --frames 17
+      - <<: *edge_image_forward_run
+        id: image_forward
+        command: |
+          set -euo pipefail
+          fixture="${COSMOS3_CI_IMAGE:-$OMNI_CI_OUTPUT_DIR/inputs/cosmos-condition.png}"
+          if [ -z "${COSMOS3_CI_IMAGE:-}" ]; then
+            mkdir -p "$(dirname "$fixture")"
+            OMNI_CI_FIXTURE="$fixture" ${OMNI_CI_PYTHON:-python3} - <<'PY'
+          import os
+          from PIL import Image
+          from PIL import ImageDraw
+          image = Image.new("RGB", (64, 64), (32, 96, 160))
+          ImageDraw.Draw(image).rectangle((20, 20, 44, 44), fill=(220, 35, 35))
+          image.save(os.environ["OMNI_CI_FIXTURE"])
+          PY
+          fi
+          exec ${OMNI_CI_PYTHON:-python3} omni_flow/examples/cosmos3/request.py \
+            --graph forward_dynamics --mode forward_dynamics --variant nano \
+            --media "$fixture" --action '[[0,0,0,0,0,0,0]]' \
+            --prompt "with zero action, keep the red square stationary" --domain-name agibotworld \
+            --steps 1 --frames 1 --height 64 --width 64
+      - <<: *edge_video_forward_run
+        id: video_forward
+        command: |
+          set -euo pipefail
+          fixture="${COSMOS3_CI_VIDEO:-$OMNI_CI_OUTPUT_DIR/inputs/cosmos-condition.mp4}"
+          if [ -z "${COSMOS3_CI_VIDEO:-}" ]; then
+            ${OMNI_CI_PYTHON:-python3} omni_flow/ci/assets/scripts/generate_video_fixture.py \
+              --output "$fixture" --width 64 --height 64 --frames 17 --stationary >/dev/null
+          fi
+          exec ${OMNI_CI_PYTHON:-python3} omni_flow/examples/cosmos3/request.py \
+            --graph forward_dynamics --mode forward_dynamics --variant nano \
+            --media "$fixture" --action '[[0,0,0,0,0,0,0]]' \
+            --prompt "with zero action, keep the red square stationary" --domain-name agibotworld \
+            --steps 1 --frames 1 --height 64 --width 64
+  - id: edge_reasoner_contract
+    trigger: nightly
+    level: smoke
+    deployment: edge_local
+    runs:
+      - &edge_reasoner_image_contract
+        id: image_prompt
+        command: |
+          set -euo pipefail
+          fixture="$OMNI_CI_OUTPUT_DIR/inputs/reasoner.png"
+          mkdir -p "$(dirname "$fixture")"
+          OMNI_CI_FIXTURE="$fixture" ${OMNI_CI_PYTHON:-python3} - <<'PY'
+          import os
+          from PIL import Image
+          Image.new("RGB", (224, 224), (30, 120, 200)).save(os.environ["OMNI_CI_FIXTURE"])
+          PY
+          exec ${OMNI_CI_PYTHON:-python3} omni_flow/examples/cosmos3/request.py \
+            --graph reason --variant edge --media "$fixture" \
+            --prompt "What is the dominant color? Answer briefly." --max-new-tokens 32
+        input_modalities: [text, image]
+        input_cardinality: {text: 1, image: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        synthetic: true
+        timeout_s: 900
+        assertions: {text_nonempty: true}
+      - &edge_reasoner_video_contract
+        id: video_prompt
+        command: |
+          set -euo pipefail
+          fixture="$OMNI_CI_OUTPUT_DIR/inputs/reasoner.mp4"
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/assets/scripts/generate_video_fixture.py \
+            --output "$fixture" --width 224 --height 224 --frames 17 >/dev/null
+          exec ${OMNI_CI_PYTHON:-python3} omni_flow/examples/cosmos3/request.py \
+            --graph reason --variant edge --media "$fixture" \
+            --prompt "Describe the motion in this video briefly." --max-new-tokens 32
+        input_modalities: [text, video]
+        input_cardinality: {text: 1, video: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        synthetic: true
+        timeout_s: 900
+        assertions: {text_nonempty: true}
+  - id: nano_reasoner_contract
+    trigger: nightly
+    level: smoke
+    deployment: nano_local
+    runs:
+      - <<: *edge_reasoner_image_contract
+        id: image_prompt
+        command: |
+          set -euo pipefail
+          fixture="$OMNI_CI_OUTPUT_DIR/inputs/reasoner.png"
+          mkdir -p "$(dirname "$fixture")"
+          OMNI_CI_FIXTURE="$fixture" ${OMNI_CI_PYTHON:-python3} - <<'PY'
+          import os
+          from PIL import Image
+          Image.new("RGB", (224, 224), (30, 120, 200)).save(os.environ["OMNI_CI_FIXTURE"])
+          PY
+          exec ${OMNI_CI_PYTHON:-python3} omni_flow/examples/cosmos3/request.py \
+            --graph reason --variant nano --media "$fixture" \
+            --prompt "What is the dominant color? Answer briefly." --max-new-tokens 32
+      - <<: *edge_reasoner_video_contract
+        id: video_prompt
+        command: |
+          set -euo pipefail
+          fixture="$OMNI_CI_OUTPUT_DIR/inputs/reasoner.mp4"
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/assets/scripts/generate_video_fixture.py \
+            --output "$fixture" --width 224 --height 224 --frames 17 >/dev/null
+          exec ${OMNI_CI_PYTHON:-python3} omni_flow/examples/cosmos3/request.py \
+            --graph reason --variant nano --media "$fixture" \
+            --prompt "Describe the motion in this video briefly." --max-new-tokens 32
+  - id: edge_reasoner_quality
+    trigger: nightly
+    level: quality
+    deployment: edge_reasoner
+    runs:
+      - &edge_realworldqa
+        id: realworldqa
+        command: >-
+          bash omni_flow/ci/benchmark/realworldqa/run.sh --backend openai
+          --graph-name reason --model-profile cosmos_reasoner_direct
+          --limit "${COSMOS3_CI_REALWORLDQA_LIMIT:-100}"
+          --concurrency 4 --prewarmup 2 --min-duration-s "${COSMOS3_CI_MIN_DURATION_S:-180}"
+          --run-name cosmos3-edge --resume
+          --output "$OMNI_CI_OUTPUT_DIR/realworldqa.jsonl"
+          --summary "$OMNI_CI_OUTPUT_DIR/realworldqa_summary.json"
+        input_modalities: [text, image]
+        input_cardinality: {text: 1, image: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        dataset: realworldqa
+        case_type: accuracy
+        timeout_s: 14400
+        assertions:
+          evaluators:
+            - id: realworldqa_score
+              kind: direct_score
+              metric: numeric
+              result_path: outputs/realworldqa_summary.json
+              blocking: true
+              missing_baseline: record
+              tolerance:
+                absolute_floor: "${COSMOS3_CI_REALWORLDQA_FLOOR:-0.0}"
+                max_absolute_drop_pp: "${COSMOS3_CI_MAX_ACCURACY_DROP_PP:-1.0}"
+                max_relative_regression: "${COSMOS3_CI_MAX_ACCURACY_REGRESSION:-0.03}"
+      - &edge_mmmu
+        id: mmmu
+        command: >-
+          bash omni_flow/ci/benchmark/mmmu/run.sh --backend openai
+          --graph-name reason --model-profile cosmos_reasoner_direct
+          --limit "${COSMOS3_CI_MMMU_LIMIT:-64}"
+          --concurrency 4 --prewarmup 2 --min-duration-s "${COSMOS3_CI_MIN_DURATION_S:-180}"
+          --run-name cosmos3-edge --resume --output "$OMNI_CI_OUTPUT_DIR/mmmu.jsonl"
+          --summary "$OMNI_CI_OUTPUT_DIR/mmmu_summary.json"
+        input_modalities: [text, image]
+        input_cardinality: {text: 1, image: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        dataset: mmmu
+        case_type: accuracy
+        timeout_s: 14400
+        assertions:
+          evaluators:
+            - id: mmmu_score
+              kind: direct_score
+              metric: numeric
+              result_path: outputs/mmmu_summary.json
+              blocking: true
+              missing_baseline: record
+              tolerance:
+                absolute_floor: "${COSMOS3_CI_MMMU_FLOOR:-0.0}"
+                max_absolute_drop_pp: "${COSMOS3_CI_MAX_ACCURACY_DROP_PP:-1.0}"
+                max_relative_regression: "${COSMOS3_CI_MAX_ACCURACY_REGRESSION:-0.03}"
+  - id: nano_reasoner_quality
+    trigger: nightly
+    level: quality
+    deployment: nano_reasoner
+    runs:
+      - <<: *edge_realworldqa
+        id: realworldqa
+        command: >-
+          bash omni_flow/ci/benchmark/realworldqa/run.sh --backend openai
+          --graph-name reason --model-profile cosmos_reasoner_direct
+          --limit "${COSMOS3_CI_REALWORLDQA_LIMIT:-100}"
+          --concurrency 4 --prewarmup 2 --min-duration-s "${COSMOS3_CI_MIN_DURATION_S:-180}"
+          --run-name cosmos3-nano --resume
+          --output "$OMNI_CI_OUTPUT_DIR/realworldqa.jsonl"
+          --summary "$OMNI_CI_OUTPUT_DIR/realworldqa_summary.json"
+      - <<: *edge_mmmu
+        id: mmmu
+        command: >-
+          bash omni_flow/ci/benchmark/mmmu/run.sh --backend openai
+          --graph-name reason --model-profile cosmos_reasoner_direct
+          --limit "${COSMOS3_CI_MMMU_LIMIT:-64}"
+          --concurrency 4 --prewarmup 2 --min-duration-s "${COSMOS3_CI_MIN_DURATION_S:-180}"
+          --run-name cosmos3-nano --resume --output "$OMNI_CI_OUTPUT_DIR/mmmu.jsonl"
+          --summary "$OMNI_CI_OUTPUT_DIR/mmmu_summary.json"
+  - id: edge_reasoner_perf
+    trigger: nightly
+    level: perf
+    deployment: edge_local
+    runs:
+      - &edge_reasoner_image_perf
+        id: image_prompt_c4
+        command: |
+          set -euo pipefail
+          fixture="$OMNI_CI_OUTPUT_DIR/inputs/reasoner.png"
+          mkdir -p "$(dirname "$fixture")"
+          OMNI_CI_FIXTURE="$fixture" ${OMNI_CI_PYTHON:-python3} - <<'PY'
+          import os
+          from PIL import Image
+          Image.new("RGB", (448, 448), (30, 120, 200)).save(os.environ["OMNI_CI_FIXTURE"])
+          PY
+          exec ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.examples.cosmos3.request:prepare_native \
+            --requests "${COSMOS3_CI_REASONER_PERF_REQUESTS:-16}" \
+            --concurrency 4 \
+            --warmup "${COSMOS3_CI_REASONER_PERF_WARMUP:-2}" \
+            --command-timeout-s 900 --output "$OMNI_CI_OUTPUT_DIR/performance.json" \
+            --protocol ndjson --require-stdout -- \
+            ${OMNI_CI_PYTHON:-python3} omni_flow/examples/cosmos3/request.py \
+            --graph reason --variant edge --media "$fixture" \
+            --prompt "Describe the scene, identify the dominant color, and explain what could happen next." \
+            --max-new-tokens 100
+        input_modalities: [text, image]
+        input_cardinality: {text: 1, image: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        output_evidence_metrics: {text: output_tokens}
+        case_type: performance
+        synthetic: true
+        timeout_s: 7200
+        performance: &edge_reasoner_image_performance
+          timing_identity: rust-client-send-to-drain-v1
+          baseline: "omni_flow/examples/cosmos3/ci/baselines/reference/performance/edge_reasoner_image.json"
+          blocking: true
+          missing_baseline: record
+          result_path: "${OMNI_CI_OUTPUT_DIR}/performance.json"
+          warmup: {minimum_successes: 2}
+          field_map:
+            request_throughput_rps: request_throughput_rps
+            request_duration_ms: request_duration_ms
+          metrics:
+            output_tokens: {path: output_tokens, unit: tokens}
+            ttft_ms: {path: ttft_ms, direction: lower, percentiles: [p50, p95, p99], unit: ms}
+            tpot_ms: {path: tpot_ms, direction: lower, percentiles: [p50, p95, p99], unit: ms/token}
+            output_throughput_tokens_s: {path: output_throughput_tokens_s, direction: higher, unit: tokens/s}
+          max_regression_ratio: 0.15
+          max_throughput_drop_ratio: 0.10
+          max_p50_increase_ratio: 0.10
+          max_p95_increase_ratio: 0.15
+          max_p99_increase_ratio: 0.20
+          absolute_slack: {request_duration_ms: 100.0, ttft_ms: 50.0}
+      - &edge_reasoner_video_perf
+        id: video_prompt_c4
+        command: |
+          set -euo pipefail
+          fixture="$OMNI_CI_OUTPUT_DIR/inputs/reasoner.mp4"
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/assets/scripts/generate_video_fixture.py \
+            --output "$fixture" --width 448 --height 448 --frames 17 >/dev/null
+          exec ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.examples.cosmos3.request:prepare_native \
+            --requests "${COSMOS3_CI_REASONER_VIDEO_PERF_REQUESTS:-16}" \
+            --concurrency 4 \
+            --warmup "${COSMOS3_CI_REASONER_PERF_WARMUP:-2}" \
+            --command-timeout-s 900 --output "$OMNI_CI_OUTPUT_DIR/performance.json" \
+            --protocol ndjson --require-stdout -- \
+            ${OMNI_CI_PYTHON:-python3} omni_flow/examples/cosmos3/request.py \
+            --graph reason --variant edge --media "$fixture" \
+            --prompt "Describe the motion, objects, and likely next event in this video." \
+            --max-new-tokens 100
+        input_modalities: [text, video]
+        input_cardinality: {text: 1, video: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        output_evidence_metrics: {text: output_tokens}
+        case_type: performance
+        synthetic: true
+        timeout_s: 7200
+        performance:
+          <<: *edge_reasoner_image_performance
+          timing_identity: rust-client-send-to-drain-v1
+          baseline: "omni_flow/examples/cosmos3/ci/baselines/reference/performance/edge_reasoner_video.json"
+  - id: nano_reasoner_perf
+    trigger: nightly
+    level: perf
+    deployment: nano_local
+    runs:
+      - <<: *edge_reasoner_image_perf
+        id: image_prompt_c4
+        command: |
+          set -euo pipefail
+          fixture="$OMNI_CI_OUTPUT_DIR/inputs/reasoner.png"
+          mkdir -p "$(dirname "$fixture")"
+          OMNI_CI_FIXTURE="$fixture" ${OMNI_CI_PYTHON:-python3} - <<'PY'
+          import os
+          from PIL import Image
+          Image.new("RGB", (448, 448), (30, 120, 200)).save(os.environ["OMNI_CI_FIXTURE"])
+          PY
+          exec ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.examples.cosmos3.request:prepare_native \
+            --requests "${COSMOS3_CI_REASONER_PERF_REQUESTS:-16}" \
+            --concurrency 4 \
+            --warmup "${COSMOS3_CI_REASONER_PERF_WARMUP:-2}" \
+            --min-duration-s "${COSMOS3_CI_MIN_DURATION_S:-180}" \
+            --command-timeout-s 900 --output "$OMNI_CI_OUTPUT_DIR/performance.json" \
+            --protocol ndjson --require-stdout -- \
+            ${OMNI_CI_PYTHON:-python3} omni_flow/examples/cosmos3/request.py \
+            --graph reason --variant nano --media "$fixture" \
+            --prompt "Describe the scene, identify the dominant color, and explain what could happen next." \
+            --max-new-tokens 100 --ignore-eos
+        performance:
+          <<: *edge_reasoner_image_performance
+          timing_identity: rust-client-send-to-drain-v1
+          baseline: "omni_flow/examples/cosmos3/ci/baselines/reference/performance/nano_reasoner_image.json"
+      - <<: *edge_reasoner_video_perf
+        id: video_prompt_c4
+        command: |
+          set -euo pipefail
+          fixture="$OMNI_CI_OUTPUT_DIR/inputs/reasoner.mp4"
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/assets/scripts/generate_video_fixture.py \
+            --output "$fixture" --width 448 --height 448 --frames 17 >/dev/null
+          exec ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.examples.cosmos3.request:prepare_native \
+            --requests "${COSMOS3_CI_REASONER_VIDEO_PERF_REQUESTS:-16}" \
+            --concurrency 4 \
+            --warmup "${COSMOS3_CI_REASONER_PERF_WARMUP:-2}" \
+            --min-duration-s "${COSMOS3_CI_MIN_DURATION_S:-180}" \
+            --command-timeout-s 900 --output "$OMNI_CI_OUTPUT_DIR/performance.json" \
+            --protocol ndjson --require-stdout -- \
+            ${OMNI_CI_PYTHON:-python3} omni_flow/examples/cosmos3/request.py \
+            --graph reason --variant nano --media "$fixture" \
+            --prompt "Describe the motion, objects, and likely next event in this video." \
+            --max-new-tokens 100 --ignore-eos
+        performance:
+          <<: *edge_reasoner_image_performance
+          timing_identity: rust-client-send-to-drain-v1
+          baseline: "omni_flow/examples/cosmos3/ci/baselines/reference/performance/nano_reasoner_video.json"
+  - id: nano_generator_perf
+    trigger: weekly
+    level: perf
+    deployment: nano_generator
+    # The 720p T2V decoder retains large cuDNN/PyTorch allocator caches in its
+    # resident process.  Reusing that deployment leaves too little contiguous
+    # HBM for the following 189-frame I2V encoder even with spatial tiling.
+    # Each workload owns an independent performance baseline, so isolate their
+    # allocator high-water marks with a clean deployment per run.
+    restart_policy: per_run
+    runs:
+      - id: text_to_video_720p
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.examples.cosmos3.request:prepare_native
+          --requests "${COSMOS3_CI_GENERATOR_PERF_REQUESTS:-4}"
+          --concurrency "${COSMOS3_CI_GENERATOR_PERF_CONCURRENCY:-4}" --warmup 1
+          --command-timeout-s 10800 --output "$OMNI_CI_OUTPUT_DIR/performance.json"
+          --protocol ndjson --require-stdout --require-file "{request_dir}/generated.mp4"
+          --require-file "{request_dir}/result.json" --metrics-file "{request_dir}/result.json"
+          --metric generated_media_bytes=media_bytes --
+          ${OMNI_CI_PYTHON:-python3} omni_flow/examples/cosmos3/request.py
+          --graph generate_video --mode text_to_video --variant nano
+          --prompt-file "${COSMOS3_CI_NANO_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/nvidia/Cosmos3-Nano}/assets/example_t2v_prompt.json"
+          --negative-prompt-file "${COSMOS3_CI_NANO_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/nvidia/Cosmos3-Nano}/assets/negative_prompt.json"
+          --steps 35 --frames 189 --height 384 --width 672 --guidance 6 --flow-shift 10 --seed 123 --fps 24
+          --output-media "{request_dir}/generated.mp4" --result-json "{request_dir}/result.json"
+        input_modalities: [text]
+        input_cardinality: {text: 1}
+        input_transport: raw
+        output_modalities: [video]
+        output_cardinality: {video: 1}
+        output_evidence_metrics: {video: generated_media_bytes}
+        case_type: performance
+        synthetic: true
+        timeout_s: 28800
+        assertions:
+          output_modalities: [video]
+          video_decodable: true
+          video_min_frames: 189
+          video_min_duration_s: 7.5
+          evaluators:
+            - <<: *cosmos_video_judge
+              id: nano_t2v_perf_vision_judge
+              prompt: >-
+                Judge whether the video coherently shows a modern robotic arm
+                using a green sponge to clean a dirty plate in a bright modern
+                kitchen. The arm should wipe the plate and the plate should
+                become cleaner over time. Penalize blank, smeared, incoherent,
+                unrelated, or effectively static output. Return only the
+                requested JSON object.
+              reference: a robotic arm uses a green sponge to clean a dirty plate in a modern kitchen
+              quality_dimensions: [prompt_alignment, visual_quality, temporal_consistency]
+        performance: &nano_generator_performance
+          timing_identity: rust-client-send-to-drain-v1
+          baseline: "omni_flow/examples/cosmos3/ci/baselines/reference/performance/nano_t2v_720p.json"
+          blocking: true
+          missing_baseline: record
+          result_path: "${OMNI_CI_OUTPUT_DIR}/performance.json"
+          warmup: {minimum_successes: 1}
+          field_map:
+            request_throughput_rps: request_throughput_rps
+            request_duration_ms: request_duration_ms
+          metrics:
+            generated_media_bytes: {path: generated_media_bytes, direction: neutral, unit: bytes, minimum: 1}
+          max_regression_ratio: 0.15
+          max_throughput_drop_ratio: 0.10
+          max_p50_increase_ratio: 0.10
+          max_p95_increase_ratio: 0.15
+          max_p99_increase_ratio: 0.20
+          absolute_slack: {request_duration_ms: 1000.0}
+      - id: image_to_video_720p
+        command: |
+          set -euo pipefail
+          model_root="${COSMOS3_CI_NANO_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/nvidia/Cosmos3-Nano}"
+          fixture="$OMNI_CI_OUTPUT_DIR/inputs/condition.png"
+          mkdir -p "$(dirname "$fixture")"
+          cp "$model_root/assets/example_i2v_input.jpg" "$fixture"
+          exec ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.examples.cosmos3.request:prepare_native \
+            --requests "${COSMOS3_CI_GENERATOR_PERF_REQUESTS:-4}" \
+            --concurrency "${COSMOS3_CI_GENERATOR_PERF_CONCURRENCY:-4}" --warmup 1 \
+            --command-timeout-s 10800 --output "$OMNI_CI_OUTPUT_DIR/performance.json" \
+            --protocol ndjson --require-stdout --require-file "{request_dir}/generated.mp4" \
+            --require-file "{request_dir}/result.json" --metrics-file "{request_dir}/result.json" \
+            --metric generated_media_bytes=media_bytes -- \
+            ${OMNI_CI_PYTHON:-python3} omni_flow/examples/cosmos3/request.py \
+            --graph generate_video --mode image_to_video --variant nano --media "$fixture" \
+            --prompt-file "$model_root/assets/example_i2v_prompt.json" \
+            --negative-prompt-file "$model_root/assets/negative_prompt.json" \
+            --steps 35 --frames 189 --height 384 --width 672 --guidance 6 --flow-shift 10 --seed 1111 --fps 24 \
+            --output-media "{request_dir}/generated.mp4" --result-json "{request_dir}/result.json"
+        input_modalities: [text, image]
+        input_cardinality: {text: 1, image: 1}
+        input_transport: raw
+        output_modalities: [video]
+        output_cardinality: {video: 1}
+        output_evidence_metrics: {video: generated_media_bytes}
+        case_type: performance
+        synthetic: true
+        timeout_s: 28800
+        assertions:
+          output_modalities: [video]
+          video_decodable: true
+          video_min_frames: 189
+          video_min_duration_s: 7.5
+          evaluators:
+            - <<: *cosmos_video_judge
+              id: nano_i2v_perf_vision_judge
+              # This is a stochastic N4 performance preview, not the strict
+              # official I2V accuracy A/B. Every artifact is still judged;
+              # require at least half to reach the reviewed quality floor and
+              # record the median rather than the single worst sample.
+              media_min_pass_rate: 0.5
+              media_score_quantile: 0.5
+              prompt: >-
+                Judge whether the generated video preserves the conditioning
+                image's dashcam view of a coastal mountain road. The car should
+                move coherently toward or through visible falling rocks or a
+                landslide. A short profiled preview need not reach the final
+                braking event. Penalize a replaced scene, smearing, incoherence,
+                or effectively static output. Return only the requested JSON
+                object.
+              reference: a dashcam car moves coherently along a coastal mountain road toward or through a visible rockfall
+              quality_dimensions: [prompt_alignment, content_preservation, visual_quality, temporal_consistency]
+              conditioning_media: [outputs/inputs/condition.png]
+        performance:
+          <<: *nano_generator_performance
+          timing_identity: rust-client-send-to-drain-v1
+          baseline: "omni_flow/examples/cosmos3/ci/baselines/reference/performance/nano_i2v_720p.json"
+  - id: diffusion_v2_edge_action_ab
+    trigger: nightly
+    level: quality
+    deployment: edge_action
+    runs:
+      - id: edge_heterogeneous_action_c4
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/examples/cosmos3/ci/tools/run_c4_workload.py
+          --variant edge --workload action --mode accuracy
+          --requests 4 --concurrency 4 --warmup 1 --min-duration-s "${COSMOS3_CI_MIN_DURATION_S:-180}"
+          --model-root "${COSMOS3_CI_EDGE_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/nvidia/Cosmos3-Edge}"
+          --output-dir "$OMNI_CI_OUTPUT_DIR" --steps 30
+          --action-baseline "${COSMOS3_CI_EDGE_ACTION_AB_BASELINE:-omni_flow/examples/cosmos3/ci/baselines/reference/actions/edge/baseline.json}"
+        input_modalities: [text, image, video]
+        input_cardinality: {text: 1, image: 1, video: 1}
+        input_transport: raw
+        output_modalities: [action]
+        output_cardinality: {action: 1}
+        output_shapes: {action: [16, 14]}
+        output_evidence_metrics: {action: action_values}
+        case_type: accuracy
+        timeout_s: 28800
+        assertions:
+          evaluators:
+            - id: cosmos3_edge_action_tensor_ab
+              kind: direct_score
+              metric: numeric
+              result_path: outputs/action-ab.json
+              score_field: score
+              blocking: true
+              tolerance: {absolute_floor: 1.0}
+        performance: &cosmos_edge_action_perf_contract
+          timing_identity: rust-client-send-to-drain-v1
+          warmup: {minimum_successes: 1}
+          baseline: "omni_flow/examples/cosmos3/ci/baselines/promoted/performance/{baseline_key}.json"
+          blocking: true
+          missing_baseline: record
+          result_path: "${OMNI_CI_OUTPUT_DIR}/stress.json"
+          field_map: {request_throughput_rps: request_throughput_rps, request_duration_ms: request_duration_ms}
+          metrics: {action_values: {path: action_values, direction: neutral, unit: values, minimum: 224}}
+          max_throughput_drop_ratio: 0.10
+          max_p50_increase_ratio: 0.10
+          max_p95_increase_ratio: 0.15
+          max_p99_increase_ratio: 0.20
+          absolute_slack: {request_duration_ms: 100.0}
+  - id: diffusion_v2_nano_action_ab
+    trigger: nightly
+    level: quality
+    deployment: nano_action
+    runs:
+      - id: nano_heterogeneous_action_c4
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/examples/cosmos3/ci/tools/run_c4_workload.py
+          --variant nano --workload action --mode accuracy
+          --requests 4 --concurrency 4 --warmup 1 --min-duration-s "${COSMOS3_CI_MIN_DURATION_S:-180}"
+          --model-root "${COSMOS3_CI_NANO_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/nvidia/Cosmos3-Nano}"
+          --output-dir "$OMNI_CI_OUTPUT_DIR" --steps 30
+          --action-baseline "${COSMOS3_CI_NANO_ACTION_AB_BASELINE:-omni_flow/examples/cosmos3/ci/baselines/reference/actions/nano/baseline.json}"
+        input_modalities: [text, image, video]
+        input_cardinality: {text: 1, image: 1, video: 1}
+        input_transport: raw
+        output_modalities: [action]
+        output_cardinality: {action: 1}
+        output_shapes: {action: [16, 14]}
+        output_evidence_metrics: {action: action_values}
+        case_type: accuracy
+        timeout_s: 28800
+        assertions:
+          evaluators:
+            - id: cosmos3_nano_action_tensor_ab
+              kind: direct_score
+              metric: numeric
+              result_path: outputs/action-ab.json
+              score_field: score
+              blocking: true
+              tolerance: {absolute_floor: 1.0}
+        performance:
+          <<: *cosmos_edge_action_perf_contract
+          timing_identity: rust-client-send-to-drain-v1
+  - id: diffusion_v2_edge_multitask_perf
+    trigger: nightly
+    level: perf
+    deployment: edge_generator
+    runs:
+      - &cosmos_edge_mixed_generation_perf
+        id: edge_heterogeneous_generation_c4
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/examples/cosmos3/ci/tools/run_c4_workload.py
+          --variant edge --workload generation --mode performance
+          --requests 4 --concurrency 4 --min-duration-s "${COSMOS3_CI_MIN_DURATION_S:-180}"
+          --model-root "${COSMOS3_CI_EDGE_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/nvidia/Cosmos3-Edge}"
+          --output-dir "$OMNI_CI_OUTPUT_DIR" --steps 20 --frames 61 --height 384 --width 672
+        input_modalities: [text, image]
+        input_cardinality: {text: 1, image: 1}
+        input_transport: raw
+        output_modalities: [video]
+        output_cardinality: {video: 1}
+        output_evidence_metrics: {video: generated_media_bytes}
+        case_type: performance
+        timeout_s: 28800
+        assertions: &cosmos_edge_generation_assertions
+          output_modalities: [video]
+          video_decodable: true
+          video_min_frames: 61
+          video_min_duration_s: 2.5
+          evaluators:
+            - &cosmos_mixed_generation_vision
+              id: cosmos3_mixed_generation_vision
+              kind: vision_judge
+              metric: numeric
+              reference: Follow the retained per-request text prompt and, for image-conditioned rows, preserve the conditioning image while producing coherent motion.
+              all_media: true
+              concurrency: 4
+              blocking: true
+              quality_dimensions: [prompt_alignment, content_preservation, visual_quality, temporal_consistency]
+            - id: cosmos3_edge_generation_historical_ab
+              kind: vision_pairwise_judge
+              prompt_profile: qwen_vl_pairwise_v1
+              baseline_manifest: "omni_flow/examples/cosmos3/ci/baselines/pairwise/edge_generation/baseline/artifacts.json"
+              pairwise_sample_count: 4
+              sample_size: 16
+              all_media: true
+              concurrency: 4
+              blocking: true
+              quality_dimensions: [prompt_alignment, content_preservation, visual_quality, temporal_consistency]
+        performance: &cosmos_edge_generation_perf_contract
+          timing_identity: rust-client-send-to-drain-v1
+          warmup: {minimum_successes: 1}
+          baseline: "omni_flow/examples/cosmos3/ci/baselines/reference/performance/edge_generation.json"
+          blocking: true
+          missing_baseline: record
+          result_path: "${OMNI_CI_OUTPUT_DIR}/performance.json"
+          field_map: {request_throughput_rps: request_throughput_rps, request_duration_ms: request_duration_ms}
+          metrics: {generated_media_bytes: {path: generated_media_bytes, direction: neutral, unit: bytes, minimum: 1}}
+          max_throughput_drop_ratio: 0.10
+          max_p50_increase_ratio: 0.10
+          max_p95_increase_ratio: 0.15
+          max_p99_increase_ratio: 0.20
+          absolute_slack: {request_duration_ms: 1000.0}
+      - &cosmos_edge_mixed_forward_perf
+        id: edge_heterogeneous_forward_c4
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/examples/cosmos3/ci/tools/run_c4_workload.py
+          --variant edge --workload forward --mode performance
+          --requests 4 --concurrency 4 --min-duration-s "${COSMOS3_CI_MIN_DURATION_S:-180}"
+          --model-root "${COSMOS3_CI_EDGE_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/nvidia/Cosmos3-Edge}"
+          --output-dir "$OMNI_CI_OUTPUT_DIR" --steps 30 --frames 17 --action-horizon 16 --height 256 --width 256
+        input_modalities: [text, image, video, action]
+        input_cardinality: {text: 1, image: 1, video: 1, action: 1}
+        input_shapes: {action: [16, 10]}
+        input_transport: raw
+        output_modalities: [video]
+        output_cardinality: {video: 1}
+        output_evidence_metrics: {video: generated_media_bytes}
+        case_type: performance
+        timeout_s: 28800
+        assertions:
+          output_modalities: [video]
+          video_decodable: true
+          video_min_frames: 17
+          video_min_duration_s: 0.8
+          evaluators:
+            - id: cosmos3_mixed_forward_vision
+              kind: vision_judge
+              metric: numeric
+              reference: Preserve the official UMI fisheye scene and produce a coherent mouse-arrangement continuation conditioned on the supplied normalized UMI action sequence.
+              all_media: true
+              concurrency: 4
+              blocking: true
+              quality_dimensions: [prompt_alignment, content_preservation, visual_quality, temporal_consistency]
+            - id: cosmos3_edge_forward_historical_ab
+              kind: vision_pairwise_judge
+              prompt_profile: qwen_vl_pairwise_v1
+              baseline_manifest: "omni_flow/examples/cosmos3/ci/baselines/pairwise/edge_forward/baseline/artifacts.json"
+              pairwise_sample_count: 4
+              sample_size: 16
+              all_media: true
+              concurrency: 4
+              blocking: true
+              quality_dimensions: [prompt_alignment, content_preservation, visual_quality, temporal_consistency]
+        performance:
+          <<: *cosmos_edge_generation_perf_contract
+          timing_identity: rust-client-send-to-drain-v1
+          baseline: "omni_flow/examples/cosmos3/ci/baselines/reference/performance/edge_forward.json"
+  - id: diffusion_v2_edge_reasoner_perf
+    trigger: nightly
+    level: perf
+    deployment: edge_reasoner
+    runs:
+      - &cosmos_edge_mixed_reasoner_perf
+        id: edge_heterogeneous_reasoner_c4
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/examples/cosmos3/ci/tools/run_c4_workload.py
+          --variant edge --workload reason --mode performance
+          --requests 4 --concurrency 4 --min-duration-s "${COSMOS3_CI_MIN_DURATION_S:-180}"
+          --model-root "${COSMOS3_CI_EDGE_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/nvidia/Cosmos3-Edge}"
+          --output-dir "$OMNI_CI_OUTPUT_DIR" --max-new-tokens 64
+        input_modalities: [text, image, video]
+        input_cardinality: {text: 1, image: 1, video: 1}
+        input_transport: raw
+        output_modalities: [text]
+        output_cardinality: {text: 1}
+        output_evidence_metrics: {text: output_characters}
+        case_type: performance
+        timeout_s: 14400
+        assertions: {text_nonempty: true}
+        performance: &cosmos_edge_reasoner_perf_contract
+          timing_identity: rust-client-send-to-drain-v1
+          warmup: {minimum_successes: 1}
+          baseline: "omni_flow/examples/cosmos3/ci/baselines/reference/performance/edge_reasoner.json"
+          blocking: true
+          missing_baseline: record
+          result_path: "${OMNI_CI_OUTPUT_DIR}/performance.json"
+          field_map: {request_throughput_rps: request_throughput_rps, request_duration_ms: request_duration_ms}
+          metrics: {output_characters: {path: output_characters, direction: neutral, unit: characters, minimum: 1}}
+          max_throughput_drop_ratio: 0.10
+          max_p50_increase_ratio: 0.10
+          max_p95_increase_ratio: 0.15
+          max_p99_increase_ratio: 0.20
+          absolute_slack: {request_duration_ms: 100.0}
+  - id: diffusion_v2_nano_multitask_perf
+    trigger: nightly
+    level: perf
+    deployment: nano_generator
+    runs:
+      - <<: *cosmos_edge_mixed_generation_perf
+        id: nano_heterogeneous_generation_c4
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/examples/cosmos3/ci/tools/run_c4_workload.py
+          --variant nano --workload generation --mode performance
+          --requests 4 --concurrency 4 --min-duration-s "${COSMOS3_CI_MIN_DURATION_S:-180}"
+          --model-root "${COSMOS3_CI_NANO_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/nvidia/Cosmos3-Nano}"
+          --output-dir "$OMNI_CI_OUTPUT_DIR" --steps 8 --frames 17 --height 384 --width 672
+        assertions:
+          <<: *cosmos_edge_generation_assertions
+          video_min_frames: 17
+          video_min_duration_s: 0.65
+          evaluators:
+            - *cosmos_mixed_generation_vision
+            - id: cosmos3_nano_generation_historical_ab
+              kind: vision_pairwise_judge
+              prompt_profile: qwen_vl_pairwise_v1
+              baseline_manifest: "omni_flow/examples/cosmos3/ci/baselines/pairwise/nano_generation/baseline/artifacts.json"
+              pairwise_sample_count: 4
+              sample_size: 16
+              all_media: true
+              concurrency: 4
+              blocking: true
+              quality_dimensions: [prompt_alignment, content_preservation, visual_quality, temporal_consistency]
+        performance:
+          <<: *cosmos_edge_generation_perf_contract
+          timing_identity: rust-client-send-to-drain-v1
+          baseline: "omni_flow/examples/cosmos3/ci/baselines/reference/performance/nano_generation.json"
+      - <<: *cosmos_edge_mixed_forward_perf
+        id: nano_heterogeneous_forward_c4
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/examples/cosmos3/ci/tools/run_c4_workload.py
+          --variant nano --workload forward --mode performance
+          --requests 4 --concurrency 4 --min-duration-s "${COSMOS3_CI_MIN_DURATION_S:-180}"
+          --model-root "${COSMOS3_CI_NANO_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/nvidia/Cosmos3-Nano}"
+          --output-dir "$OMNI_CI_OUTPUT_DIR" --steps 8 --frames 17 --height 384 --width 672
+        input_shapes: {action: [16, 29]}
+        assertions:
+          output_modalities: [video]
+          video_decodable: true
+          video_min_frames: 17
+          video_min_duration_s: 0.8
+          evaluators:
+            - id: cosmos3_mixed_forward_vision
+              kind: vision_judge
+              metric: numeric
+              reference: Preserve the official AgibotWorld supermarket scene and produce a coherent item-pickup continuation conditioned on the supplied normalized action sequence.
+              all_media: true
+              concurrency: 4
+              blocking: true
+              quality_dimensions: [prompt_alignment, content_preservation, visual_quality, temporal_consistency]
+            - id: cosmos3_nano_forward_historical_ab
+              kind: vision_pairwise_judge
+              prompt_profile: qwen_vl_pairwise_v1
+              baseline_manifest: "omni_flow/examples/cosmos3/ci/baselines/pairwise/nano_forward/baseline/artifacts.json"
+              pairwise_sample_count: 4
+              sample_size: 16
+              all_media: true
+              concurrency: 4
+              blocking: true
+              quality_dimensions: [prompt_alignment, content_preservation, visual_quality, temporal_consistency]
+        performance:
+          <<: *cosmos_edge_generation_perf_contract
+          timing_identity: rust-client-send-to-drain-v1
+          baseline: "omni_flow/examples/cosmos3/ci/baselines/reference/performance/nano_forward.json"
+  - id: diffusion_v2_nano_reasoner_perf
+    trigger: nightly
+    level: perf
+    deployment: nano_reasoner
+    runs:
+      - <<: *cosmos_edge_mixed_reasoner_perf
+        id: nano_heterogeneous_reasoner_c4
+        command: >-
+          ${OMNI_CI_PYTHON:-python3} omni_flow/examples/cosmos3/ci/tools/run_c4_workload.py
+          --variant nano --workload reason --mode performance
+          --requests 4 --concurrency 4 --min-duration-s "${COSMOS3_CI_MIN_DURATION_S:-180}"
+          --model-root "${COSMOS3_CI_NANO_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/nvidia/Cosmos3-Nano}"
+          --output-dir "$OMNI_CI_OUTPUT_DIR" --max-new-tokens 64
+        performance:
+          <<: *cosmos_edge_reasoner_perf_contract
+          timing_identity: rust-client-send-to-drain-v1
+          baseline: "omni_flow/examples/cosmos3/ci/baselines/reference/performance/nano_reasoner.json"
+  - id: diffusion_v2_official_i2v_ab
+    trigger: nightly
+    level: quality
+    deployment: edge_local
+    runs:
+      - id: official_i2v_c4_distinct
+        command: |
+          set -euo pipefail
+          model_root="${COSMOS3_CI_EDGE_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/nvidia/Cosmos3-Edge}"
+          ${OMNI_CI_PYTHON:-python3} omni_flow/examples/cosmos3/ci/tools/prepare_i2v_catalog.py \
+            --model-root "$model_root" \
+            --case-specs omni_flow/examples/cosmos3/ci/cases/diffusion_v2_i2v_cases.json \
+            --output-media-catalog "$OMNI_CI_OUTPUT_DIR/inputs/media.txt" \
+            --output-prompt-catalog "$OMNI_CI_OUTPUT_DIR/inputs/prompts.txt"
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.examples.cosmos3.request:prepare_native --prepare-options '{"catalog":true}' \
+            --requests 4 --concurrency 4 --warmup 0 --command-timeout-s 7200 \
+            --output "$OMNI_CI_OUTPUT_DIR/stress.json" --protocol ndjson --require-stdout \
+            --require-file "{request_dir}/generated.mp4" \
+            --require-file "{request_dir}/result.json" --require-file "{request_dir}/prompt.txt" \
+            --require-file "{request_dir}/media.txt" -- \
+            ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/catalog_command.py \
+            --prompt-catalog "$OMNI_CI_OUTPUT_DIR/inputs/prompts.txt" \
+            --media-catalog "$OMNI_CI_OUTPUT_DIR/inputs/media.txt" --retain-conditioning-media -- \
+            ${OMNI_CI_PYTHON:-python3} omni_flow/examples/cosmos3/request.py \
+            --graph generate_video --mode image_to_video --variant edge \
+            --media "{media}" --prompt "{prompt}" \
+            --negative-prompt-file "$model_root/assets/negative_prompt.json" \
+            --steps 20 --frames 121 --height 480 --width 832 --fps 24 \
+            --guidance 6 --flow-shift 12 --seed "{request_id}" \
+            --no-use-karras-sigmas --no-add-resolution-template --no-add-duration-template \
+            --output-media "{request_dir}/generated.mp4" --result-json "{request_dir}/result.json"
+          ${OMNI_CI_PYTHON:-python3} -m omni_flow.ci.heterogeneous_batch \
+            --report "$OMNI_CI_OUTPUT_DIR/stress.json" --requests 4 --concurrency 4 \
+            --artifact-file generated.mp4 --artifact-file media.txt \
+            --output "$OMNI_CI_OUTPUT_DIR/batch-isolation.json"
+        input_modalities: [text, image]
+        input_cardinality: {text: 1, image: 1}
+        input_transport: raw
+        output_modalities: [video]
+        output_cardinality: {video: 1}
+        case_type: accuracy
+        timeout_s: 28800
+        assertions:
+          output_modalities: [video]
+          video_decodable: true
+          video_min_frames: 121
+          video_min_duration_s: 4.9
+          evaluators:
+            - id: cosmos3_official_i2v_ab
+              kind: vision_pairwise_judge
+              prompt_profile: qwen_vl_pairwise_v1
+              baseline_manifest: "${COSMOS3_CI_VIDEO_AB_BASELINE:-omni_flow/examples/cosmos3/ci/baselines/pairwise/official_i2v/baseline/artifacts.json}"
+              pairwise_sample_count: 4
+              sample_size: 16
+              all_media: true
+              concurrency: 4
+              blocking: true
+              quality_dimensions: [prompt_alignment, content_preservation, visual_quality, temporal_consistency]
+  - id: diffusion_v2_official_i2v_perf
+    trigger: nightly
+    level: perf
+    deployment: edge_local
+    runs:
+      - id: official_i2v_c4_distinct
+        command: |
+          set -euo pipefail
+          model_root="${COSMOS3_CI_EDGE_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/nvidia/Cosmos3-Edge}"
+          ${OMNI_CI_PYTHON:-python3} omni_flow/examples/cosmos3/ci/tools/prepare_i2v_catalog.py \
+            --model-root "$model_root" \
+            --case-specs omni_flow/examples/cosmos3/ci/cases/diffusion_v2_i2v_cases.json \
+            --output-media-catalog "$OMNI_CI_OUTPUT_DIR/inputs/media.txt" \
+            --output-prompt-catalog "$OMNI_CI_OUTPUT_DIR/inputs/prompts.txt"
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.examples.cosmos3.request:prepare_native --prepare-options '{"catalog":true}' \
+            --requests 4 --concurrency 4 --warmup 1 --command-timeout-s 7200 \
+            --output "$OMNI_CI_OUTPUT_DIR/performance.json" --protocol ndjson --require-stdout \
+            --require-file "{request_dir}/generated.mp4" --require-file "{request_dir}/result.json" \
+            --require-file "{request_dir}/media.txt" \
+            --metrics-file "{request_dir}/result.json" --metric generated_media_bytes=media_bytes -- \
+            ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/catalog_command.py \
+            --prompt-catalog "$OMNI_CI_OUTPUT_DIR/inputs/prompts.txt" \
+            --media-catalog "$OMNI_CI_OUTPUT_DIR/inputs/media.txt" --retain-conditioning-media -- \
+            ${OMNI_CI_PYTHON:-python3} omni_flow/examples/cosmos3/request.py \
+            --graph generate_video --mode image_to_video --variant edge \
+            --media "{media}" --prompt "{prompt}" \
+            --negative-prompt-file "$model_root/assets/negative_prompt.json" \
+            --steps 20 --frames 121 --height 384 --width 672 --fps 24 \
+            --guidance 6 --flow-shift 12 --seed "{request_id}" \
+            --no-use-karras-sigmas --no-add-resolution-template --no-add-duration-template \
+            --output-media "{request_dir}/generated.mp4" --result-json "{request_dir}/result.json"
+          ${OMNI_CI_PYTHON:-python3} -m omni_flow.ci.heterogeneous_batch \
+            --report "$OMNI_CI_OUTPUT_DIR/performance.json" --requests 4 --concurrency 4 \
+            --artifact-file generated.mp4 --artifact-file media.txt \
+            --output "$OMNI_CI_OUTPUT_DIR/batch-isolation.json"
+        input_modalities: [text, image]
+        input_cardinality: {text: 1, image: 1}
+        input_transport: raw
+        output_modalities: [video]
+        output_cardinality: {video: 1}
+        output_evidence_metrics: {video: generated_media_bytes}
+        case_type: performance
+        timeout_s: 28800
+        assertions:
+          output_modalities: [video]
+          video_decodable: true
+          video_min_frames: 121
+          video_min_duration_s: 4.9
+          evaluators:
+            - id: cosmos3_perf_vision
+              kind: vision_judge
+              metric: numeric
+              # Use the same temporal coverage as official_i2v_ab so motion
+              # and scene continuity are judged consistently across suites.
+              sample_size: 16
+              all_media: true
+              concurrency: 4
+              blocking: true
+              quality_dimensions: [prompt_alignment, content_preservation, visual_quality, temporal_consistency]
+              # Match the existing Edge media quality floor. Merely parsing a
+              # judge score (including zero) must not pass this blocking check.
+              tolerance: {absolute_floor: 0.5}
+        performance:
+          warmup: {minimum_successes: 1}
+          timing_identity: rust-client-send-to-drain-v1
+          baseline: "omni_flow/examples/cosmos3/ci/baselines/reference/performance/official_edge_i2v.json"
+          blocking: true
+          missing_baseline: record
+          result_path: "${OMNI_CI_OUTPUT_DIR}/performance.json"
+          field_map: {request_throughput_rps: request_throughput_rps, request_duration_ms: request_duration_ms}
+          metrics: {generated_media_bytes: {path: generated_media_bytes, direction: neutral, unit: bytes, minimum: 1}}
+          max_throughput_drop_ratio: 0.10
+          max_p50_increase_ratio: 0.10
+          max_p95_increase_ratio: 0.15
+          max_p99_increase_ratio: 0.20
+          absolute_slack: {request_duration_ms: 1000.0}
+  - id: diffusion_v2_official_i2v_functional
+    trigger: pr
+    level: smoke
+    deployment: edge_local
+    runs:
+      - id: official_i2v_c4_distinct
+        command: |
+          set -euo pipefail
+          model_root="${COSMOS3_CI_EDGE_MODEL_ROOT:-${OMNI_FLOW_MODELS_ROOT:-/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/xiaobin14/models}/nvidia/Cosmos3-Edge}"
+          ${OMNI_CI_PYTHON:-python3} omni_flow/examples/cosmos3/ci/tools/prepare_i2v_catalog.py \
+            --model-root "$model_root" \
+            --case-specs omni_flow/examples/cosmos3/ci/cases/diffusion_v2_i2v_cases.json \
+            --output-media-catalog "$OMNI_CI_OUTPUT_DIR/inputs/media.txt" \
+            --output-prompt-catalog "$OMNI_CI_OUTPUT_DIR/inputs/prompts.txt"
+          ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.examples.cosmos3.request:prepare_native --prepare-options '{"catalog":true}' \
+            --requests 4 --concurrency 4 --warmup 0 --command-timeout-s 7200 \
+            --output "$OMNI_CI_OUTPUT_DIR/functional.json" --protocol ndjson --require-stdout \
+            --require-file "{request_dir}/generated.mp4" \
+            --require-file "{request_dir}/result.json" --require-file "{request_dir}/prompt.txt" \
+            --require-file "{request_dir}/media.txt" -- \
+            ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/catalog_command.py \
+            --prompt-catalog "$OMNI_CI_OUTPUT_DIR/inputs/prompts.txt" \
+            --media-catalog "$OMNI_CI_OUTPUT_DIR/inputs/media.txt" --retain-conditioning-media -- \
+            ${OMNI_CI_PYTHON:-python3} omni_flow/examples/cosmos3/request.py \
+            --graph generate_video --mode image_to_video --variant edge \
+            --media "{media}" --prompt "{prompt}" \
+            --negative-prompt-file "$model_root/assets/negative_prompt.json" \
+            --steps 20 --frames 121 --height 384 --width 672 --fps 24 \
+            --guidance 6 --flow-shift 12 --seed "{request_id}" \
+            --no-use-karras-sigmas --no-add-resolution-template --no-add-duration-template \
+            --output-media "{request_dir}/generated.mp4" --result-json "{request_dir}/result.json"
+          ${OMNI_CI_PYTHON:-python3} -m omni_flow.ci.heterogeneous_batch \
+            --report "$OMNI_CI_OUTPUT_DIR/functional.json" --requests 4 --concurrency 4 \
+            --artifact-file generated.mp4 --artifact-file media.txt \
+            --output "$OMNI_CI_OUTPUT_DIR/batch-isolation.json"
+        input_modalities: [text, image]
+        input_cardinality: {text: 1, image: 1}
+        input_transport: raw
+        output_modalities: [video]
+        output_cardinality: {video: 1}
+        case_type: functional
+        timeout_s: 28800
+        assertions:
+          output_modalities: [video]
+          video_decodable: true
+          video_min_frames: 121
+          video_min_duration_s: 4.9
+          evaluators:
+            - id: cosmos3_functional_vision
+              tolerance: {absolute_floor: 0.5}
+              kind: vision_judge
+              metric: numeric
+              all_media: true
+              concurrency: 4
+              blocking: true
+              quality_dimensions: [prompt_alignment, content_preservation, visual_quality, temporal_consistency]
+
+  # Two-GPU OmniFlow baseline, independent of the upstream one-GPU reference.
+  - id: edge_generator_perf
+    trigger: weekly
+    level: perf
+    deployment: edge_local
+    runs:
+    - id: coastal_waves_c4
+      command: ${OMNI_CI_PYTHON:-python3} omni_flow/ci/benchmark/command_stress.py --prepare omni_flow.examples.cosmos3.request:prepare_native
+        --requests 4 --concurrency 4 --warmup 1 --command-timeout-s 10800 --output "$OMNI_CI_OUTPUT_DIR/performance.json"
+        --protocol ndjson --require-stdout --require-file "{request_dir}/generated.mp4"
+        --require-file "{request_dir}/result.json" --metrics-file "{request_dir}/result.json"
+        --metric generated_media_bytes=media_bytes -- ${OMNI_CI_PYTHON:-python3} omni_flow/examples/cosmos3/request.py
+        --graph generate_video --mode text_to_video --variant edge
+        --prompt-file omni_flow/examples/cosmos3/ci/cases/t2v_coastal_waves_2s.json
+        --steps 20 --frames 61 --height 256 --width 256 --seed "{request_id}" --output-media "{request_dir}/generated.mp4"
+        --result-json "{request_dir}/result.json"
+      input_modalities:
+      - text
+      input_cardinality:
+        text: 1
+      input_transport: raw
+      output_modalities:
+      - video
+      output_cardinality:
+        video: 1
+      assertions:
+        output_modalities:
+        - video
+        video_decodable: true
+        video_min_frames: 61
+        video_min_duration_s: 2.5
+        evaluators:
+        - *cosmos_video_judge
+      timeout_s: 7200
+      case_type: performance
+      synthetic: true
+      profile_preserve_release_workload: true
+      profile_preserve_generation_dimensions: true
+      profile_min_diffusion_steps: 20
+      output_evidence_metrics:
+        video: generated_media_bytes
+      performance:
+        baseline: omni_flow/examples/cosmos3/ci/baselines/promoted/performance/{baseline_key}.json
+        timing_identity: rust-client-send-to-drain-v1
+        blocking: true
+        missing_baseline: record
+        result_path: ${OMNI_CI_OUTPUT_DIR}/performance.json
+        warmup:
+          minimum_successes: 1
+        field_map:
+          request_throughput_rps: request_throughput_rps
+          request_duration_ms: request_duration_ms
+        metrics:
+          generated_media_bytes:
+            path: generated_media_bytes
+            direction: neutral
+            unit: bytes
+            minimum: 1
+        max_regression_ratio: 0.15
+        max_throughput_drop_ratio: 0.1
+        max_p50_increase_ratio: 0.1
+        max_p95_increase_ratio: 0.15
+        max_p99_increase_ratio: 0.2
+        absolute_slack:
+          request_duration_ms: 1000.0

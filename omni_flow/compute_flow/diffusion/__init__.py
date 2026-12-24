@@ -1,14 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""OmniFlow diffusion compute flow.
+"""OmniFlow's next-generation diffusion runtime foundation.
 
-The DiT backend lives here. Text encoding uses the shared encoder runtime and
-VAE decoding lives under :mod:`omni_flow.compute_flow.decoder.vae_decoder`.
-
-  * ``encoder.text_encoder.role.BatchedTextEncoderRole``
-  * ``sglang_backend.DiffusionSglangBackend``
-  * ``decoder.vae_decoder.DiffusionVaeDecoderRole`` provides the standard
-    diffusers-layout VAE stage and latent-handle lifecycle; HunyuanImage-3
-    overrides only its model-specific module and stage construction.
+The executable engine is intentionally not exported while it is being built.
+Contracts are available from their explicit submodules; importing this package
+must not initialize PyTorch, SGLang, vLLM-Omni, devices, or process groups.
 """
 
-__all__: list = []
+__all__: tuple[str, ...] = ()

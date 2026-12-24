@@ -66,6 +66,7 @@ class _LanceVaeProjector(nn.Module):
 @register_vae_encoder_hook("lance")
 class LanceVaeEncoderHook(VaeEncoderHook):
     model_family = "lance"
+    media_payload_type = "bytes"
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -133,11 +134,15 @@ class LanceVaeEncoderHook(VaeEncoderHook):
         )
 
     @staticmethod
-    def _seed(options: Mapping[str, Any]) -> int:
+    def _seed(
+        options: Mapping[str, Any], request: Mapping[str, Any] | None = None,
+    ) -> int:
         value = options.get("seed")
         extras = options.get("input_extra_infos") or {}
         diffusion = options.get("diffusion_params") or {}
-        for candidate in (extras, diffusion):
+        # Encoder facets carry canonical request controls in their validated
+        # compact envelope. Keep legacy explicit options ahead of that default.
+        for candidate in (extras, diffusion, request):
             if isinstance(candidate, str):
                 try:
                     candidate = json.loads(candidate)
@@ -158,9 +163,10 @@ class LanceVaeEncoderHook(VaeEncoderHook):
             return _PreparedVae(
                 [], torch.empty((0, 3), dtype=torch.int32), self._seed(options)
             )
+        request = request_payload(options, payload)
         batch, _model_args, _inference_args = build_request_batch(
             self.model_path,
-            request_payload(options, payload),
+            request,
             self.tokenizer,
             self.new_token_ids,
             self.config,
@@ -179,7 +185,7 @@ class LanceVaeEncoderHook(VaeEncoderHook):
         return _PreparedVae(
             videos,
             video_sizes,
-            self._seed(options),
+            self._seed(options, request),
         )
 
     def collate(self, prepared: Sequence[_PreparedVae]) -> VaeEncoderBatch:

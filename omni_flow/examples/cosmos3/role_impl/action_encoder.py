@@ -7,7 +7,7 @@ from collections.abc import Mapping
 
 import torch
 
-from omni_flow.compute_flow.diffusion_v2.world_model import action_tensor
+from omni_flow.compute_flow.diffusion.world_model import action_tensor
 from omni_flow.compute_flow.encoder.action_encoder import (
     ActionEncoderBatch,
     ActionEncoderHook,

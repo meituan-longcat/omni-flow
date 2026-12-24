@@ -1,0 +1,44 @@
+{
+  "modality": "video",
+  "sample_count": 4,
+  "samples": [
+    {
+      "path": "files/000000-request-000000.mp4",
+      "prompt": "mouse arrangement",
+      "reference": "mouse arrangement",
+      "sample_id": "request-000000",
+      "sha256": "ed02d0989b39e675a56094731904207b29a91eb66006f580958bf3f99184badc",
+      "size_bytes": 21797,
+      "source_sha256": "ed02d0989b39e675a56094731904207b29a91eb66006f580958bf3f99184badc"
+    },
+    {
+      "path": "files/000001-request-000001.mp4",
+      "prompt": "arrange the computer mouse",
+      "reference": "arrange the computer mouse",
+      "sample_id": "request-000001",
+      "sha256": "19a1b526e0252329e9bfe1e396a41b509e437b394a86947a2574416160414322",
+      "size_bytes": 20795,
+      "source_sha256": "19a1b526e0252329e9bfe1e396a41b509e437b394a86947a2574416160414322"
+    },
+    {
+      "path": "files/000002-request-000002.mp4",
+      "prompt": "continue the mouse arrangement task",
+      "reference": "continue the mouse arrangement task",
+      "sample_id": "request-000002",
+      "sha256": "9f931ec1de96e692a73fd730d5bded326683d947641a98772836be14a63b9cd9",
+      "size_bytes": 20997,
+      "source_sha256": "9f931ec1de96e692a73fd730d5bded326683d947641a98772836be14a63b9cd9"
+    },
+    {
+      "path": "files/000003-request-000003.mp4",
+      "prompt": "move the mouse across the table",
+      "reference": "move the mouse across the table",
+      "sample_id": "request-000003",
+      "sha256": "cf94dc8fcd38bbf54c9688e583b4d81035ebe35e3e567ede17458625f18da4fc",
+      "size_bytes": 21145,
+      "source_sha256": "cf94dc8fcd38bbf54c9688e583b4d81035ebe35e3e567ede17458625f18da4fc"
+    }
+  ],
+  "schema_version": "1.0",
+  "source_run_id": "omni_flow/examples/cosmos3/ci/baselines/reference/performance/edge_forward.json"
+}

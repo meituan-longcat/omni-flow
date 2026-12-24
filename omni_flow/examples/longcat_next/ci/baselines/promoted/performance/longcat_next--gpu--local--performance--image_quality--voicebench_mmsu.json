@@ -1,0 +1,170 @@
+{
+  "baseline_key": "longcat_next--gpu--local--performance--image_quality--voicebench_mmsu",
+  "dimensions": {
+    "datasets": {
+      "voicebench": {
+        "checksum": null,
+        "content_files": {
+          "mmsu/biology-00000-of-00001.parquet": "sha256:6f6f251c8340ebe8cd11ce69189615d7395a38084d4156e12e89e43f64e7a2cf",
+          "mmsu/business-00000-of-00001.parquet": "sha256:f3fa6ca3b2ebd0b87a0d60ffa57274368f3ec5cf659937a18c3c15b278085385",
+          "mmsu/chemistry-00000-of-00001.parquet": "sha256:78d92fef73d8ec3423eb6a842f325f6ba92d329b712fdcbed28acb56fdfc1b50",
+          "mmsu/economics-00000-of-00001.parquet": "sha256:622df7371aaa2dff22690c450e71f4ffb547a45f7c18df67d28c42e16dd6ab22",
+          "mmsu/engineering-00000-of-00001.parquet": "sha256:69826fbd9e910222a6844bc89cf8bc9c1829f914d31c00c478614a3ea9f234a3",
+          "mmsu/health-00000-of-00001.parquet": "sha256:9b528f0c9429ec00c747fd346fc5a53417382c43d75825e96f1749b5fb4915b7",
+          "mmsu/history-00000-of-00001.parquet": "sha256:5bbd84158f2a33dd0702275b6d328b86c0bb6f14fc8a7c05fc7b16f2ac2a9477",
+          "mmsu/law-00000-of-00001.parquet": "sha256:a1b8e19f5e1a26e098685b3bef54372d0c033ad07a16dc3cb04561e797398a9e",
+          "mmsu/other-00000-of-00001.parquet": "sha256:5b64c54dcb6bf0922be142bdc1752e18f2ee11eb0792eb06c8e9a2c6d00511c7",
+          "mmsu/philosophy-00000-of-00001.parquet": "sha256:45d344b5aa61e2f49d3d8c77dc927b850e4a46730037611987fe3f0813fc39df",
+          "mmsu/physics-00000-of-00001.parquet": "sha256:fece02c74a5ec052123298e307485a50014b30b62b7a100cd70829c984fe475c",
+          "mmsu/psychology-00000-of-00001.parquet": "sha256:3680e9b16bfcda8c7b1f2bd0e30e17d6229215635b51334b58d76e725f918c51"
+        },
+        "limit": 64,
+        "receipt": null,
+        "revision": "b02edcef1330480be3a11bd6f7434ac32f05ad08",
+        "uri": "/mnt/dolphinfs/ssd_pool/docker/user/hadoop-hldy-nlp/IA/mllminfer-hub/omni-flow/benchmark/VoiceBench"
+      }
+    },
+    "devices": [
+      {
+        "cann_version": null,
+        "count": 2,
+        "cuda_version": "12.9",
+        "device": "NVIDIA H20-3e",
+        "driver_version": "550.127.08",
+        "dtype": null,
+        "machine_id": "local-h20",
+        "node": "service",
+        "platform": "gpu",
+        "runtime_version": null
+      }
+    ],
+    "kind": "performance",
+    "model": "longcat_next",
+    "model_revision": "mm_lite-20260320-125433",
+    "platform": "gpu",
+    "run_ids": [
+      "voicebench_mmsu"
+    ],
+    "service_request_queue": {
+      "max_concurrency": 8,
+      "policy": "fifo"
+    },
+    "strategy": "local",
+    "suite": "image_quality",
+    "timing_identity": {
+      "voicebench_mmsu": "rust-client-send-to-drain-v1"
+    },
+    "topology": "local",
+    "variant": "local",
+    "workload_profile": "release"
+  },
+  "git_sha": "b4358b73d53a90aa4f7b58a521ccd01807812e8c",
+  "kind": "performance",
+  "metadata": {
+    "hardware": [
+      {
+        "attributes": {
+          "accelerator_count": "2",
+          "accelerator_model": "NVIDIA H20-3e",
+          "accelerator_type": "gpu",
+          "cuda_version": "12.9",
+          "device_ids": "0,1",
+          "driver_version": "550.127.08",
+          "machine_id": "local-h20",
+          "pd": "supported",
+          "pool": "multimodal"
+        },
+        "host": "127.0.0.1",
+        "node": "service"
+      }
+    ],
+    "run_id": "voicebench_mmsu",
+    "run_instance_ids": [
+      "image_quality.voicebench_mmsu.001"
+    ]
+  },
+  "metric_policies": {},
+  "metrics": {
+    "output_throughput_tokens_s": {
+      "count": 1,
+      "max": 1.403718715009546,
+      "mean": 1.403718715009546,
+      "min": 1.403718715009546,
+      "p50": 1.403718715009546,
+      "p95": 1.403718715009546,
+      "p99": 1.403718715009546,
+      "value": 1.403718715009546
+    },
+    "output_tokens": {
+      "avg": 5.296875,
+      "count": 64,
+      "max": 64.0,
+      "min": 2.0,
+      "p50": 2.0,
+      "p95": 23.449999999999903,
+      "p99": 64.0,
+      "unit": "tokens"
+    },
+    "request_duration_ms": {
+      "count": 64,
+      "max": 107325.35309,
+      "mean": 30117.46423353125,
+      "min": 3893.537083,
+      "p50": 16927.721562,
+      "p95": 80165.36672834997,
+      "p99": 107043.25980566,
+      "unit": "ms"
+    },
+    "request_throughput_rps": {
+      "count": 1,
+      "max": 0.2650088429516547,
+      "mean": 0.2650088429516547,
+      "min": 0.2650088429516547,
+      "p50": 0.2650088429516547,
+      "p95": 0.2650088429516547,
+      "p99": 0.2650088429516547,
+      "value": 0.2650088429516547
+    },
+    "tpot_missing_count": {
+      "count": 1,
+      "max": 0.0,
+      "mean": 0.0,
+      "min": 0.0,
+      "p50": 0.0,
+      "p95": 0.0,
+      "p99": 0.0,
+      "value": 0.0
+    },
+    "tpot_ms": {
+      "avg": 143.590046875,
+      "count": 64,
+      "max": 504.453,
+      "min": 15.131,
+      "p50": 126.167,
+      "p95": 425.60884999999905,
+      "p99": 475.39424999999983,
+      "unit": "ms/token"
+    },
+    "tpot_observed_count": {
+      "count": 1,
+      "max": 64.0,
+      "mean": 64.0,
+      "min": 64.0,
+      "p50": 64.0,
+      "p95": 64.0,
+      "p99": 64.0,
+      "value": 64.0
+    },
+    "ttft_ms": {
+      "avg": 26108.39759375,
+      "count": 64,
+      "max": 81010.223,
+      "min": 3448.652,
+      "p50": 16661.0225,
+      "p95": 70439.52904999991,
+      "p99": 76050.01060999998,
+      "unit": "ms"
+    }
+  },
+  "schema_version": "2.0"
+}

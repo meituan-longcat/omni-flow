@@ -1,0 +1,804 @@
+{
+  "aggregate_performance": {
+    "metrics": {
+      "generated_media_bytes": {
+        "count": 4,
+        "max": 970320.0,
+        "mean": 862925.25,
+        "min": 737454.0,
+        "p50": 871963.5,
+        "p95": 958297.7999999999,
+        "p99": 967915.5599999999,
+        "total": 3451701.0,
+        "unit": "bytes"
+      },
+      "request_duration_ms": {
+        "count": 4,
+        "max": 30659.203555434942,
+        "mean": 30420.923741534352,
+        "min": 30057.941801846027,
+        "p50": 30483.27480442822,
+        "p95": 30658.999149873853,
+        "p99": 30659.162674322724
+      },
+      "request_throughput_rps": {
+        "count": 1,
+        "max": 0.13046038867098197,
+        "mean": 0.13046038867098197,
+        "min": 0.13046038867098197,
+        "p50": 0.13046038867098197,
+        "p95": 0.13046038867098197,
+        "p99": 0.13046038867098197,
+        "value": 0.13046038867098197
+      }
+    },
+    "schema_version": "1.0"
+  },
+  "baseline": {
+    "deferred": false,
+    "mode": "compare",
+    "root": "/tmp/omni-diffusion-engine-20261013/reference-6bb/omni_flow/examples/bagel_pipeline/ci/baselines",
+    "workload_profile": "release"
+  },
+  "baseline_updates": [],
+  "cleanup": {
+    "accelerator": {
+      "global_ray_stop": false,
+      "legacy_shared_memory_cleanup_skipped": false,
+      "match_all_owned": false,
+      "matched_processes": [
+        {
+          "command": "/usr/local/bin/python3 -m omni_flow.deploy.launch.cli serve --graph-config omni_flow/examples/bagel_pipeline/graph_generate.py --graph-config omni_flow/examples/bagel_pipeline/graph_understand.py --resource-config omni_flow/examples/bagel_pipeline/resource.yaml --redis-host 127.0.0.1 --redis-port 33463 --wait-timeout 600 --config-path omni_flow/examples/bagel_pipeline/config.yaml --resource-group bagel_group --ray-address local --no-daemon",
+          "escalated": "KILL",
+          "pid": 899960,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::IDLE",
+          "pid": 900367,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::IDLE",
+          "pid": 900368,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::IDLE",
+          "escalated": "KILL",
+          "pid": 900369,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::IDLE",
+          "pid": 900370,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::IDLE",
+          "pid": 900371,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::IDLE",
+          "escalated": "KILL",
+          "pid": 900372,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::IDLE",
+          "pid": 900373,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::IDLE",
+          "pid": 900374,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::IDLE",
+          "pid": 900375,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::IDLE",
+          "pid": 900376,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::IDLE",
+          "pid": 900377,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::IDLE",
+          "pid": 900378,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::IDLE",
+          "pid": 900379,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::IDLE",
+          "pid": 900380,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::IDLE",
+          "pid": 900381,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::IDLE",
+          "pid": 900382,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::IDLE",
+          "pid": 900383,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::IDLE",
+          "pid": 900385,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::IDLE",
+          "pid": 900386,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::IDLE",
+          "pid": 900387,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::IDLE",
+          "pid": 900388,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::IDLE",
+          "pid": 900389,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::IDLE",
+          "pid": 900390,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::IDLE",
+          "pid": 900391,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::IDLE",
+          "pid": 900392,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::IDLE",
+          "pid": 900393,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::IDLE",
+          "pid": 900394,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::IDLE",
+          "pid": 900395,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::IDLE",
+          "pid": 900396,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::IDLE",
+          "pid": 900397,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::IDLE",
+          "pid": 900398,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::IDLE",
+          "pid": 900399,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::IDLE",
+          "pid": 900400,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::IDLE",
+          "pid": 900401,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::IDLE",
+          "pid": 900402,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::IDLE",
+          "pid": 900403,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::IDLE",
+          "pid": 900404,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::IDLE",
+          "pid": 900407,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::IDLE",
+          "pid": 900408,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::NativeMemoryManagerActor.shutdown",
+          "escalated": "KILL",
+          "pid": 902641,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::BatchedVaeEncoderRole",
+          "escalated": "KILL",
+          "pid": 903038,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::BagelDecoderRole",
+          "escalated": "KILL",
+          "pid": 903047,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::BatchedVisionEncoderRole",
+          "escalated": "KILL",
+          "pid": 903048,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::BagelDiffusionBackend",
+          "escalated": "KILL",
+          "pid": 903565,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::BagelLlmBackend",
+          "escalated": "KILL",
+          "pid": 903566,
+          "signal": "TERM"
+        },
+        {
+          "command": "sglang::scheduler",
+          "pid": 903796,
+          "signal": "TERM"
+        },
+        {
+          "command": "sglang::detokenizer",
+          "pid": 903797,
+          "signal": "TERM"
+        },
+        {
+          "command": "sglang::scheduler",
+          "pid": 903828,
+          "signal": "TERM"
+        },
+        {
+          "command": "sglang::detokenizer",
+          "pid": 903829,
+          "signal": "TERM"
+        },
+        {
+          "command": "ray::Entry",
+          "escalated": "KILL",
+          "pid": 904334,
+          "signal": "TERM"
+        }
+      ],
+      "removed_shared_memory": []
+    },
+    "command": null,
+    "error": null,
+    "passed": true,
+    "port_release": {
+      "duration_ms": 200.23006573319435,
+      "occupied_ports": [],
+      "passed": true,
+      "ports": [
+        8181
+      ],
+      "status": "released",
+      "timeout_s": 90.0
+    }
+  },
+  "duration_ms": 120001.31297111511,
+  "execution": {
+    "max_parallel_runs": 16,
+    "max_service_concurrency": 8,
+    "modality_weights": {
+      "action": 1,
+      "audio": 2,
+      "image": 4,
+      "text": 2,
+      "video": 1
+    },
+    "order_artifact": "execution/schedule.json",
+    "request_queue_artifact": "execution/request-queues.json",
+    "schedule": "mixed"
+  },
+  "failure": null,
+  "failure_category": null,
+  "judge_phase": {
+    "evaluator_count": 2,
+    "judge_tags": [
+      "managed-vision-vision",
+      "managed-vision-vision_pairwise"
+    ],
+    "mode": "deferred_finalize",
+    "passed": true,
+    "pending": false
+  },
+  "level": "quality",
+  "managed_redis": {
+    "enabled": true,
+    "forbidden_ports": [
+      6379,
+      16379
+    ],
+    "host": "127.0.0.1",
+    "lifecycle_policy": "reset_between_deployments",
+    "log": "/tmp/omni-diffusion-engine-20261013/reference-6bb/artifacts/ci/diffusion-6bb-reference-images-r2/models/bagel_pipeline/bagel_pipeline-07071ddd4b/diffusion-6bb-reference-images-r2.bagel_pipeline-07071ddd4b/managed_redis/redis.log",
+    "ownership_marker": "/tmp/omni-diffusion-engine-20261013/reference-6bb/artifacts/ci/diffusion-6bb-reference-images-r2/models/bagel_pipeline/bagel_pipeline-07071ddd4b/diffusion-6bb-reference-images-r2.bagel_pipeline-07071ddd4b/managed_redis/ownership.json",
+    "pid": 899858,
+    "pid_artifact": "/tmp/omni-diffusion-engine-20261013/reference-6bb/artifacts/ci/diffusion-6bb-reference-images-r2/models/bagel_pipeline/bagel_pipeline-07071ddd4b/diffusion-6bb-reference-images-r2.bagel_pipeline-07071ddd4b/managed_redis/pid.txt",
+    "port": 33463,
+    "port_policy": "dynamic",
+    "preflight": "/tmp/omni-diffusion-engine-20261013/reference-6bb/artifacts/ci/diffusion-6bb-reference-images-r2/models/bagel_pipeline/bagel_pipeline-07071ddd4b/diffusion-6bb-reference-images-r2.bagel_pipeline-07071ddd4b/managed_redis/preflight.json",
+    "reset_audit": "/tmp/omni-diffusion-engine-20261013/reference-6bb/artifacts/ci/diffusion-6bb-reference-images-r2/models/bagel_pipeline/bagel_pipeline-07071ddd4b/diffusion-6bb-reference-images-r2.bagel_pipeline-07071ddd4b/managed_redis/resets.json",
+    "resets": [],
+    "status": "stopped",
+    "suites": [
+      "diffusion_v2_generation_ab"
+    ]
+  },
+  "manual_review": {
+    "artifact_count": 4,
+    "json": "manual-review.json",
+    "judge_counts": {
+      "failed": 0,
+      "missing": 0,
+      "passed": 4
+    },
+    "manual_pending_count": 4,
+    "markdown": "manual-review.md",
+    "warmup_excluded_count": 1
+  },
+  "model": "bagel_pipeline",
+  "owned_ray_tmp": {
+    "artifact": "/tmp/omni-diffusion-engine-20261013/reference-6bb/artifacts/ci/diffusion-6bb-reference-images-r2/models/bagel_pipeline/bagel_pipeline-07071ddd4b/diffusion-6bb-reference-images-r2.bagel_pipeline-07071ddd4b/owned_ray_tmp.json",
+    "enabled": true,
+    "inode": 733043345,
+    "marker": "/tmp/ocir-1b189bf1c4319500e843/.omni-ci-owner.json",
+    "path": "/tmp/ocir-1b189bf1c4319500e843",
+    "path_bytes": 30,
+    "path_max_bytes": 32,
+    "path_policy": "short_digest_and_exact_marker",
+    "status": "stopped",
+    "suites": [
+      "diffusion_v2_generation_ab"
+    ]
+  },
+  "owned_shm": {
+    "artifact": "/tmp/omni-diffusion-engine-20261013/reference-6bb/artifacts/ci/diffusion-6bb-reference-images-r2/models/bagel_pipeline/bagel_pipeline-07071ddd4b/diffusion-6bb-reference-images-r2.bagel_pipeline-07071ddd4b/owned_shm.json",
+    "enabled": true,
+    "inode": 34715,
+    "marker": "/dev/shm/omni-ci-diffusion-6bb-reference-images-r2.bagel_pipeline-07071ddd4b/.omni-ci-owner.json",
+    "path": "/dev/shm/omni-ci-diffusion-6bb-reference-images-r2.bagel_pipeline-07071ddd4b",
+    "path_policy": "run_id_scoped",
+    "status": "stopped",
+    "suites": [
+      "diffusion_v2_generation_ab"
+    ]
+  },
+  "run_id": "diffusion-6bb-reference-images-r2.bagel_pipeline-07071ddd4b",
+  "schema_version": "1.0",
+  "selected_suites": [
+    "diffusion_v2_generation_ab"
+  ],
+  "suites": [
+    {
+      "accuracy_regression": {
+        "baseline": "/tmp/omni-diffusion-engine-20261013/reference-6bb/omni_flow/examples/bagel_pipeline/ci/baselines/promoted/accuracy/bagel_pipeline--gpu--local--accuracy--diffusion_v2_generation_ab.json",
+        "baseline_eligible": true,
+        "baseline_key": "bagel_pipeline--gpu--local--accuracy--diffusion_v2_generation_ab",
+        "capture": null,
+        "comparisons": [
+          {
+            "baseline": 0.7,
+            "blocking": true,
+            "checks": [],
+            "id": "bagel_generation_vision",
+            "passed": true
+          },
+          {
+            "baseline": 0.5,
+            "blocking": true,
+            "checks": [],
+            "id": "bagel_image_ab",
+            "passed": true
+          }
+        ],
+        "dimensions": {
+          "datasets": {},
+          "devices": [
+            {
+              "cann_version": null,
+              "count": 2,
+              "cuda_version": "12.4",
+              "device": "NVIDIA H20-3e",
+              "driver_version": "550.127.08",
+              "dtype": null,
+              "machine_id": "local-h20",
+              "node": "service",
+              "platform": "gpu",
+              "runtime_version": null
+            }
+          ],
+          "kind": "accuracy",
+          "model": "bagel_pipeline",
+          "model_revision": "unconfigured",
+          "platform": "gpu",
+          "run_ids": [
+            "text_to_image_c4_distinct"
+          ],
+          "service_request_queue": {
+            "max_concurrency": 8,
+            "policy": "fifo"
+          },
+          "strategy": "local",
+          "suite": "diffusion_v2_generation_ab",
+          "topology": "local",
+          "variant": "local",
+          "workload_profile": "release"
+        },
+        "excluded_from_baseline": false,
+        "excluded_runs": [],
+        "metrics": {
+          "bagel_generation_vision": {
+            "count": 1,
+            "score": 0.7
+          },
+          "bagel_image_ab": {
+            "count": 1,
+            "score": 0.5
+          }
+        },
+        "missing_baseline": false,
+        "regressed": false,
+        "source_files": [
+          "cases/bagel_pipeline/local/quality/diffusion_v2_generation_ab/text_to_image_c4_distinct/iteration-001/case/metrics/evaluations.json"
+        ],
+        "status": "compared"
+      },
+      "failure": "mixed benchmark batch evaluation failed: mixed batch baseline service_request_queue differs from current workload",
+      "log_analysis": [
+        {
+          "configuration": {
+            "allowed_count": 0,
+            "binary_policy": "fail",
+            "fatal_blocking": true,
+            "max_file_bytes": 16777216,
+            "missing_policy": "fail",
+            "truncation_policy": "fail"
+          },
+          "enabled": true,
+          "files": [
+            {
+              "binary": false,
+              "bytes_scanned": 482,
+              "match_count": 0,
+              "path": "deployments/diffusion_v2_generation_ab/logs/shared-diffusion_v2_generation_ab/0001-start-service-stdout.log",
+              "size_bytes": 482,
+              "status": "scanned",
+              "truncated": false
+            },
+            {
+              "binary": false,
+              "bytes_scanned": 1061,
+              "match_count": 0,
+              "path": "logs/nodes/service-start.log",
+              "size_bytes": 1061,
+              "status": "scanned",
+              "truncated": false
+            },
+            {
+              "binary": false,
+              "bytes_scanned": 156891,
+              "match_count": 0,
+              "path": "service.log",
+              "size_bytes": 156891,
+              "status": "scanned",
+              "truncated": false
+            }
+          ],
+          "issues": [],
+          "matches": [],
+          "passed": true,
+          "report_path": "deployments/diffusion_v2_generation_ab/log-analysis/shared-diffusion_v2_generation_ab.json",
+          "rules": [
+            {
+              "allowed_count": 0,
+              "blocking": false,
+              "count": 0,
+              "excess_count": 0,
+              "fatal": true,
+              "id": "structured_error",
+              "pattern": "(?:^|\\s)\\[ERROR\\](?:\\s|$)"
+            },
+            {
+              "allowed_count": 0,
+              "blocking": false,
+              "count": 0,
+              "excess_count": 0,
+              "fatal": true,
+              "id": "python_traceback",
+              "pattern": "^\\s*Traceback \\(most recent call last\\):\\s*$"
+            },
+            {
+              "allowed_count": 0,
+              "blocking": false,
+              "count": 0,
+              "excess_count": 0,
+              "fatal": true,
+              "id": "fatal",
+              "pattern": "(?:^|[\\s:\\[\\(])FATAL(?:$|[\\s:\\]\\)])"
+            },
+            {
+              "allowed_count": 0,
+              "blocking": false,
+              "count": 0,
+              "excess_count": 0,
+              "fatal": true,
+              "id": "panic",
+              "pattern": "(?:^|\\s)(?:panic\\s*:|panicked(?:\\s+at|\\s*:))"
+            },
+            {
+              "allowed_count": 0,
+              "blocking": false,
+              "count": 0,
+              "excess_count": 0,
+              "fatal": true,
+              "id": "cuda_oom",
+              "pattern": "\\b(?:CUDA out of memory|CUDA\\s+OOM|CUDA error:\\s*out of memory|CUDNN_STATUS_ALLOC_FAILED|torch\\.cuda\\.OutOfMemoryError)\\b"
+            },
+            {
+              "allowed_count": 0,
+              "blocking": false,
+              "count": 0,
+              "excess_count": 0,
+              "fatal": true,
+              "id": "npu_error",
+              "pattern": "(?:\\bE[ZHR]\\d{4}:|\\b(?:ACL|HCCL)_(?:ERROR|ERR)\\b|\\b(?:ACL|HCCL|Ascend|NPU)\\s+(?:runtime\\s+)?(?:error|fault)\\b)"
+            },
+            {
+              "allowed_count": 0,
+              "blocking": false,
+              "count": 0,
+              "excess_count": 0,
+              "fatal": true,
+              "id": "segmentation_fault",
+              "pattern": "\\b(?:segmentation fault|segfault)\\b"
+            },
+            {
+              "allowed_count": 0,
+              "blocking": false,
+              "count": 0,
+              "excess_count": 0,
+              "fatal": true,
+              "id": "omni_error_frame",
+              "pattern": "(?:[\\\"']kind[\\\"']|\\bkind)\\s*:\\s*(?:[\\\"']error[\\\"']|error\\b)"
+            }
+          ],
+          "run_root": "/tmp/omni-diffusion-engine-20261013/reference-6bb/artifacts/ci/diffusion-6bb-reference-images-r2/models/bagel_pipeline/bagel_pipeline-07071ddd4b/diffusion-6bb-reference-images-r2.bagel_pipeline-07071ddd4b",
+          "schema_version": "1.0",
+          "scope": "shared-diffusion_v2_generation_ab",
+          "status": "scanned",
+          "summary": {
+            "blocking_issue_count": 0,
+            "blocking_rule_count": 0,
+            "file_count": 3,
+            "issue_count": 0,
+            "match_count": 0
+          }
+        }
+      ],
+      "mixed_batch_performance": {
+        "blocking_regressed": true,
+        "error": "mixed batch baseline service_request_queue differs from current workload",
+        "status": "error"
+      },
+      "performance_regression": {
+        "aggregate": "aggregate/diffusion_v2_generation_ab/performance.json",
+        "baseline_eligible": true,
+        "baseline_exclusion_reason": null,
+        "baseline_key": "bagel_pipeline--gpu--local--performance--diffusion_v2_generation_ab--text_to_image_c4_distinct",
+        "baselines": [
+          {
+            "baseline": "/tmp/omni-diffusion-engine-20261013/reference-6bb/omni_flow/examples/bagel_pipeline/ci/baselines/promoted/performance/bagel_pipeline--gpu--local--performance--diffusion_v2_generation_ab--text_to_image_c4_distinct.json",
+            "baseline_key": "bagel_pipeline--gpu--local--performance--diffusion_v2_generation_ab--text_to_image_c4_distinct",
+            "blocking": false,
+            "comparisons": {
+              "request_duration_ms.p50": {
+                "absolute_slack": 250.0,
+                "allowed": 34467.8126744926,
+                "baseline": 31107.102431356907,
+                "current": 30483.27480442822,
+                "lower_is_better": true,
+                "ratio_limit": 0.1,
+                "regressed": false
+              },
+              "request_duration_ms.p95": {
+                "absolute_slack": 250.0,
+                "allowed": 36170.29466474429,
+                "baseline": 31235.038838908076,
+                "current": 30658.999149873853,
+                "lower_is_better": true,
+                "ratio_limit": 0.15,
+                "regressed": false
+              },
+              "request_duration_ms.p99": {
+                "absolute_slack": 250.0,
+                "allowed": 37753.53771737218,
+                "baseline": 31252.94809781015,
+                "current": 30659.162674322724,
+                "lower_is_better": true,
+                "ratio_limit": 0.2,
+                "regressed": false
+              },
+              "request_throughput_rps.p50": {
+                "absolute_slack": 0.0,
+                "allowed": 0.11513079562357152,
+                "baseline": 0.1279231062484128,
+                "current": 0.13046038867098197,
+                "lower_is_better": false,
+                "ratio_limit": 0.1,
+                "regressed": false
+              }
+            },
+            "regressed": false
+          }
+        ],
+        "blocking_regressed": false,
+        "capture": null,
+        "comparison_blocking": false,
+        "contracts": [
+          {
+            "blocking": true,
+            "checks": [
+              {
+                "maximum": null,
+                "metric": "generated_media_bytes",
+                "minimum": 1.0,
+                "passed": true,
+                "required": true,
+                "statistic": "p50",
+                "value": 871963.5
+              }
+            ],
+            "passed": true
+          }
+        ],
+        "dimensions": {
+          "datasets": {},
+          "devices": [
+            {
+              "cann_version": null,
+              "count": 2,
+              "cuda_version": "12.4",
+              "device": "NVIDIA H20-3e",
+              "driver_version": "550.127.08",
+              "dtype": null,
+              "machine_id": "local-h20",
+              "node": "service",
+              "platform": "gpu",
+              "runtime_version": null
+            }
+          ],
+          "kind": "performance",
+          "model": "bagel_pipeline",
+          "model_revision": "unconfigured",
+          "platform": "gpu",
+          "run_ids": [
+            "text_to_image_c4_distinct"
+          ],
+          "service_request_queue": {
+            "max_concurrency": 8,
+            "policy": "fifo"
+          },
+          "strategy": "local",
+          "suite": "diffusion_v2_generation_ab",
+          "topology": "local",
+          "variant": "local",
+          "workload_profile": "release"
+        },
+        "excluded_from_baseline": false,
+        "iterations": [
+          1
+        ],
+        "regressed": false,
+        "run_id": "text_to_image_c4_distinct",
+        "run_instance_ids": [
+          "diffusion_v2_generation_ab.text_to_image_c4_distinct.001"
+        ],
+        "schema_version": "2.0",
+        "scope": "run",
+        "status": "compared"
+      },
+      "runs": [
+        {
+          "attempts": [
+            {
+              "attempt": 1,
+              "status": "passed"
+            }
+          ],
+          "baseline_eligibility": {
+            "accuracy": {
+              "eligible": true,
+              "reason": null
+            },
+            "performance": {
+              "eligible": true,
+              "reason": null
+            }
+          },
+          "dataset": null,
+          "duration_ms": 39319.23699378967,
+          "failure_category": null,
+          "iteration": 1,
+          "log_analysis": {
+            "enabled": true,
+            "passed": true,
+            "report_path": "cases/bagel_pipeline/local/quality/diffusion_v2_generation_ab/text_to_image_c4_distinct/iteration-001/case/metrics/log-analysis-attempt-001.json",
+            "status": "scanned",
+            "summary": {
+              "blocking_issue_count": 0,
+              "blocking_rule_count": 0,
+              "file_count": 12,
+              "issue_count": 0,
+              "match_count": 0
+            }
+          },
+          "run_id": "text_to_image_c4_distinct",
+          "run_instance_id": "diffusion_v2_generation_ab.text_to_image_c4_distinct.001",
+          "schema_version": "1.0",
+          "suite_id": "diffusion_v2_generation_ab",
+          "verdict": "passed"
+        }
+      ],
+      "suite_id": "diffusion_v2_generation_ab",
+      "verdict": "failed"
+    }
+  ],
+  "trigger": "nightly",
+  "variant": "local",
+  "verdict": "failed"
+}

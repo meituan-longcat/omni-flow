@@ -1,0 +1,8 @@
+timeline:
+  enabled: false
+  request_trace:
+    enabled: false
+entry:
+  max_running_requests: 128
+worker:
+  max_running_requests: 128

@@ -117,6 +117,7 @@ class DeploymentLifecycle:
         self._persist()
         started = set(self.state.started_nodes)
         errors: list[str] = []
+        unconfirmed: dict[str, dict] = {}
         for wave in self.plan.shutdown_waves:
             nodes = tuple(
                 node for node in wave.nodes if node.id in started and node.stop
@@ -142,20 +143,27 @@ class DeploymentLifecycle:
                     continue
                 try:
                     result = self.executor.terminate_background(
-                        node=self.inventory[node.id], ownership=ownership
+                        node=self.inventory[node.id], ownership=ownership,
+                        grace_s=self.plan.deployment.cleanup_timeout_s,
+                        signal_name=node.background_shutdown_signal,
                     )
                 except Exception as error:
+                    unconfirmed[node.id] = ownership
                     errors.append(
                         f"{node.id}: terminate raised {type(error).__name__}: {error}"
                     )
                     continue
                 self.state.results.append({"phase": "terminate", **asdict(result)})
                 if not result.succeeded:
+                    unconfirmed[node.id] = ownership
                     errors.append(
                         f"{node.id}: failed to terminate owned background process"
                     )
-        self.state.started_nodes.clear()
-        self.state.background_processes.clear()
+        # A failed authentication/physical receipt cannot retire ownership.
+        # Persist the same handle so an explicit retry can observe it again.
+        self.state.started_nodes = [node_id for node_id in self.state.started_nodes
+                                    if node_id in unconfirmed]
+        self.state.background_processes = unconfirmed
         self.state.status = "cleanup_failed" if errors else "stopped"
         if errors:
             self.state.error = "; ".join(errors)
@@ -207,8 +215,19 @@ class DeploymentLifecycle:
             run_id = ownership.get("run_id")
             marker = shlex.quote(f"OMNI_CI_RUN_ID={run_id}")
             command = (
-                f"test -r /proc/{pid}/environ && kill -0 {pid} 2>/dev/null && "
-                f"grep -Fzqx -- {marker} /proc/{pid}/environ"
+                f"probe() {{ kill -0 {pid} 2>/dev/null || return 1; "
+                # One procfs read distinguishes an absent/transient marker
+                # from a known foreign owner. Never retry a different run ID,
+                # and never re-read after a successful ownership check.
+                f"actual=$(grep -az '^OMNI_CI_RUN_ID=' /proc/{pid}/environ "
+                "2>/dev/null | tr '\\000' '\\n'); "
+                "[ -n \"$actual\" ] || return 2; "
+                f"[ \"$actual\" = {marker} ]; }}; "
+                "i=0; while :; do probe; status=$?; "
+                "[ $status -eq 0 ] && exit 0; "
+                "[ $status -eq 1 ] && exit 1; "
+                f"kill -0 {pid} 2>/dev/null || exit 1; "
+                "[ $i -lt 200 ] || exit 1; sleep 0.05; i=$((i+1)); done"
             )
             result = self.executor.run(
                 command,

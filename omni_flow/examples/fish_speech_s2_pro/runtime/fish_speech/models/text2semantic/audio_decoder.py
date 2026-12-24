@@ -10,7 +10,12 @@ from typing import Callable
 
 import torch
 import torch.nn as nn
-from sgl_kernel.flash_attn import flash_attn_with_kvcache
+try:
+    from sglang.kernels.ops.attention.flash_attention import flash_attn_with_kvcache
+    _SGL_FA3_NO_APPEND = True
+except ImportError:
+    from sgl_kernel.flash_attn import flash_attn_with_kvcache
+    _SGL_FA3_NO_APPEND = False
 from torch import Tensor
 from torch.nn import functional as F
 from transformers import PreTrainedModel
@@ -44,13 +49,43 @@ def flash_attn_kvcache_op(
     causal: bool = False,
     num_splits: int = 0,
 ) -> torch.Tensor:
+    seqlens = cache_seqlens.contiguous() if cache_seqlens is not None else None
+    if _SGL_FA3_NO_APPEND and k is not None and v is not None:
+        batch_size, new_len = k.shape[0], k.shape[1]
+        batch_idx = torch.arange(batch_size, device=k.device, dtype=torch.int64)
+        if seqlens is None:
+            positions = torch.arange(new_len, device=k.device, dtype=torch.int64)
+            k_cache[:, positions] = k
+            v_cache[:, positions] = v
+            effective_seqlens = torch.full(
+                (batch_size,), new_len, device=k.device, dtype=torch.int32
+            )
+        elif new_len == 1:
+            pos = seqlens.to(torch.int64)
+            k_cache[batch_idx, pos] = k[:, 0]
+            v_cache[batch_idx, pos] = v[:, 0]
+            effective_seqlens = seqlens + 1
+        else:
+            offsets = torch.arange(new_len, device=k.device, dtype=torch.int64)
+            pos = seqlens.to(torch.int64).unsqueeze(1) + offsets.unsqueeze(0)
+            k_cache[batch_idx.unsqueeze(1), pos] = k
+            v_cache[batch_idx.unsqueeze(1), pos] = v
+            effective_seqlens = seqlens + new_len
+        return flash_attn_with_kvcache(
+            q=q,
+            k_cache=k_cache,
+            v_cache=v_cache,
+            cache_seqlens=effective_seqlens,
+            causal=causal,
+            num_splits=num_splits,
+        )
     return flash_attn_with_kvcache(
         q=q,
         k_cache=k_cache,
         v_cache=v_cache,
         k=k,
         v=v,
-        cache_seqlens=cache_seqlens.contiguous() if cache_seqlens is not None else None,
+        cache_seqlens=seqlens,
         causal=causal,
         num_splits=num_splits,
     )

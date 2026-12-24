@@ -1,0 +1,21 @@
+{
+  "active": [
+    {
+      "git_sha": "93f80b487cd5534d508d6331f21e344b89fec43e",
+      "key": "personaplex--gpu--local--performance--mixed_batch--all_benchmarks",
+      "kind": "performance",
+      "path": "promoted/performance/personaplex--gpu--local--performance--mixed_batch--all_benchmarks.json",
+      "sha256": "0964a8ad8e3b872015a0014435078d7502833f0e718cab2691716bc8f694197f"
+    }
+  ],
+  "example": "personaplex",
+  "planned": [
+    {
+      "kind": "accuracy",
+      "reason": "The passing realtime_quality run produced no suite accuracy aggregate or evaluator result, so it cannot seed an accuracy baseline.",
+      "suite": "realtime_quality"
+    }
+  ],
+  "provisional": [],
+  "schema_version": "1.0"
+}

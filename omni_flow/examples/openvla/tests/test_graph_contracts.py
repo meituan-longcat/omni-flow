@@ -25,9 +25,9 @@ def _calls(path: Path) -> list[str]:
 class GraphContractTests(unittest.TestCase):
     def test_smolvla_expands_llm_diffusion_and_decoder(self):
         calls = _calls(ROOT / "smolvla" / "graph.py")
-        self.assertIn("llm.parse_request", calls)
+        self.assertIn("entry.parse_request", calls)
         self.assertIn("vision_encoder.encode", calls)
-        self.assertIn("llm.join_input", calls)
+        self.assertIn("llm.generate", calls)
         self.assertIn("llm.generate", calls)
         self.assertIn("diffusion.generate", calls)
         self.assertIn("action_decoder.decode", calls)
@@ -39,7 +39,7 @@ class GraphContractTests(unittest.TestCase):
             ROOT / "openvla" / "graph_oft.py",
         ):
             calls = _calls(path)
-            self.assertIn("llm.join_input", calls, path.name)
+            self.assertIn("llm.generate", calls, path.name)
             self.assertNotIn("llm.embedding_lookup", calls, path.name)
             self.assertIn("action_decoder.decode", calls, path.name)
 
@@ -77,7 +77,7 @@ class GraphContractTests(unittest.TestCase):
     def test_smolvla_prefix_kv_uses_global_parameter_not_graph_tensor(self):
         source = (ROOT / "smolvla" / "graph.py").read_text(encoding="utf-8")
         self.assertIn(
-            "kv_cache = GlobalParameters(recomputable=False)", source,
+            "kv_cache = GlobalParameters()", source,
         )
         self.assertIn("global_parameters=[kv_cache]", source)
         self.assertNotIn("packed_prefix_kv", source)

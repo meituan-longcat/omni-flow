@@ -1,0 +1,16 @@
+[package]
+name = "omni-benchmark-client"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[features]
+# Match JSON semantics of the framework SDK when running isolated CPU probes.
+json-production = ["serde_json/arbitrary_precision", "serde_json/preserve_order", "serde_json/float_roundtrip"]
+
+[dependencies]
+omni-flow-client = { workspace = true }
+omni-native-runtime = { workspace = true, features = ["io"] }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["signal", "fs", "io-std"] }
+libc = { workspace = true }

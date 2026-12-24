@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -48,7 +49,7 @@ def _extract_audio(video: Path, output: Path) -> None:
         target.writeframes(np.concatenate(chunks).astype("<i2", copy=False).tobytes())
 
 
-def main() -> int:
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prompt", required=True)
     parser.add_argument("--expected-transcript", required=True)
@@ -60,7 +61,63 @@ def main() -> int:
     parser.add_argument("--output-video", type=Path, required=True)
     parser.add_argument("--output-audio", type=Path, required=True)
     parser.add_argument("--report", type=Path, required=True)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    return args
+
+
+def prepare_native(options, requests, warmup, *, directory):
+    from omni_flow.utils.client import batch as native_client
+    from omni_flow.ci.benchmark.native_benchmark import Prepared
+    from omni_flow.ci.benchmark.native_command import input_cases
+    from omni_flow.examples.minimax_h3_pipeline import validate_e2e as validation
+    from omni_flow.utils.client.openai import graph_envelope_to_chat
+    url = os.environ.get("OMNI_CI_SERVICE_ENDPOINT", "http://127.0.0.1:8181/v1/chat/completions")
+    model = native_client.discover_model(url)
+    bound, specs = {}, {"requests": [], "warmup": []}
+    for identity, path, argv in input_cases(options, requests, warmup, directory):
+        args = parse_args(argv)
+        path.mkdir(parents=True, exist_ok=True)
+        envelope = validation.build_payload(task="t2va", prompt=args.prompt, images=[], videos=[], audios=[], references=[],
+            duration=args.duration, height=args.height, width=args.width, steps=args.steps, seed=args.seed,
+            output_path=str(args.output_video))
+        payload = graph_envelope_to_chat(envelope, url, model=model)
+        specs["warmup" if identity.startswith("warmup-") else "requests"].append(native_client.http_spec(url, payload))
+        bound[identity] = args
+    def evaluate(row, path):
+        args = bound[row["id"]]
+        frames = native_client.native_frames(row, path)
+        terminal = None
+        for frame in frames:
+            if frame["kind"] == "error":
+                raise ValueError(str(frame.get("data")))
+            candidate = validation._decode_response_value(frame.get("data"))
+            terminal = candidate if candidate is not None else terminal
+        if terminal is None:
+            raise ValueError("graph returned no completed media response")
+        generated = Path(terminal["path"]).resolve(strict=True)
+        media = validation.inspect_mp4(generated, expected_width=args.width, expected_height=args.height)
+        if generated != args.output_video.resolve():
+            shutil.copy2(generated, args.output_video)
+        _extract_audio(args.output_video, args.output_audio)
+        with wave.open(str(args.output_audio)) as source:
+            audio = dict(path=str(args.output_audio.resolve()), bytes=args.output_audio.stat().st_size,
+                         sample_rate=source.getframerate(), channels=source.getnchannels(), sample_width=source.getsampwidth(),
+                         frames=source.getnframes(), expected_transcript=args.expected_transcript)
+        if audio["frames"] <= 0 or audio["sample_rate"] != 16000:
+            raise ValueError("extracted audio is empty or has the wrong sample rate")
+        level = validation._validation_level(args.steps, allow_low_step_smoke=args.steps < 50)
+        report = dict(schema_version="1.0", passed=True, structural_passed=True, quality_eligible=level.startswith("quality_candidate"),
+            validation_level=level, task="t2va", media=dict(media, path=str(args.output_video.resolve()), bytes=args.output_video.stat().st_size),
+            performance=validation._performance(terminal,(row["drained_ns"]-row["start_ns"])/1e9), response=terminal,
+            speech=None, semantic_review_required=True, audio_artifact=audio,
+            joint_av_ab_identity=dict(prompt=args.prompt, reference=args.expected_transcript, seed=args.seed))
+        args.report.write_text(json.dumps(report, indent=2)+"\n")
+        return dict(report, ok=True, error="")
+    return Prepared(specs["requests"], specs["warmup"], evaluate)
+
+
+def main() -> int:
+    args = parse_args()
     args.output_video.parent.mkdir(parents=True, exist_ok=True)
     command = [
         sys.executable,

@@ -1,0 +1,79 @@
+{
+  "accuracy_baseline": {
+    "path": "omni_flow/examples/qwen3_vl/ci/baselines/promoted/accuracy/qwen3_vl--gpu--local--403f064e463bfe1f.json",
+    "sha256": "77985c8e1f311211007eb17398e67551a31da5acb70f767fc84685e68d1b67a4",
+    "size_bytes": 10627
+  },
+  "benchmarks": {
+    "gsm8k_c4": {
+      "accuracy_score": 0.53125,
+      "performance_baseline": {
+        "path": "omni_flow/examples/qwen3_vl/ci/baselines/promoted/performance/qwen3_vl--gpu--local--898c42b2ab54380b.json",
+        "sha256": "a81e77c2535a8751166d05b018e40819611511521f34df93769f12f652bb28f8",
+        "size_bytes": 5832
+      },
+      "summary": {
+        "path": "omni_flow/examples/qwen3_vl/ci/baselines/reference/evidence/benchmark/gsm8k/concurrency-4.json",
+        "sha256": "f3b22c5794c48fe99ddba0591d408a048e307a3f75b6ed24b61adfeeefaff45a",
+        "size_bytes": 1829
+      }
+    },
+    "mmlu_pro_c4": {
+      "accuracy_score": 0.68359375,
+      "performance_baseline": {
+        "path": "omni_flow/examples/qwen3_vl/ci/baselines/promoted/performance/qwen3_vl--gpu--local--2915ef9c6f1b9559.json",
+        "sha256": "fd8508c968ca3765b9e5a371c6fcf049eae119946bd94407d8e638ff239e7fa1",
+        "size_bytes": 5851
+      },
+      "summary": {
+        "path": "omni_flow/examples/qwen3_vl/ci/baselines/reference/evidence/benchmark/mmlu-pro/concurrency-4.json",
+        "sha256": "66328b9df5c7fa10ade1d7b55bdcb8532c8d70a99032e1c7e9cbb2bf77c43c6b",
+        "size_bytes": 2441
+      }
+    },
+    "mmmu_c4": {
+      "accuracy_score": 0.55859375,
+      "performance_baseline": {
+        "path": "omni_flow/examples/qwen3_vl/ci/baselines/promoted/performance/qwen3_vl--gpu--local--b05c801b1d51db98.json",
+        "sha256": "265d918d3b9e3d7e941f0c5e174ce0c0d8faf01d3e1ebf72dfbc82676480de50",
+        "size_bytes": 9860
+      },
+      "summary": {
+        "path": "omni_flow/examples/qwen3_vl/ci/baselines/reference/evidence/benchmark/mmmu/concurrency-4.json",
+        "sha256": "d5c2fcafcf9d42bc8cc3748ee29a48b9cd841570e1fc7ae467e4e0902ae062f0",
+        "size_bytes": 2137
+      }
+    },
+    "realworldqa_c4": {
+      "accuracy_score": 0.6953125,
+      "performance_baseline": {
+        "path": "omni_flow/examples/qwen3_vl/ci/baselines/promoted/performance/qwen3_vl--gpu--local--bb7c9ee970e3477d.json",
+        "sha256": "9d153be747000ad4541a43d61a9d0870de4b3aaad45390caa3e002ec2846add9",
+        "size_bytes": 6084
+      },
+      "summary": {
+        "path": "omni_flow/examples/qwen3_vl/ci/baselines/reference/evidence/benchmark/realworldqa/concurrency-4.json",
+        "sha256": "be31398dd7d9f0faa73fafd844142f91c9ab5a74fc452081070734408e357883",
+        "size_bytes": 1845
+      }
+    },
+    "videomme_c4": {
+      "accuracy_score": 0.546875,
+      "performance_baseline": {
+        "path": "omni_flow/examples/qwen3_vl/ci/baselines/promoted/performance/qwen3_vl--gpu--local--80929aa206dd29a6.json",
+        "sha256": "741abc73ef79ca08d08b2e7d2acf8f048e736674fe53dbbbdcdc835968505f9a",
+        "size_bytes": 5863
+      },
+      "summary": {
+        "path": "omni_flow/examples/qwen3_vl/ci/baselines/reference/evidence/benchmark/videomme/concurrency-4.json",
+        "sha256": "64f63fbb0ef56daa9e069379d002071132b7569f0ab4dae0bf3025479d27922c",
+        "size_bytes": 1670
+      }
+    }
+  },
+  "git_sha": "edd2eb7fcfb793d714cce30774445a3e8457cb24",
+  "model_revision": "0c351dd01ed87e9c1b53cbc748cba10e6187ff3b",
+  "policy": "one C4 run per benchmark supplies accuracy and performance",
+  "run_id": "qwen3-vl-c4-shared-baseline-20260827",
+  "schema_version": "1.0"
+}

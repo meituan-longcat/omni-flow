@@ -28,6 +28,7 @@ class _PreparedVision:
 @register_vision_encoder_hook("lance")
 class LanceVisionEncoderHook(VisionEncoderHook):
     model_family = "lance"
+    media_payload_type = "bytes"
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

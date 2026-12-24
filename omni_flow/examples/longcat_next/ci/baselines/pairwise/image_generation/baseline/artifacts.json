@@ -1,0 +1,152 @@
+{
+  "modality": "image",
+  "sample_count": 16,
+  "samples": [
+    {
+      "path": "files/000000-request-000000.png",
+      "prompt": "A small red sailboat on a calm blue lake at sunrise, with mist over distant pine-covered mountains.",
+      "reference": "A small red sailboat on a calm blue lake at sunrise, with mist over distant pine-covered mountains.",
+      "sample_id": "request-000000",
+      "sha256": "50ccec2d846b6d816221c1cbd670482973ca959636a36f47184099cda2866319",
+      "size_bytes": 315384,
+      "source_sha256": "50ccec2d846b6d816221c1cbd670482973ca959636a36f47184099cda2866319"
+    },
+    {
+      "path": "files/000001-request-000001.png",
+      "prompt": "A glass greenhouse filled with tropical plants during a rainstorm, warm lamps glowing through wet panes.",
+      "reference": "A glass greenhouse filled with tropical plants during a rainstorm, warm lamps glowing through wet panes.",
+      "sample_id": "request-000001",
+      "sha256": "65ef760fcafeb465016a36275da73b281175a835f87c5d093da57f397825bca0",
+      "size_bytes": 371509,
+      "source_sha256": "65ef760fcafeb465016a36275da73b281175a835f87c5d093da57f397825bca0"
+    },
+    {
+      "path": "files/000002-request-000002.png",
+      "prompt": "An astronaut repairing a golden satellite above Earth, with the blue atmosphere curving below.",
+      "reference": "An astronaut repairing a golden satellite above Earth, with the blue atmosphere curving below.",
+      "sample_id": "request-000002",
+      "sha256": "0ff8c7b7268d4fc45ff4f257034ee741cc6bc0fd73f984d0e11dbbd7409bd942",
+      "size_bytes": 449314,
+      "source_sha256": "0ff8c7b7268d4fc45ff4f257034ee741cc6bc0fd73f984d0e11dbbd7409bd942"
+    },
+    {
+      "path": "files/000003-request-000003.png",
+      "prompt": "A cozy reading nook inside a round attic window, stacked books, knitted blanket, and afternoon sunlight.",
+      "reference": "A cozy reading nook inside a round attic window, stacked books, knitted blanket, and afternoon sunlight.",
+      "sample_id": "request-000003",
+      "sha256": "540544d901c9d2d1f962ebce3f934cbd71fc125fe32bfbf125f9639c2823c5ed",
+      "size_bytes": 399427,
+      "source_sha256": "540544d901c9d2d1f962ebce3f934cbd71fc125fe32bfbf125f9639c2823c5ed"
+    },
+    {
+      "path": "files/000004-request-000004.png",
+      "prompt": "A red fox walking through fresh snow beneath frosted birch trees, detailed fur and soft winter light.",
+      "reference": "A red fox walking through fresh snow beneath frosted birch trees, detailed fur and soft winter light.",
+      "sample_id": "request-000004",
+      "sha256": "b1fe4e485de52e34ba334713f80ef3c1647c21758a85d4ffc8c5a128750a8858",
+      "size_bytes": 311042,
+      "source_sha256": "b1fe4e485de52e34ba334713f80ef3c1647c21758a85d4ffc8c5a128750a8858"
+    },
+    {
+      "path": "files/000005-request-000005.png",
+      "prompt": "A futuristic electric tram crossing a neon-lit city intersection at night in the rain.",
+      "reference": "A futuristic electric tram crossing a neon-lit city intersection at night in the rain.",
+      "sample_id": "request-000005",
+      "sha256": "ebb01e7c867a9790ca639307d4f98372b212fbafcdc72465d88180e0b897d15e",
+      "size_bytes": 406281,
+      "source_sha256": "ebb01e7c867a9790ca639307d4f98372b212fbafcdc72465d88180e0b897d15e"
+    },
+    {
+      "path": "files/000006-request-000006.png",
+      "prompt": "A ceramic teapot, two oranges, and folded blue linen arranged as a classical still life.",
+      "reference": "A ceramic teapot, two oranges, and folded blue linen arranged as a classical still life.",
+      "sample_id": "request-000006",
+      "sha256": "11a1f433c16335c69fe1cb014f18cfa7151ef3bdaaf7f9216368d12981001123",
+      "size_bytes": 315554,
+      "source_sha256": "11a1f433c16335c69fe1cb014f18cfa7151ef3bdaaf7f9216368d12981001123"
+    },
+    {
+      "path": "files/000007-request-000007.png",
+      "prompt": "A medieval stone bridge over a clear river, with a hilltop castle and autumn forest behind it.",
+      "reference": "A medieval stone bridge over a clear river, with a hilltop castle and autumn forest behind it.",
+      "sample_id": "request-000007",
+      "sha256": "d933d11069e50a0a041a7f679bfbeb2050e8acd0acd1b419f4c2bf9fb0202aa4",
+      "size_bytes": 483625,
+      "source_sha256": "d933d11069e50a0a041a7f679bfbeb2050e8acd0acd1b419f4c2bf9fb0202aa4"
+    },
+    {
+      "path": "files/000008-request-000008.png",
+      "prompt": "A macro photograph of a dew-covered dragonfly resting on a purple iris petal.",
+      "reference": "A macro photograph of a dew-covered dragonfly resting on a purple iris petal.",
+      "sample_id": "request-000008",
+      "sha256": "9d7bd132a3b3e557d8df4da15d040836842c9289e7f45527f0b705ec7beeb702",
+      "size_bytes": 338262,
+      "source_sha256": "9d7bd132a3b3e557d8df4da15d040836842c9289e7f45527f0b705ec7beeb702"
+    },
+    {
+      "path": "files/000009-request-000009.png",
+      "prompt": "A bustling open-air noodle market in Chengdu at dusk, steam rising under red lanterns.",
+      "reference": "A bustling open-air noodle market in Chengdu at dusk, steam rising under red lanterns.",
+      "sample_id": "request-000009",
+      "sha256": "fcec288a1a335fcd0c48170ddf43433d749521bfe5329e6decc4bcc09f61451c",
+      "size_bytes": 329593,
+      "source_sha256": "fcec288a1a335fcd0c48170ddf43433d749521bfe5329e6decc4bcc09f61451c"
+    },
+    {
+      "path": "files/000010-request-000010.png",
+      "prompt": "A white lighthouse on black volcanic cliffs during a dramatic ocean storm.",
+      "reference": "A white lighthouse on black volcanic cliffs during a dramatic ocean storm.",
+      "sample_id": "request-000010",
+      "sha256": "5c4ad19e3e47f1561a9e3068ae6aa97e258f2ca7e47021ad31e3ea63d7796718",
+      "size_bytes": 283654,
+      "source_sha256": "5c4ad19e3e47f1561a9e3068ae6aa97e258f2ca7e47021ad31e3ea63d7796718"
+    },
+    {
+      "path": "files/000011-request-000011.png",
+      "prompt": "A minimalist wooden desk with a mechanical keyboard, green plant, notebook, and morning window light.",
+      "reference": "A minimalist wooden desk with a mechanical keyboard, green plant, notebook, and morning window light.",
+      "sample_id": "request-000011",
+      "sha256": "664530b3ed399eb7285c62429804b424fea39ca9b0d5d569c42b165ee60eaecf",
+      "size_bytes": 337309,
+      "source_sha256": "664530b3ed399eb7285c62429804b424fea39ca9b0d5d569c42b165ee60eaecf"
+    },
+    {
+      "path": "files/000012-request-000012.png",
+      "prompt": "A family of elephants crossing a dusty savanna at sunset, acacia silhouettes in the distance.",
+      "reference": "A family of elephants crossing a dusty savanna at sunset, acacia silhouettes in the distance.",
+      "sample_id": "request-000012",
+      "sha256": "332c5b91cf9b54a12d45ae4a0342a0e00c473e0d7ad19fddfba1a7a4a9da2a11",
+      "size_bytes": 340828,
+      "source_sha256": "332c5b91cf9b54a12d45ae4a0342a0e00c473e0d7ad19fddfba1a7a4a9da2a11"
+    },
+    {
+      "path": "files/000013-request-000013.png",
+      "prompt": "An ornate mechanical pocket watch opened beside tiny gears and watchmaker tools.",
+      "reference": "An ornate mechanical pocket watch opened beside tiny gears and watchmaker tools.",
+      "sample_id": "request-000013",
+      "sha256": "1b2c7bf4a79707c07ff9f0bd358f7e556bb1dea1361e2bf472fd33ccf61a8ab0",
+      "size_bytes": 386513,
+      "source_sha256": "1b2c7bf4a79707c07ff9f0bd358f7e556bb1dea1361e2bf472fd33ccf61a8ab0"
+    },
+    {
+      "path": "files/000014-request-000014.png",
+      "prompt": "A blue vintage bicycle leaning against a yellow wall covered in flowering bougainvillea.",
+      "reference": "A blue vintage bicycle leaning against a yellow wall covered in flowering bougainvillea.",
+      "sample_id": "request-000014",
+      "sha256": "74fa617587f0c5fe19de4d8f96361f88e146322165564c3854dc4bc254bcba73",
+      "size_bytes": 507327,
+      "source_sha256": "74fa617587f0c5fe19de4d8f96361f88e146322165564c3854dc4bc254bcba73"
+    },
+    {
+      "path": "files/000015-request-000015.png",
+      "prompt": "An underwater coral reef with a sea turtle, orange clownfish, and shafts of sunlight from above.",
+      "reference": "An underwater coral reef with a sea turtle, orange clownfish, and shafts of sunlight from above.",
+      "sample_id": "request-000015",
+      "sha256": "ff726bf692bbe78ef9a6e646db465f50ae3c67b0d2ad52d57bd259b1d55c84d1",
+      "size_bytes": 490845,
+      "source_sha256": "ff726bf692bbe78ef9a6e646db465f50ae3c67b0d2ad52d57bd259b1d55c84d1"
+    }
+  ],
+  "schema_version": "1.0",
+  "source_run_id": "longcat-next-fixed16c8-single-audio-final2-20260826"
+}

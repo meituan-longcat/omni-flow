@@ -9,7 +9,6 @@ resources:
         cpu_capacity_gb: 16
         # A decoded 256x448 H3 chunk needs one ~140.44-MiB contiguous transport
         # output.  Keep registrations bounded while allowing that real tensor.
-        transfer_engine_chunk_size_limit_gb: 0.25
         global_params_cpu_radio: 0.0
         global_params_ssd_radio: 0.0
         global_params_model_path: "${OMNI_FLOW_MODEL_ROOT}"

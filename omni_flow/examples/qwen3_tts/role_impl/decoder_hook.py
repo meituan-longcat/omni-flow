@@ -9,7 +9,6 @@ from typing import Any, Mapping, Sequence
 import torch
 import torch.nn.functional as F
 
-from omni_flow.compute_flow.decoder import DecoderGraphBucket
 from omni_flow.compute_flow.decoder.audio_decoder import (
     AudioDecoderBatch,
     AudioDecoderGraphSpec,
@@ -19,16 +18,28 @@ from omni_flow.compute_flow.decoder.audio_decoder import (
     register_audio_decoder_hook,
 )
 from omni_flow.compute_flow.decoder.audio_decoder.tensor_utils import (
-    codes_codebook_first,
+    SlidingCodeWindow,
+    build_codec_graph_capture_specs,
+    codec_graph_key,
     pcm_tensor,
 )
 
 
 @dataclass
 class _QwenDecoderState:
-    retained_codes: list[torch.Tensor] = field(default_factory=list)
-    overlap_frames: int = 25
-    total_frames: int = 0
+    overlap_frames: int = 16
+    window: SlidingCodeWindow = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.window = SlidingCodeWindow(left_context_frames=self.overlap_frames)
+
+    @property
+    def total_frames(self) -> int:
+        return self.window.total_frames
+
+    @property
+    def retained_codes(self) -> list[torch.Tensor]:
+        return self.window.retained_codes
 
 
 @register_audio_decoder_hook(
@@ -58,14 +69,14 @@ class Qwen3TTSAudioDecoderHook(AudioDecoderHook):
         )
         self.num_codebooks = int(self.config.get("num_codebooks", 16))
         self.sample_rate = int(self.config.get("sample_rate", 24000))
-        self.overlap_frames = int(self.config.get("codec_left_context_frames", 25))
-        self.graph_batch_sizes = tuple(
+        self.overlap_frames = int(self.config.get("codec_left_context_frames", 16))
+        self.graph_batch_sizes = tuple(sorted({
             int(value)
             for value in self.config.get("cuda_graph_batch_sizes", (1,))
-        )
+        }))
         self.graph_window_frames = tuple(
             int(value)
-            for value in self.config.get("cuda_graph_window_frames", (25, 50))
+            for value in self.config.get("cuda_graph_window_frames", (25, 41))
         )
         self.tokenizer = tokenizer or self._load_tokenizer()
         self.model = getattr(self.tokenizer, "model", None)
@@ -127,6 +138,30 @@ class Qwen3TTSAudioDecoderHook(AudioDecoderHook):
         del chunk, state
         return (self.model_family, self.num_codebooks, str(self.dtype))
 
+    def _graph_batch_bucket_size(self, live_batch_size: int) -> int | None:
+        return next(
+            (size for size in self.graph_batch_sizes if size >= live_batch_size),
+            None,
+        )
+
+    def _chunk_codes_codebook_first(self, value: Any) -> torch.Tensor:
+        """Convert the explicit cross-role [T, Q] contract to [Q, T].
+
+        Shape inference cannot distinguish the axes of a square [16, 16]
+        chunk. Qwen Talker always supplies time-first codec tokens.
+        """
+        codes = torch.as_tensor(value, dtype=torch.long)
+        if codes.ndim == 3 and codes.shape[0] == 1:
+            codes = codes.squeeze(0)
+        if codes.ndim != 2:
+            raise ValueError(f"codec tokens must be rank 2, got {tuple(codes.shape)}")
+        if codes.shape[1] != self.num_codebooks:
+            raise ValueError(
+                "Qwen3-TTS codec chunks must use time-first [T, Q] layout with "
+                f"Q={self.num_codebooks}, got {tuple(codes.shape)}"
+            )
+        return codes.transpose(0, 1).detach().to(device="cpu").contiguous()
+
     def collate(
         self, chunks: Sequence[CodecChunk], states: Sequence[_QwenDecoderState]
     ) -> AudioDecoderBatch:
@@ -135,30 +170,39 @@ class Qwen3TTSAudioDecoderHook(AudioDecoderHook):
         left_context: list[int] = []
         new_frames: list[int] = []
         for chunk, state in zip(chunks, states):
-            current = codes_codebook_first(
-                chunk.codes, expected_codebooks=self.num_codebooks
-            )
-            retained = (
-                torch.cat(state.retained_codes, dim=1) if state.retained_codes else None
-            )
-            if retained is not None and retained.shape[1] > state.overlap_frames:
-                retained = retained[:, -state.overlap_frames :]
-            context_frames = 0 if retained is None else int(retained.shape[1])
-            window = (
-                current if retained is None else torch.cat((retained, current), dim=1)
-            )
+            current = self._chunk_codes_codebook_first(chunk.codes)
+            window, context_frames = state.window.build_window(current)
             codes.append(window)
             current_codes.append(current)
             left_context.append(context_frames)
             new_frames.append(int(current.shape[1]))
 
-        lengths = torch.tensor([item.shape[1] for item in codes], dtype=torch.long)
-        max_len = int(lengths.max().item())
+        max_len = max(int(item.shape[1]) for item in codes)
         padded = torch.stack(
             [F.pad(item, (0, max_len - item.shape[1])) for item in codes], dim=0
         ).to(self.device, non_blocking=True)
+        graph_batch_size = self._graph_batch_bucket_size(len(chunks))
+        if (
+            self.model is not None
+            and max_len in self.graph_window_frames
+            and graph_batch_size is not None
+            and graph_batch_size > len(chunks)
+        ):
+            padded = torch.cat(
+                (
+                    padded,
+                    padded.new_zeros(
+                        graph_batch_size - len(chunks),
+                        self.num_codebooks,
+                        max_len,
+                    ),
+                ),
+                dim=0,
+            )
         return AudioDecoderBatch(
-            tensors={"codes": padded, "lengths": lengths.to(self.device)},
+            # Keep the runtime tensor contract identical to graph_capture_specs().
+            # Per-request lengths remain in metadata and are handled by split().
+            tensors={"codes": padded},
             size=len(chunks),
             metadata={
                 "codes": codes,
@@ -181,45 +225,33 @@ class Qwen3TTSAudioDecoderHook(AudioDecoderHook):
         return list(wavs), int(sample_rate)
 
     def _graph_key(self, batch_size: int, frames: int, dtype: torch.dtype):
-        return DecoderGraphBucket(
+        return codec_graph_key(
             self.model_family,
-            "audio_codec",
-            batch_size,
-            variant=(self.num_codebooks, frames, str(dtype)),
+            num_codebooks=self.num_codebooks,
+            batch_size=batch_size,
+            frames=frames,
+            dtype=dtype,
         )
 
     def graph_key(self, batch: AudioDecoderBatch):
         if self.model is None:
             return None
         codes = batch.tensors["codes"]
-        return self._graph_key(batch.size, int(codes.shape[2]), codes.dtype)
+        return self._graph_key(int(codes.shape[0]), int(codes.shape[2]), codes.dtype)
 
     def graph_capture_specs(
         self, max_batch_size: int
     ) -> Sequence[AudioDecoderGraphSpec]:
-        if self.model is None or self.device.type != "cuda":
+        if self.model is None:
             return ()
-        specs = []
-        for batch_size in self.graph_batch_sizes:
-            if batch_size < 1 or batch_size > max_batch_size:
-                continue
-            for frames in self.graph_window_frames:
-                if frames < 1:
-                    continue
-                codes = torch.zeros(
-                    batch_size,
-                    self.num_codebooks,
-                    frames,
-                    dtype=torch.long,
-                    device=self.device,
-                )
-                specs.append(
-                    AudioDecoderGraphSpec(
-                        self._graph_key(batch_size, frames, codes.dtype),
-                        {"codes": codes},
-                    )
-                )
-        return tuple(specs)
+        return build_codec_graph_capture_specs(
+            model_family=self.model_family,
+            num_codebooks=self.num_codebooks,
+            device=self.device,
+            batch_sizes=self.graph_batch_sizes,
+            frame_sizes=self.graph_window_frames,
+            max_batch_size=max_batch_size,
+        )
 
     def graph_forward(self, tensors: Mapping[str, torch.Tensor]) -> torch.Tensor:
         # The official facade performs only this tensor region plus dynamic
@@ -232,10 +264,8 @@ class Qwen3TTSAudioDecoderHook(AudioDecoderHook):
         if isinstance(output, torch.Tensor):
             wavs = list(output)
             sample_rate = self.sample_rate
-            graph_output = True
         else:
             wavs, sample_rate = output
-            graph_output = False
         results = []
         for wav, codes, context_frames, new_frames in zip(
             wavs,
@@ -244,7 +274,7 @@ class Qwen3TTSAudioDecoderHook(AudioDecoderHook):
             batch.metadata["new_frames"],
         ):
             pcm = pcm_tensor(wav)
-            if graph_output:
+            if self.decode_upsample_rate > 0:
                 start = int(context_frames) * self.decode_upsample_rate
                 length = int(new_frames) * self.decode_upsample_rate
             else:
@@ -270,19 +300,7 @@ class Qwen3TTSAudioDecoderHook(AudioDecoderHook):
         result: AudioDecoderResult,
     ) -> None:
         del result
-        current = codes_codebook_first(
-            chunk.codes, expected_codebooks=self.num_codebooks
-        )
-        state.total_frames += int(current.shape[1])
-        if state.overlap_frames <= 0:
-            state.retained_codes.clear()
-            return
-        retained = (
-            torch.cat((*state.retained_codes, current), dim=1)
-            if state.retained_codes
-            else current
-        )
-        state.retained_codes = [retained[:, -state.overlap_frames :].contiguous()]
+        state.window.commit(self._chunk_codes_codebook_first(chunk.codes))
 
     def abort(self, state: _QwenDecoderState) -> None:
-        state.retained_codes.clear()
+        state.window.clear()

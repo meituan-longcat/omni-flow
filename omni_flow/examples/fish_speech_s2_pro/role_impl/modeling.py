@@ -17,10 +17,10 @@ from omni_flow.compute_flow.llm.tts.modeling import (
 from omni_flow.examples.fish_speech_s2_pro.request import (
     normalize_fish_speech_request,
 )
-from omni_flow.compute_flow.utils.gen_page_ids import (
-    HISTORY_INPUT_EMBS_KEY,
-    HISTORY_INPUT_HASH_IDS_KEY,
-    HISTORY_INPUT_IDS_KEY,
+from omni_flow.data_flow.client.sequence.identity import (
+    SEQUENCE_INPUT_EMBS_KEY,
+    SEQUENCE_INPUT_HASH_IDS_KEY,
+    SEQUENCE_INPUT_IDS_KEY,
 )
 
 from omni_flow.examples.fish_speech_s2_pro.runtime import bootstrap as _bootstrap
@@ -50,6 +50,12 @@ class S2ProSGLangTextModel(MultimodalEmbeddingOverlayMixin, _BaseFishModel):
     """Expose Fish dual-AR through native SGLang model extension hooks."""
 
     multimodal_pad_token_ids = (TTS_CONDITION_TOKEN_ID,)
+
+    def get_input_token_domain(self):
+        from omni_flow.compute_flow.llm.input_tokens import InputTokenDomain
+        return InputTokenDomain(((0, int(self.vocab_size)),
+                                 (TTS_CONDITION_TOKEN_ID, TTS_CONDITION_TOKEN_ID + 1)))
+
     _tts_adapter: Any = None
 
     def __init__(self, *args, **kwargs) -> None:
@@ -61,9 +67,8 @@ class S2ProSGLangTextModel(MultimodalEmbeddingOverlayMixin, _BaseFishModel):
     def _ensure_tts_runtime(self) -> Any:
         if self._tts_adapter is not None:
             return self._tts_adapter
-        from sglang.srt.server_args import get_global_server_args
-        server_args = get_global_server_args()
-        checkpoint = server_args.model_path
+        from sglang.srt.runtime_context import get_model, get_schedule
+        checkpoint = get_model().model_path
         decoder, num_codebooks, codebook_size, tokenizer = (
             _bootstrap.load_audio_decoder(
                 checkpoint, device=str(next(self.parameters()).device)
@@ -76,71 +81,17 @@ class S2ProSGLangTextModel(MultimodalEmbeddingOverlayMixin, _BaseFishModel):
             semantic_begin_id=self._tts_adapter.semantic_begin_id,
             semantic_end_id=self._tts_adapter.semantic_end_id,
             im_end_token_id=self._tts_adapter.eos_token_ids[0],
-            max_batch_size=server_args.max_running_requests,
+            max_batch_size=get_schedule().max_running_requests,
             num_codebooks=num_codebooks,
             codebook_size=codebook_size,
             ras_window=16,
         )
         self._control_row_indices = torch.arange(
-            server_args.max_running_requests,
+            get_schedule().max_running_requests,
             device=self._sampling_temperature.device,
             dtype=torch.long,
         )
         return self._tts_adapter
-
-    def embedding_lookup(self, input_ids_list, device, kwargs):
-        requests = list(kwargs.get("requests") or [])
-        if len(requests) != len(input_ids_list):
-            raise ValueError("Fish TTS embedding metadata does not match batch")
-        adapter = self._ensure_tts_runtime()
-        outputs = []
-        for index, raw in enumerate(requests):
-            request = normalize_fish_speech_request(raw)
-            references = []
-            for ref in request.references:
-                source = ref.audio if isinstance(ref.audio, dict) else {}
-                vq_codes = source.get("vq_codes")
-                if vq_codes is None:
-                    raise ValueError(
-                        "Fish native SGLang path requires references encoded by "
-                        "the audio_encoder (missing vq_codes)"
-                    )
-                references.append(
-                    Reference(
-                        audio_bytes=b"",
-                        text=ref.text or "",
-                        vq_codes=torch.as_tensor(vq_codes),
-                    )
-                )
-            prompt = adapter.build_prompt(
-                text=request.text,
-                references=references or None,
-                num_codebooks=10,
-            )
-            ids = list(prompt["input_ids"])
-            ids_tensor = torch.tensor(ids, dtype=torch.long, device=device)
-            embeddings = self.get_embed_tokens()(ids_tensor)
-            mask = torch.as_tensor(
-                prompt["vq_mask_tokens"], dtype=torch.bool, device=device
-            ).reshape(-1)
-            conditioning = torch.zeros_like(embeddings)
-            parts = [
-                torch.as_tensor(part, device=device).T
-                for part in (prompt["vq_parts"] or [])
-            ]
-            if parts and bool(mask.any()):
-                vq_codes = torch.cat(parts, dim=0)
-                vq_embeds = self._audio_decoder.embed_text_dim(
-                    embeddings.unsqueeze(0), vq_codes, mask.unsqueeze(0)
-                )
-                conditioning[mask.nonzero(as_tuple=True)[0]] = vq_embeds.to(
-                    conditioning.dtype
-                )
-                for position in mask.nonzero(as_tuple=True)[0].tolist():
-                    ids[position] = TTS_CONDITION_TOKEN_ID
-            input_ids_list[index][:] = ids
-            outputs.append(conditioning)
-        return outputs
 
     @staticmethod
     def _request_extra(req: Any) -> dict[str, Any]:
@@ -214,7 +165,7 @@ class S2ProSGLangTextModel(MultimodalEmbeddingOverlayMixin, _BaseFishModel):
             )
             previous[:, :history_count].copy_(tail.unsqueeze(0))
         if has_pending:
-            pending = buffers[HISTORY_INPUT_IDS_KEY][region].reshape(length, -1)
+            pending = buffers[SEQUENCE_INPUT_IDS_KEY][region].reshape(length, -1)
             previous[:, history_count].copy_(pending[:, 0])
         buffers["fish_prev_token_count"][region].fill_(count)
         buffers["fish_step_count"][region].fill_(
@@ -226,8 +177,64 @@ class S2ProSGLangTextModel(MultimodalEmbeddingOverlayMixin, _BaseFishModel):
     def fill_input_buffer_prefill(
         self, *, buffers, req, history_offset, buffer_offset, length
     ):
-        del history_offset
-        return self._fill_control_buffers(buffers, req, buffer_offset, length)
+        written = self._fill_control_buffers(buffers, req, buffer_offset, length)
+        raw = self._request_extra(req)
+        references = raw.get("references") or []
+        if not references:
+            return written
+        embs_buffer = buffers.get(SEQUENCE_INPUT_EMBS_KEY)
+        if embs_buffer is None:
+            return written
+        parts = []
+        for ref in references:
+            audio = ref.get("audio") if isinstance(ref, dict) else None
+            vq_codes = audio.get("vq_codes") if isinstance(audio, dict) else None
+            if vq_codes is None:
+                raise ValueError(
+                    "Fish native SGLang path requires references encoded by "
+                    "the audio_encoder (missing vq_codes)"
+                )
+            parts.append(
+                torch.as_tensor(vq_codes, device=embs_buffer.device, dtype=torch.long).T
+            )
+        if not parts:
+            return written
+        vq_codes_all = torch.cat(parts, dim=0)
+        input_ids = getattr(req, "origin_input_ids", None) or []
+        cond_positions = [
+            idx for idx, tok in enumerate(input_ids) if int(tok) == TTS_CONDITION_TOKEN_ID
+        ]
+        if len(cond_positions) != int(vq_codes_all.shape[0]):
+            raise ValueError(
+                "Fish reference VQ frame count does not match prompt conditioning markers: "
+                f"{int(vq_codes_all.shape[0])} != {len(cond_positions)}"
+            )
+        start = int(history_offset)
+        end = start + int(length)
+        chunk_pairs = [
+            (pos - start, vq_idx)
+            for vq_idx, pos in enumerate(cond_positions)
+            if start <= pos < end
+        ]
+        if not chunk_pairs:
+            return written
+        rel_rows = torch.tensor(
+            [int(buffer_offset) + rel for rel, _ in chunk_pairs],
+            device=embs_buffer.device,
+            dtype=torch.long,
+        )
+        vq_rows = vq_codes_all[
+            torch.tensor([vq_idx for _, vq_idx in chunk_pairs], device=embs_buffer.device, dtype=torch.long)
+        ]
+        semantic_ids = vq_rows[:, 0] + int(self._semantic_begin_id)
+        base = self.get_embed_tokens()(semantic_ids)
+        mask = torch.ones((1, int(vq_rows.shape[0])), dtype=torch.bool, device=embs_buffer.device)
+        vq_embeds = self._audio_decoder.embed_text_dim(
+            base.unsqueeze(0), vq_rows, mask
+        ).to(embs_buffer.dtype)
+        embs_buffer.index_copy_(0, rel_rows, vq_embeds)
+        written[SEQUENCE_INPUT_EMBS_KEY] = True
+        return written
 
     def fill_input_buffer_decode(
         self, *, buffers, req, decode_offset, generation_step,
@@ -259,8 +266,8 @@ class S2ProSGLangTextModel(MultimodalEmbeddingOverlayMixin, _BaseFishModel):
         for name, value in defaults.items():
             buffers[name].fill_(value)
         buffers["fish_prev_tokens"].zero_()
-        buffers[HISTORY_INPUT_IDS_KEY].zero_()
-        buffers[HISTORY_INPUT_EMBS_KEY].zero_()
+        buffers[SEQUENCE_INPUT_IDS_KEY].zero_()
+        buffers[SEQUENCE_INPUT_EMBS_KEY].zero_()
         # Fish's latency-sensitive path is batch one. Capturing every outer
         # SGLang bucket would retain one complete Fast-AR graph per batch size.
         if int(getattr(forward_batch, "batch_size", 0) or 0) == 1:
@@ -314,21 +321,11 @@ class S2ProSGLangTextModel(MultimodalEmbeddingOverlayMixin, _BaseFishModel):
     ):
         self._load_control_buffers(forward_batch)
         if forward_batch.forward_mode.is_extend():
-            safe_ids = torch.where(
-                input_ids == TTS_CONDITION_TOKEN_ID,
-                torch.zeros_like(input_ids),
+            input_embeds = self.resolve_prefill_embeddings(
                 input_ids,
+                forward_batch,
+                native_embed_fn=self._default_native_token_embeddings,
             )
-            native = self.get_embed_tokens()(safe_ids)
-            cached = (
-                getattr(forward_batch, "request_cache_input", {}) or {}
-            ).get(HISTORY_INPUT_EMBS_KEY)
-            if cached is None:
-                input_embeds = native
-            else:
-                input_embeds = self.merge_request_cache_embeddings(
-                    native, forward_batch
-                )
         elif forward_batch.forward_mode.is_decode():
             input_embeds = resolve_decode_feedback_embeddings(
                 input_ids,
@@ -358,10 +355,10 @@ class S2ProSGLangTextModel(MultimodalEmbeddingOverlayMixin, _BaseFishModel):
         eos = semantic == int(self._im_end_token_id)
         codes = mask_finished_audio_codes(codes, eos)
         return semantic, {
-            HISTORY_INPUT_IDS_KEY: semantic.reshape(-1, 1).to(torch.int32),
-            HISTORY_INPUT_HASH_IDS_KEY: feedback_hash_ids,
+            SEQUENCE_INPUT_IDS_KEY: semantic.reshape(-1, 1).to(torch.int32),
+            SEQUENCE_INPUT_HASH_IDS_KEY: feedback_hash_ids,
             "audio_codes": codes,
-            HISTORY_INPUT_EMBS_KEY: feedback,
+            SEQUENCE_INPUT_EMBS_KEY: feedback,
         }
 
 

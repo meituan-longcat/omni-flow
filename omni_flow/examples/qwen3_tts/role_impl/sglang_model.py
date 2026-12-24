@@ -10,14 +10,10 @@ from typing import Any, Iterable, Optional, Tuple
 import torch
 from sglang.srt.layers.logits_processor import LogitsProcessorOutput
 from sglang.srt.layers.sampler import multinomial_with_seed
-from sglang.srt.utils import add_prefix
+from sglang.srt.layers.utils.common import add_prefix
 from torch import nn
 
-from omni_flow.compute_flow.decoder import (
-    DepthTransformerBucket,
-    DepthTransformerGraphRunner,
-)
-from omni_flow.compute_flow.llm.sglang_layers import ReplicatedLinear
+from sglang.srt.layers.linear import ReplicatedLinear
 from omni_flow.compute_flow.utils.modeling import RMSNorm
 from omni_flow.examples.qwen3_tts.compat import (
     apply_qwen_tts_transformers_compatibility_patches,
@@ -33,13 +29,16 @@ from omni_flow.examples.qwen3_tts.role_impl.sglang_components import (
 )
 from sglang.srt.model_executor.forward_batch_info import ForwardBatch
 from sglang.srt.models.utils import apply_qk_norm
-from sglang.srt.server_args import get_global_server_args
+from sglang.srt.runtime_context import get_exec, get_schedule, get_parallel
+from sglang.srt.model_executor.cuda_graph_config import Backend, Phase, check_cuda_graph_backend
 
 logger = logging.getLogger(__name__)
 
 # Note: (Jiaxin Deng) 50 is on the ladder because it is the family checkpoint
 # default, keeping the dominant signature's kernel width exactly as before.
 _PREDICTOR_TOP_K_LADDER = (4, 8, 16, 32, 50, 64, 128, 256, 512, 1024)
+_PREDICTOR_GRAPH_MAX_KEYS = 32
+_PREDICTOR_GRAPH_MAX_FAILURES = 8
 
 
 def _quantize_predictor_top_k(max_top_k: int, vocab_size: int) -> int | None:
@@ -89,56 +88,29 @@ class _PredictorDecodeGraph:
             batch_size, dtype=torch.long, device=device
         )
         self.identity_rows = torch.arange(batch_size, dtype=torch.long, device=device)
-        self.graph = torch.cuda.CUDAGraph()
+        self.graph: Any = None
         self.result_codes: torch.Tensor | None = None
         self.summed_embeddings: torch.Tensor | None = None
-        try:
-            self._capture()
-        except Exception:
-            # Note: (Jiaxin Deng) release the graph's private memory pool
-            # eagerly; the raising object may linger on traceback frames.
-            try:
-                self.graph.reset()
-            except Exception:
-                pass
-            raise
+        self._capture()
 
     @torch.no_grad()
     def _capture(self) -> None:
+        from omni_flow.compute_flow.utils.cuda_graph import capture_device_graph
+
         model = self.model
         device = self.layer0_codes.device
-        with (
-            torch.cuda.device(device),
-            model._predictor_graph_capture_state(self.batch_size, self.signature),
-        ):
-            current_stream = torch.cuda.current_stream(device=device)
-            warmup_stream = torch.cuda.Stream(device=device)
-            warmup_stream.wait_stream(current_stream)
-            with torch.cuda.stream(warmup_stream):
-                for _ in range(2):
-                    model._code_predictor_forward_incremental(
-                        self.layer0_codes,
-                        self.talker_hidden,
-                        semantic_positions=self.semantic_positions,
-                    )
-            current_stream.wait_stream(warmup_stream)
-
-            capture_stream = torch.cuda.Stream(device=device)
-            capture_stream.wait_stream(current_stream)
-            with torch.cuda.graph(
-                self.graph,
+        with model._predictor_graph_capture_state(self.batch_size, self.signature):
+            self.graph, (self.result_codes, self.summed_embeddings) = capture_device_graph(
+                device,
+                lambda: model._code_predictor_forward_incremental(
+                    self.layer0_codes,
+                    self.talker_hidden,
+                    semantic_positions=self.semantic_positions,
+                ),
+                warmup_steps=2,
                 pool=model._predictor_graph_memory_pool(),
-                stream=capture_stream,
-                capture_error_mode="thread_local",
-            ):
-                self.result_codes, self.summed_embeddings = (
-                    model._code_predictor_forward_incremental(
-                        self.layer0_codes,
-                        self.talker_hidden,
-                        semantic_positions=self.semantic_positions,
-                    )
-                )
-            current_stream.wait_stream(capture_stream)
+                separate_capture_stream=True,
+            )
 
         if self.result_codes is None or self.summed_embeddings is None:
             raise RuntimeError("Qwen3-TTS predictor CUDA graph captured no outputs")
@@ -156,7 +128,9 @@ class _PredictorDecodeGraph:
                 "Qwen3-TTS predictor CUDA graph bucket is too small: "
                 f"bucket={self.batch_size}, live={live}"
             )
-        with torch.cuda.device(self.layer0_codes.device):
+        from omni_flow.compute_flow.utils.device import get_device_backend
+
+        with get_device_backend(self.layer0_codes.device).device_context(self.layer0_codes.device):
             self.layer0_codes[:live].copy_(layer0_codes)
             self.talker_hidden[:live].copy_(talker_hidden)
             if semantic_positions is None:
@@ -254,7 +228,7 @@ class Qwen3TTSTalkerTextModel(nn.Module):
         self.end_layer = config.num_hidden_layers
         self.norm = RMSNorm(config.hidden_size, eps=config.rms_norm_eps)
 
-        max_batch_size = get_global_server_args().max_running_requests
+        max_batch_size = get_schedule().max_running_requests
         self._feedback_buffer = torch.zeros(
             max_batch_size,
             config.hidden_size,
@@ -426,8 +400,8 @@ class Qwen3TTSTalker(nn.Module):
             self.speaker_encoder = None
         self.speech_tokenizer = None
 
-        server_args = get_global_server_args()
-        max_batch_size = server_args.max_running_requests
+        graph_config = get_exec().graph
+        max_batch_size = get_schedule().max_running_requests
         hidden_size = config.hidden_size
         predictor_hidden_size = config.code_predictor_config.hidden_size
         predictor_len = config.num_code_groups + 1
@@ -501,15 +475,16 @@ class Qwen3TTSTalker(nn.Module):
         self._sub_sampled_max_top_k = 0
         self._sub_sampled_has_unbounded_top_k = False
         self._predictor_graph_batch_sizes = self._normalize_predictor_graph_batch_sizes(
-            server_args,
+            graph_config,
             max_batch_size=max_batch_size,
         )
+        self._predictor_graphs: dict[tuple, _PredictorDecodeGraph] = {}
+        self._predictor_graph_disabled: set[tuple] = set()
         # Note: (Jiaxin Deng) None = resolved at decode time; bootstrap forces
         # disable_cuda_graph on during init (deferred capture), so not here.
         self._predictor_graph_enabled: bool | None = None
-        # Kept for the legacy graph adapter during the common-runner rollout.
+        self._predictor_graph_failure_count = 0
         self._predictor_graph_pool = None
-        self._depth_graph_runner: DepthTransformerGraphRunner | None = None
         bind_default_weight_loaders(self)
         self._cached_params_dict = dict(self.named_parameters())
         self._sampler = None
@@ -1122,7 +1097,10 @@ class Qwen3TTSTalker(nn.Module):
         *,
         max_batch_size: int,
     ) -> tuple[int, ...]:
-        raw_batch_sizes = getattr(server_args, "cuda_graph_bs", None)
+        from omni_flow.compute_flow.llm.backends.sglang.initialization import decode_graph_batch_sizes
+        raw_batch_sizes = decode_graph_batch_sizes(server_args)
+        if raw_batch_sizes == ():
+            return ()
         if raw_batch_sizes is None:
             # Note: (Jiaxin Deng) mirrors the backbone's default capture list
             # ([1, 2, 4, 8, 12, 16] at max_running_requests=16).
@@ -1138,13 +1116,20 @@ class Qwen3TTSTalker(nn.Module):
             normalized.append(int(max_batch_size))
         return tuple(normalized)
 
+    def _predictor_graph_bucket_size(self, batch_size: int) -> int | None:
+        """Return the smallest captured bucket that can hold the live batch."""
+        for bucket_size in self._predictor_graph_batch_sizes:
+            if bucket_size >= batch_size:
+                return bucket_size
+        return None
+
     def _predictor_graph_signature(
         self,
         batch_size: int,
         semantic_positions: torch.Tensor | None,
     ) -> tuple | None:
         if semantic_positions is not None:
-            if not semantic_positions.is_cuda:
+            if semantic_positions.device.type == "cpu":
                 return None
             if (
                 semantic_positions.ndim not in (1, 2)
@@ -1211,12 +1196,74 @@ class Qwen3TTSTalker(nn.Module):
 
     def _predictor_graph_memory_pool(self):
         if self._predictor_graph_pool is None:
-            self._predictor_graph_pool = torch.cuda.graph_pool_handle()
+            from omni_flow.compute_flow.utils.device import get_device_backend
+
+            device = self._predictor_input_buffer.device
+            self._predictor_graph_pool = get_device_backend(device).graph_pool_handle(device)
         return self._predictor_graph_pool
 
+    def warmup_predictor_cuda_graphs(self) -> tuple[tuple, ...]:
+        """Capture the normal sampled Predictor graphs before serving traffic."""
+        if self._predictor_graph_enabled is None:
+            self._predictor_graph_enabled = self._resolve_predictor_graph_enabled()
+        if not self._predictor_graph_enabled:
+            return ()
+
+        signature = (
+            "sampled",
+            int(self._sub_top_k_tensor[0].item()),
+            bool((self._sub_top_p_tensor < 1.0).any().item()),
+            bool((self._sub_top_k_tensor <= 0).any().item()),
+        )
+        expected = tuple(
+            (bucket_size, *signature)
+            for bucket_size in self._predictor_graph_batch_sizes
+        )
+        if all(key in self._predictor_graphs for key in expected):
+            return expected
+
+        hidden_size = int(self._output_embeds.shape[-1])
+        hidden_dtype = self._output_embeds.dtype
+        logger.info(
+            "Prewarming Qwen3-TTS predictor CUDA graphs: buckets=%s signature=%s",
+            self._predictor_graph_batch_sizes,
+            signature,
+        )
+        for key in expected:
+            if key in self._predictor_graphs:
+                continue
+            bucket_size = int(key[0])
+            try:
+                self._predictor_graphs[key] = _PredictorDecodeGraph(
+                    self,
+                    bucket_size,
+                    signature,
+                    hidden_size=hidden_size,
+                    hidden_dtype=hidden_dtype,
+                )
+            except Exception as error:
+                self._predictor_graph_disabled.add(key)
+                self._predictor_graph_failure_count += 1
+                raise RuntimeError(
+                    "Qwen3-TTS predictor CUDA graph prewarm failed for "
+                    f"key={key}"
+                ) from error
+            logger.info("Captured Qwen3-TTS predictor CUDA graph for key=%s", key)
+        missing = tuple(key for key in expected if key not in self._predictor_graphs)
+        if missing:
+            raise RuntimeError(
+                "Qwen3-TTS predictor CUDA graph prewarm incomplete: "
+                f"missing={missing}"
+            )
+        logger.info(
+            "Qwen3-TTS predictor CUDA graph prewarm complete: captured=%d keys=%s",
+            len(expected),
+            expected,
+        )
+        return expected
+
     def _resolve_predictor_graph_enabled(self) -> bool:
-        server_args = get_global_server_args()
-        if bool(server_args.disable_cuda_graph):
+        if check_cuda_graph_backend(Phase.DECODE, Backend.DISABLED):
             return False
         # The predictor owns a second CUDA Graph nested inside SGLang's model
         # execution.  With overlap scheduling the scheduler can prepare the
@@ -1227,11 +1274,11 @@ class Qwen3TTSTalker(nn.Module):
         # Keep the outer SGLang overlap schedule and backbone CUDA Graph, but
         # run this short residual-code predictor eagerly until it has
         # stream-owned, per-flight buffers.
-        if not bool(server_args.disable_overlap_schedule):
+        if not bool(get_schedule().disable_overlap_schedule):
             return False
         # Note: (Jiaxin Deng) capture under TP would record collectives; the
         # graphed chain is only validated single-rank, so TP stays eager.
-        return int(server_args.tp_size) == 1
+        return int(get_parallel().tp_size) == 1
 
     def _predictor_forward_graphed(
         self,
@@ -1248,68 +1295,56 @@ class Qwen3TTSTalker(nn.Module):
             return None
         if layer0_codes.dtype not in (torch.int, torch.long):
             return None
-        if not layer0_codes.is_cuda or not talker_hidden.is_cuda:
+        from omni_flow.compute_flow.utils.device import get_device_backend, is_current_stream_capturing
+
+        if layer0_codes.device.type == "cpu" or talker_hidden.device.type == "cpu":
+            return None
+        if not get_device_backend(layer0_codes.device).supports_graph_capture():
             return None
         if batch_size != self._sub_batch_size:
             return None
-        if torch.cuda.is_current_stream_capturing():
+        if is_current_stream_capturing(layer0_codes.device):
             return None
         signature = self._predictor_graph_signature(batch_size, semantic_positions)
         if signature is None:
             return None
-        # The common runner owns exact-shape buckets. SGLang's decode batches
-        # already follow cuda_graph_bs in the normal path; uncommon sizes stay
-        # eager rather than retaining another predictor graph implicitly.
-        if batch_size not in self._predictor_graph_batch_sizes:
+        bucket_size = self._predictor_graph_bucket_size(batch_size)
+        if bucket_size is None:
             return None
-        if self._depth_graph_runner is None:
-            self._depth_graph_runner = DepthTransformerGraphRunner(
-                layer0_codes.device,
-                enabled=True,
-                warmup_steps=2,
-            )
-        bucket = DepthTransformerBucket(
-            "qwen3_tts", "audio", batch_size, variant=signature
-        )
-        position_input = (
-            torch.zeros(batch_size, device=layer0_codes.device, dtype=torch.long)
-            if semantic_positions is None
-            else semantic_positions.reshape(batch_size).to(dtype=torch.long)
-        )
-        inputs = {
-            "layer0_codes": layer0_codes,
-            "talker_hidden": talker_hidden,
-            "semantic_positions": position_input,
-        }
-
-        def predictor_forward(values):
-            with self._predictor_graph_capture_state(batch_size, signature):
-                return self._code_predictor_forward_incremental(
-                    values["layer0_codes"],
-                    values["talker_hidden"],
-                    semantic_positions=values["semantic_positions"],
-                )
-
-        if not self._depth_graph_runner.is_captured(bucket):
-            if signature[0] == "sampled":
-                self._sub_sample_row_indices_tensor[:batch_size].copy_(
-                    torch.arange(
-                        batch_size,
-                        device=layer0_codes.device,
-                        dtype=torch.long,
-                    )
-                )
-            if not self._depth_graph_runner.capture(bucket, inputs, predictor_forward):
+        key = (bucket_size, *signature)
+        if key in self._predictor_graph_disabled:
+            return None
+        graph = self._predictor_graphs.get(key)
+        if graph is None:
+            if len(self._predictor_graphs) >= _PREDICTOR_GRAPH_MAX_KEYS:
                 return None
-        if signature[0] == "sampled":
-            self._sub_sample_row_indices_tensor[:batch_size].copy_(
-                torch.arange(
-                    batch_size,
-                    device=layer0_codes.device,
-                    dtype=torch.long,
+            try:
+                graph = _PredictorDecodeGraph(
+                    self,
+                    bucket_size,
+                    signature,
+                    hidden_size=int(talker_hidden.shape[-1]),
+                    hidden_dtype=talker_hidden.dtype,
                 )
-            )
-        return self._depth_graph_runner.run(bucket, inputs, predictor_forward)
+            except Exception:
+                self._predictor_graph_disabled.add(key)
+                self._predictor_graph_failure_count += 1
+                logger.warning(
+                    "Disabling Qwen3-TTS predictor CUDA graph for key=%s",
+                    key,
+                    exc_info=True,
+                )
+                if self._predictor_graph_failure_count >= _PREDICTOR_GRAPH_MAX_FAILURES:
+                    self._predictor_graph_enabled = False
+                    logger.warning(
+                        "Disabling Qwen3-TTS predictor CUDA graphs entirely "
+                        "after %d capture failures",
+                        self._predictor_graph_failure_count,
+                    )
+                return None
+            self._predictor_graphs[key] = graph
+            logger.info("Captured Qwen3-TTS predictor CUDA graph for key=%s", key)
+        return graph.replay(layer0_codes, talker_hidden, semantic_positions)
 
     def _code_predictor_forward_incremental(
         self,

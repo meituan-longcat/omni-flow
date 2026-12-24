@@ -14,25 +14,21 @@ from .graph import (
     create_decoder_graph_runner,
     register_decoder_graph_runner,
 )
-from .action_decoder import (
-    ActionDecoderBatch,
-    ActionDecoderHook,
-    ActionDecoderOutput,
-    ActionDecoderRequest,
-    ActionDecoderRole,
-    create_action_decoder_hook,
-    register_action_decoder_hook,
-    registered_action_decoder_hooks,
-)
 from .depth_transformer import (
     DepthTransformerBucket,
     DepthTransformerGraphRunner,
 )
-from .compile import (
+from omni_flow.compute_flow.utils.torch_compile import (
     DecoderCompileConfig,
     DecoderCompileResult,
     DecoderCompileRunner,
     DecoderCompileSpec,
+)
+
+_ACTION_EXPORTS = (
+    "ActionDecoderBatch", "ActionDecoderHook", "ActionDecoderOutput",
+    "ActionDecoderRequest", "ActionDecoderRole", "create_action_decoder_hook",
+    "register_action_decoder_hook", "registered_action_decoder_hooks",
 )
 
 __all__ = [
@@ -44,14 +40,7 @@ __all__ = [
     "StaticDecoderGraphRunner",
     "create_decoder_graph_runner",
     "register_decoder_graph_runner",
-    "ActionDecoderBatch",
-    "ActionDecoderHook",
-    "ActionDecoderOutput",
-    "ActionDecoderRequest",
-    "ActionDecoderRole",
-    "create_action_decoder_hook",
-    "register_action_decoder_hook",
-    "registered_action_decoder_hooks",
+    *_ACTION_EXPORTS,
     "DepthTransformerBucket",
     "DepthTransformerGraphRunner",
     "DecoderCompileConfig",
@@ -59,3 +48,13 @@ __all__ = [
     "DecoderCompileRunner",
     "DecoderCompileSpec",
 ]
+
+
+def __getattr__(name):
+    # Graph-only consumers do not need action transport or Control Flow startup.
+    if name in _ACTION_EXPORTS:
+        from . import action_decoder
+        value = getattr(action_decoder, name)
+        globals()[name] = value
+        return value
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

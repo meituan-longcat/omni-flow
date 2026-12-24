@@ -1,0 +1,922 @@
+{
+  "baseline_manifest": {
+    "path": "omni_flow/examples/personaplex/ci/baselines/pairwise/audio_generation/baseline/artifacts.json",
+    "sha256": "2931be91657240deaf924e1db9e60bb9e04a2c10e794f5d78ef4c4476047a9f4"
+  },
+  "candidate_loss_rate": 0.0,
+  "candidate_manifest": {
+    "path": "omni_flow/examples/personaplex/ci/baselines/pairwise/audio_generation/baseline/artifacts.json",
+    "sha256": "2931be91657240deaf924e1db9e60bb9e04a2c10e794f5d78ef4c4476047a9f4"
+  },
+  "checks": {
+    "candidate_loss_rate": true,
+    "complete": true,
+    "order_consistency": true,
+    "position_bias": true
+  },
+  "decision_counts": {
+    "baseline": 0,
+    "candidate": 0,
+    "equal": 16,
+    "inconsistent": 0
+  },
+  "first_position_selection_rate": 0.5,
+  "judge": {
+    "endpoint": "http://127.0.0.1:8181/request",
+    "model": "Qwen3-ASR",
+    "model_revision": "7278e1e70fe206f11671096ffdd38061171dd6e5",
+    "prompt_contract": {
+      "allowed_decisions": [
+        "A",
+        "B",
+        "A==B"
+      ],
+      "config_path": "omni_flow/ci/comparisons/prompts.yaml",
+      "config_sha256": "8d99a6618eac7c49c195e80e3ec73f3a615f4f4e4b1bf0e35b11c8f71e2d56f3",
+      "decision_policy": "reference_error_rate",
+      "profile": "qwen_asr_pairwise_v1",
+      "template_sha256": "6f6b4a20fcf09a05ccd19ad4a261a212a5dbf0cf21ed138299b30e56b320ea0c"
+    },
+    "protocol": "omniflow"
+  },
+  "kind": "asr_pairwise_judge",
+  "order_consistency_rate": 1.0,
+  "passed": true,
+  "position_bias": 0.0,
+  "prerequisite_summary": null,
+  "sample_count": 16,
+  "samples": [
+    {
+      "baseline": {
+        "path": "files/000000-request-000000.wav",
+        "sha256": "43fb7412b17a6ce485576dd22a3470026cbcade941ce9bef62a95637d63350cb"
+      },
+      "candidate": {
+        "path": "files/000000-request-000000.wav",
+        "sha256": "43fb7412b17a6ce485576dd22a3470026cbcade941ce9bef62a95637d63350cb"
+      },
+      "duration_ms": 0.8169785141944885,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "43fb7412b17a6ce485576dd22a3470026cbcade941ce9bef62a95637d63350cb",
+          "metric": "cer",
+          "reference": "Good day. How are you doing? The answer is full.",
+          "second_sha256": "43fb7412b17a6ce485576dd22a3470026cbcade941ce9bef62a95637d63350cb"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Good day. How are you doing? The answer is full.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Good day. How are you doing? The answer is full."
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "Good day. How are you doing? The answer is full.",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "43fb7412b17a6ce485576dd22a3470026cbcade941ce9bef62a95637d63350cb",
+          "metric": "cer",
+          "reference": "Good day. How are you doing? The answer is full.",
+          "second_sha256": "43fb7412b17a6ce485576dd22a3470026cbcade941ce9bef62a95637d63350cb"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Good day. How are you doing? The answer is full.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Good day. How are you doing? The answer is full."
+        }
+      },
+      "sample_id": "request-000000",
+      "sequence": 0
+    },
+    {
+      "baseline": {
+        "path": "files/000001-request-000001.wav",
+        "sha256": "94bd05946b307b14c2cf25a0c71e34ddc04d9e7114b7c4f78ea27546fb375ebc"
+      },
+      "candidate": {
+        "path": "files/000001-request-000001.wav",
+        "sha256": "94bd05946b307b14c2cf25a0c71e34ddc04d9e7114b7c4f78ea27546fb375ebc"
+      },
+      "duration_ms": 0.8913576602935791,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "94bd05946b307b14c2cf25a0c71e34ddc04d9e7114b7c4f78ea27546fb375ebc",
+          "metric": "cer",
+          "reference": "Hello. How is it going?",
+          "second_sha256": "94bd05946b307b14c2cf25a0c71e34ddc04d9e7114b7c4f78ea27546fb375ebc"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Hello. How is it going?",
+          "second_error_rate": 0.0,
+          "second_transcript": "Hello. How is it going?"
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "Hello. How is it going?",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "94bd05946b307b14c2cf25a0c71e34ddc04d9e7114b7c4f78ea27546fb375ebc",
+          "metric": "cer",
+          "reference": "Hello. How is it going?",
+          "second_sha256": "94bd05946b307b14c2cf25a0c71e34ddc04d9e7114b7c4f78ea27546fb375ebc"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Hello. How is it going?",
+          "second_error_rate": 0.0,
+          "second_transcript": "Hello. How is it going?"
+        }
+      },
+      "sample_id": "request-000001",
+      "sequence": 1
+    },
+    {
+      "baseline": {
+        "path": "files/000002-request-000002.wav",
+        "sha256": "5ca89ed315a77fd5e901d1866204b4f582295ed26f99dbf50def5b4676838b60"
+      },
+      "candidate": {
+        "path": "files/000002-request-000002.wav",
+        "sha256": "5ca89ed315a77fd5e901d1866204b4f582295ed26f99dbf50def5b4676838b60"
+      },
+      "duration_ms": 1.4407485723495483,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "5ca89ed315a77fd5e901d1866204b4f582295ed26f99dbf50def5b4676838b60",
+          "metric": "cer",
+          "reference": "Hey, what's up? There are 15 minutes in 30 minutes.",
+          "second_sha256": "5ca89ed315a77fd5e901d1866204b4f582295ed26f99dbf50def5b4676838b60"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Hey, what's up? There are 15 minutes in 30 minutes.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Hey, what's up? There are 15 minutes in 30 minutes."
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "Hey, what's up? There are 15 minutes in 30 minutes.",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "5ca89ed315a77fd5e901d1866204b4f582295ed26f99dbf50def5b4676838b60",
+          "metric": "cer",
+          "reference": "Hey, what's up? There are 15 minutes in 30 minutes.",
+          "second_sha256": "5ca89ed315a77fd5e901d1866204b4f582295ed26f99dbf50def5b4676838b60"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Hey, what's up? There are 15 minutes in 30 minutes.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Hey, what's up? There are 15 minutes in 30 minutes."
+        }
+      },
+      "sample_id": "request-000002",
+      "sequence": 2
+    },
+    {
+      "baseline": {
+        "path": "files/000003-request-000003.wav",
+        "sha256": "f82814e387026199464a6b5475dd7da1803ea43760a93a5d4b3f081da975d8cb"
+      },
+      "candidate": {
+        "path": "files/000003-request-000003.wav",
+        "sha256": "f82814e387026199464a6b5475dd7da1803ea43760a93a5d4b3f081da975d8cb"
+      },
+      "duration_ms": 0.27222931385040283,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "f82814e387026199464a6b5475dd7da1803ea43760a93a5d4b3f081da975d8cb",
+          "metric": "cer",
+          "reference": "Good day. How are you doing?",
+          "second_sha256": "f82814e387026199464a6b5475dd7da1803ea43760a93a5d4b3f081da975d8cb"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Good day. How are you doing?",
+          "second_error_rate": 0.0,
+          "second_transcript": "Good day. How are you doing?"
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "Good day. How are you doing?",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "f82814e387026199464a6b5475dd7da1803ea43760a93a5d4b3f081da975d8cb",
+          "metric": "cer",
+          "reference": "Good day. How are you doing?",
+          "second_sha256": "f82814e387026199464a6b5475dd7da1803ea43760a93a5d4b3f081da975d8cb"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Good day. How are you doing?",
+          "second_error_rate": 0.0,
+          "second_transcript": "Good day. How are you doing?"
+        }
+      },
+      "sample_id": "request-000003",
+      "sequence": 3
+    },
+    {
+      "baseline": {
+        "path": "files/000004-request-000004.wav",
+        "sha256": "892ad10dcf42c80141ad3e3517471ebba2b92165340aa67b85426fa6f2848a0d"
+      },
+      "candidate": {
+        "path": "files/000004-request-000004.wav",
+        "sha256": "892ad10dcf42c80141ad3e3517471ebba2b92165340aa67b85426fa6f2848a0d"
+      },
+      "duration_ms": 0.7834434509277344,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "892ad10dcf42c80141ad3e3517471ebba2b92165340aa67b85426fa6f2848a0d",
+          "metric": "cer",
+          "reference": "Good day. What's going on? What are you saying?",
+          "second_sha256": "892ad10dcf42c80141ad3e3517471ebba2b92165340aa67b85426fa6f2848a0d"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Good day. What's going on? What are you saying?",
+          "second_error_rate": 0.0,
+          "second_transcript": "Good day. What's going on? What are you saying?"
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "Good day. What's going on? What are you saying?",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "892ad10dcf42c80141ad3e3517471ebba2b92165340aa67b85426fa6f2848a0d",
+          "metric": "cer",
+          "reference": "Good day. What's going on? What are you saying?",
+          "second_sha256": "892ad10dcf42c80141ad3e3517471ebba2b92165340aa67b85426fa6f2848a0d"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Good day. What's going on? What are you saying?",
+          "second_error_rate": 0.0,
+          "second_transcript": "Good day. What's going on? What are you saying?"
+        }
+      },
+      "sample_id": "request-000004",
+      "sequence": 4
+    },
+    {
+      "baseline": {
+        "path": "files/000005-request-000005.wav",
+        "sha256": "dfea1362ee7a1e528adf8a4357805100decc74373f61101a6c78e4e70166f2f6"
+      },
+      "candidate": {
+        "path": "files/000005-request-000005.wav",
+        "sha256": "dfea1362ee7a1e528adf8a4357805100decc74373f61101a6c78e4e70166f2f6"
+      },
+      "duration_ms": 0.2499595284461975,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "dfea1362ee7a1e528adf8a4357805100decc74373f61101a6c78e4e70166f2f6",
+          "metric": "cer",
+          "reference": "Hi there. What's going on? I'm so glad you finally made it to the meeting. I am too. I am the one who will bring the truth out. We will do whatever it takes to bring down the corrupt officials.",
+          "second_sha256": "dfea1362ee7a1e528adf8a4357805100decc74373f61101a6c78e4e70166f2f6"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Hi there. What's going on? I'm so glad you finally made it to the meeting. I am too. I am the one who will bring the truth out. We will do whatever it takes to bring down the corrupt officials.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Hi there. What's going on? I'm so glad you finally made it to the meeting. I am too. I am the one who will bring the truth out. We will do whatever it takes to bring down the corrupt officials."
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "Hi there. What's going on? I'm so glad you finally made it to the meeting. I am too. I am the one who will bring the truth out. We will do whatever it takes to bring down the corrupt officials.",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "dfea1362ee7a1e528adf8a4357805100decc74373f61101a6c78e4e70166f2f6",
+          "metric": "cer",
+          "reference": "Hi there. What's going on? I'm so glad you finally made it to the meeting. I am too. I am the one who will bring the truth out. We will do whatever it takes to bring down the corrupt officials.",
+          "second_sha256": "dfea1362ee7a1e528adf8a4357805100decc74373f61101a6c78e4e70166f2f6"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Hi there. What's going on? I'm so glad you finally made it to the meeting. I am too. I am the one who will bring the truth out. We will do whatever it takes to bring down the corrupt officials.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Hi there. What's going on? I'm so glad you finally made it to the meeting. I am too. I am the one who will bring the truth out. We will do whatever it takes to bring down the corrupt officials."
+        }
+      },
+      "sample_id": "request-000005",
+      "sequence": 5
+    },
+    {
+      "baseline": {
+        "path": "files/000006-request-000006.wav",
+        "sha256": "98742172ee71d51e55c2ef2675b93e9dc2ee538e512ea4107d3052525c55bd7e"
+      },
+      "candidate": {
+        "path": "files/000006-request-000006.wav",
+        "sha256": "98742172ee71d51e55c2ef2675b93e9dc2ee538e512ea4107d3052525c55bd7e"
+      },
+      "duration_ms": 0.28724223375320435,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "98742172ee71d51e55c2ef2675b93e9dc2ee538e512ea4107d3052525c55bd7e",
+          "metric": "cer",
+          "reference": "Hello. What's up? The answer is code one. The sum of two and five.",
+          "second_sha256": "98742172ee71d51e55c2ef2675b93e9dc2ee538e512ea4107d3052525c55bd7e"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Hello. What's up? The answer is code one. The sum of two and five.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Hello. What's up? The answer is code one. The sum of two and five."
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "Hello. What's up? The answer is code one. The sum of two and five.",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "98742172ee71d51e55c2ef2675b93e9dc2ee538e512ea4107d3052525c55bd7e",
+          "metric": "cer",
+          "reference": "Hello. What's up? The answer is code one. The sum of two and five.",
+          "second_sha256": "98742172ee71d51e55c2ef2675b93e9dc2ee538e512ea4107d3052525c55bd7e"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Hello. What's up? The answer is code one. The sum of two and five.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Hello. What's up? The answer is code one. The sum of two and five."
+        }
+      },
+      "sample_id": "request-000006",
+      "sequence": 6
+    },
+    {
+      "baseline": {
+        "path": "files/000007-request-000007.wav",
+        "sha256": "6d3fc107c1e5f6d852f5f17db4620687a64d90d7dd6922ee74eba270b1b6ce7e"
+      },
+      "candidate": {
+        "path": "files/000007-request-000007.wav",
+        "sha256": "6d3fc107c1e5f6d852f5f17db4620687a64d90d7dd6922ee74eba270b1b6ce7e"
+      },
+      "duration_ms": 0.22992491722106934,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "6d3fc107c1e5f6d852f5f17db4620687a64d90d7dd6922ee74eba270b1b6ce7e",
+          "metric": "cer",
+          "reference": "Hello. How is your day?",
+          "second_sha256": "6d3fc107c1e5f6d852f5f17db4620687a64d90d7dd6922ee74eba270b1b6ce7e"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Hello. How is your day?",
+          "second_error_rate": 0.0,
+          "second_transcript": "Hello. How is your day?"
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "Hello. How is your day?",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "6d3fc107c1e5f6d852f5f17db4620687a64d90d7dd6922ee74eba270b1b6ce7e",
+          "metric": "cer",
+          "reference": "Hello. How is your day?",
+          "second_sha256": "6d3fc107c1e5f6d852f5f17db4620687a64d90d7dd6922ee74eba270b1b6ce7e"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Hello. How is your day?",
+          "second_error_rate": 0.0,
+          "second_transcript": "Hello. How is your day?"
+        }
+      },
+      "sample_id": "request-000007",
+      "sequence": 7
+    },
+    {
+      "baseline": {
+        "path": "files/000008-request-000008.wav",
+        "sha256": "8ae251d94fdd283df8db5385de401ed36201fd5933d6a6b0c2eec3b68920ac3a"
+      },
+      "candidate": {
+        "path": "files/000008-request-000008.wav",
+        "sha256": "8ae251d94fdd283df8db5385de401ed36201fd5933d6a6b0c2eec3b68920ac3a"
+      },
+      "duration_ms": 0.23036450147628784,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "8ae251d94fdd283df8db5385de401ed36201fd5933d6a6b0c2eec3b68920ac3a",
+          "metric": "cer",
+          "reference": "Hi. How are you doing? Yes.",
+          "second_sha256": "8ae251d94fdd283df8db5385de401ed36201fd5933d6a6b0c2eec3b68920ac3a"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Hi. How are you doing? Yes.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Hi. How are you doing? Yes."
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "Hi. How are you doing? Yes.",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "8ae251d94fdd283df8db5385de401ed36201fd5933d6a6b0c2eec3b68920ac3a",
+          "metric": "cer",
+          "reference": "Hi. How are you doing? Yes.",
+          "second_sha256": "8ae251d94fdd283df8db5385de401ed36201fd5933d6a6b0c2eec3b68920ac3a"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Hi. How are you doing? Yes.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Hi. How are you doing? Yes."
+        }
+      },
+      "sample_id": "request-000008",
+      "sequence": 8
+    },
+    {
+      "baseline": {
+        "path": "files/000009-request-000009.wav",
+        "sha256": "8f364b61d6d59672f6d7359903ccd9308dab57a7bc058d6c7b51124738ac7737"
+      },
+      "candidate": {
+        "path": "files/000009-request-000009.wav",
+        "sha256": "8f364b61d6d59672f6d7359903ccd9308dab57a7bc058d6c7b51124738ac7737"
+      },
+      "duration_ms": 0.2921968698501587,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "8f364b61d6d59672f6d7359903ccd9308dab57a7bc058d6c7b51124738ac7737",
+          "metric": "cer",
+          "reference": "Hello. How are you today? Oh, that's amazing. How did they do it?",
+          "second_sha256": "8f364b61d6d59672f6d7359903ccd9308dab57a7bc058d6c7b51124738ac7737"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Hello. How are you today? Oh, that's amazing. How did they do it?",
+          "second_error_rate": 0.0,
+          "second_transcript": "Hello. How are you today? Oh, that's amazing. How did they do it?"
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "Hello. How are you today? Oh, that's amazing. How did they do it?",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "8f364b61d6d59672f6d7359903ccd9308dab57a7bc058d6c7b51124738ac7737",
+          "metric": "cer",
+          "reference": "Hello. How are you today? Oh, that's amazing. How did they do it?",
+          "second_sha256": "8f364b61d6d59672f6d7359903ccd9308dab57a7bc058d6c7b51124738ac7737"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Hello. How are you today? Oh, that's amazing. How did they do it?",
+          "second_error_rate": 0.0,
+          "second_transcript": "Hello. How are you today? Oh, that's amazing. How did they do it?"
+        }
+      },
+      "sample_id": "request-000009",
+      "sequence": 9
+    },
+    {
+      "baseline": {
+        "path": "files/000010-request-000010.wav",
+        "sha256": "7578097d40b17310c4c35547f5ecaeed5a523436f93e3898596a783297bf4a27"
+      },
+      "candidate": {
+        "path": "files/000010-request-000010.wav",
+        "sha256": "7578097d40b17310c4c35547f5ecaeed5a523436f93e3898596a783297bf4a27"
+      },
+      "duration_ms": 0.2733767032623291,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "7578097d40b17310c4c35547f5ecaeed5a523436f93e3898596a783297bf4a27",
+          "metric": "cer",
+          "reference": "Hello. What's up? I'm going to ask.",
+          "second_sha256": "7578097d40b17310c4c35547f5ecaeed5a523436f93e3898596a783297bf4a27"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Hello. What's up? I'm going to ask.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Hello. What's up? I'm going to ask."
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "Hello. What's up? I'm going to ask.",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "7578097d40b17310c4c35547f5ecaeed5a523436f93e3898596a783297bf4a27",
+          "metric": "cer",
+          "reference": "Hello. What's up? I'm going to ask.",
+          "second_sha256": "7578097d40b17310c4c35547f5ecaeed5a523436f93e3898596a783297bf4a27"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Hello. What's up? I'm going to ask.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Hello. What's up? I'm going to ask."
+        }
+      },
+      "sample_id": "request-000010",
+      "sequence": 10
+    },
+    {
+      "baseline": {
+        "path": "files/000011-request-000011.wav",
+        "sha256": "228120a5fde70ff20e8176d07777da0014b70a48b82d81d3d3c4129dc43b2a8c"
+      },
+      "candidate": {
+        "path": "files/000011-request-000011.wav",
+        "sha256": "228120a5fde70ff20e8176d07777da0014b70a48b82d81d3d3c4129dc43b2a8c"
+      },
+      "duration_ms": 0.23499876260757446,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "228120a5fde70ff20e8176d07777da0014b70a48b82d81d3d3c4129dc43b2a8c",
+          "metric": "cer",
+          "reference": "Hey there, how is it going? Le roi de France, et moi, I bet, Moshie is un roi féminin. Sommes nous parce qu'il a pas de pouvoir?",
+          "second_sha256": "228120a5fde70ff20e8176d07777da0014b70a48b82d81d3d3c4129dc43b2a8c"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Hey there, how is it going? Le roi de France, et moi, I bet, Moshie is un roi féminin. Sommes nous parce qu'il a pas de pouvoir?",
+          "second_error_rate": 0.0,
+          "second_transcript": "Hey there, how is it going? Le roi de France, et moi, I bet, Moshie is un roi féminin. Sommes nous parce qu'il a pas de pouvoir?"
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "Hey there, how is it going? Le roi de France, et moi, I bet, Moshie is un roi féminin. Sommes nous parce qu'il a pas de pouvoir?",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "228120a5fde70ff20e8176d07777da0014b70a48b82d81d3d3c4129dc43b2a8c",
+          "metric": "cer",
+          "reference": "Hey there, how is it going? Le roi de France, et moi, I bet, Moshie is un roi féminin. Sommes nous parce qu'il a pas de pouvoir?",
+          "second_sha256": "228120a5fde70ff20e8176d07777da0014b70a48b82d81d3d3c4129dc43b2a8c"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Hey there, how is it going? Le roi de France, et moi, I bet, Moshie is un roi féminin. Sommes nous parce qu'il a pas de pouvoir?",
+          "second_error_rate": 0.0,
+          "second_transcript": "Hey there, how is it going? Le roi de France, et moi, I bet, Moshie is un roi féminin. Sommes nous parce qu'il a pas de pouvoir?"
+        }
+      },
+      "sample_id": "request-000011",
+      "sequence": 11
+    },
+    {
+      "baseline": {
+        "path": "files/000012-request-000012.wav",
+        "sha256": "f2057bb0f8e04337790ee55fd0781b7f1dc5d78fca2085eaf8cad635ac69b9f1"
+      },
+      "candidate": {
+        "path": "files/000012-request-000012.wav",
+        "sha256": "f2057bb0f8e04337790ee55fd0781b7f1dc5d78fca2085eaf8cad635ac69b9f1"
+      },
+      "duration_ms": 0.23280829191207886,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "f2057bb0f8e04337790ee55fd0781b7f1dc5d78fca2085eaf8cad635ac69b9f1",
+          "metric": "cer",
+          "reference": "Hey, how are you doing? Taobao's RAM is just mid 20 meter.",
+          "second_sha256": "f2057bb0f8e04337790ee55fd0781b7f1dc5d78fca2085eaf8cad635ac69b9f1"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Hey, how are you doing? Taobao's RAM is just mid 20 meter.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Hey, how are you doing? Taobao's RAM is just mid 20 meter."
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "Hey, how are you doing? Taobao's RAM is just mid 20 meter.",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "f2057bb0f8e04337790ee55fd0781b7f1dc5d78fca2085eaf8cad635ac69b9f1",
+          "metric": "cer",
+          "reference": "Hey, how are you doing? Taobao's RAM is just mid 20 meter.",
+          "second_sha256": "f2057bb0f8e04337790ee55fd0781b7f1dc5d78fca2085eaf8cad635ac69b9f1"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Hey, how are you doing? Taobao's RAM is just mid 20 meter.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Hey, how are you doing? Taobao's RAM is just mid 20 meter."
+        }
+      },
+      "sample_id": "request-000012",
+      "sequence": 12
+    },
+    {
+      "baseline": {
+        "path": "files/000013-request-000013.wav",
+        "sha256": "c3dd3c35610a8d1b1a33037a1fe21b77821f74e61cee283e40906ea5560540f7"
+      },
+      "candidate": {
+        "path": "files/000013-request-000013.wav",
+        "sha256": "c3dd3c35610a8d1b1a33037a1fe21b77821f74e61cee283e40906ea5560540f7"
+      },
+      "duration_ms": 0.3663003444671631,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "c3dd3c35610a8d1b1a33037a1fe21b77821f74e61cee283e40906ea5560540f7",
+          "metric": "cer",
+          "reference": "Hi, how is your day? I'm having a difficult time understanding the question.",
+          "second_sha256": "c3dd3c35610a8d1b1a33037a1fe21b77821f74e61cee283e40906ea5560540f7"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Hi, how is your day? I'm having a difficult time understanding the question.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Hi, how is your day? I'm having a difficult time understanding the question."
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "Hi, how is your day? I'm having a difficult time understanding the question.",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "c3dd3c35610a8d1b1a33037a1fe21b77821f74e61cee283e40906ea5560540f7",
+          "metric": "cer",
+          "reference": "Hi, how is your day? I'm having a difficult time understanding the question.",
+          "second_sha256": "c3dd3c35610a8d1b1a33037a1fe21b77821f74e61cee283e40906ea5560540f7"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Hi, how is your day? I'm having a difficult time understanding the question.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Hi, how is your day? I'm having a difficult time understanding the question."
+        }
+      },
+      "sample_id": "request-000013",
+      "sequence": 13
+    },
+    {
+      "baseline": {
+        "path": "files/000014-request-000014.wav",
+        "sha256": "27ebc7a0b0c3047ac4be3b2db53f5c3f21ba7547a38aba353004f9b0a9390734"
+      },
+      "candidate": {
+        "path": "files/000014-request-000014.wav",
+        "sha256": "27ebc7a0b0c3047ac4be3b2db53f5c3f21ba7547a38aba353004f9b0a9390734"
+      },
+      "duration_ms": 0.23984909057617188,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "27ebc7a0b0c3047ac4be3b2db53f5c3f21ba7547a38aba353004f9b0a9390734",
+          "metric": "cer",
+          "reference": "Hello. How are you today? Le chien et le monde le fiaient.",
+          "second_sha256": "27ebc7a0b0c3047ac4be3b2db53f5c3f21ba7547a38aba353004f9b0a9390734"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Hello. How are you today? Le chien et le monde le fiaient.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Hello. How are you today? Le chien et le monde le fiaient."
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "Hello. How are you today? Le chien et le monde le fiaient.",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "27ebc7a0b0c3047ac4be3b2db53f5c3f21ba7547a38aba353004f9b0a9390734",
+          "metric": "cer",
+          "reference": "Hello. How are you today? Le chien et le monde le fiaient.",
+          "second_sha256": "27ebc7a0b0c3047ac4be3b2db53f5c3f21ba7547a38aba353004f9b0a9390734"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Hello. How are you today? Le chien et le monde le fiaient.",
+          "second_error_rate": 0.0,
+          "second_transcript": "Hello. How are you today? Le chien et le monde le fiaient."
+        }
+      },
+      "sample_id": "request-000014",
+      "sequence": 14
+    },
+    {
+      "baseline": {
+        "path": "files/000015-request-000015.wav",
+        "sha256": "616f5b566f38dfa1bb735229c837604b6f8a738d0cafb0093a90cf2cb8c7548a"
+      },
+      "candidate": {
+        "path": "files/000015-request-000015.wav",
+        "sha256": "616f5b566f38dfa1bb735229c837604b6f8a738d0cafb0093a90cf2cb8c7548a"
+      },
+      "duration_ms": 0.23023784160614014,
+      "forward": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "baseline_candidate",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "616f5b566f38dfa1bb735229c837604b6f8a738d0cafb0093a90cf2cb8c7548a",
+          "metric": "cer",
+          "reference": "Hi. How are you doing?",
+          "second_sha256": "616f5b566f38dfa1bb735229c837604b6f8a738d0cafb0093a90cf2cb8c7548a"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Hi. How are you doing?",
+          "second_error_rate": 0.0,
+          "second_transcript": "Hi. How are you doing?"
+        }
+      },
+      "identity_short_circuit": true,
+      "order_consistent": true,
+      "passed": true,
+      "physical_decision": "equal",
+      "reference": "Hi. How are you doing?",
+      "reverse": {
+        "decision": "A==B",
+        "identity_short_circuit": true,
+        "order": "candidate_baseline",
+        "physical_decision": "equal",
+        "request": {
+          "first_sha256": "616f5b566f38dfa1bb735229c837604b6f8a738d0cafb0093a90cf2cb8c7548a",
+          "metric": "cer",
+          "reference": "Hi. How are you doing?",
+          "second_sha256": "616f5b566f38dfa1bb735229c837604b6f8a738d0cafb0093a90cf2cb8c7548a"
+        },
+        "response": {
+          "first_error_rate": 0.0,
+          "first_transcript": "Hi. How are you doing?",
+          "second_error_rate": 0.0,
+          "second_transcript": "Hi. How are you doing?"
+        }
+      },
+      "sample_id": "request-000015",
+      "sequence": 15
+    }
+  ],
+  "schema_version": "1.0",
+  "successful_sample_count": 16,
+  "thresholds": {
+    "max_candidate_loss_rate": 0.05,
+    "max_position_bias": 0.05,
+    "min_order_consistency": 0.95,
+    "sample_count": 16
+  }
+}
