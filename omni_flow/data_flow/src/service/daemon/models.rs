@@ -192,9 +192,10 @@ impl Default for PageStripe {
 /// `Full` means every rank holds the complete logical token sequence (e.g.
 /// non-DCP Full attention, or Linear/SWA states). `Cyclic` means tokens are
 /// interleaved across `stride` DCP ranks starting at `first`.
-#[derive(Clone,Debug,PartialEq,Eq,Deserialize,Serialize)]
+#[derive(Clone,Debug,Default,PartialEq,Eq,Hash,Deserialize,Serialize)]
 #[serde(tag="kind",rename_all="snake_case",deny_unknown_fields)]
 pub enum ComponentTokenShard {
+    #[default]
     Full,
     Cyclic {
         stride:u32,
@@ -204,6 +205,7 @@ pub enum ComponentTokenShard {
 fn default_token_shard_interleave()->u32 {1}
 fn is_unit_token_shard_interleave(value:&u32)->bool {*value==1}
 impl ComponentTokenShard {
+    pub fn is_full(&self)->bool {matches!(self,Self::Full)}
     pub fn validate(&self)->Result<()> {
         match *self {
             Self::Full => Ok(()),

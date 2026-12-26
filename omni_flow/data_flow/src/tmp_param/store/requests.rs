@@ -90,11 +90,11 @@ mod tests {
         first.cancel();
         assert!(p.acquire(a,"x").is_err());assert!(p.acquire(a,"y").is_ok());
         assert!(p.publish_request_batch(&first,vec![TmpOutput {name:"late".into(),bytes:vec![3]}]).is_err());
-        assert!(p.query_request_cache_batch(&first,vec![CacheQuery {name:"q".into(),key:"k".into()}]).is_err());
+        assert!(p.query_request_cache_batch(&first,vec![CacheQuery {name:"q".into(),key:"k".into(),preferred_pools:vec![]}]).is_err());
         assert!(p.publish_cache_batch(a,vec![CachePublication {name:"x".into(),key:"late".into(),aux:None}]).is_err());
         assert!(p.transfer_request_refs(a,&[ShareTarget {owner:b,names:vec!["x".into()]}],&[consumer.clone()],false).is_err());
         assert_eq!(p.release_request(a,1).unwrap(),1);assert_eq!(p.release_request(a,1).unwrap(),0);
-        let hit=p.query_request_cache_batch(&consumer,vec![CacheQuery {name:"q".into(),key:"k".into()}]).unwrap();
+        let hit=p.query_request_cache_batch(&consumer,vec![CacheQuery {name:"q".into(),key:"k".into(),preferred_pools:vec![]}]).unwrap();
         assert!(hit[0].hit);assert_eq!(reader.bytes(),&[1]);assert_eq!(p.used_bytes(),2);
         assert_eq!(p.acquire(a,"y").unwrap().bytes(),&[2]);
         consumer.cancel();assert_eq!(p.release_request(b,1).unwrap(),1);drop(reader);

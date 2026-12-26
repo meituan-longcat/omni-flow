@@ -185,6 +185,75 @@ impl RpcClient {
         allocation_start_page: Option<usize>,
         allocation_wait_ms: Option<u64>,
     ) -> Result<PeerSessionSlotView> {
+        self.ensure_peer_session_with_options_async(
+            request,
+            session_id,
+            parameter,
+            revision,
+            page_size,
+            target_tokens,
+            ttl_ms,
+            kv_config,
+            peers,
+            allocation_operation,
+            allocation_start_page,
+            allocation_wait_ms,
+            false,
+        )
+        .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub async fn ensure_peer_session_compact_with_allocation_and_wait_async(
+        &self,
+        request: u64,
+        session_id: String,
+        parameter: String,
+        revision: String,
+        page_size: usize,
+        target_tokens: usize,
+        ttl_ms: Option<u64>,
+        kv_config: NativeKvConfig,
+        peers: Vec<PeerParticipant>,
+        allocation_operation: Option<u64>,
+        allocation_start_page: Option<usize>,
+        allocation_wait_ms: Option<u64>,
+    ) -> Result<PeerSessionSlotView> {
+        self.ensure_peer_session_with_options_async(
+            request,
+            session_id,
+            parameter,
+            revision,
+            page_size,
+            target_tokens,
+            ttl_ms,
+            kv_config,
+            peers,
+            allocation_operation,
+            allocation_start_page,
+            allocation_wait_ms,
+            true,
+        )
+        .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn ensure_peer_session_with_options_async(
+        &self,
+        request: u64,
+        session_id: String,
+        parameter: String,
+        revision: String,
+        page_size: usize,
+        target_tokens: usize,
+        ttl_ms: Option<u64>,
+        kv_config: NativeKvConfig,
+        peers: Vec<PeerParticipant>,
+        allocation_operation: Option<u64>,
+        allocation_start_page: Option<usize>,
+        allocation_wait_ms: Option<u64>,
+        omit_slot_projections: bool,
+    ) -> Result<PeerSessionSlotView> {
         let owner = self.owner()?;
         let _admission = self.bind_scoped_admission_pools(
             super::kv_sequence::components(&kv_config)?
@@ -205,6 +274,7 @@ impl RpcClient {
             allocation_operation,
             allocation_start_page,
             allocation_wait_ms,
+            omit_slot_projections,
         };
         let response = self
             .call_async(json!({
@@ -426,6 +496,91 @@ impl RpcClient {
         allocation_start_page: Option<usize>,
         allocation_wait_ms: Option<u64>,
     ) -> Result<PeerSessionSlotView> {
+        self.acquire_peer_session_with_options_async(
+            request,
+            session_id,
+            parameter,
+            revision,
+            page_size,
+            min_epoch,
+            known_epoch,
+            known_incarnation,
+            required_tokens,
+            wait_timeout_ms,
+            ttl_ms,
+            kv_config,
+            peers,
+            allocation_operation,
+            allocation_start_page,
+            allocation_wait_ms,
+            false,
+        )
+        .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub async fn acquire_peer_session_compact_with_known_state_and_wait_async(
+        &self,
+        request: u64,
+        session_id: String,
+        parameter: String,
+        revision: String,
+        page_size: usize,
+        min_epoch: u64,
+        known_epoch: Option<u64>,
+        known_incarnation: Option<u64>,
+        required_tokens: usize,
+        wait_timeout_ms: Option<u64>,
+        ttl_ms: Option<u64>,
+        kv_config: NativeKvConfig,
+        peers: Vec<PeerParticipant>,
+        allocation_operation: Option<u64>,
+        allocation_start_page: Option<usize>,
+        allocation_wait_ms: Option<u64>,
+    ) -> Result<PeerSessionSlotView> {
+        self.acquire_peer_session_with_options_async(
+            request,
+            session_id,
+            parameter,
+            revision,
+            page_size,
+            min_epoch,
+            known_epoch,
+            known_incarnation,
+            required_tokens,
+            wait_timeout_ms,
+            ttl_ms,
+            kv_config,
+            peers,
+            allocation_operation,
+            allocation_start_page,
+            allocation_wait_ms,
+            true,
+        )
+        .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn acquire_peer_session_with_options_async(
+        &self,
+        request: u64,
+        session_id: String,
+        parameter: String,
+        revision: String,
+        page_size: usize,
+        min_epoch: u64,
+        known_epoch: Option<u64>,
+        known_incarnation: Option<u64>,
+        required_tokens: usize,
+        wait_timeout_ms: Option<u64>,
+        ttl_ms: Option<u64>,
+        kv_config: NativeKvConfig,
+        peers: Vec<PeerParticipant>,
+        allocation_operation: Option<u64>,
+        allocation_start_page: Option<usize>,
+        allocation_wait_ms: Option<u64>,
+        omit_slot_projections: bool,
+    ) -> Result<PeerSessionSlotView> {
         let owner = self.owner()?;
         let _admission = self.bind_scoped_admission_pools(
             super::kv_sequence::components(&kv_config)?
@@ -450,6 +605,7 @@ impl RpcClient {
             allocation_operation,
             allocation_start_page,
             allocation_wait_ms,
+            omit_slot_projections,
         };
         let response = self
             .call_async(json!({

@@ -6,7 +6,7 @@ use std::{io::{BufRead,BufReader,Read,Write},os::unix::net::UnixListener,
 
 fn admitted(id:u64)->NamedRequest {
     NamedRequest {id,ready:true,closing:false,pending:false,cancelled:false,publication_owner:None,
-        release_started:false,release_submitted:false,children:Vec::new(),children_sealed:false,ephemeral_child_high:None,ephemeral_parent:None,child_batches:Default::default(),preloads:Default::default(),peer_subscribers:Default::default()}
+        release_started:false,release_submitted:false,children:Vec::new(),children_sealed:false,ephemeral_child_high:None,ephemeral_parent:None,child_batches:Default::default(),preloads:Default::default(),peer_subscribers:Default::default(),early_kv_prefetch:None}
 }
 
 #[test]

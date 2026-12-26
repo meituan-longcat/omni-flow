@@ -143,6 +143,31 @@ pub fn assemble(template: &[i128], segments: &[Segment], count: usize) -> Result
     Ok(Assembly { models, hashes, ranges, order, placements })
 }
 
+/// Compute the uncached tail of a sparse input segment `[offset, offset + rows)`
+/// after verified KV prefix coverage `[0, local_prefix)`.
+///
+/// Returns:
+/// - `Ok(None)` when the entire segment is covered (`offset + rows <= local_prefix`) or empty;
+/// - `Ok(Some((new_offset, trim_rows, keep_rows)))` for the surviving uncached slice.
+pub fn clip_sparse_segment_after_prefix(
+    offset: usize,
+    rows: usize,
+    local_prefix: usize,
+) -> std::result::Result<Option<(usize, usize, usize)>, &'static str> {
+    let end = offset
+        .checked_add(rows)
+        .ok_or("sparse input segment extent overflow")?;
+    if rows == 0 || end <= local_prefix {
+        return Ok(None);
+    }
+    if offset < local_prefix {
+        let trim = local_prefix - offset;
+        Ok(Some((local_prefix, trim, rows - trim)))
+    } else {
+        Ok(Some((offset, 0, rows)))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -217,5 +242,15 @@ mod tests {
             tokens: Tokens::Scalar { model: 9, hash: 0 } }], 1).unwrap();
         assert_eq!(result.models, vec![1, 2]);
         assert_eq!(result.ranges, vec![(1, 1)]);
+    }
+    #[test]
+    fn clip_sparse_segment_after_prefix_drops_covered_trims_straddling_and_keeps_tail() {
+        assert_eq!(clip_sparse_segment_after_prefix(1, 2, 5).unwrap(), None);
+        assert_eq!(clip_sparse_segment_after_prefix(3, 2, 5).unwrap(), None);
+        assert_eq!(clip_sparse_segment_after_prefix(4, 3, 5).unwrap(), Some((5, 1, 2)));
+        assert_eq!(clip_sparse_segment_after_prefix(5, 3, 5).unwrap(), Some((5, 0, 3)));
+        assert_eq!(clip_sparse_segment_after_prefix(8, 2, 5).unwrap(), Some((8, 0, 2)));
+        assert_eq!(clip_sparse_segment_after_prefix(0, 0, 0).unwrap(), None);
+        assert!(clip_sparse_segment_after_prefix(usize::MAX, 1, 5).is_err());
     }
 }

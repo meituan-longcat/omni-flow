@@ -1586,10 +1586,12 @@ pub fn decide_secondary_dispatch(
         return (default_branch, "json_default_branch".into());
     }
 
-    let primary_prefers_short = (short_matched > 0
-        && (short_hit_ratio >= sec.min_primary_hit_ratio
-            || short_uncached <= sec.max_primary_uncached_tokens))
-        || total_tokens <= sec.max_primary_uncached_tokens;
+    let warm_uncached_cap = sec.effective_warm_max_primary_uncached_tokens();
+    let is_warm_short = short_matched > 0
+        && short_hit_ratio >= sec.min_primary_hit_ratio
+        && short_uncached <= warm_uncached_cap;
+    let is_within_short_uncached = short_uncached <= sec.max_primary_uncached_tokens;
+    let primary_prefers_short = is_warm_short || is_within_short_uncached;
     if !primary_prefers_short {
         if best_long.is_some() && long_matched > short_matched {
             ("long", "secondary_cache_hit".into())
@@ -1600,12 +1602,9 @@ pub fn decide_secondary_dispatch(
         }
     } else if primary_busy_ratio > sec.max_primary_busy_ratio {
         ("long", "primary_busy_overflow".into())
-    } else if short_matched > 0
-        && (short_hit_ratio >= sec.min_primary_hit_ratio
-            || short_uncached <= sec.max_primary_uncached_tokens)
-    {
+    } else if is_warm_short || (short_matched > 0 && is_within_short_uncached) {
         ("short", "warm_primary_cache_hit".into())
-    } else if total_tokens <= sec.max_primary_uncached_tokens {
+    } else if is_within_short_uncached {
         ("short", "within_primary_uncached_threshold".into())
     } else {
         ("short", "default_primary".into())
@@ -2204,6 +2203,33 @@ impl Forward for CacheRouteForward {
                     );
                 }
             }
+            if modality_count > 0
+                && !sequence_hash_ids.is_empty()
+                && cfg.page_tokens > 0
+                && !dispatch_outcome.selected_producer_role.is_empty()
+            {
+                if let Ok(prefetch_page_ids) =
+                    omni_flow_data_flow_v2::global_param::sequence::content::derive_page_ids(
+                        &sequence_hash_ids,
+                        cfg.page_tokens,
+                        None,
+                    )
+                {
+                    if !prefetch_page_ids.is_empty() {
+                        if let Some(obj) = hints.as_object_mut() {
+                            obj.insert(
+                                omni_native_runtime::limits::EARLY_KV_PREFETCH_HINT_KEY.into(),
+                                json!({
+                                    "target_role": dispatch_outcome.selected_producer_role,
+                                    "page_size": cfg.page_tokens,
+                                    "total_tokens": sequence_hash_ids.len(),
+                                    "page_ids": prefetch_page_ids,
+                                }),
+                            );
+                        }
+                    }
+                }
+            }
 
             let mut out = Fields::new();
             out.insert(
@@ -2465,6 +2491,59 @@ mod tests {
         );
         assert_eq!(b_bp, "short");
         assert_eq!(r_bp, "warm_primary_cache_hit");
+
+        // High-hit ultra-long prompt (16K total, 75% hit -> 4000 uncached > 512)
+        // must NOT stall short prefill when uncached tail exceeds the hard cap.
+        let mut tight_sec = SecondaryDispatchConfig::default();
+        tight_sec.max_primary_uncached_tokens = 512;
+        tight_sec.min_primary_hit_ratio = 0.70;
+        let mut long_warm_eval = primary_eval.clone();
+        long_warm_eval.matched_tokens = 12_000;
+        long_warm_eval.device_tokens = 12_000;
+        long_warm_eval.uncached_tokens = 4_000;
+        long_warm_eval.hit_ratio = 0.75;
+        let (b_lw, r_lw) = decide_secondary_dispatch(
+            16_000,
+            &BTreeMap::new(),
+            "llm_prefill",
+            Some("llm_prefill_long"),
+            Some(&long_warm_eval),
+            &tight_sec,
+            None,
+        );
+        assert_eq!(b_lw, "long");
+        assert_eq!(r_lw, "secondary_uncached_overflow");
+
+        // Explicit warm_max_primary_uncached_tokens grants a bounded allowance
+        // for high-hit warm requests while still protecting against larger tails.
+        tight_sec.warm_max_primary_uncached_tokens = Some(1024);
+        let mut mid_warm_eval = primary_eval.clone();
+        mid_warm_eval.matched_tokens = 4_000;
+        mid_warm_eval.device_tokens = 4_000;
+        mid_warm_eval.uncached_tokens = 800;
+        mid_warm_eval.hit_ratio = 4000.0 / 4800.0;
+        let (b_mw, r_mw) = decide_secondary_dispatch(
+            4_800,
+            &BTreeMap::new(),
+            "llm_prefill",
+            Some("llm_prefill_long"),
+            Some(&mid_warm_eval),
+            &tight_sec,
+            None,
+        );
+        assert_eq!(b_mw, "short");
+        assert_eq!(r_mw, "warm_primary_cache_hit");
+        let (b_lw2, r_lw2) = decide_secondary_dispatch(
+            16_000,
+            &BTreeMap::new(),
+            "llm_prefill",
+            Some("llm_prefill_long"),
+            Some(&long_warm_eval),
+            &tight_sec,
+            None,
+        );
+        assert_eq!(b_lw2, "long");
+        assert_eq!(r_lw2, "secondary_uncached_overflow");
 
         // Joint pre-binding mode pins both producer & downstream consumer
         let pinned_joint = build_pinned_targets(true, false, Some(&primary_eval), Some(&decode_eval), true);
@@ -3155,6 +3234,29 @@ mod tests {
             frames[0]["cache_affinity_hints"]["excluded_target_roles"],
             json!(["llm_prefill_long"])
         );
+        let early_prefetch = frames[0]["cache_affinity_hints"]
+            .get(omni_native_runtime::limits::EARLY_KV_PREFETCH_HINT_KEY)
+            .expect("multimodal cache_route frame must attach compact early_kv_prefetch hint");
+        assert_eq!(early_prefetch["target_role"], json!("llm_prefill"));
+        let expected_page_tokens =
+            omni_flow_control::hyperparams::discovery::CACHE_ROUTE_DEFAULT_PAGE_TOKENS;
+        assert_eq!(early_prefetch["page_size"], json!(expected_page_tokens));
+        assert_eq!(
+            early_prefetch["total_tokens"],
+            frames[0]["cache_affinity_hints"]["total_tokens"]
+        );
+        let expected_pages = omni_flow_data_flow_v2::global_param::sequence::content::derive_page_ids(
+            &frames[0]["joined_hash_ids"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|v| i128::from(v.as_i64().unwrap()))
+                .collect::<Vec<_>>(),
+            expected_page_tokens,
+            None,
+        )
+        .unwrap();
+        assert_eq!(early_prefetch["page_ids"], json!(expected_pages));
         assert_eq!(frames[1].get("image_url"), Some(&json!("https://img/0.png")));
         assert_eq!(frames[1].get("modality_hash_id"), Some(&json!(1001)));
         assert!(!frames[1].contains_key("to_short_prefill"));

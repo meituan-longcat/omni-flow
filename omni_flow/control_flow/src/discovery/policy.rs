@@ -14,6 +14,9 @@ pub struct CandidateLoad {
     pub target:RoleRouteCandidate,
     pub instance_index:usize,
     pub pending_dispatches:usize,
+    /// Pending uncached tokens from recent local dispatches between load-report ticks.
+    #[serde(default)]
+    pub pending_uncached_tokens: usize,
     #[serde(default)]
     pub prefix_affinity_score: f64,
     /// Matched continuous prefix tokens from Data Flow Top-K cache affinity (0 if not in Top-K).
@@ -410,6 +413,37 @@ pub(crate) fn kv_utilization(candidate: &CandidateLoad, meta: &LoadBalanceMeta) 
         .map(|avail| (1.0 - avail).clamp(0.0, 1.0))
         .unwrap_or(0.0)
 }
+pub(crate) fn inflight_uncached_tokens(candidate: &CandidateLoad, meta: &LoadBalanceMeta) -> usize {
+    let reported = meta.report(candidate).map_or(0, |report| {
+        let key = omni_native_runtime::limits::INFLIGHT_UNCACHED_TOKENS_METRIC;
+        let raw = report
+            .interface_metrics
+            .get(&meta.interface)
+            .and_then(|bucket| bucket.get(key))
+            .copied()
+            .or_else(|| {
+                let short = meta.interface.rsplit('.').next().unwrap_or("");
+                (!short.is_empty())
+                    .then(|| report.interface_metrics.get(short).and_then(|b| b.get(key)).copied())
+                    .flatten()
+            })
+            .or_else(|| report.metrics.get(key).copied())
+            .or_else(|| {
+                report
+                    .interface_metrics
+                    .values()
+                    .filter_map(|bucket| bucket.get(key).copied())
+                    .find(|v| v.is_finite() && *v > 0.0)
+            })
+            .unwrap_or(0.0);
+        if raw.is_finite() && raw > 0.0 {
+            raw.round() as usize
+        } else {
+            0
+        }
+    });
+    reported.saturating_add(candidate.pending_uncached_tokens)
+}
 fn busy_ratio(candidate: &CandidateLoad, meta: &LoadBalanceMeta) -> f64 {
     let kv_busy = kv_utilization(candidate, meta);
     let Some(report) = meta.report(candidate) else {
@@ -484,7 +518,7 @@ fn choose_global_least_load_with_cache_tiebreak(meta: &LoadBalanceMeta) -> Resul
     let allow_cache_tiebreak =
         max_busy > 0.0 && !matches!(meta.balance.strategy, AffinityBalanceStrategy::LoadOnly);
     let start = (meta.selection_tick % meta.candidates.len() as u64) as usize;
-    let metrics: smallvec::SmallVec<[(bool, bool, usize, Option<f64>, f64, f64, f64, bool, usize); 16]> = meta
+    let metrics: smallvec::SmallVec<[(bool, bool, usize, Option<f64>, f64, f64, f64, bool, usize, usize, usize); 16]> = meta
         .candidates
         .iter()
         .map(|candidate| {
@@ -506,19 +540,31 @@ fn choose_global_least_load_with_cache_tiebreak(meta: &LoadBalanceMeta) -> Resul
                 },
                 allow_cache_tiebreak && meta.balance.prefer_colocation && candidate.co_located_with_upstream,
                 candidate.pending_dispatches,
+                inflight_uncached_tokens(candidate, meta),
+                candidate.cache_uncached_tokens,
             )
         })
         .collect();
+    let has_token_work_signal = metrics
+        .iter()
+        .any(|(is_fresh, _, _, kv, _, _, _, _, _, inflight_tok, _)| {
+            *is_fresh && kv.is_none_or(|v| v > 0.0) && *inflight_tok > 0
+        });
     let mut best = start;
     for offset in 1..meta.candidates.len() {
         let index = (start + offset) % meta.candidates.len();
-        let (af, aover, ar, av, abusy, aaff, aprefix, acoloc, ap) = metrics[index];
-        let (bf, bover, br, bv, bbusy, baff, bprefix, bcoloc, bp) = metrics[best];
+        let (af, aover, ar, av, abusy, aaff, aprefix, acoloc, ap, atok, auncached) = metrics[index];
+        let (bf, bover, br, bv, bbusy, baff, bprefix, bcoloc, bp, btok, buncached) = metrics[best];
         let mut order = bf.cmp(&af);
         if order.is_eq() && af {
             order = bv.is_some_and(|v| v > 0.0).cmp(&av.is_some_and(|v| v > 0.0));
             if order.is_eq() {
                 order = aover.cmp(&bover);
+            }
+            if order.is_eq() && has_token_work_signal {
+                let a_work = atok.saturating_add(auncached);
+                let b_work = btok.saturating_add(buncached);
+                order = a_work.cmp(&b_work);
             }
             if order.is_eq() {
                 order = ar.cmp(&br);
@@ -563,7 +609,7 @@ fn choose_cache_aware_with_load(meta: &LoadBalanceMeta) -> Option<LoadBalanceDec
         return None;
     }
     let start = (meta.selection_tick % meta.candidates.len() as u64) as usize;
-    let metrics: smallvec::SmallVec<[(bool, usize, Option<f64>, f64, usize, usize, usize, bool); 16]> =
+    let metrics: smallvec::SmallVec<[(bool, usize, Option<f64>, f64, usize, usize, usize, bool, usize); 16]> =
         meta.candidates
             .iter()
             .map(|candidate| {
@@ -576,24 +622,37 @@ fn choose_cache_aware_with_load(meta: &LoadBalanceMeta) -> Option<LoadBalanceDec
                     candidate.cache_device_tokens,
                     candidate.cache_host_tokens,
                     candidate.co_located_with_upstream,
+                    inflight_uncached_tokens(candidate, meta),
                 )
             })
             .collect();
     let min_load = metrics
         .iter()
-        .filter(|(is_fresh, _, kv, _, _, _, _, _)| *is_fresh && kv.is_none_or(|v| v > 0.0))
-        .map(|(_, load, _, _, _, _, _, _)| *load)
+        .filter(|(is_fresh, _, kv, _, _, _, _, _, _)| *is_fresh && kv.is_none_or(|v| v > 0.0))
+        .map(|(_, load, _, _, _, _, _, _, _)| *load)
         .min()?;
     let max_allowed = min_load.saturating_add(meta.prefix_max_load_skew);
     let max_busy = meta.cache_max_busy_ratio;
     let max_coloc_load = min_load.saturating_add(meta.balance.colocation_max_load_skew);
     let max_load = metrics
         .iter()
-        .filter(|(is_fresh, _, kv, _, _, _, _, _)| *is_fresh && kv.is_none_or(|v| v > 0.0))
-        .map(|(_, load, _, _, _, _, _, _)| *load)
+        .filter(|(is_fresh, _, kv, _, _, _, _, _, _)| *is_fresh && kv.is_none_or(|v| v > 0.0))
+        .map(|(_, load, _, _, _, _, _, _, _)| *load)
         .max()
         .unwrap_or(min_load);
     let load_span = max_load.saturating_sub(min_load).max(1) as f64;
+    let (min_tok, max_tok) = metrics
+        .iter()
+        .enumerate()
+        .filter(|(idx, (af, ar, av, _, _, _, _, _, _))| {
+            *af
+                && !av.is_some_and(|v| v <= 0.0)
+                && *ar <= max_allowed
+                && !exceeds_busy_guard(&meta.candidates[*idx], meta, max_busy)
+        })
+        .fold((usize::MAX, 0usize), |(lo, hi), (_, m)| (lo.min(m.8), hi.max(m.8)));
+    let has_token_load_span = min_tok < max_tok;
+    let tok_span = max_tok.saturating_sub(min_tok).max(1) as f64;
     let weighted_affinity = |matched: usize, dev: usize, host: usize| -> f64 {
         let other = matched.saturating_sub(dev.saturating_add(host));
         let other_w = meta.balance.host_tier_weight * 0.5;
@@ -604,13 +663,13 @@ fn choose_cache_aware_with_load(meta: &LoadBalanceMeta) -> Option<LoadBalanceDec
     let max_weighted_affinity = metrics
         .iter()
         .enumerate()
-        .filter(|(idx, (af, ar, av, _, _, _, _, _))| {
+        .filter(|(idx, (af, ar, av, _, _, _, _, _, _))| {
             *af
                 && !av.is_some_and(|v| v <= 0.0)
                 && *ar <= max_allowed
                 && !exceeds_busy_guard(&meta.candidates[*idx], meta, max_busy)
         })
-        .map(|(_, (_, _, _, _, matched, dev, host, _))| weighted_affinity(*matched, *dev, *host))
+        .map(|(_, (_, _, _, _, matched, dev, host, _, _))| weighted_affinity(*matched, *dev, *host))
         .fold(0.0f64, f64::max);
     let tier_scale = meta
         .balance
@@ -622,7 +681,7 @@ fn choose_cache_aware_with_load(meta: &LoadBalanceMeta) -> Option<LoadBalanceDec
         .iter()
         .enumerate()
         .filter(|(idx, _)| {
-            let (af, ar, av, _, _, _, _, _) = metrics[*idx];
+            let (af, ar, av, _, _, _, _, _, _) = metrics[*idx];
             af
                 && !av.is_some_and(|v| v <= 0.0)
                 && ar <= max_allowed
@@ -646,7 +705,7 @@ fn choose_cache_aware_with_load(meta: &LoadBalanceMeta) -> Option<LoadBalanceDec
         let mut best: Option<(usize, f64)> = None;
         for offset in 0..meta.candidates.len() {
             let index = (start + offset) % meta.candidates.len();
-            let (af, ar, av, abusy, amatched, adev, ahost, acoloc) = metrics[index];
+            let (af, ar, av, abusy, amatched, adev, ahost, acoloc, atok) = metrics[index];
             if !af
                 || av.is_some_and(|v| v <= 0.0)
                 || ar > max_allowed
@@ -659,7 +718,14 @@ fn choose_cache_aware_with_load(meta: &LoadBalanceMeta) -> Option<LoadBalanceDec
             } else {
                 0.0
             };
-            let rel_load_norm = 1.0 - (((ar.saturating_sub(min_load)) as f64) / load_span);
+            let req_rel_norm = 1.0 - (((ar.saturating_sub(min_load)) as f64) / load_span);
+            let rel_load_norm = if has_token_load_span {
+                let tok_rel_norm = 1.0 - (((atok.saturating_sub(min_tok)) as f64) / tok_span);
+                let tok_w = crate::hyperparams::discovery::BALANCE_TOKEN_LOAD_WEIGHT;
+                (1.0 - tok_w) * req_rel_norm + tok_w * tok_rel_norm
+            } else {
+                req_rel_norm
+            };
             let has_capacity_limit = av.is_some()
                 || meta
                 .report(&meta.candidates[index])
@@ -678,8 +744,11 @@ fn choose_cache_aware_with_load(meta: &LoadBalanceMeta) -> Option<LoadBalanceDec
             match best {
                 None => best = Some((index, score)),
                 Some((best_idx, best_score)) => {
-                    let (_, br, bv, _, _, _, _, _) = metrics[best_idx];
+                    let (_, br, bv, _, _, _, _, _, btok) = metrics[best_idx];
                     let mut order = best_score.total_cmp(&score);
+                    if order.is_eq() {
+                        order = atok.cmp(&btok);
+                    }
                     if order.is_eq() {
                         order = ar.cmp(&br);
                     }
@@ -701,7 +770,7 @@ fn choose_cache_aware_with_load(meta: &LoadBalanceMeta) -> Option<LoadBalanceDec
     let mut best: Option<usize> = None;
     for offset in 0..meta.candidates.len() {
         let index = (start + offset) % meta.candidates.len();
-        let (af, ar, av, _, amatched, adev, ahost, acoloc) = metrics[index];
+        let (af, ar, av, _, amatched, adev, ahost, acoloc, atok) = metrics[index];
         if !af
             || av.is_some_and(|v| v <= 0.0)
             || ar > max_allowed
@@ -722,10 +791,17 @@ fn choose_cache_aware_with_load(meta: &LoadBalanceMeta) -> Option<LoadBalanceDec
             best = Some(index);
             continue;
         };
-        let (_, br, bv, _, bmatched, bdev, bhost, bcoloc) = metrics[best_idx];
+        let (_, br, bv, _, bmatched, bdev, bhost, bcoloc, btok) = metrics[best_idx];
         let order = match meta.balance.strategy {
             AffinityBalanceStrategy::LoadFirst => {
-                let mut o = ar.cmp(&br);
+                let mut o = if has_token_load_span {
+                    atok.cmp(&btok)
+                } else {
+                    std::cmp::Ordering::Equal
+                };
+                if o.is_eq() {
+                    o = ar.cmp(&br);
+                }
                 if o.is_eq() {
                     o = amatched.cmp(&bmatched).reverse();
                 }
@@ -758,6 +834,9 @@ fn choose_cache_aware_with_load(meta: &LoadBalanceMeta) -> Option<LoadBalanceDec
                 }
                 if o.is_eq() && meta.balance.prefer_colocation {
                     o = acoloc.cmp(&bcoloc).reverse();
+                }
+                if o.is_eq() {
+                    o = atok.cmp(&btok);
                 }
                 if o.is_eq() {
                     o = ar.cmp(&br);
@@ -880,7 +959,7 @@ mod tests {
                 dp:[("0".into(),DpLoad {running_requests:1,resources:json!({"p0":{"kinds":["kv"],"load":{"capacity":100,"available":0}}})}),
                     ("1".into(),DpLoad {running_requests:2,resources:json!({"p1":{"kinds":["kv"],"load":{"capacity":100,"available":80}}})})].into()})};
         LoadBalanceMeta {role:"worker".into(),interface:"run".into(),request:None,session_id:"s".into(),instances:vec![instance],
-            candidates:(0..2).map(|dp|CandidateLoad {instance_index:0,pending_dispatches:0,prefix_affinity_score:0.0,
+            candidates:(0..2).map(|dp|CandidateLoad {instance_index:0,pending_dispatches:0,pending_uncached_tokens:0,prefix_affinity_score:0.0,
                 cache_matched_tokens:0,cache_device_tokens:0,cache_host_tokens:0,cache_uncached_tokens:0,co_located_with_upstream:false,
                 target:RoleRouteCandidate {
                 role:"worker".into(),instance_id:"i".into(),boot_id:"b".into(),ip:"127.0.0.1".into(),port:1,dp_idx:dp,ipc_path:None}}).collect(),
@@ -897,7 +976,7 @@ mod tests {
                     ("2".into(),DpLoad {running_requests:1,resources:json!({"p2":{"kinds":["kv"],"load":{"capacity":100,"available":0}}})}),
                 ].into()})};
         let mut m = LoadBalanceMeta {role:"worker".into(),interface:"run".into(),request:None,session_id:"s".into(),instances:vec![instance],
-            candidates:(0..3).map(|dp|CandidateLoad {instance_index:0,pending_dispatches:0,prefix_affinity_score:0.0,
+            candidates:(0..3).map(|dp|CandidateLoad {instance_index:0,pending_dispatches:0,pending_uncached_tokens:0,prefix_affinity_score:0.0,
                 cache_matched_tokens:0,cache_device_tokens:0,cache_host_tokens:0,cache_uncached_tokens:0,co_located_with_upstream:false,
                 target:RoleRouteCandidate {
                 role:"worker".into(),instance_id:"i".into(),boot_id:"b".into(),ip:"127.0.0.1".into(),port:1,dp_idx:dp,ipc_path:None}}).collect(),
@@ -923,7 +1002,7 @@ mod tests {
                     ("2".into(),DpLoad {running_requests:2,resources:json!({"p2":{"kinds":["kv"],"load":{"capacity":100,"available":80}}})}),
                 ].into()})};
         let mut m = LoadBalanceMeta {role:"worker".into(),interface:"run".into(),request:None,session_id:"s".into(),instances:vec![instance],
-            candidates:(0..3).map(|dp|CandidateLoad {instance_index:0,pending_dispatches:0,prefix_affinity_score:0.0,
+            candidates:(0..3).map(|dp|CandidateLoad {instance_index:0,pending_dispatches:0,pending_uncached_tokens:0,prefix_affinity_score:0.0,
                 cache_matched_tokens:0,cache_device_tokens:0,cache_host_tokens:0,cache_uncached_tokens:0,co_located_with_upstream:false,
                 target:RoleRouteCandidate {
                 role:"worker".into(),instance_id:"i".into(),boot_id:"b".into(),ip:"127.0.0.1".into(),port:1,dp_idx:dp,ipc_path:None}}).collect(),
@@ -973,7 +1052,7 @@ mod tests {
             role: "worker".into(), interface: "run".into(), request: None, session_id: "s".into(),
             instances: vec![instance],
             candidates: (0..2).map(|dp| CandidateLoad {
-                instance_index: 0, pending_dispatches: 0, prefix_affinity_score: 0.0,
+                instance_index: 0, pending_dispatches: 0, pending_uncached_tokens: 0, prefix_affinity_score: 0.0,
                 cache_matched_tokens: if dp == 1 { 4096 } else { 512 },
                 cache_device_tokens: if dp == 1 { 4096 } else { 512 },
                 cache_host_tokens: 0, cache_uncached_tokens: 0, co_located_with_upstream: false,
@@ -1120,6 +1199,7 @@ mod tests {
                 },
                 instance_index: idx,
                 pending_dispatches: 0,
+                pending_uncached_tokens: 0,
                 prefix_affinity_score: 0.0,
                 cache_matched_tokens: match idx { 0 => 100_000, 1 => 512, _ => 0 },
                 cache_device_tokens: match idx { 0 => 100_000, 1 => 512, _ => 0 },
@@ -1171,7 +1251,7 @@ mod tests {
                     role: "w".into(), instance_id: "inst-0".into(), boot_id: "b-0".into(),
                     ip: "10.0.0.1".into(), port: 11000, dp_idx: 0, ipc_path: None,
                 },
-                instance_index: 0, pending_dispatches: 0, prefix_affinity_score: 0.0,
+                instance_index: 0, pending_dispatches: 0, pending_uncached_tokens: 0, prefix_affinity_score: 0.0,
                 cache_matched_tokens: 0, cache_device_tokens: 0, cache_host_tokens: 0,
                 cache_uncached_tokens: 4096, co_located_with_upstream: false,
             },
@@ -1180,7 +1260,7 @@ mod tests {
                     role: "w".into(), instance_id: "inst-1".into(), boot_id: "b-1".into(),
                     ip: "10.0.0.2".into(), port: 11001, dp_idx: 0, ipc_path: None,
                 },
-                instance_index: 1, pending_dispatches: 0, prefix_affinity_score: 0.0,
+                instance_index: 1, pending_dispatches: 0, pending_uncached_tokens: 0, prefix_affinity_score: 0.0,
                 cache_matched_tokens: 64, cache_device_tokens: 64, cache_host_tokens: 0,
                 cache_uncached_tokens: 4032, co_located_with_upstream: false,
             },
@@ -1272,6 +1352,7 @@ mod tests {
                 },
                 instance_index: idx,
                 pending_dispatches: 0,
+                pending_uncached_tokens: 0,
                 prefix_affinity_score: 0.0,
                 cache_matched_tokens: if idx == 0 { 4096 } else { 0 },
                 cache_device_tokens: if idx == 0 { 4096 } else { 0 },
@@ -1326,6 +1407,7 @@ mod tests {
                 },
                 instance_index: idx,
                 pending_dispatches: 0,
+                pending_uncached_tokens: 0,
                 prefix_affinity_score: 0.0,
                 cache_matched_tokens: 0,
                 cache_device_tokens: 0,
@@ -1377,6 +1459,7 @@ mod tests {
                 },
                 instance_index: idx,
                 pending_dispatches: 0,
+                pending_uncached_tokens: 0,
                 prefix_affinity_score: 0.0,
                 cache_matched_tokens: if idx == 0 { 4096 } else { 0 },
                 cache_device_tokens: if idx == 0 { 4096 } else { 0 },
@@ -1448,6 +1531,7 @@ mod tests {
                 },
                 instance_index: idx,
                 pending_dispatches: 0,
+                pending_uncached_tokens: 0,
                 prefix_affinity_score: 0.0,
                 cache_matched_tokens: 0,
                 cache_device_tokens: 0,
@@ -1519,6 +1603,7 @@ mod tests {
             },
             instance_index: 0,
             pending_dispatches: 0,
+            pending_uncached_tokens: 0,
             prefix_affinity_score: 0.0,
             cache_matched_tokens: 0,
             cache_device_tokens: 0,
@@ -1578,6 +1663,7 @@ mod tests {
                 .map(|(dp, hrw)| CandidateLoad {
                     instance_index: 0,
                     pending_dispatches: 0,
+                    pending_uncached_tokens: 0,
                     prefix_affinity_score: hrw,
                     cache_matched_tokens: 0,
                     cache_device_tokens: 0,
@@ -1624,5 +1710,119 @@ mod tests {
         m.instances[0].load.as_mut().unwrap().dp.get_mut("0").unwrap().resources =
             json!({"p0":{"kinds":["kv"],"load":{"capacity":100,"available":10}}});
         assert_eq!(requests_kv_cache_aware(&m).unwrap().target.dp_idx, 1);
+    }
+
+    #[test]
+    fn inflight_uncached_tokens_prefers_lighter_token_queue_across_cold_and_warm_strategies() {
+        let mk_inst = |idx: usize, running: usize, inflight_uncached: f64| -> RoleMeta {
+            let mut iface_metrics = std::collections::BTreeMap::new();
+            let mut gen_metrics = std::collections::BTreeMap::new();
+            gen_metrics.insert(
+                omni_native_runtime::limits::INFLIGHT_UNCACHED_TOKENS_METRIC.to_owned(),
+                inflight_uncached,
+            );
+            iface_metrics.insert("generate".into(), gen_metrics);
+            RoleMeta {
+                deployment: None,
+                service_version: None,
+                name: "llm_prefill".into(),
+                ip: format!("10.0.0.{}", idx + 1),
+                port: 16000 + idx as i64,
+                instance_id: format!("inst-{idx}"),
+                boot_id: format!("b-{idx}"),
+                dp_size: 1,
+                node_world_size: 1,
+                node_rank: 0,
+                status: "healthy".into(),
+                ipc_path: None,
+                heartbeat_ts: Some(10.0),
+                load_policy: Some("load_balance.requests_kv_cache_aware.v1".into()),
+                memory_manager: None,
+                load: Some(LoadReport {
+                    sequence: 1,
+                    sampled_at: 10.0,
+                    running_requests: running,
+                    max_running_requests: 16,
+                    queued_requests: 0,
+                    waiting_downstream: 0,
+                    metrics: Default::default(),
+                    interface_metrics: iface_metrics,
+                    interface_digests: Default::default(),
+                    dp: [(
+                        "0".into(),
+                        DpLoad {
+                            running_requests: running,
+                            resources: json!({"p0":{"kinds":["kv"],"load":{"capacity":100,"available":80}}}),
+                        },
+                    )]
+                    .into(),
+                }),
+            }
+        };
+        // inst-0 has fewer requests (1) but is prefilling a heavy 16K uncached prompt;
+        // inst-1 has 2 tiny requests (400 uncached tokens total).
+        let mut m = LoadBalanceMeta {
+            role: "llm_prefill".into(),
+            interface: "generate".into(),
+            request: None,
+            session_id: "s-tok".into(),
+            instances: vec![mk_inst(0, 1, 16_384.0), mk_inst(1, 2, 400.0)],
+            candidates: (0..2)
+                .map(|idx| CandidateLoad {
+                    target: RoleRouteCandidate {
+                        role: "llm_prefill".into(),
+                        instance_id: format!("inst-{idx}"),
+                        boot_id: format!("b-{idx}"),
+                        ip: format!("10.0.0.{}", idx + 1),
+                        port: 16000 + idx as i64,
+                        dp_idx: 0,
+                        ipc_path: None,
+                    },
+                    instance_index: idx,
+                    pending_dispatches: 0,
+                    pending_uncached_tokens: 0,
+                    prefix_affinity_score: 0.0,
+                    cache_matched_tokens: 0,
+                    cache_device_tokens: 0,
+                    cache_host_tokens: 0,
+                    cache_uncached_tokens: 2048,
+                    co_located_with_upstream: false,
+                })
+                .collect(),
+            now: 10.1,
+            max_age_s: 1.0,
+            selection_tick: 0,
+            selection_ordinal: 0,
+            requested_count: 1,
+            prefix_max_load_skew: 2,
+            cache_max_busy_ratio: 1.2,
+            balance: BalancePolicyConfig {
+                strategy: AffinityBalanceStrategy::Weighted,
+                affinity_weight: 0.65,
+                load_weight: 0.35,
+                ..Default::default()
+            },
+        };
+        // Cold fallback: inst-1 (400 inflight uncached) beats inst-0 (16K inflight uncached) despite 2 vs 1 requests.
+        assert_eq!(requests_kv_cache_aware(&m).unwrap().target.instance_id, "inst-1");
+
+        // Equal warm hits under Weighted, LoadFirst, and AffinityFirst also prefer inst-1.
+        for c in &mut m.candidates {
+            c.cache_matched_tokens = 1024;
+            c.cache_device_tokens = 1024;
+            c.cache_uncached_tokens = 1024;
+        }
+        assert_eq!(requests_kv_cache_aware(&m).unwrap().target.instance_id, "inst-1");
+        m.balance.strategy = AffinityBalanceStrategy::LoadFirst;
+        assert_eq!(requests_kv_cache_aware(&m).unwrap().target.instance_id, "inst-1");
+        m.balance.strategy = AffinityBalanceStrategy::AffinityFirst;
+        assert_eq!(requests_kv_cache_aware(&m).unwrap().target.instance_id, "inst-1");
+
+        // Pending local uncached dispatches between heartbeats also steer away from burst-loaded inst-1.
+        m.instances = vec![mk_inst(0, 0, 0.0), mk_inst(1, 0, 0.0)];
+        m.candidates[0].pending_uncached_tokens = 0;
+        m.candidates[1].pending_uncached_tokens = 8192;
+        m.balance.strategy = AffinityBalanceStrategy::Weighted;
+        assert_eq!(requests_kv_cache_aware(&m).unwrap().target.instance_id, "inst-0");
     }
 }

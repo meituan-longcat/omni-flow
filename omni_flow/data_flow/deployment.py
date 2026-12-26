@@ -203,6 +203,24 @@ def build_native_config(mm, *, directory, name, host, peers, visible_devices):
 
     devices["cpu"] = dict(tmp=pool("cpu-tmp", "tmp", cpu_tmp, dict(medium="host")),
                           weight=pool("cpu-weight", "weight", cpu_weight, dict(medium="host")))
+    ssd_tmp_gb = float(mm.get("native_tmp_ssd_gb", 0) or 0)
+    if not math.isfinite(ssd_tmp_gb) or ssd_tmp_gb < 0:
+        raise ValueError("native_tmp_ssd_gb must be finite and nonnegative")
+    ssd_tmp = 0
+    tmp_cache_tiers = ["cpu-tmp"] if bool(mm.get("native_tmp_tiering_enabled", True)) else []
+    if ssd_tmp_gb > 0:
+        ssd_tmp_path = mm.get("native_tmp_ssd_path") or mm.get("global_params_ssd_path")
+        if not ssd_tmp_path or not Path(ssd_tmp_path).is_absolute():
+            raise ValueError("native_tmp_ssd_gb > 0 requires explicit absolute native_tmp_ssd_path (or global_params_ssd_path)")
+        Path(ssd_tmp_path).mkdir(parents=True, exist_ok=True)
+        ssd_tmp_durability = str(mm.get("native_tmp_ssd_durability", "buffered"))
+        if ssd_tmp_durability not in ("buffered", "sync_data"):
+            raise ValueError("native_tmp_ssd_durability must be 'buffered' or 'sync_data'")
+        ssd_tmp = max(quantum, int(ssd_tmp_gb * GIB))
+        pool("ssd-tmp", "tmp", ssd_tmp,
+             dict(medium="file", directory=ssd_tmp_path, volume=f"{namespace}-tmp-ssd", durability=ssd_tmp_durability))
+        if bool(mm.get("native_tmp_tiering_enabled", True)):
+            tmp_cache_tiers.append("ssd-tmp")
     for ordinal, physical in enumerate(active_devices):
         device_storage = dict(medium="device", ordinal=ordinal)
         if device_kind_wire is not None:
@@ -212,14 +230,18 @@ def build_native_config(mm, *, directory, name, host, peers, visible_devices):
                  if tmp_device else ""),
             weight=pool(f"{pool_prefix}-{physical}-weight", "weight", weight_bytes, dict(device_storage)))
     total_weight = cpu_weight + len(active_devices)*weight_bytes
-    total_tmp = cpu_tmp + len(active_devices)*tmp_device
+    total_tmp_ram = cpu_tmp + len(active_devices)*tmp_device
+    total_tmp = total_tmp_ram + ssd_tmp
     output_limit = mm.get("native_max_outputs_per_owner", 4096)
     if isinstance(output_limit, bool) or not isinstance(output_limit, int) or not 1 <= output_limit <= 65536:
         raise ValueError("native_max_outputs_per_owner must be within 1..65536")
     config["tmp"] = dict(capacity_bytes=total_tmp, max_owners=65536, max_outputs_per_owner=output_limit,
-                         max_output_bytes=total_tmp, max_cache_entries=int(mm.get("native_tmp_cache_entries", 4096)))
+                         max_output_bytes=max(total_tmp_ram, quantum),
+                         max_cache_entries=int(mm.get("native_tmp_cache_entries", 4096)))
+    if tmp_cache_tiers:
+        config["tmp_cache_tiers"] = tmp_cache_tiers
     config["weights"] = dict(capacity_bytes=total_weight, max_weights=65536, max_weight_bytes=total_weight)
-    config["max_host_bytes"] = int(mm.get("native_max_host_gb", 1024)*GIB) + total_weight + total_tmp
+    config["max_host_bytes"] = int(mm.get("native_max_host_gb", 1024)*GIB) + total_weight + total_tmp_ram
     retained_mb = mm.get("native_session_retained_mb")
     retained_pages = mm.get("native_session_retained_pages")
     session_pages = mm.get("native_session_max_pages")

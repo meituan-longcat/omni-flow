@@ -2,9 +2,9 @@ use super::*;
 use crate::core::layout::LayoutSpec;
 use crate::global_param::peer_session::{
     dirty_page_range, domain_key_from_pools, ComponentSlots, PeerComponentDescriptor,
-    PeerParticipant, PeerSessionKey, PeerSessionMeta, PeerSessionRecord, PeerSessionSlotView,
-    PeerSyncMode, PEER_SESSION_DEFAULT_TTL_MS, PEER_SESSION_MAX_PAGES, PEER_SESSION_MAX_PEERS,
-    PEER_SESSION_MAX_TTL_MS, PEER_SESSION_MIN_TTL_MS,
+    PeerComponentRange, PeerParticipant, PeerSessionKey, PeerSessionMeta, PeerSessionRecord,
+    PeerSessionSlotView, PeerSyncMode, PEER_SESSION_DEFAULT_TTL_MS, PEER_SESSION_MAX_PAGES,
+    PEER_SESSION_MAX_PEERS, PEER_SESSION_MAX_TTL_MS, PEER_SESSION_MIN_TTL_MS,
 };
 use crate::global_param::request_refs::RankComponent;
 use crate::lifecycle::OwnerToken;
@@ -53,6 +53,8 @@ pub enum PeerSessionRequest {
         allocation_start_page: Option<usize>,
         #[serde(default)]
         allocation_wait_ms: Option<u64>,
+        #[serde(default)]
+        omit_slot_projections: bool,
     },
     SyncRange {
         owner: OwnerToken,
@@ -99,6 +101,8 @@ pub enum PeerSessionRequest {
         allocation_start_page: Option<usize>,
         #[serde(default)]
         allocation_wait_ms: Option<u64>,
+        #[serde(default)]
+        omit_slot_projections: bool,
     },
     HasPeers {
         owner: OwnerToken,
@@ -135,6 +139,8 @@ struct ResolvedComponent {
     layout_spec: LayoutSpec,
     page_bytes: usize,
     aligned_group: Option<String>,
+    token_shard: models::ComponentTokenShard,
+    page_stripe: models::PageStripe,
 }
 
 fn resolved_domain_key(components: &[ResolvedComponent]) -> String {
@@ -410,6 +416,10 @@ impl ServiceRuntime {
                             item.component
                         ))
                     })?;
+                let token_shard = self.replicas.registered_target_token_shard(&replica_key);
+                let page_stripe = item
+                    .page_stripe
+                    .unwrap_or_else(|| self.replicas.registered_target_page_stripe(&replica_key));
                 rows.push(ResolvedComponent {
                     resource: resource_name.to_owned(),
                     component: item.component.clone(),
@@ -419,6 +429,8 @@ impl ServiceRuntime {
                     layout_spec,
                     page_bytes: pool.config.page_bytes,
                     aligned_group: pool.aligned_group.clone(),
+                    token_shard,
+                    page_stripe,
                 });
             }
         } else {
@@ -447,6 +459,8 @@ impl ServiceRuntime {
                 rank: 0,
                 component: 0,
             });
+            let token_shard = self.replicas.registered_target_token_shard(&replica_key);
+            let page_stripe = self.replicas.registered_target_page_stripe(&replica_key);
             rows.push(ResolvedComponent {
                 resource: kv_config.resource.clone(),
                 component: kv_config.component.clone(),
@@ -456,6 +470,8 @@ impl ServiceRuntime {
                 layout_spec,
                 page_bytes: pool.config.page_bytes,
                 aligned_group: pool.aligned_group.clone(),
+                token_shard,
+                page_stripe,
             });
         }
         if rows.is_empty() {
@@ -498,6 +514,32 @@ impl ServiceRuntime {
                         }
                         let pool = self.registry.pool(&component.pool)?;
                         let replica_key = self.replica(&component.pool, &manifest.resource.layout)?;
+                        let domain_key = match component.resource_group.kind {
+                            models::ResourceGroupKind::TokenPages => Some("full_attention"),
+                            models::ResourceGroupKind::WindowPages => Some("sliding_window"),
+                            models::ResourceGroupKind::StateSlots => Some("linear_state"),
+                            _ => None,
+                        };
+                        let token_shard = manifest
+                            .parallel_strategy
+                            .as_ref()
+                            .and_then(|strategy| {
+                                domain_key
+                                    .and_then(|key| strategy.component_domains.get(key))
+                                    .map(|domain| domain.token_shard.clone())
+                                    .or_else(|| {
+                                        (matches!(
+                                            component.resource_group.kind,
+                                            models::ResourceGroupKind::TokenPages
+                                        ) && strategy.attn_dcp_size > 1)
+                                            .then_some(models::ComponentTokenShard::Cyclic {
+                                                stride: strategy.attn_dcp_size,
+                                                first: strategy.attn_dcp_rank,
+                                                interleave_size: 1,
+                                            })
+                                    })
+                            })
+                            .unwrap_or_default();
                         resolved.push(ResolvedComponent {
                             resource: manifest.resource.name.clone(),
                             component: component.component.clone(),
@@ -510,6 +552,8 @@ impl ServiceRuntime {
                             layout_spec: component.layout.clone(),
                             page_bytes: pool.config.page_bytes,
                             aligned_group: pool.aligned_group.clone(),
+                            token_shard,
+                            page_stripe: component.effective_page_stripe(),
                         });
                     }
                 }
@@ -568,6 +612,8 @@ impl ServiceRuntime {
                         layout_spec: layout_spec.clone(),
                         page_bytes: pool.config.page_bytes,
                         aligned_group: pool.aligned_group.clone(),
+                        token_shard: models::ComponentTokenShard::Full,
+                        page_stripe: models::PageStripe::FULL,
                     });
                 }
             }
@@ -858,6 +904,8 @@ impl ServiceRuntime {
                     layout_spec: spec.layout_spec.clone(),
                     page_bytes: spec.page_bytes,
                     aligned_group: spec.aligned_group.clone(),
+                    token_shard: spec.token_shard.clone(),
+                    page_stripe: spec.page_stripe,
                     allocations,
                 });
             }
@@ -1076,6 +1124,7 @@ impl ServiceRuntime {
                 allocation_operation,
                 allocation_start_page,
                 allocation_wait_ms,
+                omit_slot_projections,
             } => {
                 let (parameter, revision) =
                     self.resolve_parameter_and_revision_from_kv(&parameter, &revision, &kv_config)?;
@@ -1092,6 +1141,7 @@ impl ServiceRuntime {
                         allocation_wait_ms,
                         &kv_config,
                         &peers,
+                        omit_slot_projections,
                     )
                     .await?;
                 if allocation_operation.is_some_and(|op| op > 0) {
@@ -1160,6 +1210,7 @@ impl ServiceRuntime {
                 allocation_operation,
                 allocation_start_page,
                 allocation_wait_ms,
+                omit_slot_projections,
             } => {
                 let (parameter, revision) =
                     self.resolve_parameter_and_revision_from_kv(&parameter, &revision, &kv_config)?;
@@ -1180,6 +1231,7 @@ impl ServiceRuntime {
                         allocation_wait_ms,
                         &kv_config,
                         &peers,
+                        omit_slot_projections,
                     )
                     .await?;
                 if allocation_operation.is_some_and(|op| op > 0) {
@@ -1292,6 +1344,7 @@ impl ServiceRuntime {
         allocation_wait_ms: Option<u64>,
         kv_config: &NativeKvConfig,
         explicit_peers: &[PeerParticipant],
+        omit_slot_projections: bool,
     ) -> Result<PeerSessionSlotView> {
         let components = self.resolve_peer_components_from_kv(parameter, revision, kv_config)?;
         let domain_key = resolved_domain_key(&components);
@@ -1321,7 +1374,26 @@ impl ServiceRuntime {
             .saturating_add(Duration::from_millis(self.config.remote.as_ref().map_or(1_000, |cfg| cfg.handshake_ms).max(1_000)))
             .min(Duration::from_secs(600));
         let local_locations = unique_component_locations(&components);
-        let (record, created, previous_capacity) = self.ensure_local_record(
+        let caller_descriptor = self.self_participant(parameter, revision, &domain_key);
+        if !explicit_peers.is_empty() {
+            let _ = self.peer_sessions.register_subscribers(
+                session_id,
+                parameter,
+                revision,
+                &self.config.endpoint,
+                explicit_peers.to_vec(),
+            );
+        }
+        let mut pre_fanout_peers: Vec<PeerParticipant> = Vec::new();
+        let mut deferred_peers: Vec<PeerParticipant> = Vec::new();
+        for peer in &resolved_peers {
+            if peer.endpoint != self.config.endpoint {
+                pre_fanout_peers.push(peer.clone());
+            } else {
+                deferred_peers.push(peer.clone());
+            }
+        }
+        let local_future = self.ensure_local_record(
             session_id,
             parameter,
             revision,
@@ -1333,22 +1405,114 @@ impl ServiceRuntime {
             Some(peer_wait_timeout_ms),
             &components,
             &resolved_peers,
-        ).await?;
-        let caller_descriptor = self.self_participant(parameter, revision, &domain_key);
+        );
+        let remote_future = async {
+            let mut results: Vec<(PeerParticipant, Result<(u64, Value)>)> =
+                Vec::with_capacity(pre_fanout_peers.len());
+            for peer in &pre_fanout_peers {
+                let peer_parameter = peer.parameter.as_deref().unwrap_or(parameter);
+                let peer_revision = peer.revision.as_deref().unwrap_or(revision);
+                let action = PeerSessionControlAction::EnsureSlots {
+                    session_id: session_id.to_owned(),
+                    parameter: peer_parameter.to_owned(),
+                    revision: peer_revision.to_owned(),
+                    domain_key: peer.domain_key.clone(),
+                    page_size,
+                    target_pages,
+                    ttl_ms: ttl.as_millis() as u64,
+                    wait_timeout_ms: Some(peer_wait_timeout_ms),
+                    caller: caller_descriptor.clone(),
+                    peers: vec![caller_descriptor.clone()],
+                };
+                let ensure_result = match self.peer_session_client.as_ref() {
+                    Some(client) => client
+                        .control(&peer.endpoint, peer.peer_epoch, action, Some(remote_rpc_timeout))
+                        .await
+                        .map(|reply| (reply.epoch, reply.result)),
+                    None => Err(DataFlowError::Invalid(
+                        "remote peer session client not configured".into(),
+                    )),
+                };
+                let failed = ensure_result.is_err();
+                results.push((peer.clone(), ensure_result));
+                if failed {
+                    break;
+                }
+            }
+            results
+        };
+        let (local_res, remote_results) = {
+            let mut f1 = Box::pin(local_future);
+            let mut f2 = Box::pin(remote_future);
+            let mut out1 = None;
+            let mut out2 = None;
+            std::future::poll_fn(|cx| {
+                if out1.is_none() {
+                    if let std::task::Poll::Ready(val) = std::future::Future::poll(f1.as_mut(), cx) {
+                        out1 = Some(val);
+                    }
+                }
+                if out2.is_none() {
+                    if let std::task::Poll::Ready(val) = std::future::Future::poll(f2.as_mut(), cx) {
+                        out2 = Some(val);
+                    }
+                }
+                if out1.is_some() && out2.is_some() {
+                    std::task::Poll::Ready((out1.take().unwrap(), out2.take().unwrap()))
+                } else {
+                    std::task::Poll::Pending
+                }
+            })
+            .await
+        };
+        let (record, created, previous_capacity) = match local_res {
+            Ok(ok) => ok,
+            Err(local_err) => {
+                let mut ensured_remote = Vec::new();
+                for (peer, res) in remote_results {
+                    if let Ok((peer_epoch, value)) = res {
+                        let peer_parameter = peer.parameter.as_deref().unwrap_or(parameter);
+                        let peer_revision = peer.revision.as_deref().unwrap_or(revision);
+                        if let Some(domains) = value.get("domain_keys").and_then(Value::as_array) {
+                            for entry in domains {
+                                if let Some(remote_domain) = entry.as_str() {
+                                    ensured_remote.push(PeerParticipant {
+                                        role: peer.role.clone(),
+                                        endpoint: peer.endpoint.clone(),
+                                        domain_key: remote_domain.to_owned(),
+                                        peer_epoch,
+                                        parameter: Some(peer_parameter.to_owned()),
+                                        revision: Some(peer_revision.to_owned()),
+                                    });
+                                }
+                            }
+                        } else {
+                            ensured_remote.push(PeerParticipant {
+                                peer_epoch,
+                                ..peer
+                            });
+                        }
+                    }
+                }
+                if !ensured_remote.is_empty() && !is_growth_request {
+                    let reason = format!("local peer ensure failed: {local_err}");
+                    self.fanout_peer_release(&key, &ensured_remote, true, &reason)
+                        .await;
+                }
+                return Err(local_err);
+            }
+        };
         let mut updated_peers = Vec::new();
-        let mut fanout_peers = resolved_peers;
-        if !explicit_peers.is_empty() {
-            let _ = self.peer_sessions.register_subscribers(
-                session_id,
-                parameter,
-                revision,
-                &self.config.endpoint,
-                explicit_peers.to_vec(),
-            );
-        }
+        let mut fanout_peers = deferred_peers;
         for peer in record.mutable.lock().peers.iter() {
             if peer.endpoint == self.config.endpoint
                 && (peer.domain_key.is_empty() || peer.domain_key == domain_key)
+            {
+                continue;
+            }
+            if pre_fanout_peers
+                .iter()
+                .any(|existing| existing.same_target(&peer.endpoint, &peer.domain_key))
             {
                 continue;
             }
@@ -1357,6 +1521,79 @@ impl ServiceRuntime {
                 .any(|existing| existing.same_target(&peer.endpoint, &peer.domain_key))
             {
                 fanout_peers.push(peer.clone());
+            }
+        }
+        for (peer, ensure_result) in remote_results {
+            let peer_parameter = peer.parameter.as_deref().unwrap_or(parameter);
+            let peer_revision = peer.revision.as_deref().unwrap_or(revision);
+            match ensure_result {
+                Ok((peer_epoch, value)) => {
+                    if let Some(domains) = value.get("domain_keys").and_then(Value::as_array) {
+                        for entry in domains {
+                            if let Some(remote_domain) = entry.as_str() {
+                                updated_peers.push(PeerParticipant {
+                                    role: peer.role.clone(),
+                                    endpoint: peer.endpoint.clone(),
+                                    domain_key: remote_domain.to_owned(),
+                                    peer_epoch,
+                                    parameter: Some(peer_parameter.to_owned()),
+                                    revision: Some(peer_revision.to_owned()),
+                                });
+                            }
+                        }
+                    } else {
+                        updated_peers.push(PeerParticipant {
+                            peer_epoch,
+                            ..peer
+                        });
+                    }
+                }
+                Err(error) => {
+                    let is_capacity_pressure = matches!(
+                        error,
+                        DataFlowError::Busy(_)
+                            | DataFlowError::RemoteBusy(_)
+                            | DataFlowError::Capacity(_)
+                            | DataFlowError::DeviceCapacity(_)
+                    );
+                    if is_capacity_pressure {
+                        self.peer_sessions.record_capacity_pressure(&local_locations);
+                    }
+                    if created {
+                        let reason = format!("peer ensure failed for {}: {error}", peer.endpoint);
+                        if is_capacity_pressure {
+                            if !updated_peers.is_empty() {
+                                self.fanout_peer_release(&record.key, &updated_peers, true, &reason)
+                                    .await;
+                            }
+                            let _ = self
+                                .teardown_peer_session_key(&record.key, Some(reason), false)
+                                .await;
+                        } else {
+                            let _ = self
+                                .teardown_peer_session_key(&record.key, Some(reason), true)
+                                .await;
+                        }
+                    } else if target_pages > previous_capacity {
+                        let excess = record.truncate_capacity(previous_capacity);
+                        if !excess.is_empty() {
+                            let _ = self.transport.free_group(&excess);
+                        }
+                        if !is_capacity_pressure || !updated_peers.is_empty() {
+                            let reason = format!("peer ensure failed for {}: {error}", peer.endpoint);
+                            let _ = self
+                                .teardown_peer_session_key(&record.key, Some(reason), true)
+                                .await;
+                        }
+                    }
+                    if is_capacity_pressure {
+                        return Err(DataFlowError::Busy(format!(
+                            "peer session remote capacity unavailable on {}: {error}",
+                            peer.endpoint
+                        )));
+                    }
+                    return Err(error);
+                }
             }
         }
         for peer in &fanout_peers {
@@ -1460,7 +1697,7 @@ impl ServiceRuntime {
         if !updated_peers.is_empty() {
             record.merge_peers(&updated_peers);
         }
-        record.snapshot_view()
+        record.snapshot_view_with_known_epoch_and_options(None, None, omit_slot_projections)
     }
 
     async fn acquire_peer_session(
@@ -1480,6 +1717,7 @@ impl ServiceRuntime {
         allocation_wait_ms: Option<u64>,
         kv_config: &NativeKvConfig,
         explicit_peers: &[PeerParticipant],
+        omit_slot_projections: bool,
     ) -> Result<PeerSessionSlotView> {
         let components = self.resolve_peer_components_from_kv(parameter, revision, kv_config)?;
         let domain_key = resolved_domain_key(&components);
@@ -1512,6 +1750,7 @@ impl ServiceRuntime {
                     allocation_wait_ms,
                     kv_config,
                     explicit_peers,
+                    omit_slot_projections,
                 )
                 .await?;
             self.peer_sessions
@@ -1551,11 +1790,16 @@ impl ServiceRuntime {
                         allocation_wait_ms,
                         kv_config,
                         explicit_peers,
+                        omit_slot_projections,
                     )
                     .await?;
             }
         }
-        record.snapshot_view_with_known_epoch(known_epoch, known_incarnation)
+        record.snapshot_view_with_known_epoch_and_options(
+            known_epoch,
+            known_incarnation,
+            omit_slot_projections,
+        )
     }
 
     async fn sync_peer_session_range(
@@ -2257,14 +2501,13 @@ impl ServiceRuntime {
 
     async fn copy_local_peer_pages(
         &self,
-        source_rows: &[(String, u32, String, LayoutSpec, Location, Vec<Allocation>)],
-        target_rows: &[(String, u32, String, LayoutSpec, Location, Vec<Allocation>)],
+        source_rows: &[PeerComponentRange],
+        target_rows: &[PeerComponentRange],
         page_count: usize,
     ) -> Result<()> {
-        let mut by_component_source: BTreeMap<&str, Vec<&(String, u32, String, LayoutSpec, Location, Vec<Allocation>)>> =
-            BTreeMap::new();
+        let mut by_component_source: BTreeMap<&str, Vec<&PeerComponentRange>> = BTreeMap::new();
         for row in source_rows {
-            by_component_source.entry(row.0.as_str()).or_default().push(row);
+            by_component_source.entry(row.component.as_str()).or_default().push(row);
         }
         let mut direct_copies: Vec<(Allocation, Allocation)> = Vec::new();
         let mut transform_groups: Vec<(
@@ -2274,34 +2517,43 @@ impl ServiceRuntime {
             Vec<Allocation>,
         )> = Vec::new();
         for target_row in target_rows {
-            let sources = by_component_source.get(target_row.0.as_str()).ok_or_else(|| {
+            let sources = by_component_source.get(target_row.component.as_str()).ok_or_else(|| {
                 DataFlowError::Invalid(format!(
                     "peer session source missing component {}",
-                    target_row.0
+                    target_row.component
                 ))
             })?;
             let exact = sources
                 .iter()
-                .find(|src| src.2 == target_row.2 && src.3 == target_row.3)
+                .find(|src| {
+                    src.layout_id == target_row.layout_id
+                        && src.layout == target_row.layout
+                        && src.token_shard == target_row.token_shard
+                        && src.page_stripe == target_row.page_stripe
+                })
                 .or_else(|| {
-                    (sources.len() == 1 && sources[0].3 == target_row.3).then_some(&sources[0])
+                    sources.iter().find(|src| {
+                        src.layout == target_row.layout
+                            && src.token_shard == target_row.token_shard
+                            && src.page_stripe == target_row.page_stripe
+                    })
                 });
             if let Some(exact) = exact {
                 for page_offset in 0..page_count {
                     direct_copies.push((
-                        exact.5[page_offset].clone(),
-                        target_row.5[page_offset].clone(),
+                        exact.allocations[page_offset].clone(),
+                        target_row.allocations[page_offset].clone(),
                     ));
                 }
             } else {
-                let src_specs: Vec<LayoutSpec> = sources.iter().map(|src| src.3.clone()).collect();
+                let src_specs: Vec<LayoutSpec> = sources.iter().map(|src| src.layout.clone()).collect();
                 let src_allocs: Vec<Vec<Allocation>> =
-                    sources.iter().map(|src| src.5.clone()).collect();
+                    sources.iter().map(|src| src.allocations.clone()).collect();
                 transform_groups.push((
                     src_specs,
-                    target_row.3.clone(),
+                    target_row.layout.clone(),
                     src_allocs,
-                    target_row.5.clone(),
+                    target_row.allocations.clone(),
                 ));
             }
         }
@@ -2379,7 +2631,7 @@ impl ServiceRuntime {
         source_epoch: u64,
         source_domain_key: &str,
         source_components: &[PeerComponentDescriptor],
-        target_rows: &[(String, u32, String, LayoutSpec, Location, Vec<Allocation>)],
+        target_rows: &[PeerComponentRange],
         start_page: usize,
         end_page: usize,
         epoch: u64,
@@ -2398,50 +2650,432 @@ impl ServiceRuntime {
                 .or_default()
                 .push(descriptor);
         }
-        let mut direct_items: Vec<PeerSessionReadItem> = Vec::new();
-        let mut direct_targets: Vec<Allocation> = Vec::new();
+        let dedup_enabled = crate::service::remote_dedup::remote_pull_dedup_enabled();
+        let mut direct_dedup_inputs: Vec<
+            crate::service::remote_dedup::DedupTargetInput<
+                (&str, usize, usize),
+                usize,
+                &PeerComponentDescriptor,
+            >,
+        > = Vec::new();
+        let mut transform_dedup_inputs: Vec<
+            crate::service::remote_dedup::DedupTargetInput<
+                (&str, usize, usize),
+                usize,
+                Vec<&PeerComponentDescriptor>,
+            >,
+        > = Vec::new();
+        for (row_idx, target_row) in target_rows.iter().enumerate() {
+            let sources = by_component.get(target_row.component.as_str()).ok_or_else(|| {
+                DataFlowError::Invalid(format!(
+                    "remote peer session missing component {}",
+                    target_row.component
+                ))
+            })?;
+            let mut matching_sources: Vec<&PeerComponentDescriptor> = sources
+                .iter()
+                .copied()
+                .filter(|src| {
+                    src.layout_id == target_row.layout_id
+                        && src.layout == target_row.layout
+                        && src.token_shard == target_row.token_shard
+                        && src.page_stripe == target_row.page_stripe
+                })
+                .collect();
+            if matching_sources.is_empty() {
+                matching_sources = sources
+                    .iter()
+                    .copied()
+                    .filter(|src| {
+                        src.layout == target_row.layout
+                            && src.token_shard == target_row.token_shard
+                            && src.page_stripe == target_row.page_stripe
+                    })
+                    .collect();
+            }
+            let remote_direct = self.transport.remote_direct(&target_row.location).unwrap_or(false);
+            let delivery_domain = crate::service::remote_dedup::DedupDeliveryDomain::from_target(
+                &target_row.location.storage,
+                remote_direct,
+                dedup_enabled,
+                row_idx,
+            );
+            let transfer_bytes = target_row
+                .allocations
+                .first()
+                .map(|alloc| alloc.bytes.saturating_mul(page_count))
+                .unwrap_or(0);
+            let local_device_hint = crate::service::remote_dedup::storage_device_hint(
+                &target_row.location.storage,
+            )
+            .or(Some(target_row.rank));
+            if !matching_sources.is_empty() {
+                let candidates = matching_sources
+                    .into_iter()
+                    .map(|src| crate::service::remote_dedup::DedupSourceCandidate {
+                        source_key: format!("{}|r{}|{}", src.component, src.rank, src.layout_id),
+                        rank_hint: Some(src.rank),
+                        source: src,
+                    })
+                    .collect();
+                direct_dedup_inputs.push(crate::service::remote_dedup::DedupTargetInput {
+                    signature: crate::service::remote_dedup::ReplicaPayloadSignature {
+                        content: (target_row.component.as_str(), start_page, end_page),
+                        layout: crate::service::remote_dedup::LayoutEquivalence::Spec(
+                            target_row.layout.clone(),
+                        ),
+                        token_shard: target_row.token_shard.clone(),
+                        page_stripe: target_row.page_stripe,
+                        transfer_bytes,
+                        delivery_domain,
+                    },
+                    local_device_hint,
+                    target: row_idx,
+                    sources: candidates,
+                });
+            } else {
+                let src_key = sources
+                    .iter()
+                    .map(|s| format!("{}:r{}:{}", s.component, s.rank, s.layout_id))
+                    .collect::<Vec<_>>()
+                    .join(",");
+                transform_dedup_inputs.push(crate::service::remote_dedup::DedupTargetInput {
+                    signature: crate::service::remote_dedup::ReplicaPayloadSignature {
+                        content: (target_row.component.as_str(), start_page, end_page),
+                        layout: crate::service::remote_dedup::LayoutEquivalence::Spec(
+                            target_row.layout.clone(),
+                        ),
+                        token_shard: target_row.token_shard.clone(),
+                        page_stripe: target_row.page_stripe,
+                        transfer_bytes,
+                        delivery_domain: if dedup_enabled
+                            && !matches!(
+                                target_row.location.storage,
+                                crate::memory::StorageMedium::File { .. }
+                            ) {
+                            crate::service::remote_dedup::DedupDeliveryDomain::DirectDevice
+                        } else {
+                            crate::service::remote_dedup::DedupDeliveryDomain::NoDedup(row_idx)
+                        },
+                    },
+                    local_device_hint,
+                    target: row_idx,
+                    sources: vec![crate::service::remote_dedup::DedupSourceCandidate {
+                        source_key: src_key,
+                        rank_hint: sources.first().map(|s| s.rank),
+                        source: sources.clone(),
+                    }],
+                });
+            }
+        }
+
+        let pull_started = crate::util::ttft_diagnostics_enabled().then(Instant::now);
+        // Bucket direct remote pulls by primary local device so each GPU/NIC
+        // executes its TCP handshake, descriptor decode, and GPUDirect RDMA
+        // read concurrently across all local NICs; run all local NVLink fanout
+        // copies afterwards in one unified multi-GPU batch to avoid RDMA/D2D
+        // copy-engine contention on target GPUs.
+        let mut direct_by_device: BTreeMap<
+            u32,
+            (Vec<PeerSessionReadItem>, Vec<Allocation>),
+        > = BTreeMap::new();
+        let mut fanout_copies: Vec<(Allocation, Allocation)> = Vec::new();
+        let mut staged_items: Vec<PeerSessionReadItem> = Vec::new();
+        let mut staged_target_groups: Vec<Vec<Allocation>> = Vec::new();
+        let mut direct_total_pages = 0usize;
+        if !direct_dedup_inputs.is_empty() {
+            let plan = crate::service::remote_dedup::plan_remote_replica_dedup(
+                direct_dedup_inputs,
+                dedup_enabled,
+            )?;
+            for group in plan.groups {
+                let chosen_src = group.chosen_source;
+                let primary_row = &target_rows[group.primary];
+                let item = PeerSessionReadItem {
+                    component: chosen_src.component.clone(),
+                    rank: chosen_src.rank,
+                    page_idx: start_page,
+                    page_count,
+                    expected_bytes: chosen_src.page_bytes,
+                };
+                if matches!(
+                    group.delivery_domain,
+                    crate::service::remote_dedup::DedupDeliveryDomain::Staged
+                ) {
+                    staged_items.push(item);
+                    for page_offset in 0..page_count {
+                        let mut dsts = Vec::with_capacity(1 + group.siblings.len());
+                        dsts.push(primary_row.allocations[page_offset].clone());
+                        for &sibling_idx in &group.siblings {
+                            dsts.push(target_rows[sibling_idx].allocations[page_offset].clone());
+                        }
+                        staged_target_groups.push(dsts);
+                    }
+                } else {
+                    let dev_bucket = crate::service::remote_dedup::storage_device_hint(
+                        &primary_row.location.storage,
+                    )
+                    .unwrap_or(primary_row.rank);
+                    let (dev_items, dev_targets) =
+                        direct_by_device.entry(dev_bucket).or_default();
+                    dev_items.push(item);
+                    dev_targets.extend_from_slice(&primary_row.allocations[..page_count]);
+                    direct_total_pages += page_count;
+                    for &sibling_idx in &group.siblings {
+                        let sibling_row = &target_rows[sibling_idx];
+                        for page_offset in 0..page_count {
+                            fanout_copies.push((
+                                primary_row.allocations[page_offset].clone(),
+                                sibling_row.allocations[page_offset].clone(),
+                            ));
+                        }
+                    }
+                }
+            }
+        }
         let mut transform_work: Vec<(
             Vec<&PeerComponentDescriptor>,
             LayoutSpec,
             Vec<Allocation>,
+            Vec<Vec<Allocation>>,
         )> = Vec::new();
-        for target_row in target_rows {
-            let sources = by_component.get(target_row.0.as_str()).ok_or_else(|| {
-                DataFlowError::Invalid(format!(
-                    "remote peer session missing component {}",
-                    target_row.0
-                ))
-            })?;
-            let exact = sources
-                .iter()
-                .find(|src| src.layout_id == target_row.2 && src.layout == target_row.3)
-                .or_else(|| {
-                    (sources.len() == 1 && sources[0].layout == target_row.3).then_some(&sources[0])
-                });
-            if let Some(exact) = exact {
-                for page_offset in 0..page_count {
-                    direct_items.push(PeerSessionReadItem {
-                        component: exact.component.clone(),
-                        rank: exact.rank,
-                        page_idx: start_page + page_offset,
-                        expected_bytes: exact.page_bytes,
-                    });
-                    direct_targets.push(target_row.5[page_offset].clone());
-                }
-            } else {
-                transform_work.push((sources.clone(), target_row.3.clone(), target_row.5.clone()));
+        if !transform_dedup_inputs.is_empty() {
+            let plan = crate::service::remote_dedup::plan_remote_replica_dedup(
+                transform_dedup_inputs,
+                dedup_enabled,
+            )?;
+            for group in plan.groups {
+                let primary_row = &target_rows[group.primary];
+                let sibling_allocs: Vec<Vec<Allocation>> = group
+                    .siblings
+                    .into_iter()
+                    .map(|idx| target_rows[idx].allocations[..page_count].to_vec())
+                    .collect();
+                transform_work.push((
+                    group.chosen_source,
+                    primary_row.layout.clone(),
+                    primary_row.allocations[..page_count].to_vec(),
+                    sibling_allocs,
+                ));
             }
         }
-        if !direct_items.is_empty() {
-            let wave_limit = 256usize;
-            let mut offset = 0usize;
-            while offset < direct_items.len() {
-                let end = (offset + wave_limit).min(direct_items.len());
-                let wave_items = direct_items[offset..end].to_vec();
-                let wave_targets = direct_targets[offset..end].to_vec();
-                let needs_staging = wave_targets
-                    .iter()
-                    .any(|alloc| !self.transport.remote_direct(&alloc.location).unwrap_or(false));
+        let wave_limit = std::env::var("OMNI_FLOW_PEER_PULL_WAVE_LIMIT")
+            .ok()
+            .and_then(|raw| raw.trim().parse::<usize>().ok())
+            .filter(|&value| value > 0)
+            .unwrap_or(crate::service::remote::PEER_SESSION_READ_MAX_PAGES)
+            .min(crate::service::remote::PEER_SESSION_READ_MAX_PAGES);
+        let max_concurrent_waves = std::env::var("OMNI_FLOW_PEER_PULL_MAX_CONCURRENT_WAVES")
+            .ok()
+            .and_then(|raw| raw.trim().parse::<usize>().ok())
+            .filter(|&value| value > 0)
+            .unwrap_or(4usize)
+            .min(16usize);
+        let mut direct_wave_count = 0usize;
+        if !direct_by_device.is_empty() {
+            let mut waves: Vec<(Vec<PeerSessionReadItem>, Vec<Allocation>)> = Vec::new();
+            for (_, (dev_items, dev_targets)) in direct_by_device {
+                let mut cur_items: Vec<PeerSessionReadItem> = Vec::new();
+                let mut cur_targets: Vec<Allocation> = Vec::new();
+                let mut target_cursor = 0usize;
+                for item in dev_items {
+                    let mut remaining = item.page_count;
+                    let mut cur_page_idx = item.page_idx;
+                    while remaining > 0 {
+                        let space = wave_limit.saturating_sub(cur_targets.len());
+                        if space == 0 {
+                            waves.push((
+                                std::mem::take(&mut cur_items),
+                                std::mem::take(&mut cur_targets),
+                            ));
+                            continue;
+                        }
+                        let take = remaining.min(space);
+                        cur_items.push(PeerSessionReadItem {
+                            component: item.component.clone(),
+                            rank: item.rank,
+                            page_idx: cur_page_idx,
+                            page_count: take,
+                            expected_bytes: item.expected_bytes,
+                        });
+                        cur_targets
+                            .extend_from_slice(&dev_targets[target_cursor..target_cursor + take]);
+                        target_cursor += take;
+                        cur_page_idx += take;
+                        remaining -= take;
+                    }
+                }
+                if !cur_items.is_empty() {
+                    waves.push((cur_items, cur_targets));
+                }
+            }
+            direct_wave_count = waves.len();
+            let mut wave_iter = waves.into_iter();
+            loop {
+                let batch: Vec<(Vec<PeerSessionReadItem>, Vec<Allocation>)> =
+                    wave_iter.by_ref().take(max_concurrent_waves).collect();
+                if batch.is_empty() {
+                    break;
+                }
+                let mut futures: Vec<std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send + '_>>> =
+                    Vec::with_capacity(batch.len());
+                for (wave_items, wave_targets) in batch {
+                    let staging_location_ref = &staging_location;
+                    futures.push(Box::pin(async move {
+                        let wave_t0 = pull_started.map(|_| Instant::now());
+                        let needs_staging = wave_targets
+                            .iter()
+                            .any(|alloc| !self.transport.remote_direct(&alloc.location).unwrap_or(false));
+                        let selector = PeerSessionReadSelector {
+                            session_id: target.key.session_id.clone(),
+                            parameter: target.key.parameter.clone(),
+                            revision: target.key.revision.clone(),
+                            domain_key: source_domain_key.to_owned(),
+                            epoch,
+                            items: wave_items,
+                        };
+                        let (descriptor, channel) = client
+                            .connect_read(source_endpoint, source_epoch, allow_device, protocol, selector)
+                            .await?;
+                        let connect_ms = wave_t0.map(|t| t.elapsed().as_secs_f64() * 1000.0);
+                        let rdma_t0 = wave_t0.map(|_| Instant::now());
+                        if needs_staging {
+                            let stage_loc = staging_location_ref.as_ref().ok_or_else(|| {
+                                DataFlowError::Invalid("remote peer pull requires Host staging pool".into())
+                            })?;
+                            let sizes: Vec<usize> = wave_targets.iter().map(|alloc| alloc.bytes).collect();
+                            let mut staging = self
+                                .read_remote_into_staging(target, stage_loc, &sizes, descriptor, channel)
+                                .await?;
+                            staging.copy_to(&wave_targets).await?;
+                        } else {
+                            let cancel = channel.try_clone().ok();
+                            let read = match unsafe {
+                                self.transport
+                                    .prepare_remote_read(&wave_targets, descriptor, channel)
+                            } {
+                                Ok(read) => read,
+                                Err(error) => {
+                                    if let Some(cancel) = cancel {
+                                        let _ = omni_native_runtime::io::tcp::write_owned(
+                                            cancel,
+                                            b"D".to_vec(),
+                                            Duration::from_secs(2),
+                                        )
+                                        .await;
+                                    }
+                                    return Err(error);
+                                }
+                            };
+                            let outcome = read
+                                .drive_to_completion(PEER_REMOTE_READ_TIMEOUT, || !target.is_active())
+                                .await;
+                            if matches!(outcome, Completion::Unknown(_)) {
+                                target.retain_quarantined(wave_targets);
+                            }
+                            completion_to_result(outcome)?;
+                        }
+                        let rdma_ms = rdma_t0.map(|t| t.elapsed().as_secs_f64() * 1000.0);
+                        if let (Some(c_ms), Some(r_ms)) = (connect_ms, rdma_ms) {
+                            eprintln!(
+                                "[ttft.v2.peer.wave] connect_ms={:.3} rdma_ms={:.3}",
+                                c_ms,
+                                r_ms,
+                            );
+                        }
+                        Ok(())
+                    }));
+                }
+                let mut outcomes: Vec<Option<Result<()>>> = (0..futures.len()).map(|_| None).collect();
+                let results = std::future::poll_fn(|cx| {
+                    let mut all_ready = true;
+                    for (idx, fut) in futures.iter_mut().enumerate() {
+                        if outcomes[idx].is_none() {
+                            if let std::task::Poll::Ready(res) = std::future::Future::poll(fut.as_mut(), cx) {
+                                outcomes[idx] = Some(res);
+                            } else {
+                                all_ready = false;
+                            }
+                        }
+                    }
+                    if all_ready {
+                        std::task::Poll::Ready(
+                            outcomes
+                                .iter_mut()
+                                .map(|slot| slot.take().unwrap())
+                                .collect::<Vec<Result<()>>>(),
+                        )
+                    } else {
+                        std::task::Poll::Pending
+                    }
+                })
+                .await;
+                for res in results {
+                    res?;
+                }
+            }
+        }
+        let fanout_started = pull_started.map(|_| Instant::now());
+        let direct_fanout_count = fanout_copies.len();
+        if !fanout_copies.is_empty() {
+            let max_pairs = crate::memory::MAX_COPY_BATCH_PAIRS.max(1);
+            for chunk in fanout_copies.chunks(max_pairs) {
+                let outcome = self
+                    .transport
+                    .clone()
+                    .copy_replicas_async(chunk.to_vec())
+                    .await;
+                if matches!(outcome, Completion::Unknown(_)) {
+                    let mut affected = Vec::with_capacity(chunk.len() * 2);
+                    for (src, dst) in chunk {
+                        affected.push(src.clone());
+                        affected.push(dst.clone());
+                    }
+                    target.retain_quarantined(affected);
+                }
+                completion_to_result(outcome)?;
+            }
+        }
+        let fanout_ms = fanout_started.map(|t| t.elapsed().as_secs_f64() * 1000.0);
+        if !staged_items.is_empty() {
+            let stage_loc = staging_location.as_ref().ok_or_else(|| {
+                DataFlowError::Invalid("remote peer pull requires Host staging pool".into())
+            })?;
+            let mut waves: Vec<(Vec<PeerSessionReadItem>, Vec<Vec<Allocation>>)> = Vec::new();
+            let mut cur_items: Vec<PeerSessionReadItem> = Vec::new();
+            let mut cur_groups: Vec<Vec<Allocation>> = Vec::new();
+            let mut cursor = 0usize;
+            for item in staged_items {
+                let mut remaining = item.page_count;
+                let mut cur_page_idx = item.page_idx;
+                while remaining > 0 {
+                    let space = wave_limit.saturating_sub(cur_groups.len());
+                    if space == 0 {
+                        waves.push((
+                            std::mem::take(&mut cur_items),
+                            std::mem::take(&mut cur_groups),
+                        ));
+                        continue;
+                    }
+                    let take = remaining.min(space);
+                    cur_items.push(PeerSessionReadItem {
+                        component: item.component.clone(),
+                        rank: item.rank,
+                        page_idx: cur_page_idx,
+                        page_count: take,
+                        expected_bytes: item.expected_bytes,
+                    });
+                    cur_groups.extend_from_slice(&staged_target_groups[cursor..cursor + take]);
+                    cursor += take;
+                    cur_page_idx += take;
+                    remaining -= take;
+                }
+            }
+            if !cur_items.is_empty() {
+                waves.push((cur_items, cur_groups));
+            }
+            for (wave_items, wave_groups) in waves {
+                let sizes: Vec<usize> = wave_groups.iter().map(|dsts| dsts[0].bytes).collect();
                 let selector = PeerSessionReadSelector {
                     session_id: target.key.session_id.clone(),
                     parameter: target.key.parameter.clone(),
@@ -2453,46 +3087,43 @@ impl ServiceRuntime {
                 let (descriptor, channel) = client
                     .connect_read(source_endpoint, source_epoch, allow_device, protocol, selector)
                     .await?;
-                if needs_staging {
-                    let stage_loc = staging_location.as_ref().ok_or_else(|| {
-                        DataFlowError::Invalid("remote peer pull requires Host staging pool".into())
-                    })?;
-                    let sizes: Vec<usize> = wave_targets.iter().map(|alloc| alloc.bytes).collect();
-                    let mut staging = self
-                        .read_remote_into_staging(target, stage_loc, &sizes, descriptor, channel)
-                        .await?;
-                    staging.copy_to(&wave_targets).await?;
-                } else {
-                    let cancel = channel.try_clone().ok();
-                    let read = match unsafe {
-                        self.transport
-                            .prepare_remote_read(&wave_targets, descriptor, channel)
-                    } {
-                        Ok(read) => read,
-                        Err(error) => {
-                            if let Some(cancel) = cancel {
-                                let _ = omni_native_runtime::io::tcp::write_owned(
-                                    cancel,
-                                    b"D".to_vec(),
-                                    Duration::from_secs(2),
-                                )
-                                .await;
-                            }
-                            return Err(error);
+                let mut staging = self
+                    .read_remote_into_staging(target, stage_loc, &sizes, descriptor, channel)
+                    .await?;
+                let mut h2d_pairs: Vec<(Allocation, usize, Allocation, usize, usize)> = Vec::new();
+                if let Some((slab, slices)) = staging.packed_spans() {
+                    for (dsts, &(offset, bytes)) in wave_groups.iter().zip(slices) {
+                        for dst in dsts {
+                            h2d_pairs.push((slab.clone(), offset, dst.clone(), 0, dst.bytes.min(bytes)));
                         }
-                    };
-                    let outcome =
-                        read.drive_to_completion(PEER_REMOTE_READ_TIMEOUT, || !target.is_active())
-                            .await;
+                    }
+                } else {
+                    for (dsts, stage_alloc) in wave_groups.iter().zip(staging.allocations()) {
+                        for dst in dsts {
+                            h2d_pairs.push((stage_alloc.clone(), 0, dst.clone(), 0, dst.bytes));
+                        }
+                    }
+                }
+                let max_pairs = crate::memory::MAX_COPY_BATCH_PAIRS.max(1);
+                staging.arm();
+                let mut unknown = false;
+                for chunk in h2d_pairs.chunks(max_pairs) {
+                    let outcome = self.replicas.copy_allocations_sliced(chunk).await;
                     if matches!(outcome, Completion::Unknown(_)) {
-                        target.retain_quarantined(wave_targets);
+                        unknown = true;
+                        let affected: Vec<Allocation> =
+                            chunk.iter().map(|(_, _, dst, _, _)| dst.clone()).collect();
+                        target.retain_quarantined(affected);
                     }
                     completion_to_result(outcome)?;
                 }
-                offset = end;
+                if !unknown {
+                    staging.fenced();
+                }
             }
         }
-        for (sources, target_spec, dst_allocs) in transform_work {
+        let mut transform_fanout_copies: Vec<(Allocation, Allocation)> = Vec::new();
+        for (sources, target_spec, dst_allocs, sibling_allocs) in transform_work {
             let stage_loc = staging_location.as_ref().ok_or_else(|| {
                 DataFlowError::Invalid(
                     "heterogeneous remote peer sync requires registered Host staging pool".into(),
@@ -2507,17 +3138,17 @@ impl ServiceRuntime {
             let mut page_offset_base = 0usize;
             while page_offset_base < page_count {
                 let wave_len = (page_count - page_offset_base).min(wave_pages);
-                let mut items = Vec::with_capacity(sources.len() * wave_len);
+                let mut items = Vec::with_capacity(sources.len());
                 let mut sizes = Vec::with_capacity(sources.len() * wave_len);
-                for rel in 0..wave_len {
-                    let page_offset = page_offset_base + rel;
-                    for src in &sources {
-                        items.push(PeerSessionReadItem {
-                            component: src.component.clone(),
-                            rank: src.rank,
-                            page_idx: start_page + page_offset,
-                            expected_bytes: src.page_bytes,
-                        });
+                for src in &sources {
+                    items.push(PeerSessionReadItem {
+                        component: src.component.clone(),
+                        rank: src.rank,
+                        page_idx: start_page + page_offset_base,
+                        page_count: wave_len,
+                        expected_bytes: src.page_bytes,
+                    });
+                    for _ in 0..wave_len {
                         sizes.push(src.page_bytes);
                     }
                 }
@@ -2541,7 +3172,7 @@ impl ServiceRuntime {
                     for (rel, dst_alloc) in dst_slice.iter().enumerate() {
                         let mut src_map = BTreeMap::new();
                         for src_idx in 0..sources.len() {
-                            let flat_idx = rel * sources.len() + src_idx;
+                            let flat_idx = src_idx * wave_len + rel;
                             let (offset, bytes) = slices[flat_idx];
                             src_map.insert(
                                 format!("s{src_idx}"),
@@ -2575,7 +3206,7 @@ impl ServiceRuntime {
                         sources.len(),
                         dst_slice,
                         |rel, src_idx| {
-                            let flat_idx = rel * sources.len() + src_idx;
+                            let flat_idx = src_idx * wave_len + rel;
                             staging.allocations()[flat_idx].clone()
                         },
                     );
@@ -2585,6 +3216,40 @@ impl ServiceRuntime {
                 }
                 page_offset_base += wave_len;
             }
+            for sibling in sibling_allocs {
+                for (src_alloc, dst_alloc) in dst_allocs.iter().zip(sibling) {
+                    transform_fanout_copies.push((src_alloc.clone(), dst_alloc));
+                }
+            }
+        }
+        if !transform_fanout_copies.is_empty() {
+            let max_pairs = crate::memory::MAX_COPY_BATCH_PAIRS.max(1);
+            for chunk in transform_fanout_copies.chunks(max_pairs) {
+                let outcome = self
+                    .transport
+                    .clone()
+                    .copy_replicas_async(chunk.to_vec())
+                    .await;
+                if matches!(outcome, Completion::Unknown(_)) {
+                    let mut affected = Vec::with_capacity(chunk.len() * 2);
+                    for (src, dst) in chunk {
+                        affected.push(src.clone());
+                        affected.push(dst.clone());
+                    }
+                    target.retain_quarantined(affected);
+                }
+                completion_to_result(outcome)?;
+            }
+        }
+        if let Some(started) = pull_started {
+            eprintln!(
+                "[ttft.v2.peer.pull] waves={} direct_pages={} fanout_copies={} fanout_ms={:.3} total_ms={:.3}",
+                direct_wave_count,
+                direct_total_pages,
+                direct_fanout_count,
+                fanout_ms.unwrap_or(0.0),
+                started.elapsed().as_secs_f64() * 1000.0,
+            );
         }
         Ok(())
     }
@@ -2621,7 +3286,8 @@ impl ServiceRuntime {
                     )));
                 }
             }
-            let mut selected = Vec::with_capacity(selector.items.len());
+            let total_pages = selector.total_pages()?;
+            let mut selected = Vec::with_capacity(total_pages);
             for item in &selector.items {
                 let component = guard
                     .components
@@ -2633,18 +3299,21 @@ impl ServiceRuntime {
                             item.component, item.rank
                         ))
                     })?;
-                let alloc = component.allocations.get(item.page_idx).ok_or_else(|| {
+                let end_idx = item.page_idx + item.page_count;
+                let slice = component.allocations.get(item.page_idx..end_idx).ok_or_else(|| {
                     DataFlowError::Stale(format!(
-                        "peer session page {} out of bounds",
-                        item.page_idx
+                        "peer session page range {}..{} out of bounds",
+                        item.page_idx, end_idx
                     ))
                 })?;
-                if alloc.bytes != item.expected_bytes {
-                    return Err(DataFlowError::Stale(
-                        "peer session source allocation byte size mismatch".into(),
-                    ));
+                for alloc in slice {
+                    if alloc.bytes != item.expected_bytes {
+                        return Err(DataFlowError::Stale(
+                            "peer session source allocation byte size mismatch".into(),
+                        ));
+                    }
+                    selected.push(alloc.clone());
                 }
-                selected.push(alloc.clone());
             }
             selected
         };

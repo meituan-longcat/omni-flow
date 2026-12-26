@@ -648,7 +648,9 @@ pub(super) async fn reclaim_capacity_group_with_route(
     let Ok(mut candidates) = store.reclaim_cursor_lazy(key, members, protected, backed_only) else {
         return;
     };
-    if preserve_colder {
+    let mut using_preserve_colder = preserve_colder;
+    let mut using_backed_under_unbacked = false;
+    if using_preserve_colder {
         candidates.preserve_colder();
     }
     let cursor_ms = timing.map_or(0.0, |s| s.elapsed().as_secs_f64() * 1000.0);
@@ -871,6 +873,48 @@ pub(super) async fn reclaim_capacity_group_with_route(
                     continue;
                 }
             }
+            if candidates.finished()
+                && using_preserve_colder
+                && backed_only
+                && store
+                    .pool_usage(location)
+                    .is_ok_and(|usage| usage.available < live_target)
+            {
+                // If Pass 1 (`preserve_colder`) stopped early at colder unbacked pages
+                // while an active deficit remains, do a strictly `backed_only` Pass 2
+                // over remaining already-backed idle pages so foreground waiters do not
+                // stall on background offload cycles. Unbacked pages stay untouched.
+                using_preserve_colder = false;
+                if let Ok(pass2) = store.reclaim_cursor_lazy(key, members, protected, true) {
+                    macro_interleave_exhausted = false;
+                    candidates = pass2;
+                    continue 'reclaim;
+                }
+            }
+            if candidates.finished()
+                && backed_only
+                && !using_backed_under_unbacked
+                && candidates.saw_topology_blocked()
+                && store
+                    .pool_usage(location)
+                    .is_ok_and(|usage| usage.available < live_target)
+            {
+                // Pass 3 (strictly `backed_only`): when idle backed prefix pages are
+                // blocked under `PrefixTailOnly` solely by unbacked suffix/decode tail
+                // pages on the same tier, allow backed demotion beneath those unbacked
+                // tails (strictly tail-to-head across backed pages while preserving
+                // global `L1 U Host U SSD` prefix closure) so foreground cold-tier
+                // hydrates reclaim immediately instead of stalling for background
+                // tail offload cycles.
+                using_backed_under_unbacked = true;
+                using_preserve_colder = false;
+                if let Ok(mut pass3) = store.reclaim_cursor_lazy(key, members, protected, true) {
+                    pass3.allow_backed_under_unbacked_child();
+                    macro_interleave_exhausted = false;
+                    candidates = pass3;
+                    continue 'reclaim;
+                }
+            }
             let allow_early_handoff_release = store.is_primary_l1_location(location)
                 || (matches!(location.storage, crate::memory::StorageMedium::Host { .. })
                     && !is_cold_tier_target);
@@ -910,7 +954,18 @@ pub(super) async fn reclaim_capacity_group_with_route(
                             handoff_rewound_backed_only = true;
                         }
                         macro_interleave_exhausted = false;
-                        candidates.rewind_and_refresh();
+                        if using_backed_under_unbacked {
+                            using_backed_under_unbacked = false;
+                            if let Ok(strict_cursor) =
+                                store.reclaim_cursor_lazy(key, members, protected, backed_only)
+                            {
+                                candidates = strict_cursor;
+                            } else {
+                                candidates.rewind_and_refresh();
+                            }
+                        } else {
+                            candidates.rewind_and_refresh();
+                        }
                         continue;
                     }
                 }

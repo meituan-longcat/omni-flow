@@ -174,6 +174,51 @@ impl TmpParams {
         let items=items.into_iter().map(|mut i| {i.name=scoped(request.request(),&i.name)?;Ok(i)}).collect::<Result<Vec<_>>>()?;
         self.publish_cache_batch(request.owner(),items)
     }
+    pub fn cache_has_pool(&self, key: &str, pool: &str) -> bool {
+        self.cache.lock().has_pool(key, pool)
+    }
+    pub fn borrow_cached_tensor_for_demotion(&self, key: &str, pool: &str) -> Option<(Arc<TensorLease>, Option<serde_json::Value>)> {
+        let cached = self.cache.lock().peek_pool_cached(key, pool)?;
+        let tensor = cached.lease.tensor().ok()?.clone();
+        Some((tensor, cached.aux))
+    }
+    pub fn reclaim_location_idle(&self, location: &crate::memory::Location, slots: usize) -> usize {
+        let retired = self.cache.lock().reclaim_location(location, slots);
+        let count = retired.len();
+        drop(retired);
+        count
+    }
+    /// Best-effort installation of a background-demoted tensor replica into a
+    /// colder storage tier without interfering with foreground owners.
+    pub fn publish_demoted_tensor_cache(&self, key: String, tensor: Arc<TensorLease>, aux: Option<serde_json::Value>) -> bool {
+        if self.limits.max_cache_entries == 0 || tensor.spec().byte_len().is_ok_and(|n| n == 0) {
+            return false;
+        }
+        let bytes = tensor.reserved_bytes();
+        // Background demotion must never evict warmer tiers via global byte
+        // reclamation; only reclaim idle entries from its own target location.
+        let overflow = self
+            .used_bytes()
+            .saturating_add(bytes)
+            .saturating_sub(self.limits.capacity_bytes);
+        if overflow > 0 {
+            let slot_bytes = (bytes / tensor.allocation().reserved_slots().max(1)).max(1);
+            let slots = overflow.div_ceil(slot_bytes).max(1);
+            let _ = self.reclaim_location_idle(&tensor.allocation().location, slots);
+        }
+        let Ok(mut leases) = BufferLease::from_tensors(vec![tensor], &self.used, self.limits.capacity_bytes) else {
+            return false;
+        };
+        let lease = leases.pop().unwrap().for_cache();
+        let outcome = self
+            .cache
+            .lock()
+            .publish_demoted(key, crate::tmp_param::cache::Cached { lease, aux }, self.limits.max_cache_entries);
+        match outcome {
+            Ok(old) => { drop(old); true }
+            Err(rejected) => { drop(rejected); false }
+        }
+    }
     /// Query-only: misses allocate no slot and install no binding. Expected
     /// typed layout is checked before installing any hit from this batch.
     pub fn query_tensor_cache(&self,request:&Arc<RequestScope>,items:Vec<(CacheQuery,TensorSpec)>)->Result<Vec<CacheHit>> {
@@ -189,11 +234,10 @@ impl TmpParams {
         if items.iter().any(|(i,_)|i.key.is_empty() || i.key.len()>512) {return Err(DataFlowError::Invalid("tensor cache key".into()));}
         let scope=self.lookup(request.owner())?;let mut owner=scope.lock();Self::active(&owner)?;
         let mut cache=self.cache.lock();
-        let keys=items.iter().map(|(i,_)|i.key.as_str()).collect::<Vec<_>>();
         if names.iter().any(|n|owner.outputs.contains_key(n)) {return Err(DataFlowError::Busy("tensor name exists".into()));}
         let mut hits=0usize;
         for (item,expected) in &items {
-            if let Some(lease)=cache.peek(&item.key) {
+            if let Some(lease)=cache.peek_preferred(&item.key, &item.preferred_pools) {
                 let actual=lease.tensor()?.spec();
                 if expected.as_ref().is_some_and(|expected|actual!=expected) {
                     return Err(DataFlowError::Stale("cached tensor dtype/shape/strides mismatch".into()));
@@ -203,7 +247,11 @@ impl TmpParams {
         }
         if owner.outputs.len()+hits>self.limits.max_outputs_per_owner {return Err(self.output_limit_error(&owner,hits));}
         Self::check_generations(&owner,hits)?;request.check()?;
-        let borrowed=cache.borrow(&keys)?.into_iter().map(|value|value.map(|mut value| {value.lease=value.lease.for_request(Some(request))?;Ok(value)}).transpose()).collect::<Result<Vec<_>>>()?;
+        let query_refs: Vec<(&str, &[String])> = items
+            .iter()
+            .map(|(i, _)| (i.key.as_str(), i.preferred_pools.as_slice()))
+            .collect();
+        let borrowed=cache.borrow_preferred(&query_refs)?.into_iter().map(|value|value.map(|mut value| {value.lease=value.lease.for_request(Some(request))?;Ok(value)}).transpose()).collect::<Result<Vec<_>>>()?;
         Ok(items.into_iter().zip(names).zip(borrowed).map(|(((item,_),name),value)| {
             let (hit,bytes,aux,binding,pool)=if let Some(value)=value {
                 let bytes=value.lease.len();

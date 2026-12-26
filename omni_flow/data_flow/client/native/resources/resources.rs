@@ -1227,8 +1227,10 @@ impl NativeResources {
 impl NativeResources {
     async fn query_output_owned(&self,request:u64,name:&str,key:&str,device_name:&str,spec:Option<TensorSpec>)->Result<(Option<ResourceTensor>,String)> {
         self.check()?;
+        let pool=self.pool_name(device_name,false)?;
         let operation=self.client.next_operation_id(request)?;
-        let physical_name=format!("{name}#{operation}");let query=json!({"name":physical_name,"key":key});
+        let physical_name=format!("{name}#{operation}");
+        let query=json!({"name":physical_name,"key":key,"preferred_pools":[&pool]});
         let (kind,items)=if let Some(spec)=spec {("query_tensor_cache",json!([[query,spec]]))}else{("query_tensor_cache_any",json!([query]))};
         self.rpc_async("tmp",json!({"operation":kind,"owner":self.client.owner()?,"request":request,"operation_id":operation,"items":items})).await?;
         let receipt=self.wait_terminal_async(request,operation,false).await?;
@@ -1239,7 +1241,7 @@ impl NativeResources {
             // Borrowing a hit pins its source allocation, but does not relocate
             // it. Reuse the standard native copy/fence path before mapping a
             // hit published by another device or registered pool.
-            let pool=self.pool_name(device_name,false)?;
+            let mut promoted_from_colder = false;
             let resident_name=if hit["pool"].as_str()!=Some(pool.as_str()) {
                 let layout=self.client.tensor_layouts_async(self.client.owner()?,request,
                     std::slice::from_ref(&physical_name)).await?.remove(0);
@@ -1251,10 +1253,17 @@ impl NativeResources {
                         "source_request":request,"names":[[physical_name,destination]],
                         "expected":[layout["binding"]],"pool":pool})).await?;
                     self.wait_and_retire_tmp_async(request,copy).await?;
+                    let _=self.rpc_async("tmp",json!({"operation":"release_names","owner":self.client.owner()?,
+                        "request":request,"names":[&physical_name]})).await;
+                    promoted_from_colder = true;
                     destination
                 } else {physical_name}
             } else {physical_name};
             self.state.lock().aliases.insert((request,name.into()),resident_name.clone());
+            if promoted_from_colder {
+                let aux = hit.get("aux").cloned().unwrap_or(Value::Null);
+                let _ = self.try_publish_tmp_cache_with_aux_best_effort(request, &resident_name, key, aux).await;
+            }
             let handle=self.get_output_owned(request,&resident_name,device_name).await?;
             *handle.view.cache_key.lock()=Some(key.to_owned());
             Some(handle)
@@ -1780,8 +1789,13 @@ impl NativeResources {
         allowed_devices:&[String],
     )->Result<Option<(String,TensorSpec)>> {
         self.check()?;
+        let preferred_pools: Vec<String> = allowed_devices
+            .iter()
+            .filter_map(|dev| self.pools.get(dev.as_str()).map(|e| e.tmp.clone()))
+            .filter(|pool| !pool.is_empty())
+            .collect();
         let operation=self.client.next_operation_id(request)?;
-        let query=json!({"name":name,"key":cache_key});
+        let query=json!({"name":name,"key":cache_key,"preferred_pools":preferred_pools});
         let (kind,items)=if let Some(spec)=spec {
             ("query_tensor_cache",json!([[query,spec]]))
         } else {
@@ -1810,7 +1824,42 @@ impl NativeResources {
             return Ok(None);
         }
         let hit_pool=hit["pool"].as_str().unwrap_or("");
-        let Some(matched_device)=self.device_for_tmp_pool(hit_pool,allowed_devices) else {
+        if let Some(matched_device)=self.device_for_tmp_pool(hit_pool,allowed_devices) {
+            self.state.lock().aliases.insert((request,name.to_owned()),name.to_owned());
+            let resident_spec=if let Some(expected)=spec {
+                expected.clone()
+            } else {
+                let layouts=self.client.tensor_layouts_async(self.client.owner()?,request,&[name.to_owned()]).await?;
+                serde_json::from_value::<TensorSpec>(
+                    layouts.first().ok_or_else(||invalid("cached tensor layout missing"))?["spec"].clone()
+                )?
+            };
+            return Ok(Some((matched_device,resident_spec)));
+        }
+        // Cross-tier local promotion: hit resides on a colder local tmp tier
+        // (e.g. `cpu-tmp` or `ssd-tmp` or sibling local pool). Promote locally
+        // into an allowed target device pool via `copy_tensors` instead of
+        // falling back to cross-node RDMA.
+        if allowed_devices.is_empty() {
+            let _=self.rpc_async("tmp",json!({
+                "operation":"release_names",
+                "owner":self.client.owner()?,
+                "request":request,
+                "names":[name]
+            })).await;
+            return Ok(None);
+        }
+        let multi_accel = allowed_devices.len() > 1
+            && (allowed_devices.iter().all(|d| d.starts_with("cuda:"))
+                || allowed_devices.iter().all(|d| d.starts_with("npu:")));
+        let target_device = if multi_accel {
+            let headroom = self.query_accelerator_tmp_headroom(allowed_devices).await;
+            omni_flow_data_flow_v2::sdk::sharded_tmp::choose_least_used_device(&headroom)
+                .unwrap_or_else(|| allowed_devices[0].clone())
+        } else {
+            allowed_devices[0].clone()
+        };
+        let Ok(target_pool) = self.pool_name(&target_device, false) else {
             let _=self.rpc_async("tmp",json!({
                 "operation":"release_names",
                 "owner":self.client.owner()?,
@@ -1819,19 +1868,98 @@ impl NativeResources {
             })).await;
             return Ok(None);
         };
-        self.state.lock().aliases.insert((request,name.to_owned()),name.to_owned());
-        let resident_spec=if let Some(expected)=spec {
-            expected.clone()
-        } else {
-            let layouts=self.client.tensor_layouts_async(self.client.owner()?,request,&[name.to_owned()]).await?;
-            serde_json::from_value::<TensorSpec>(
-                layouts.first().ok_or_else(||invalid("cached tensor layout missing"))?["spec"].clone()
-            )?
+        let layouts = match self.client.tensor_layouts_async(self.client.owner()?, request, &[name.to_owned()]).await {
+            Ok(layouts) if !layouts.is_empty() => layouts,
+            Ok(_) | Err(_) => {
+                let _=self.rpc_async("tmp",json!({
+                    "operation":"release_names",
+                    "owner":self.client.owner()?,
+                    "request":request,
+                    "names":[name]
+                })).await;
+                return Ok(None);
+            }
         };
-        Ok(Some((matched_device,resident_spec)))
+        let layout = &layouts[0];
+        let resident_spec = match serde_json::from_value::<TensorSpec>(layout["spec"].clone()) {
+            Ok(parsed) => parsed,
+            Err(_) => {
+                let _=self.rpc_async("tmp",json!({
+                    "operation":"release_names",
+                    "owner":self.client.owner()?,
+                    "request":request,
+                    "names":[name]
+                })).await;
+                return Ok(None);
+            }
+        };
+        if spec.is_some_and(|expected| expected != &resident_spec) {
+            let _=self.rpc_async("tmp",json!({
+                "operation":"release_names",
+                "owner":self.client.owner()?,
+                "request":request,
+                "names":[name]
+            })).await;
+            return Ok(None);
+        }
+        let copy = self.client.next_operation_id(request)?;
+        let promoted_name = format!("{name}#promote-{copy}");
+        let copy_res = self.rpc_async("tmp", json!({
+            "operation": "copy_tensors",
+            "owner": self.client.owner()?,
+            "request": request,
+            "operation_id": copy,
+            "source": self.client.owner()?,
+            "source_request": request,
+            "names": [[name, &promoted_name]],
+            "expected": [layout["binding"]],
+            "pool": target_pool,
+        })).await;
+        let promoted_ok = match copy_res {
+            Ok(_) => match self.wait_and_retire_tmp_async(request, copy).await {
+                Ok(_) => true,
+                Err(DataFlowError::Cancelled) => {
+                    let _=self.rpc_async("tmp",json!({
+                        "operation":"release_names",
+                        "owner":self.client.owner()?,
+                        "request":request,
+                        "names":[name]
+                    })).await;
+                    return Err(DataFlowError::Cancelled);
+                }
+                Err(_) => false,
+            },
+            Err(DataFlowError::Cancelled) => {
+                let _=self.rpc_async("tmp",json!({
+                    "operation":"release_names",
+                    "owner":self.client.owner()?,
+                    "request":request,
+                    "names":[name]
+                })).await;
+                return Err(DataFlowError::Cancelled);
+            }
+            Err(_) => false,
+        };
+        let _=self.rpc_async("tmp",json!({
+            "operation":"release_names",
+            "owner":self.client.owner()?,
+            "request":request,
+            "names":[name]
+        })).await;
+        if !promoted_ok {
+            return Ok(None);
+        }
+        self.state.lock().aliases.insert((request, name.to_owned()), promoted_name.clone());
+        let aux = hit.get("aux").cloned().unwrap_or(Value::Null);
+        let _ = self.try_publish_tmp_cache_with_aux_best_effort(request, &promoted_name, cache_key, aux).await;
+        Ok(Some((target_device, resident_spec)))
     }
 
     pub(crate) async fn try_publish_tmp_cache_best_effort(&self,request:u64,name:&str,cache_key:&str)->Result<bool> {
+        self.try_publish_tmp_cache_with_aux_best_effort(request, name, cache_key, Value::Null).await
+    }
+
+    async fn try_publish_tmp_cache_with_aux_best_effort(&self,request:u64,name:&str,cache_key:&str,aux:Value)->Result<bool> {
         self.check()?;
         let operation=self.client.next_operation_id(request)?;
         let physical=self.output_name(request,name);
@@ -1840,7 +1968,7 @@ impl NativeResources {
             "owner":self.client.owner()?,
             "request":request,
             "operation_id":operation,
-            "items":[{"name":physical,"key":cache_key,"aux":Value::Null}]
+            "items":[{"name":physical,"key":cache_key,"aux":aux}]
         })).await;
         if matches!(submitted,Err(DataFlowError::Invalid(_)|DataFlowError::Stale(_))) {
             return Ok(false);

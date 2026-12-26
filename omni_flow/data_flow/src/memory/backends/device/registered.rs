@@ -45,6 +45,9 @@ impl DeviceMemory for Device {
         if !self.context.healthy.load(Ordering::Acquire) {return Err(DataFlowError::Quarantined("GPUDirect context restore".into()));}
         Ok(())
     }
+    fn visibility_device_key(&self)->Option<u64> {
+        Some(((self.kind() as u64) << 32) | (self.ordinal() as u64))
+    }
 }
 pub(in crate::memory) struct RegisteredDevice {buffer:NativeBuffer,device:Arc<Device>,page_bytes:usize}
 impl RegisteredDevice {

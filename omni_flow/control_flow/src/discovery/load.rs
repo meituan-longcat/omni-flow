@@ -87,6 +87,11 @@ pub struct SecondaryDispatchConfig {
     pub enabled: bool,
     /// Maximum uncached tokens allowed on the primary target before secondary dispatch.
     pub max_primary_uncached_tokens: usize,
+    /// Optional hard uncached-token ceiling for warm cache-hit requests staying on the
+    /// primary target. `None` defaults strictly to `max_primary_uncached_tokens` so
+    /// high-hit ultra-long prompts with large uncached tails cannot stall short prefill.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warm_max_primary_uncached_tokens: Option<usize>,
     /// Minimum cache hit ratio on the primary target to keep the request on primary.
     pub min_primary_hit_ratio: f64,
     /// Maximum busy ratio on the primary target before overflowing to secondary role.
@@ -109,6 +114,7 @@ impl Default for SecondaryDispatchConfig {
             enabled: true,
             max_primary_uncached_tokens:
                 crate::hyperparams::discovery::CACHE_SHORT_MAX_UNCACHED_TOKENS,
+            warm_max_primary_uncached_tokens: None,
             min_primary_hit_ratio:
                 crate::hyperparams::discovery::CACHE_WARM_HIT_RATIO_THRESHOLD,
             max_primary_busy_ratio: crate::hyperparams::observability::RESOURCE_BUSY_UTIL_THRESHOLD,
@@ -120,6 +126,13 @@ impl Default for SecondaryDispatchConfig {
 }
 
 impl SecondaryDispatchConfig {
+    /// Effective hard uncached-token cap for warm primary cache hits.
+    pub fn effective_warm_max_primary_uncached_tokens(&self) -> usize {
+        self.warm_max_primary_uncached_tokens
+            .unwrap_or(self.max_primary_uncached_tokens)
+            .max(self.max_primary_uncached_tokens)
+    }
+
     pub fn validate(&self) -> Result<()> {
         if !self.min_primary_hit_ratio.is_finite()
             || self.min_primary_hit_ratio < 0.0
@@ -487,6 +500,7 @@ impl LoadReport {
 pub struct DispatchLoad {
     tick:u64,
     samples:BTreeMap<(String,String,i64),(u64,usize)>,
+    uncached_samples:BTreeMap<(String,String,i64),(u64,usize)>,
     reservation_owner:std::sync::Arc<()>,
     next_reservation:u64,
     reservations:BTreeMap<u64,(String,String,i64)>,
@@ -509,9 +523,22 @@ impl DispatchLoad {
         if sequence>entry.0 {*entry=(sequence,0);}
         entry.1.saturating_add(self.inflight.get(&key).copied().unwrap_or(0))
     }
+    pub fn pending_uncached(&mut self,instance:&str,boot:&str,dp:i64,sequence:u64)->usize {
+        let key=(instance.into(),boot.into(),dp);
+        let entry=self.uncached_samples.entry(key).or_insert((sequence,0));
+        if sequence>entry.0 {*entry=(sequence,0);}
+        entry.1
+    }
     pub fn note_dispatch(&mut self,instance:&str,boot:&str,dp:i64) {
         let entry=self.samples.entry((instance.into(),boot.into(),dp)).or_default();
         entry.1=entry.1.saturating_add(1);
+    }
+    pub fn note_dispatch_with_uncached(&mut self,instance:&str,boot:&str,dp:i64,uncached_tokens:usize) {
+        self.note_dispatch(instance,boot,dp);
+        if uncached_tokens > 0 {
+            let entry=self.uncached_samples.entry((instance.into(),boot.into(),dp)).or_default();
+            entry.1=entry.1.saturating_add(uncached_tokens);
+        }
     }
     /// Reserve under the same short lock as snapshot/policy selection, before
     /// awaiting assignment. A newer telemetry sample cannot erase this count.
@@ -547,7 +574,10 @@ impl DispatchLoad {
     pub fn release(&mut self,reservation:DispatchReservation)->bool {self.remove_reservation(reservation)}
     // In-flight owners outlive roster changes and still have to settle their
     // tokens. Only completed dispatch estimates are pruned by discovery.
-    pub fn retain(&mut self,live:&std::collections::BTreeSet<(String,String,i64)>) {self.samples.retain(|key,_|live.contains(key));}
+    pub fn retain(&mut self,live:&std::collections::BTreeSet<(String,String,i64)>) {
+        self.samples.retain(|key,_|live.contains(key));
+        self.uncached_samples.retain(|key,_|live.contains(key));
+    }
 }
 #[derive(Clone,Debug,Serialize,Deserialize,Default)]
 #[serde(rename_all="snake_case")]

@@ -73,8 +73,8 @@ fn cache_reborrow_of_same_allocation_has_new_generation_and_miss_has_none() {
     let p=pool(); let a=p.open().unwrap(); let b=p.open().unwrap();
     let original=put(&p,a,"x",&[1,2]);
     p.publish_cache_batch(a,vec![CachePublication {name:"x".into(),key:"k".into(),aux:None}]).unwrap();
-    let query=||p.query_cache_batch(b,vec![CacheQuery {name:"out".into(),key:"k".into()},
-        CacheQuery {name:"miss".into(),key:"absent".into()}]).unwrap();
+    let query=||p.query_cache_batch(b,vec![CacheQuery {name:"out".into(),key:"k".into(),preferred_pools:vec![]},
+        CacheQuery {name:"miss".into(),key:"absent".into(),preferred_pools:vec![]}]).unwrap();
     let first=query(); let old=first[0].binding.clone().unwrap();
     assert!(first[1].binding.is_none());
     p.release_batch(b,&[old.clone()]).unwrap();

@@ -21,21 +21,33 @@ impl TmpParams {
             }
         }
         let scope = self.lookup(owner)?;
-        let (count,retired) = {
+        let (count,retired,demote_candidates) = {
             let owner = scope.lock(); Self::active(&owner)?;
             let mut values = Vec::with_capacity(items.len());
+            let mut demote_candidates = Vec::new();
             for item in items {
                 let output = owner.outputs.get(&item.name).ok_or_else(||DataFlowError::NotFound("temporary cache source".into()))?;
                 output.check()?;
                 // Original Tmp semantics: empty outputs remain named refs but
                 // do not publish cache entries or replace existing keys.
-                if !output.lease.is_empty() { values.push((item.key,Cached {lease:output.lease.for_cache(),aux:item.aux})); }
+                if !output.lease.is_empty() {
+                    if let Ok(tensor) = output.lease.tensor() {
+                        demote_candidates.push((item.key.clone(), tensor.allocation().location.pool.clone()));
+                    }
+                    values.push((item.key,Cached {lease:output.lease.for_cache(),aux:item.aux}));
+                }
             }
             Self::active(&owner)?;
             let count = values.len(); let retired = self.cache.lock().publish(values,self.limits.max_cache_entries)?;
-            (count,retired)
+            (count,retired,demote_candidates)
         };
-        drop(retired); Ok(count)
+        drop(retired);
+        if !demote_candidates.is_empty() {
+            if let Some(notifier) = self.demotion_notifier.lock().clone() {
+                notifier(demote_candidates);
+            }
+        }
+        Ok(count)
     }
     /// Query-only misses allocate nothing and create no output name. Hits
     /// borrow refs without removing the entry; every hit includes its aux.
@@ -65,7 +77,11 @@ impl TmpParams {
         }
         Self::active(&owner)?;
         Self::check_generations(&owner,hits)?;
-        let borrowed = cache.borrow(&keys)?.into_iter().map(|value|value.map(|mut value| {value.lease=value.lease.for_request(request)?;Ok(value)}).transpose()).collect::<Result<Vec<_>>>()?;
+        let query_refs: Vec<(&str, &[String])> = items
+            .iter()
+            .map(|i| (i.key.as_str(), i.preferred_pools.as_slice()))
+            .collect();
+        let borrowed = cache.borrow_preferred(&query_refs)?.into_iter().map(|value|value.map(|mut value| {value.lease=value.lease.for_request(request)?;Ok(value)}).transpose()).collect::<Result<Vec<_>>>()?;
         let mut result = Vec::with_capacity(items.len());
         for (item,value) in items.into_iter().zip(borrowed) {
             let (hit,bytes,aux,binding,pool) = if let Some(value) = value {

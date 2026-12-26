@@ -26,6 +26,7 @@ pub struct TmpParams {
     epoch: u64, next: AtomicU64, limits: TmpLimits,
     owners: RwLock<HashMap<u64, Arc<Mutex<Owner>>>>, used: Arc<Mutex<usize>>,
     cache: Mutex<super::cache::Cache>,
+    demotion_notifier: Mutex<Option<Arc<dyn Fn(Vec<(String, String)>) + Send + Sync>>>,
 }
 
 #[cfg(test)]
@@ -52,8 +53,8 @@ mod tests {
             ShareTarget {owner:a,names:vec!["x".into()]}]).is_err());
         assert!(pool.acquire(c,"x").is_err()); assert!(pool.acquire(a,"x").is_err());
         assert!(pool.handoff(b,a,&["x".into()]).is_err()); assert!(pool.acquire(b,"x").is_ok());
-        assert!(pool.query_cache_batch(a,vec![CacheQuery {name:"x".into(),key:"k".into()}]).is_err());
-        assert!(!pool.query_cache_batch(a,vec![CacheQuery {name:"x".into(),key:"miss".into()}]).unwrap()[0].hit);
+        assert!(pool.query_cache_batch(a,vec![CacheQuery {name:"x".into(),key:"k".into(),preferred_pools:vec![]}]).is_err());
+        assert!(!pool.query_cache_batch(a,vec![CacheQuery {name:"x".into(),key:"miss".into(),preferred_pools:vec![]}]).unwrap()[0].hit);
         assert_eq!(pool.release_batch(a,&[last]).unwrap(),vec![false]);
         assert_eq!(pool.used_bytes(),3); assert_eq!(pool.cached_entries(),1);
     }
@@ -87,9 +88,9 @@ mod tests {
         assert!(pool.release_batch(source,&[binding]).is_err());
         assert!(pool.share_batch(source,&[ShareTarget {owner:target,names:vec!["x".into()]}]).is_err());
         assert!(pool.publish_cache_batch(source,vec![publication()]).is_err());
-        assert!(pool.query_cache_batch(source,vec![CacheQuery {name:"late".into(),key:"k".into()}]).is_err());
+        assert!(pool.query_cache_batch(source,vec![CacheQuery {name:"late".into(),key:"k".into(),preferred_pools:vec![]}]).is_err());
         pool.close(source).unwrap();
-        assert!(pool.query_cache_batch(target,vec![CacheQuery {name:"cached".into(),key:"k".into()}]).unwrap()[0].hit);
+        assert!(pool.query_cache_batch(target,vec![CacheQuery {name:"cached".into(),key:"k".into(),preferred_pools:vec![]}]).unwrap()[0].hit);
         assert_eq!(pool.acquire(target,"cached").unwrap().bytes(),&[1,2,3]);
         assert_eq!(pool.clear_cache(),0);pool.close(target).unwrap();assert_eq!(pool.clear_cache(),1);
         assert_eq!(pool.used_bytes(),0);
@@ -157,7 +158,18 @@ impl TmpParams {
     pub fn new(epoch: u64, limits: TmpLimits) -> Result<Self> {
         limits.validate()?;
         if epoch == 0 { return Err(DataFlowError::Invalid("zero temporary epoch".into())); }
-        Ok(Self { epoch, next: AtomicU64::new(1), limits, owners: RwLock::new(HashMap::new()), used: Arc::new(Mutex::new(0)), cache: Mutex::new(super::cache::Cache::default()) })
+        Ok(Self {
+            epoch,
+            next: AtomicU64::new(1),
+            limits,
+            owners: RwLock::new(HashMap::new()),
+            used: Arc::new(Mutex::new(0)),
+            cache: Mutex::new(super::cache::Cache::default()),
+            demotion_notifier: Mutex::new(None),
+        })
+    }
+    pub fn set_demotion_notifier(&self, notifier: Option<Arc<dyn Fn(Vec<(String, String)>) + Send + Sync>>) {
+        *self.demotion_notifier.lock() = notifier;
     }
     pub fn open(&self) -> Result<OwnerId> {
         let mut owners = self.owners.write();

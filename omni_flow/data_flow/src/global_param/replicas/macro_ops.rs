@@ -103,6 +103,20 @@ impl ReplicaStore {
     pub fn is_target_publish_owner(&self, target: &ReplicaKey) -> bool {
         self.macro_directory.is_target_publish_owner(target)
     }
+    pub fn register_target_token_shard(
+        &self,
+        target: &ReplicaKey,
+        shard: crate::service::models::ComponentTokenShard,
+    ) {
+        self.macro_directory.register_target_token_shard(target, shard);
+    }
+    #[inline]
+    pub fn registered_target_token_shard(
+        &self,
+        target: &ReplicaKey,
+    ) -> crate::service::models::ComponentTokenShard {
+        self.macro_directory.registered_target_token_shard(target)
+    }
     pub fn register_target_page_stripe(
         &self,
         target: &ReplicaKey,
@@ -626,17 +640,15 @@ impl ReplicaStore {
             return Vec::new();
         }
         if !self.macro_page_policy().enabled() {
-            if self.evict_if_backed_batch(identities, source).await.is_ok() {
-                return vec![OffloadRetirement::Retired; identities.len()];
-            }
-            let mut outcomes = Vec::with_capacity(identities.len());
-            for identity in identities {
-                match self.evict_if_backed(identity, source).await {
-                    Ok(()) => outcomes.push(OffloadRetirement::Retired),
-                    Err(err) => outcomes.push(OffloadRetirement::Failed(err.to_string())),
-                }
-            }
-            return outcomes;
+            return self
+                .evict_if_backed_batch_partial(identities, source)
+                .await
+                .into_iter()
+                .map(|err| match err {
+                    None => OffloadRetirement::Retired,
+                    Some(msg) => OffloadRetirement::Failed(msg),
+                })
+                .collect();
         }
         let members = match self.aligned_locations(&source.location) {
             Ok(members) => members,
@@ -708,13 +720,14 @@ impl ReplicaStore {
         }
         if !unmounted.is_empty() {
             let batch_ids: Vec<PageIdentity> = unmounted.iter().map(|(_, id)| id.clone()).collect();
-            if self.evict_if_backed_batch(&batch_ids, source).await.is_err() {
-                for (idx, id) in unmounted {
-                    outcomes[idx] = match self.evict_if_backed(&id, source).await {
-                        Ok(()) => OffloadRetirement::Retired,
-                        Err(err) => OffloadRetirement::Failed(err.to_string()),
-                    };
-                }
+            for ((idx, _), err) in unmounted
+                .into_iter()
+                .zip(self.evict_if_backed_batch_partial(&batch_ids, source).await)
+            {
+                outcomes[idx] = match err {
+                    None => OffloadRetirement::Retired,
+                    Some(msg) => OffloadRetirement::Failed(msg),
+                };
             }
         }
         let empty_protected = std::collections::HashSet::new();

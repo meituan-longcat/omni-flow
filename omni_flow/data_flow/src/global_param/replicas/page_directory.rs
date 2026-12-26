@@ -36,9 +36,12 @@ fn parameter(id: &PageIdentity) -> ParameterKey {
     (id.parameter.clone(), id.revision.clone(), id.schema.clone())
 }
 pub(super) fn page_shard(id: u64, count: usize) -> usize {
-    let mut hash = std::collections::hash_map::DefaultHasher::new();
-    id.hash(&mut hash);
-    hash.finish() as usize % count
+    // SplitMix64 avalanche mixer: uniform across power-of-two and prime shard counts
+    // without SipHash per-page overhead.
+    let mut x = id.wrapping_add(0x9e37_79b9_7f4a_7c15);
+    x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    ((x ^ (x >> 31)) as usize) % count
 }
 fn component(components:&mut Components,id:&PageIdentity,authority:&Arc<()>,events:&Option<Arc<crate::memory::CapacityEvents>>)->PageHandle {
     if let Some(handle)=components.get(&id.component) {return handle.clone();}

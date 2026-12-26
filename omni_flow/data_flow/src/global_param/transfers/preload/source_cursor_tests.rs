@@ -69,7 +69,7 @@ fn mailbox(count:usize,max_bytes:usize)->Mailbox {
     let mut cursors=std::collections::BTreeMap::new();
     for i in 0..count {let mut key=String::with_capacity(256);key.push_str(&format!("stream-{i}"));cursors.insert(key,(17,16));}
     Mailbox {subscription:true,target:PreloadTarget {placement:Default::default(),direction:Default::default(),role:"reader".into(),endpoint:"local".into(),parameters:vec!["kv".into()],revision:"v1".into()},
-        session:"s".into(),max_bytes,state:Mutex::new(MailboxState {notified_at:Instant::now(),batches:Default::default(),pending:None,flight_active:false,error:None,cursors,versions:Default::default()})}
+        session:"s".into(),max_bytes,state:Mutex::new(MailboxState {notified_at:Instant::now(),batches:Default::default(),pending:None,flight_active:false,error:None,cursors,versions:Default::default(),compact_prefixes:Vec::new()})}
 }
 fn prefix()->Notice {Notice::Prefix(Arc::new(vec![PageIdentity {parameter:"kv".into(),revision:"v1".into(),schema:"s".into(),component:"k".into(),page_id:7}]))}
 fn assert_same(a:&Mailbox,b:&Mailbox) {

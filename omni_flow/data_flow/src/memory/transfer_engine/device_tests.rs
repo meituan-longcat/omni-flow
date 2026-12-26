@@ -88,7 +88,7 @@ fn tcp_receiver_rejects_device_descriptor_before_submit_and_releases_target_pins
     let listener=std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let channel=std::net::TcpStream::connect(listener.local_addr().unwrap()).unwrap();
     let (_peer,_)=listener.accept().unwrap();
-    let descriptor=RemoteDescriptor {endpoint:"peer".into(),device:true,spans:vec![RemoteSpan {address:0xdead0000,bytes:8}],digests:None};
+    let descriptor=RemoteDescriptor {endpoint:"peer".into(),device:true,spans:vec![RemoteSpan {address:0xdead0000,bytes:8,region:None}],digests:None};
     assert!(unsafe {pools.prepare_remote_read(&engine,&allocation,descriptor,channel)}.is_err());
     assert_eq!(counters.submits.load(Ordering::SeqCst),0);
     pools.free_batch(&allocation).unwrap();
@@ -136,8 +136,8 @@ fn packed_remote_read_rejects_overlapping_or_out_of_bounds_slices_without_leakin
         endpoint: "peer".into(),
         device: false,
         spans: vec![
-            RemoteSpan { address: 0x1000, bytes: 128 },
-            RemoteSpan { address: 0x2000, bytes: 128 },
+            RemoteSpan { address: 0x1000, bytes: 128, region: None },
+            RemoteSpan { address: 0x2000, bytes: 128, region: None },
         ],
         digests: None,
     };

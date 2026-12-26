@@ -36,6 +36,8 @@ pub const SUBSCRIPTION_RECLAIM_BATCH: usize = 64;
 pub const RETRY_BACKOFF_INITIAL_MS: u64 = 10;
 /// Maximum exponential retry backoff (ms) for transient tier/discovery/preload waits.
 pub const RETRY_BACKOFF_MAX_MS: u64 = 1000;
+/// Maximum exponential retry backoff (ms) for demand-driven tier retirement waits.
+pub const TIER_DEMAND_RETRY_MAX_MS: u64 = 50;
 /// Fast idle poll interval for active preload source/receiver loops.
 pub const FAST_POLL_INTERVAL: Duration = Duration::from_millis(20);
 /// Maintenance sweep and transient-removal wait cadence.
@@ -109,8 +111,6 @@ pub const RECLAIM_HOTNESS_TOUCH_THROTTLE: Duration = Duration::from_millis(1);
 pub const EXTERNAL_KV_RECLAIM_PAGES: usize = 4;
 /// Quiet window after active foreground references drop before soft watermark runs.
 pub const TIER_FOREGROUND_QUIET_WINDOW: Duration = Duration::from_millis(500);
-/// Quiet window after foreground RPC dispatch across forward-preparation gaps.
-pub const TIER_RPC_ACTIVITY_QUIET_WINDOW: Duration = Duration::from_secs(2);
 /// Default demand-offload timeout (ms) before a capacity-blocked tier stops
 /// waiting on slow/stalled downstream offloads and falls back to direct
 /// tail-first / prefix-closure eviction to protect foreground latency.

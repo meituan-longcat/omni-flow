@@ -1,5 +1,10 @@
 use serde::{Deserialize, Serialize};
 pub use crate::lifecycle::OwnerToken as OwnerId;
+
+/// Maximum bounded LRU entries allowed in `TmpParams` across all storage tiers
+/// (GPU, Host CPU, and optional SSD/File pools).
+pub const MAX_TMP_CACHE_ENTRIES: usize = 262_144;
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct TmpLimits {
@@ -13,7 +18,7 @@ impl TmpLimits {
         if self.capacity_bytes == 0 || self.max_owners == 0 || self.max_owners > 1_048_576
             || self.max_outputs_per_owner == 0 || self.max_outputs_per_owner > 65536
             || self.max_output_bytes == 0 || self.max_output_bytes > self.capacity_bytes
-            || self.max_cache_entries > 4096 {
+            || self.max_cache_entries > MAX_TMP_CACHE_ENTRIES {
             return Err(crate::types::DataFlowError::Invalid("invalid temporary limits".into()));
         }
         Ok(())
@@ -47,7 +52,12 @@ pub struct CachePublication {
 }
 #[derive(Clone,Deserialize,Serialize)]
 #[serde(deny_unknown_fields)]
-pub struct CacheQuery { pub name: String, pub key: String }
+pub struct CacheQuery {
+    pub name: String,
+    pub key: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub preferred_pools: Vec<String>,
+}
 #[derive(Clone,Debug,Serialize)]
 pub struct CacheHit {
     pub name: String, pub hit: bool, pub bytes: Option<usize>, pub aux: Option<serde_json::Value>,

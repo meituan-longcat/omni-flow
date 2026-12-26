@@ -21,9 +21,32 @@ pub use omni_native_runtime::metrics::{MetricDigest as TelemetryDigest, Windowed
 #[derive(Default)]
 pub struct GenerateTelemetry {
     store: WindowedMetricStore,
+    inflight_uncached_tokens: std::sync::atomic::AtomicUsize,
 }
 
 impl GenerateTelemetry {
+    pub fn add_inflight_uncached_tokens(&self, tokens: usize) {
+        if tokens > 0 {
+            self.inflight_uncached_tokens
+                .fetch_add(tokens, std::sync::atomic::Ordering::AcqRel);
+        }
+    }
+
+    pub fn sub_inflight_uncached_tokens(&self, tokens: usize) {
+        if tokens > 0 {
+            let _ = self.inflight_uncached_tokens.try_update(
+                std::sync::atomic::Ordering::AcqRel,
+                std::sync::atomic::Ordering::Acquire,
+                |cur| Some(cur.saturating_sub(tokens)),
+            );
+        }
+    }
+
+    pub fn inflight_uncached_tokens(&self) -> usize {
+        self.inflight_uncached_tokens
+            .load(std::sync::atomic::Ordering::Acquire)
+    }
+
     pub fn record_request(
         &self,
         is_prefill_stage: bool,
@@ -65,11 +88,29 @@ impl GenerateTelemetry {
     }
 
     pub fn snapshot_digests(&self) -> BTreeMap<String, TelemetryDigest> {
-        self.store.snapshot_digests()
+        let mut digests = self.store.snapshot_digests();
+        let live = self.inflight_uncached_tokens() as f64;
+        digests.insert(
+            omni_native_runtime::limits::INFLIGHT_UNCACHED_TOKENS_METRIC.to_owned(),
+            TelemetryDigest {
+                n: 1,
+                sum: live,
+                sum_sq: live * live,
+                min: live,
+                max: live,
+                bins: vec![(omni_native_runtime::metrics::value_to_bin(live), 1)],
+            },
+        );
+        digests
     }
 
     pub fn snapshot(&self) -> BTreeMap<String, f64> {
-        self.store.snapshot_means()
+        let mut means = self.store.snapshot_means();
+        means.insert(
+            omni_native_runtime::limits::INFLIGHT_UNCACHED_TOKENS_METRIC.to_owned(),
+            self.inflight_uncached_tokens() as f64,
+        );
+        means
     }
 }
 
@@ -337,13 +378,22 @@ pub struct GenerateOwner {
 }
 struct PrefillInflightGuard {
     counter: Arc<std::sync::atomic::AtomicUsize>,
+    telemetry: Arc<GenerateTelemetry>,
+    uncached_tokens: usize,
     observed_inflight: usize,
 }
 impl PrefillInflightGuard {
-    fn enter(counter: &Arc<std::sync::atomic::AtomicUsize>) -> Self {
+    fn enter(
+        counter: &Arc<std::sync::atomic::AtomicUsize>,
+        telemetry: &Arc<GenerateTelemetry>,
+        uncached_tokens: usize,
+    ) -> Self {
         let observed_inflight = counter.fetch_add(1, std::sync::atomic::Ordering::AcqRel) + 1;
+        telemetry.add_inflight_uncached_tokens(uncached_tokens);
         Self {
             counter: counter.clone(),
+            telemetry: telemetry.clone(),
+            uncached_tokens,
             observed_inflight,
         }
     }
@@ -354,6 +404,8 @@ impl PrefillInflightGuard {
 impl Drop for PrefillInflightGuard {
     fn drop(&mut self) {
         self.counter.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
+        self.telemetry
+            .sub_inflight_uncached_tokens(self.uncached_tokens);
     }
 }
 impl GenerateOwner {
@@ -624,9 +676,17 @@ impl GenerateOwner {
         let mut observed_prompt_tokens: usize = prepared.boundaries.prefill;
         let mut observed_cached_tokens: usize = 0;
         let mut observed_output_tokens: usize = 0;
+        let uncached_prefill_tokens = prepared
+            .boundaries
+            .prefill
+            .saturating_sub(prepared.boundaries.verified_kv);
         let mut cursor = OutputCursor::new(prepared.boundaries)
             .map_err(|e| DataFlowError::Invalid(e.to_string()))?;
-        let mut prefill_guard = Some(PrefillInflightGuard::enter(&self.active_prefills));
+        let mut prefill_guard = Some(PrefillInflightGuard::enter(
+            &self.active_prefills,
+            &self.telemetry,
+            uncached_prefill_tokens,
+        ));
         let inflight_at_prefill = prefill_guard
             .as_ref()
             .map_or(1, PrefillInflightGuard::observed_inflight);
@@ -1767,5 +1827,29 @@ mod tests {
         let decode_digests = decode_tel.snapshot_digests();
         assert_eq!(decode_digests["input_tokens"].n, 1);
         assert!(!decode_digests["tpot_ms"].bins.is_empty());
+    }
+
+    #[test]
+    fn prefill_inflight_guard_tracks_and_releases_live_uncached_tokens() {
+        let counter = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let telemetry = Arc::new(GenerateTelemetry::default());
+        let key = omni_native_runtime::limits::INFLIGHT_UNCACHED_TOKENS_METRIC;
+        assert_eq!(telemetry.inflight_uncached_tokens(), 0);
+        assert_eq!(telemetry.snapshot().get(key), Some(&0.0));
+
+        let g1 = PrefillInflightGuard::enter(&counter, &telemetry, 4096);
+        let g2 = PrefillInflightGuard::enter(&counter, &telemetry, 512);
+        assert_eq!(g2.observed_inflight(), 2);
+        assert_eq!(telemetry.inflight_uncached_tokens(), 4608);
+        assert_eq!(telemetry.snapshot().get(key), Some(&4608.0));
+        let digests = telemetry.snapshot_digests();
+        assert_eq!(digests[key].n, 1);
+        assert_eq!(digests[key].sum, 4608.0);
+
+        drop(g1);
+        assert_eq!(telemetry.inflight_uncached_tokens(), 512);
+        drop(g2);
+        assert_eq!(telemetry.inflight_uncached_tokens(), 0);
+        assert_eq!(telemetry.snapshot().get(key), Some(&0.0));
     }
 }

@@ -167,6 +167,8 @@ pub struct RpcClient {
     pub(super) requests_changed:omni_native_runtime::io::Notify,
     pub(super) routing_announced:AtomicBool,
     pool_registry:Mutex<Option<std::sync::Weak<super::pool_owner::NativePoolRegistry>>>,
+    pub(super) early_kv_prefetch_bindings:Mutex<std::collections::HashMap<u32,(super::sequence::NativeKvConfig,usize)>>,
+    pub(super) active_resident_sessions:Mutex<std::collections::HashMap<String,usize>>,
 }
 #[derive(Debug, PartialEq)]
 enum Reply {Ok {data: Value}, Error {kind: String, message: String}}
@@ -249,7 +251,30 @@ impl RpcClient {
             observation: std::array::from_fn(|_| Mutex::new(None)), observation_connect: std::array::from_fn(|_| omni_native_runtime::io::AsyncMutex::new(())), observation_next: std::sync::atomic::AtomicUsize::new(0), observation_failed: AtomicBool::new(false),
             data: Pool::new(socket.into(), limits.data_connections, limits.data_connections*64, limits.max_frame_bytes, limits.framing_timeout)?,
             control: Pool::new(control_socket(socket), limits.control_connections, limits.control_connections*64, limits.max_frame_bytes, limits.framing_timeout)?, closed: AtomicBool::new(false),sequence:AtomicU64::new(1),request_sequence:AtomicU64::new(1),
-            operation_sequences:Mutex::new(std::collections::HashMap::new()),requests:Mutex::new(std::collections::HashMap::new()),admission_pools:Mutex::default(),load_models:Mutex::default(),compute_obs_disabled_until:Mutex::default(),requests_changed:omni_native_runtime::io::Notify::new(),routing_announced:AtomicBool::new(false),pool_registry:Mutex::new(None)})
+            operation_sequences:Mutex::new(std::collections::HashMap::new()),requests:Mutex::new(std::collections::HashMap::new()),admission_pools:Mutex::default(),load_models:Mutex::default(),compute_obs_disabled_until:Mutex::default(),requests_changed:omni_native_runtime::io::Notify::new(),routing_announced:AtomicBool::new(false),pool_registry:Mutex::new(None),early_kv_prefetch_bindings:Mutex::default(),active_resident_sessions:Mutex::default()})
+    }
+    /// Record that a compute session owner currently holds a retained resident
+    /// execution for `session` (reference-counted across owners sharing this
+    /// `RpcClient`). Inbound opportunistic early KV prefetch skips active
+    /// resident sessions because continuation turns reuse retained private KV.
+    pub fn mark_resident_session_active(&self, session: &str) {
+        let mut active = self.active_resident_sessions.lock();
+        *active.entry(session.to_owned()).or_insert(0) += 1;
+    }
+    /// Decrement the retained resident execution count for `session` on reset,
+    /// eviction, release, or owner shutdown.
+    pub fn mark_resident_session_inactive(&self, session: &str) {
+        let mut active = self.active_resident_sessions.lock();
+        if let Some(count) = active.get_mut(session) {
+            if *count <= 1 {
+                active.remove(session);
+            } else {
+                *count -= 1;
+            }
+        }
+    }
+    pub fn is_resident_session_active(&self, session: &str) -> bool {
+        self.active_resident_sessions.lock().contains_key(session)
     }
     pub(crate) fn register_pool_registry(&self, registry: &Arc<super::pool_owner::NativePoolRegistry>) {
         *self.pool_registry.lock() = Some(Arc::downgrade(registry));

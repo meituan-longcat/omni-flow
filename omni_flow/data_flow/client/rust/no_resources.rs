@@ -37,7 +37,8 @@ impl NoPhysicalResources {
             // intent cannot be accepted by a provider that owns no MM work.
             ClientCommand::DisconnectCapabilities|ClientCommand::WaitDisconnectV1
                 |ClientCommand::InterruptGenerationCapacityWaits {..}|ClientCommand::Call {..}
-                |ClientCommand::PreloadSubscribers {..}=>Err(unsupported()),
+                |ClientCommand::PreloadSubscribers {..}
+                |ClientCommand::EarlyKvPrefetch {..}=>Err(unsupported()),
         }
     }
 }

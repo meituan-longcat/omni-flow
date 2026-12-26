@@ -213,6 +213,25 @@ impl NativeInboundBindings {
                 return Err(Error::Protocol("native input has no subscriber preload service".into()));
             }
         }
+        if !sink {
+            if let Some(spec) = crate::protocol::events::extract_early_kv_prefetch(&event) {
+                if let Some((client, ..)) = self.preload.as_ref() {
+                    context.mark_resource_activity();
+                    match client.call(omni_flow_data_flow_v2::sdk::bridge::ClientCommand::EarlyKvPrefetch {
+                        name: event.request.gc_id().into(),
+                        session: event.request.session_id().into(),
+                        dp_rank: spec.dp_rank,
+                        page_size: spec.page_size,
+                        total_tokens: spec.total_tokens,
+                        page_ids: spec.page_ids,
+                    }).await {
+                        Ok(_) => {}
+                        Err(omni_flow_data_flow_v2::DataFlowError::Cancelled) => return Err(Error::Settled),
+                        Err(_) => {}
+                    }
+                }
+            }
+        }
         let mut uris=Vec::new();for value in event.payload.values() {collect_wire_media(value,&mut uris);}
         if !uris.is_empty() {
             let media=self.media.as_ref().ok_or_else(||Error::Protocol("native input requires the original RoleMediaScopes importer".into()))?;
@@ -488,6 +507,26 @@ impl PayloadInner {
                 client.call(omni_flow_data_flow_v2::sdk::bridge::ClientCommand::PreloadSubscribers {
                     name:event.request.gc_id().into(),session:event.request.session_id().into(),model,revision,local_endpoint,subscribers:subscribers.clone(),enable_preload
                 }).await.map_err(|cause|preload_failure(&event,cause))?;
+            }
+        }
+        if let Some(spec) = crate::protocol::events::extract_early_kv_prefetch(&event) {
+            let preload = self.native_preload.lock().unwrap().clone();
+            if let Some((client, ..)) = preload {
+                if let Some(mark) = mark.as_ref() { mark(); }
+                match client.call(omni_flow_data_flow_v2::sdk::bridge::ClientCommand::EarlyKvPrefetch {
+                    name: event.request.gc_id().into(),
+                    session: event.request.session_id().into(),
+                    dp_rank: spec.dp_rank,
+                    page_size: spec.page_size,
+                    total_tokens: spec.total_tokens,
+                    page_ids: spec.page_ids,
+                }).await {
+                    Ok(_) => {}
+                    Err(omni_flow_data_flow_v2::DataFlowError::Cancelled) => {
+                        return Err(preload_failure(&event, omni_flow_data_flow_v2::DataFlowError::Cancelled));
+                    }
+                    Err(_) => {}
+                }
             }
         }
         if !has_inbound_boundary(&event.payload) {return Ok(event);}

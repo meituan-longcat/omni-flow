@@ -525,3 +525,435 @@ fn ephemeral_named_input_families_bound_history_after_real_physical_retirement()
     });
     client.close();assert_eq!(request(&c.socket,json!({"method":"shutdown"})).unwrap()["status"],"ok");assert!(exit_status(&mut daemon).success());
 }
+
+#[test]
+fn early_kv_prefetch_adopts_matched_prefix_discards_mismatch_and_drains_on_cancel() {
+    use std::sync::Arc;
+    use omni_flow_data_flow_v2::{
+        global_param::sequence::{content::derive_page_ids, identity::IdentityRows},
+        sdk::{
+            bridge::{self, ClientBridge, ClientCommand},
+            kv_sequence::KvPagePlan,
+            resource_prepare::{self, PrepareRequest, ResourcePrefixPolicy, ResourcePrepareSource},
+            sequence::{NativeKvComponent, NativeKvConfig},
+        },
+    };
+    let redis = RedisServer::start();
+    let dir = tempfile::tempdir().unwrap();
+    let c = config(dir.path(), true);
+    let mut daemon = spawn(&c, dir.path(), &redis);
+    ready(&mut daemon, &c.socket);
+    let client = Arc::new(RpcClient::connect(&c.socket, RpcLimits::default()).unwrap());
+    let export = bridge::export(client.clone());
+    let service = unsafe {
+        omni_native_runtime::service_abi::NativeService::import(export.table(), Arc::new(()))
+    }
+    .unwrap();
+    let bridge = ClientBridge::new(service);
+
+    let page_size = 4usize;
+    let hashes: Vec<i128> = (100..108).collect();
+    let page_ids = derive_page_ids(&hashes, page_size, None).unwrap();
+    assert_eq!(page_ids.len(), 2);
+    client
+        .call(json!({
+            "method": "initialize",
+            "resource": "cache",
+            "component": "kv",
+            "page_id": page_ids[0],
+            "pool": "host",
+            "bytes": vec![42u8; 8],
+        }))
+        .unwrap();
+
+    let kv_config = NativeKvConfig {
+        content_lookahead: 0,
+        resource: "cache".into(),
+        component: "kv".into(),
+        pool: Some("host".into()),
+        rank: Some(omni_flow_data_flow_v2::global_param::request_refs::RankComponent {
+            rank: 0,
+            component: 0,
+        }),
+        components: vec![NativeKvComponent {
+            resource: Some("cache".into()),
+            component: "kv".into(),
+            pool: "host".into(),
+            rank: omni_flow_data_flow_v2::global_param::request_refs::RankComponent {
+                rank: 0,
+                component: 0,
+            },
+            page_stripe: None,
+        }],
+        independent_groups: false,
+        resource_groups: vec![],
+    };
+    client.register_early_kv_prefetch_bindings(
+        [(0u32, (kv_config.clone(), page_size))].into_iter().collect(),
+    );
+
+    block_on(async {
+        let req1 = bridge.begin("req-adopt", Some("sess-1")).await.unwrap();
+        bridge
+            .call(ClientCommand::EarlyKvPrefetch {
+                name: "req-adopt".into(),
+                session: "sess-1".into(),
+                dp_rank: 0,
+                page_size,
+                total_tokens: hashes.len(),
+                page_ids: page_ids.clone(),
+            })
+            .await
+            .unwrap();
+        let plan = KvPagePlan::from_hashes(&IdentityRows::from(hashes.clone()), page_size, 0, None)
+            .unwrap();
+        let adopted_op = client
+            .adopt_or_discard_early_kv_prefetch_async(
+                "req-adopt",
+                "sess-1",
+                req1,
+                &kv_config,
+                page_size,
+                plan.computed_pages(),
+                hashes.len(),
+                plan.kv_end(),
+            )
+            .await
+            .unwrap()
+            .expect("exact matching early KV prefetch must be adopted");
+        let prepared = resource_prepare::prepare_async(
+            client.clone(),
+            req1,
+            PrepareRequest {
+                kv_options: None,
+                existing_allocations: vec![],
+                publication_context: None,
+                session: None,
+                demand_policy: None,
+                serving: None,
+                source: ResourcePrepareSource::ExistingPrefix {
+                    match_operation: adopted_op,
+                    page_ids: plan.computed_pages().to_vec(),
+                    total_len: hashes.len(),
+                    kv_end: plan.kv_end(),
+                },
+                kv: Some(kv_config.clone()),
+                allocate_kv: true,
+                page_size,
+                allocation_budget: 0,
+                prefix: ResourcePrefixPolicy::MaxAvailable {
+                    limit: None,
+                    min_forward_rows: 1,
+                },
+                demands: vec![],
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(prepared.prefix_len, page_size);
+        let _ = client
+            .call_async(json!({
+                "method": "transfer",
+                "request": {
+                    "operation": "retire_native_operations",
+                    "owner": client.owner().unwrap(),
+                    "request": req1,
+                    "operations": [adopted_op],
+                }
+            }))
+            .await;
+        if let Some(lease) = prepared.kv {
+            lease.close_async().await.unwrap();
+        }
+        client
+            .finish_named_request_async("req-adopt", Some("sess-1"), false)
+            .await
+            .unwrap();
+
+        let req2 = bridge.begin("req-mismatch", Some("sess-2")).await.unwrap();
+        bridge
+            .call(ClientCommand::EarlyKvPrefetch {
+                name: "req-mismatch".into(),
+                session: "sess-2".into(),
+                dp_rank: 0,
+                page_size,
+                total_tokens: hashes.len(),
+                page_ids: page_ids.clone(),
+            })
+            .await
+            .unwrap();
+        let other_hashes: Vec<i128> = (200..208).collect();
+        let other_plan =
+            KvPagePlan::from_hashes(&IdentityRows::from(other_hashes.clone()), page_size, 0, None)
+                .unwrap();
+        let adopted_mismatch = client
+            .adopt_or_discard_early_kv_prefetch_async(
+                "req-mismatch",
+                "sess-2",
+                req2,
+                &kv_config,
+                page_size,
+                other_plan.computed_pages(),
+                other_hashes.len(),
+                other_plan.kv_end(),
+            )
+            .await
+            .unwrap();
+        assert!(adopted_mismatch.is_none());
+        client
+            .finish_named_request_async("req-mismatch", Some("sess-2"), false)
+            .await
+            .unwrap();
+
+        let _req3 = bridge.begin("req-cancel", Some("sess-3")).await.unwrap();
+        bridge
+            .call(ClientCommand::EarlyKvPrefetch {
+                name: "req-cancel".into(),
+                session: "sess-3".into(),
+                dp_rank: 0,
+                page_size,
+                total_tokens: hashes.len(),
+                page_ids: page_ids.clone(),
+            })
+            .await
+            .unwrap();
+        client
+            .cancel_named_request_async("req-cancel", Some("sess-3"))
+            .await
+            .unwrap();
+        client
+            .finish_named_request_async("req-cancel", Some("sess-3"), true)
+            .await
+            .unwrap();
+
+        let health = client.call_async(json!({"method": "health"})).await.unwrap();
+        assert_eq!(health["global_held_references"].as_u64().unwrap_or(0), 0);
+    });
+    client.close();
+    assert_eq!(
+        request(&c.socket, json!({"method": "shutdown"})).unwrap()["status"],
+        "ok"
+    );
+    assert!(exit_status(&mut daemon).success());
+}
+
+#[test]
+fn early_kv_prefetch_session_hold_turn1_reuses_warm_l1_and_turn2_skips_when_resident() {
+    use std::sync::Arc;
+    use omni_flow_data_flow_v2::{
+        global_param::sequence::{content::derive_page_ids, identity::IdentityRows},
+        sdk::{
+            bridge::{self, ClientBridge, ClientCommand},
+            kv_sequence::KvPagePlan,
+            resource_prepare::{self, PrepareRequest, ResourcePrefixPolicy},
+            sequence::{NativeKvComponent, NativeKvConfig},
+        },
+    };
+    let redis = RedisServer::start();
+    let dir = tempfile::tempdir().unwrap();
+    let c = config(dir.path(), true);
+    let mut daemon = spawn(&c, dir.path(), &redis);
+    ready(&mut daemon, &c.socket);
+    let client = Arc::new(RpcClient::connect(&c.socket, RpcLimits::default()).unwrap());
+    let export = bridge::export(client.clone());
+    let service = unsafe {
+        omni_native_runtime::service_abi::NativeService::import(export.table(), Arc::new(()))
+    }
+    .unwrap();
+    let bridge = ClientBridge::new(service);
+
+    let page_size = 4usize;
+    let hashes: Vec<i128> = (300..312).collect();
+    let page_ids = derive_page_ids(&hashes, page_size, None).unwrap();
+    assert_eq!(page_ids.len(), 3);
+    for &pid in &page_ids[..2] {
+        client
+            .call(json!({
+                "method": "initialize",
+                "resource": "cache",
+                "component": "kv",
+                "page_id": pid,
+                "pool": "host",
+                "bytes": vec![77u8; 8],
+            }))
+            .unwrap();
+    }
+    let kv_config = NativeKvConfig {
+        content_lookahead: 0,
+        resource: "cache".into(),
+        component: "kv".into(),
+        pool: Some("host".into()),
+        rank: Some(omni_flow_data_flow_v2::global_param::request_refs::RankComponent {
+            rank: 0,
+            component: 0,
+        }),
+        components: vec![NativeKvComponent {
+            resource: Some("cache".into()),
+            component: "kv".into(),
+            pool: "host".into(),
+            rank: omni_flow_data_flow_v2::global_param::request_refs::RankComponent {
+                rank: 0,
+                component: 0,
+            },
+            page_stripe: None,
+        }],
+        independent_groups: false,
+        resource_groups: vec![],
+    };
+    client.register_early_kv_prefetch_bindings(
+        [(0u32, (kv_config.clone(), page_size))].into_iter().collect(),
+    );
+
+    block_on(async {
+        // Turn 1 (`session_hold`): graph-call request (`gc-turn1`) submits
+        // EarlyKvPrefetch while distinct residency request (`residency-1`)
+        // runs `resource_prepare` against warm pinned L1 pages.
+        let _gc1 = bridge.begin("gc-turn1", Some("sess-hold")).await.unwrap();
+        let res1 = client
+            .begin_named_request_async("compute-residency-1", Some("sess-hold"))
+            .await
+            .unwrap();
+        bridge
+            .call(ClientCommand::EarlyKvPrefetch {
+                name: "gc-turn1".into(),
+                session: "sess-hold".into(),
+                dp_rank: 0,
+                page_size,
+                total_tokens: hashes.len(),
+                page_ids: page_ids.clone(),
+            })
+            .await
+            .unwrap();
+        let plan = KvPagePlan::from_hashes(&IdentityRows::from(hashes.clone()), page_size, 0, None)
+            .unwrap();
+        let warm_guard = client
+            .wait_or_discard_early_kv_prefetch_for_warm_l1_async(
+                "gc-turn1",
+                "sess-hold",
+                &kv_config,
+                page_size,
+                plan.computed_pages(),
+                hashes.len(),
+                plan.kv_end(),
+            )
+            .await
+            .unwrap()
+            .expect("session_hold Turn 1 must preserve warm L1 guard across distinct residency request");
+
+        let prepared = resource_prepare::prepare_async(
+            client.clone(),
+            res1,
+            PrepareRequest {
+                kv_options: None,
+                existing_allocations: vec![],
+                publication_context: None,
+                session: None,
+                serving: None,
+                source: plan.resource_prepare_source(),
+                kv: Some(kv_config.clone()),
+                allocate_kv: true,
+                page_size,
+                allocation_budget: 0,
+                prefix: ResourcePrefixPolicy::MaxAvailable {
+                    limit: Some(hashes.len() - 1),
+                    min_forward_rows: 1,
+                },
+                demands: vec![],
+                demand_policy: None,
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(prepared.raw["kv_hit_len"].as_u64(), Some((2 * page_size) as u64));
+        client.release_early_kv_prefetch_warm_l1_async(warm_guard).await;
+        if let Some(lease) = prepared.kv {
+            lease.close_async().await.unwrap();
+        }
+        client
+            .finish_named_request_async("gc-turn1", Some("sess-hold"), false)
+            .await
+            .unwrap();
+
+        // Turn 2 (`session_hold` active resident): Inbound EarlyKvPrefetch MUST skip
+        // completely without submitting any prefix match RPC.
+        client.mark_resident_session_active("sess-hold");
+        let _gc2 = bridge.begin("gc-turn2", Some("sess-hold")).await.unwrap();
+        bridge
+            .call(ClientCommand::EarlyKvPrefetch {
+                name: "gc-turn2".into(),
+                session: "sess-hold".into(),
+                dp_rank: 0,
+                page_size,
+                total_tokens: hashes.len(),
+                page_ids: page_ids.clone(),
+            })
+            .await
+            .unwrap();
+        let turn2_guard = client
+            .wait_or_discard_early_kv_prefetch_for_warm_l1_async(
+                "gc-turn2",
+                "sess-hold",
+                &kv_config,
+                page_size,
+                plan.computed_pages(),
+                hashes.len(),
+                plan.kv_end(),
+            )
+            .await
+            .unwrap();
+        assert!(
+            turn2_guard.is_none(),
+            "Turn 2 active resident session must skip EarlyKvPrefetch"
+        );
+        client
+            .finish_named_request_async("gc-turn2", Some("sess-hold"), false)
+            .await
+            .unwrap();
+
+        // After residency reset/release, a fresh turn re-enables EarlyKvPrefetch.
+        client.mark_resident_session_inactive("sess-hold");
+        client
+            .finish_named_request_async("compute-residency-1", Some("sess-hold"), false)
+            .await
+            .unwrap();
+        let _gc3 = bridge.begin("gc-turn3", Some("sess-hold")).await.unwrap();
+        bridge
+            .call(ClientCommand::EarlyKvPrefetch {
+                name: "gc-turn3".into(),
+                session: "sess-hold".into(),
+                dp_rank: 0,
+                page_size,
+                total_tokens: hashes.len(),
+                page_ids: page_ids.clone(),
+            })
+            .await
+            .unwrap();
+        let turn3_guard = client
+            .wait_or_discard_early_kv_prefetch_for_warm_l1_async(
+                "gc-turn3",
+                "sess-hold",
+                &kv_config,
+                page_size,
+                plan.computed_pages(),
+                hashes.len(),
+                plan.kv_end(),
+            )
+            .await
+            .unwrap()
+            .expect("session after residency release must re-enable EarlyKvPrefetch");
+        client.release_early_kv_prefetch_warm_l1_async(turn3_guard).await;
+        client
+            .finish_named_request_async("gc-turn3", Some("sess-hold"), false)
+            .await
+            .unwrap();
+
+        let health = client.call_async(json!({"method": "health"})).await.unwrap();
+        assert_eq!(health["global_held_references"].as_u64().unwrap_or(0), 0);
+    });
+    client.close();
+    assert_eq!(
+        request(&c.socket, json!({"method": "shutdown"})).unwrap()["status"],
+        "ok"
+    );
+    assert!(exit_status(&mut daemon).success());
+}

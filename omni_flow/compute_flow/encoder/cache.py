@@ -8,7 +8,11 @@ common encoder role so modality packages only own their transport contracts.
 
 from __future__ import annotations
 
-from omni_flow.utils.native_runtime.calls import adapter_call, paired_adapter_call
+from omni_flow.utils.native_runtime.calls import (
+    adapter_call,
+    paired_adapter_call,
+    parallel_calls,
+)
 from omni_flow.compute_flow.utils.resource_program import resource_program
 
 import hashlib
@@ -360,22 +364,44 @@ class EncodeCacheMixin:
             return outputs, ok
         with self._resident_cache_lock():
             self._resident_cache_uses_host_index = True
+        device_specs = []
         for device, values in grouped.items():
             name = f"{bundle_prefix or storage_name}_{device.replace(':', '_')}"
             key = f"{cache_key}:device:{device}"
-            outputs, ok = (yield paired_adapter_call(self, "_publish_cached_tensor_bundle",
-                meta, storage_name=name, cache_key=key, tensors=values, device=device))
-            pooled.update(outputs)
-            published = published and ok
+            device_specs.append((device, name, key, values))
             bundles.append(dict(device=device, storage_name=name, cache_key=key))
         fields = dict(manifest_fields or {})
         fields["bundles"] = bundles
-        outputs, ok = (yield paired_adapter_call(self, "_publish_cached_tensor_bundle",
-            meta, storage_name=storage_name, cache_key=cache_key,
-            tensors=cpu_tensors or {"__index__": torch.zeros(1, dtype=torch.uint8)},
-            manifest_fields=fields, device="cpu"))
-        outputs.pop("__index__", None)
-        pooled.update(outputs)
+        publish_calls = [
+            paired_adapter_call(
+                self,
+                "_publish_cached_tensor_bundle",
+                meta,
+                storage_name=name,
+                cache_key=key,
+                tensors=values,
+                device=device,
+            )
+            for device, name, key, values in device_specs
+        ]
+        publish_calls.append(
+            paired_adapter_call(
+                self,
+                "_publish_cached_tensor_bundle",
+                meta,
+                storage_name=storage_name,
+                cache_key=cache_key,
+                tensors=cpu_tensors or {"__index__": torch.zeros(1, dtype=torch.uint8)},
+                manifest_fields=fields,
+                device="cpu",
+            )
+        )
+        results = (yield parallel_calls(*publish_calls))
+        for idx, (outputs, ok) in enumerate(results):
+            if idx == len(results) - 1:
+                outputs.pop("__index__", None)
+            pooled.update(outputs)
+            published = published and ok
         return pooled, published and ok
 
     # ---- aux (de)serialization: opaque JSON carried inside the LRU value ----

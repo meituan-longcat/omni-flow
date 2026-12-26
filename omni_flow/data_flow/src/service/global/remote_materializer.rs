@@ -26,17 +26,27 @@ type WaveH2dItem = (WaveH2dPairs, Option<crate::global_param::replicas::StagingB
 type PipelinedH2dFuture = MaterializerFuture<'static, Option<WaveH2dItem>>;
 
 enum PlannedWaveTarget {
-    Direct(Allocation),
+    Direct {
+        dst: Allocation,
+        fanout: Vec<(Allocation, usize)>,
+    },
     StagedH2d {
         dst: Allocation,
         copy_bytes: usize,
+        extra_dsts: Vec<(Allocation, usize)>,
     },
     StagedTransform {
         storage: crate::memory::StorageMedium,
-        program_idx: usize,
-        source_id: String,
+        consumers: Vec<(usize, String)>,
         bytes: usize,
     },
+}
+
+impl PlannedWaveTarget {
+    #[cfg(test)]
+    fn direct(dst: Allocation) -> Self {
+        Self::Direct { dst, fanout: Vec::new() }
+    }
 }
 
 struct RemoteWave {
@@ -355,44 +365,50 @@ fn collect_deferred_handoff_acks(
     if speculative || waves.len() <= 1 {
         return Vec::new();
     }
-    // Group exact `(provider, epoch, param, rev, schema, component) -> set<page_id>`,
-    // then coalesce components sharing the exact same `page_ids` vector so
-    // heterogeneous/sparse waves never produce false Cartesian over-acks.
-    let mut by_comp: BTreeMap<
-        (String, u64, String, String, String, String),
-        std::collections::BTreeSet<u64>,
-    > = BTreeMap::new();
+    // Group exact `(provider, epoch, param, rev, schema, component) -> page_ids`
+    // using borrowed keys (zero per-page String clones), then coalesce components
+    // sharing the exact same sorted `page_ids` vector so heterogeneous/sparse
+    // waves never produce false Cartesian over-acks.
+    let mut by_comp: ahash::AHashMap<(&str, u64, &str, &str, &str, &str), Vec<u64>> = ahash::AHashMap::new();
     for wave in waves {
-        let provider = &wave.request.provider;
+        let provider = wave.request.provider.as_str();
         let epoch = wave.request.epoch;
         for rp in &wave.request.pages {
             by_comp
                 .entry((
-                    provider.clone(),
+                    provider,
                     epoch,
-                    rp.page.parameter.to_string(),
-                    rp.page.revision.to_string(),
-                    rp.page.schema.to_string(),
-                    rp.page.component.to_string(),
+                    rp.page.parameter.as_ref(),
+                    rp.page.revision.as_ref(),
+                    rp.page.schema.as_ref(),
+                    rp.page.component.as_ref(),
                 ))
                 .or_default()
-                .insert(rp.page.page_id);
+                .push(rp.page.page_id);
         }
     }
-    let mut coalesced: BTreeMap<
-        (String, u64, String, String, String, Vec<u64>),
-        Vec<String>,
-    > = BTreeMap::new();
-    for ((provider, epoch, param, rev, schema, comp), pids) in by_comp {
+    let mut coalesced: BTreeMap<(&str, u64, &str, &str, &str, Vec<u64>), Vec<&str>> = BTreeMap::new();
+    for ((provider, epoch, param, rev, schema, comp), mut pids) in by_comp {
+        pids.sort_unstable();
+        pids.dedup();
         coalesced
-            .entry((provider, epoch, param, rev, schema, pids.into_iter().collect()))
+            .entry((provider, epoch, param, rev, schema, pids))
             .or_default()
             .push(comp);
     }
     coalesced
         .into_iter()
-        .map(|((provider, epoch, param, rev, schema, pids), comps)| {
-            (provider, epoch, param, rev, schema, comps, pids)
+        .map(|((provider, epoch, param, rev, schema, pids), mut comps)| {
+            comps.sort_unstable();
+            (
+                provider.to_owned(),
+                epoch,
+                param.to_owned(),
+                rev.to_owned(),
+                schema.to_owned(),
+                comps.into_iter().map(str::to_owned).collect(),
+                pids,
+            )
         })
         .collect()
 }
@@ -424,8 +440,19 @@ fn handoff_ack_semaphore() -> &'static Arc<tokio::sync::Semaphore> {
     })
 }
 
+type HandshakeOutput = (
+    RemoteRead,
+    tokio::sync::OwnedSemaphorePermit,
+    crate::global_param::tier_cost::InflightTransferGuard,
+);
+type ConnectingHandshake = (
+    MaterializerFuture<'static, HandshakeOutput>,
+    Option<WaveH2dPairs>,
+    Option<crate::global_param::replicas::StagingBuffers>,
+);
+
 struct Materialization {scope:Arc<RequestScope>,incoming:MaterializationTargets,reads:Vec<(RemoteRead,Option<tokio::sync::OwnedSemaphorePermit>,Option<crate::global_param::tier_cost::InflightTransferGuard>,Option<WaveH2dPairs>,Option<crate::global_param::replicas::StagingBuffers>)>,cancelled:bool,outcome:Option<ReadOutcome>,
-    waves:VecDeque<RemoteWave>,timeout:Duration,source_limit:usize,connect_permits:Arc<tokio::sync::Semaphore>,connecting:Vec<(MaterializerFuture<'static,RemoteRead>,Option<tokio::sync::OwnedSemaphorePermit>,Option<crate::global_param::tier_cost::InflightTransferGuard>,Option<WaveH2dPairs>,Option<crate::global_param::replicas::StagingBuffers>)>,stop_connecting:Arc<AtomicBool>,failure:Option<ReadOutcome>,
+    waves:VecDeque<RemoteWave>,timeout:Duration,source_limit:usize,connect_permits:Arc<tokio::sync::Semaphore>,connecting:Vec<ConnectingHandshake>,stop_connecting:Arc<AtomicBool>,failure:Option<ReadOutcome>,
     staging:Option<crate::global_param::replicas::StagingBuffers>,completed_stagings:Vec<crate::global_param::replicas::StagingBuffers>,staged_targets:Vec<(Allocation,usize)>,
     h2d_inflight:Vec<PipelinedH2dFuture>,pending_finish_h2d:Vec<WaveH2dItem>,pipelined_h2d:bool,
     local_leases:Vec<crate::global_param::replicas::SourceLease>,local_leases_unknown:bool,local_pages:Vec<PageIdentity>,speculative:bool,
@@ -434,6 +461,7 @@ struct Materialization {scope:Arc<RequestScope>,incoming:MaterializationTargets,
     remote_pages:usize,remote_bytes:usize,full_slot_bytes:usize,sender_permute:bool,receipt_emitted:bool,registered_real_waker:bool}
 impl Drop for Materialization {
     fn drop(&mut self) {
+        self.stop_connecting.store(true, Ordering::Release);
         if self.local_leases_unknown && !self.local_leases.is_empty() {
             self.store.retain_unknown_source_readers(std::mem::take(&mut self.local_leases));
         }
@@ -557,6 +585,7 @@ impl SequenceMaterializer for RemoteMaterializer {
         }
         let flat=sources.iter().flat_map(|source|source.ranges.iter()).collect::<Vec<_>>();
         let mut users=vec![0usize;source_count];let mut edges=0usize;let mut conversion=false;
+        let mut any_file_target = false;
         // Target programs refer to source indices, not duplicated source jobs.
         let mut programs=Vec::new();let mut target_bytes=0usize;
         for (index,(binding,(target,allocation))) in bindings.iter().zip(targets.physical_targets()).enumerate() {
@@ -585,8 +614,13 @@ impl SequenceMaterializer for RemoteMaterializer {
             if targets.reused_identity(index).is_some() {continue;}
             target_bytes=target_bytes.checked_add(allocation.bytes).ok_or_else(||DataFlowError::Exhausted("frozen target byte bound".into()))?;
             conversion|=specs.len()!=1 || specs[0]!=binding.layout;
-            for position in &selected {users[*position]+=1;conversion|=users[*position]>1;}
+            any_file_target |= matches!(allocation.location.storage, crate::memory::StorageMedium::File { .. });
+            for position in &selected {users[*position]+=1;}
             programs.push((selected,specs,binding.layout.clone(),allocation.clone()));
+        }
+        let has_multi_user = users.iter().any(|&count| count > 1);
+        if has_multi_user && (any_file_target || !crate::service::remote_dedup::remote_pull_dedup_enabled()) {
+            conversion = true;
         }
         let used=users.iter().enumerate().filter_map(|(i,count)|(*count>0).then_some(i)).collect::<Vec<_>>();
         let sizes=used.iter().map(|index|flat[*index].allocation.bytes).collect::<Vec<_>>();
@@ -613,14 +647,46 @@ impl SequenceMaterializer for RemoteMaterializer {
                     compiled.insert(signature,self.store.bind_materialization_layout(specs.clone(),target.clone()).await?);
                 }
             }}
-            let mut direct=vec![None;source_count];
+            let mut direct_groups: Vec<Vec<Allocation>> = vec![Vec::new(); source_count];
             if !conversion {
+                let mut local_device_load: std::collections::HashMap<u32, u64, ahash::RandomState> =
+                    std::collections::HashMap::with_hasher(ahash::RandomState::default());
                 for (selected,_,_,allocation) in &programs {
-                    direct[selected[0]]=Some(allocation.clone());
+                    direct_groups[selected[0]].push(allocation.clone());
+                }
+                // Balance primary target device across local GPUs/NICs for multi-user
+                // direct frozen pulls (e.g. MLA / KVP redundancy).
+                if !staging_required {
+                    for group in &mut direct_groups {
+                        if group.len() > 1 {
+                            let best = group
+                                .iter()
+                                .enumerate()
+                                .min_by_key(|(pos, alloc)| {
+                                    let dev = crate::service::remote_dedup::storage_device_hint(&alloc.location.storage)
+                                        .unwrap_or(*pos as u32);
+                                    (local_device_load.get(&dev).copied().unwrap_or(0), *pos)
+                                })
+                                .map(|(pos, _)| pos)
+                                .unwrap_or(0);
+                            if best != 0 {
+                                group.swap(0, best);
+                            }
+                        }
+                        if let Some(primary) = group.first() {
+                            let dev = crate::service::remote_dedup::storage_device_hint(&primary.location.storage)
+                                .unwrap_or(0);
+                            *local_device_load.entry(dev).or_insert(0) += primary.bytes as u64;
+                        }
+                    }
                 }
             }
             let pipelined_h2d = staging_required && !sizes.is_empty() && !conversion;
-            let staged_targets=if pipelined_h2d {used.iter().map(|index|{let a=direct[*index].as_ref().unwrap().clone();let b=a.bytes;(a,b)}).collect()} else {vec![]};
+            let staged_targets=if pipelined_h2d {
+                used.iter()
+                    .flat_map(|index| direct_groups[*index].iter().map(|a| (a.clone(), a.bytes)))
+                    .collect()
+            } else {vec![]};
             let mut receive: Vec<Option<crate::memory::LayoutSpan>> = vec![None; source_count];
             let mut waves=VecDeque::new();
             for ((source,address),offset) in sources.into_iter().zip(addresses).zip(offsets) {
@@ -641,10 +707,13 @@ impl SequenceMaterializer for RemoteMaterializer {
                             receive[offset + index] = Some(crate::memory::LayoutSpan { allocation: slab_alloc.clone(), offset: off, bytes: len });
                         }
                         let h2d: WaveH2dPairs = if pipelined_h2d {
-                            indices.iter().zip(&slice_vec).map(|(&index, &(off, len))| {
-                                let dst = direct[offset + index].take().unwrap();
-                                (slab_alloc.clone(), off, dst, 0, len)
-                            }).collect()
+                            let mut pairs = Vec::new();
+                            for (&index, &(off, len)) in indices.iter().zip(&slice_vec) {
+                                for dst in std::mem::take(&mut direct_groups[offset + index]) {
+                                    pairs.push((slab_alloc.clone(), off, dst, 0, len));
+                                }
+                            }
+                            pairs
                         } else { Vec::new() };
                         (vec![slab_alloc], Some(slice_vec), Some(stage), h2d)
                     } else {
@@ -653,20 +722,33 @@ impl SequenceMaterializer for RemoteMaterializer {
                             receive[offset + index] = Some(crate::memory::LayoutSpan { allocation: alloc.clone(), offset: 0, bytes: alloc.bytes });
                         }
                         let h2d: WaveH2dPairs = if pipelined_h2d {
-                            indices.iter().zip(&stage_allocs).map(|(&index, stage_alloc)| {
-                                let dst = direct[offset + index].take().unwrap();
-                                let len = dst.bytes;
-                                (stage_alloc.clone(), 0, dst, 0, len)
-                            }).collect()
+                            let mut pairs = Vec::new();
+                            for (&index, stage_alloc) in indices.iter().zip(&stage_allocs) {
+                                for dst in std::mem::take(&mut direct_groups[offset + index]) {
+                                    let len = dst.bytes;
+                                    pairs.push((stage_alloc.clone(), 0, dst, 0, len));
+                                }
+                            }
+                            pairs
                         } else { Vec::new() };
                         (stage_allocs, None, Some(stage), h2d)
                     }
                 } else {
-                    let direct_allocs: Vec<Allocation> = indices.iter().map(|index| direct[offset + *index].take().unwrap()).collect();
+                    let mut direct_allocs: Vec<Allocation> = Vec::with_capacity(indices.len());
+                    let mut fanout_pairs: WaveH2dPairs = Vec::new();
+                    for &index in &indices {
+                        let mut group = std::mem::take(&mut direct_groups[offset + index]);
+                        let primary = group.remove(0);
+                        for sibling in group {
+                            let len = sibling.bytes;
+                            fanout_pairs.push((primary.clone(), 0, sibling, 0, len));
+                        }
+                        direct_allocs.push(primary);
+                    }
                     for (&index, alloc) in indices.iter().zip(&direct_allocs) {
                         receive[offset + index] = Some(crate::memory::LayoutSpan { allocation: alloc.clone(), offset: 0, bytes: alloc.bytes });
                     }
-                    (direct_allocs, None, None, Vec::new())
+                    (direct_allocs, None, None, fanout_pairs)
                 };
                 let selection=(indices.len()!=count).then_some(indices);
                 waves.push_back(RemoteWave {
@@ -993,6 +1075,22 @@ impl RemoteMaterializer {
         let mut pending_local_targets:Vec<(Allocation,usize)>=Vec::new();
         let mut full_slot_bytes=0usize;
         let mut groups:BTreeMap<(String,u64),Vec<(RemotePage,PlannedWaveTarget)>>=BTreeMap::new();
+        struct ExactRemoteTarget {
+            page: PageIdentity,
+            allocation: Allocation,
+            layout: Option<crate::core::layout::LayoutSpec>,
+            valid_bytes: Option<usize>,
+            transfer_bytes: usize,
+            direct: bool,
+        }
+        let dedup_enabled = crate::service::remote_dedup::remote_pull_dedup_enabled();
+        let mut remote_inputs: Vec<
+            crate::service::remote_dedup::DedupTargetInput<
+                PageIdentity,
+                ExactRemoteTarget,
+                (ReplicaKey, crate::global_param::metadata::redis::PublishedReplica),
+            >,
+        > = Vec::new();
         for (page,target,allocation) in incoming.targets()? {
             let allocation=allocation.clone();
             let (source,published,valid_bytes)=source_rows.remove(&(page.clone(),target.clone()))
@@ -1012,14 +1110,84 @@ impl RemoteMaterializer {
                 resolved
             };
             let direct=direct_cache.get(&target.location).copied().unwrap_or(false);
-            let planned_target = if !direct {
-                let transfer_bytes = valid_bytes.unwrap_or(allocation.bytes);
-                PlannedWaveTarget::StagedH2d { dst: allocation, copy_bytes: transfer_bytes }
-            } else {
-                PlannedWaveTarget::Direct(allocation)
-            };
-            groups.entry((source.location.endpoint.clone(),source.location.epoch)).or_default()
-                .push((RemotePage {page:page.clone(),source,published,layout,transform:None,valid_bytes},planned_target));
+            let transfer_bytes = valid_bytes.unwrap_or(allocation.bytes);
+            let token_shard = self.store.registered_target_token_shard(target);
+            let page_stripe = self.store.registered_target_page_stripe(target);
+            let unique_id = remote_inputs.len();
+            let delivery_domain = crate::service::remote_dedup::DedupDeliveryDomain::from_target(
+                &target.location.storage,
+                direct,
+                dedup_enabled,
+                unique_id,
+            );
+            let source_key = format!(
+                "{}|{}|{}|{}|{}",
+                source.location.endpoint, source.location.epoch, source.location.pool, source.layout, published.id
+            );
+            let src_rank_hint = crate::service::remote_dedup::storage_device_hint(&source.location.storage);
+            let local_device_hint = crate::service::remote_dedup::storage_device_hint(&target.location.storage);
+            remote_inputs.push(crate::service::remote_dedup::DedupTargetInput {
+                signature: crate::service::remote_dedup::ReplicaPayloadSignature {
+                    content: page.clone(),
+                    layout: crate::service::remote_dedup::LayoutEquivalence::from_opt(layout.clone(), &target.layout),
+                    token_shard,
+                    page_stripe,
+                    transfer_bytes,
+                    delivery_domain,
+                },
+                local_device_hint,
+                target: ExactRemoteTarget {
+                    page: page.clone(),
+                    allocation,
+                    layout,
+                    valid_bytes,
+                    transfer_bytes,
+                    direct,
+                },
+                sources: vec![crate::service::remote_dedup::DedupSourceCandidate {
+                    source_key,
+                    rank_hint: src_rank_hint,
+                    source: (source, published),
+                }],
+            });
+        }
+        if !remote_inputs.is_empty() {
+            let plan = crate::service::remote_dedup::plan_remote_replica_dedup(remote_inputs, dedup_enabled)?;
+            for group in plan.groups {
+                let (source, published) = group.chosen_source;
+                let primary = group.primary;
+                let extra: Vec<(Allocation, usize)> = group
+                    .siblings
+                    .into_iter()
+                    .map(|sibling| (sibling.allocation, sibling.transfer_bytes))
+                    .collect();
+                let planned_target = if !primary.direct {
+                    PlannedWaveTarget::StagedH2d {
+                        dst: primary.allocation,
+                        copy_bytes: primary.transfer_bytes,
+                        extra_dsts: extra,
+                    }
+                } else {
+                    PlannedWaveTarget::Direct {
+                        dst: primary.allocation,
+                        fanout: extra,
+                    }
+                };
+                groups
+                    .entry((source.location.endpoint.clone(), source.location.epoch))
+                    .or_default()
+                    .push((
+                        RemotePage {
+                            page: primary.page,
+                            source,
+                            published,
+                            layout: primary.layout,
+                            transform: None,
+                            valid_bytes: primary.valid_bytes,
+                        },
+                        planned_target,
+                    ));
+            }
         }
         if !pending_local_items.is_empty() {
             let acquired = self.store.acquire_local_export_source_exact_batch(&scope, &pending_local_items).await?;
@@ -1046,7 +1214,7 @@ impl RemoteMaterializer {
             });
             let any_bounded_local = local_copies.iter().any(|(s, _, b)| *b < s.bytes);
             if any_bounded_local {
-                for wave in local_copies.chunks(512) {
+                for wave in local_copies.chunks(1024) {
                     incoming.arm()?;match self.store.copy_allocations_bounded(wave).await {
                         Completion::Complete=>incoming.fenced(),
                         Completion::FailedSafe(reason)=>{incoming.fenced();return Err(DataFlowError::Transfer(reason));},
@@ -1057,7 +1225,7 @@ impl RemoteMaterializer {
                 }
             } else {
                 let full_copies: Vec<(Allocation, Allocation)> = local_copies.into_iter().map(|(s, t, _)| (s, t)).collect();
-                for wave in full_copies.chunks(512) {
+                for wave in full_copies.chunks(1024) {
                     incoming.arm()?;match self.store.copy_allocations(wave).await {
                         Completion::Complete=>incoming.fenced(),
                         Completion::FailedSafe(reason)=>{incoming.fenced();return Err(DataFlowError::Transfer(reason));},
@@ -1090,35 +1258,35 @@ impl RemoteMaterializer {
 }
 impl RemoteMaterializer {
     fn transfer_sources(&self,page:&SequencePageTarget)->Result<Vec<RemotePage>> {
-        let mut layout_cache = std::collections::HashMap::new();
-        let mut key_cache = std::collections::HashMap::new();
-        let mut fragment_cache = std::collections::HashMap::new();
+        let mut layout_cache = ahash::AHashMap::new();
+        let mut key_cache = ahash::AHashMap::new();
+        let mut fragment_cache = ahash::AHashMap::new();
         self.transfer_sources_cached(page, &mut layout_cache, &mut key_cache, &mut fragment_cache)
     }
     fn transfer_sources_cached(
         &self,
         page: &SequencePageTarget,
-        layout_cache: &mut std::collections::HashMap<(String, String), crate::core::layout::LayoutSpec>,
-        key_cache: &mut std::collections::HashMap<Arc<str>, ReplicaKey>,
-        fragment_cache: &mut std::collections::HashMap<(String, String, Vec<String>), Option<crate::core::layout::LayoutSpec>>,
+        layout_cache: &mut ahash::AHashMap<(String, String), Arc<crate::core::layout::LayoutSpec>>,
+        key_cache: &mut ahash::AHashMap<Arc<str>, ReplicaKey>,
+        fragment_cache: &mut ahash::AHashMap<(String, String, Vec<String>), Option<Arc<crate::core::layout::LayoutSpec>>>,
     ) -> Result<Vec<RemotePage>> {
-        let mut get_layout = |layout_name: &str, component: &str| -> Result<crate::core::layout::LayoutSpec> {
+        let mut get_layout = |layout_name: &str, component: &str| -> Result<Arc<crate::core::layout::LayoutSpec>> {
             let key = (layout_name.to_string(), component.to_string());
             if let Some(spec) = layout_cache.get(&key) {
                 return Ok(spec.clone());
             }
-            let spec = self.store.component_layout(layout_name, component)?;
+            let spec = Arc::new(self.store.component_layout(layout_name, component)?);
             layout_cache.insert(key, spec.clone());
             Ok(spec)
         };
         let gather = page.sources.len() > 1;
         let target = get_layout(&page.target.layout, &page.page.component)?;
-        let mut groups: BTreeMap<(String, String), Vec<RemotePage>> = BTreeMap::new();
-        let mut result = Vec::new();
+        let mut groups: BTreeMap<(String, String), Vec<(RemotePage, Arc<crate::core::layout::LayoutSpec>)>> = BTreeMap::new();
+        let mut result = Vec::with_capacity(page.sources.len());
         for published in &page.sources {
             let source = match key_cache.get(&published.id) {
                 Some(cached) if cached.location.endpoint == published.provider
-                    && cached.location.epoch.to_string() == published.epoch
+                    && published.epoch.parse::<u64>().ok() == Some(cached.location.epoch)
                     && cached.layout == published.layout => cached.clone(),
                 _ => {
                     let parsed = source_key(published)?;
@@ -1126,20 +1294,18 @@ impl RemoteMaterializer {
                     parsed
                 }
             };
-            let layout = get_layout(&source.layout, &page.page.component)?;
-            let request = RemotePage { page: page.page.clone(), source, published: published.clone(), layout: Some(layout), transform: None, valid_bytes: None };
+            let layout_arc = get_layout(&source.layout, &page.page.component)?;
+            let request = RemotePage { page: page.page.clone(), source, published: published.clone(), layout: Some(layout_arc.as_ref().clone()), transform: None, valid_bytes: None };
             if gather && published.provider != page.target.location.endpoint {
-                groups.entry((published.provider.clone(), published.epoch.clone())).or_default().push(request);
+                groups.entry((published.provider.clone(), published.epoch.clone())).or_default().push((request, layout_arc));
             } else {
                 let mut request = request;
                 if published.provider != page.target.location.endpoint {
-                    let source_layout = request.layout.clone()
-                        .ok_or_else(|| DataFlowError::Invalid("remote reshard source layout absent".into()))?;
                     let fkey = (page.target.layout.clone(), page.page.component.to_string(), vec![request.source.layout.clone()]);
                     let cached_frag = match fragment_cache.get(&fkey) {
                         Some(cached) => cached.clone(),
                         None => {
-                            let computed = destination_fragment(&target, std::slice::from_ref(&source_layout))?;
+                            let computed = destination_fragment(target.as_ref(), std::slice::from_ref(layout_arc.as_ref()))?.map(Arc::new);
                             fragment_cache.insert(fkey, computed.clone());
                             computed
                         }
@@ -1150,66 +1316,67 @@ impl RemoteMaterializer {
                     // source already matches the fragment, export verbatim
                     // (`transform = None`) without an unnecessary sender copy.
                     if let Some(projected) = cached_frag {
-                        if projected != source_layout {
-                            request.transform = Some(RemoteTransform { additional_sources: vec![], target_layout: projected });
+                        if projected.as_ref() != layout_arc.as_ref() {
+                            request.transform = Some(RemoteTransform { additional_sources: vec![], target_layout: projected.as_ref().clone() });
                         }
                     }
                 }
                 result.push(request);
             }
         }
-        for (_,group) in groups {
-            let specs=group.iter().map(|p|p.layout.clone().ok_or_else(|| DataFlowError::Invalid("remote reshard source layout absent".into()))).collect::<Result<Vec<_>>>()?;
-            let fkey = (page.target.layout.clone(), page.page.component.to_string(), group.iter().map(|p| p.source.layout.clone()).collect());
+        for (_, group) in groups {
+            let fkey = (page.target.layout.clone(), page.page.component.to_string(), group.iter().map(|(p, _)| p.source.layout.clone()).collect());
             let cached_group_frag = match fragment_cache.get(&fkey) {
                 Some(cached) => cached.clone(),
                 None => {
-                    let computed = destination_fragment(&target, &specs)?;
+                    let specs: Vec<_> = group.iter().map(|(_, spec)| spec.as_ref().clone()).collect();
+                    let computed = destination_fragment(target.as_ref(), &specs)?.map(Arc::new);
                     fragment_cache.insert(fkey, computed.clone());
                     computed
                 }
             };
-            let fragments=match cached_group_frag {
-                Some(fragment)=>vec![(group,Some(fragment))],
-                None=>group.into_iter().map(|p| {
+            let fragments = match cached_group_frag {
+                Some(fragment) => vec![(group, Some(fragment))],
+                None => group.into_iter().map(|(p, layout_arc)| {
                     let single_key = (page.target.layout.clone(), page.page.component.to_string(), vec![p.source.layout.clone()]);
                     let computed = match fragment_cache.get(&single_key) {
                         Some(cached) => cached.clone(),
                         None => {
-                            let layout = p.layout.clone().ok_or_else(|| DataFlowError::Invalid("remote reshard source layout absent".into()))?;
-                            let c = destination_fragment(&target, &[layout])?;
+                            let c = destination_fragment(target.as_ref(), std::slice::from_ref(layout_arc.as_ref()))?.map(Arc::new);
                             fragment_cache.insert(single_key, c.clone());
                             c
                         }
                     };
                     match computed {
-                        Some(fragment) => Ok((vec![p], Some(fragment))),
+                        Some(fragment) => Ok((vec![(p, layout_arc)], Some(fragment))),
                         None => {
                             // A shard whose atoms/tokens cannot form a complete
                             // rectangular destination fragment on a single sender
                             // (e.g., multi-node cyclic DCP or partial universal
                             // shards) exports verbatim (`transform = None`) so
                             // the receiver merges all shards in `begin_reshard`.
-                            Ok((vec![p], None))
+                            Ok((vec![(p, layout_arc)], None))
                         }
                     }
-                }).collect::<Result<Vec<_>>>()?};
+                }).collect::<Result<Vec<_>>>()?,
+            };
             for (mut sources, fragment) in fragments {
-                let mut first = sources.remove(0);
+                let (mut first, first_layout) = sources.remove(0);
                 if let Some(fragment) = fragment {
                     let needs_transform = !sources.is_empty()
-                        || first.layout.as_ref() != Some(&fragment);
+                        || first_layout.as_ref() != fragment.as_ref();
                     if needs_transform {
                         first.transform = Some(RemoteTransform {
                             additional_sources: sources
                                 .into_iter()
-                                .map(|p| Ok(RemoteShard {
+                                .map(|(p, spec)| Ok(RemoteShard {
                                     source: p.source,
                                     published: p.published,
-                                    layout: p.layout.ok_or_else(|| DataFlowError::Invalid("remote reshard shard layout absent".into()))?,
+                                    layout: p.layout.unwrap_or_else(|| spec.as_ref().clone()),
                                 }))
                                 .collect::<Result<Vec<_>>>()?,
-                            target_layout: fragment});
+                            target_layout: fragment.as_ref().clone(),
+                        });
                     }
                 }
                 result.push(first);
@@ -1230,21 +1397,56 @@ impl RemoteMaterializer {
             if !self.peers.contains(&address.ip()) {
                 return Err(DataFlowError::Invalid("remote provider outside configured peer set".into()));
             }
-            let mut by_bucket: BTreeMap<(crate::memory::StorageMedium, u8, Option<Vec<Vec<String>>>), Vec<(RemotePage, PlannedWaveTarget)>> = BTreeMap::new();
+            let mut slice_intern: ahash::AHashMap<Vec<Vec<String>>, usize> = ahash::AHashMap::new();
+            let mut by_bucket: BTreeMap<(crate::memory::StorageMedium, u8, Option<usize>), Vec<(RemotePage, PlannedWaveTarget)>> = BTreeMap::new();
             for (req, target) in items {
-                let slice_key = req.transform.as_ref().map(|tr| tr.target_layout.slice_axes.clone());
+                let slice_id = req.transform.as_ref().map(|tr| {
+                    if let Some(&id) = slice_intern.get(&tr.target_layout.slice_axes) {
+                        id
+                    } else {
+                        let id = slice_intern.len();
+                        slice_intern.insert(tr.target_layout.slice_axes.clone(), id);
+                        id
+                    }
+                });
                 let (storage, kind_tag) = match &target {
-                    PlannedWaveTarget::Direct(alloc) => (alloc.location.storage.clone(), 0u8),
+                    PlannedWaveTarget::Direct { dst, .. } => (dst.location.storage.clone(), 0u8),
                     PlannedWaveTarget::StagedH2d { dst, .. } => (dst.location.storage.clone(), 1u8),
                     PlannedWaveTarget::StagedTransform { storage, .. } => (storage.clone(), 2u8),
                 };
-                by_bucket.entry((storage, kind_tag, slice_key)).or_default().push((req, target));
+                by_bucket.entry((storage, kind_tag, slice_id)).or_default().push((req, target));
             }
             let mut per_bucket_waves: Vec<VecDeque<RemoteWave>> = Vec::with_capacity(by_bucket.len());
-            for ((_, kind_tag, _), bucket_items) in by_bucket {
+            for ((_, kind_tag, _), mut bucket_items) in by_bucket {
+                // Component-major / target-slot-ascending order keeps strict 1:1
+                // `(page, target_allocation)` pairing while aligning consecutive
+                // spans within each component MR for longer contiguous RDMA runs
+                // and tighter RLE descriptor compression per wave.
+                bucket_items.sort_by(|(rp_a, target_a), (rp_b, target_b)| {
+                    match (target_a, target_b) {
+                        (
+                            PlannedWaveTarget::Direct { dst: a, .. },
+                            PlannedWaveTarget::Direct { dst: b, .. },
+                        )
+                        | (
+                            PlannedWaveTarget::StagedH2d { dst: a, .. },
+                            PlannedWaveTarget::StagedH2d { dst: b, .. },
+                        ) => a
+                            .location
+                            .pool
+                            .cmp(&b.location.pool)
+                            .then_with(|| a.slot.cmp(&b.slot))
+                            .then_with(|| rp_a.page.page_id.cmp(&rp_b.page.page_id)),
+                        _ => rp_a
+                            .page
+                            .component
+                            .cmp(&rp_b.page.component)
+                            .then_with(|| rp_a.page.page_id.cmp(&rp_b.page.page_id)),
+                    }
+                });
                 let item_bytes = |rp: &RemotePage, target: &PlannedWaveTarget| -> usize {
                     match target {
-                        PlannedWaveTarget::Direct(alloc) => rp.valid_bytes.filter(|&b| b > 0 && b <= alloc.bytes).unwrap_or(alloc.bytes),
+                        PlannedWaveTarget::Direct { dst, .. } => rp.valid_bytes.filter(|&b| b > 0 && b <= dst.bytes).unwrap_or(dst.bytes),
                         PlannedWaveTarget::StagedH2d { copy_bytes, .. } => *copy_bytes,
                         PlannedWaveTarget::StagedTransform { bytes, .. } => *bytes,
                     }
@@ -1258,38 +1460,49 @@ impl RemoteMaterializer {
                 } else {
                     0
                 };
-                let mut bwaves = VecDeque::new();
+                let mut wave_lens: Vec<usize> = Vec::new();
                 let mut first = 0;
                 while first < bucket_items.len() {
                     let mut end = first;
                     let mut sources = 0;
                     let mut wave_bytes = 0usize;
-                    let mut seen = std::collections::HashSet::new();
+                    let mut seen: ahash::AHashSet<(&PageIdentity, &ReplicaKey)> = ahash::AHashSet::new();
                     while end < bucket_items.len() {
                         let (request, target) = &bucket_items[end];
                         let page_bytes = item_bytes(request, target);
-                        let identities = std::iter::once(&request.source)
-                            .chain(request.transform.iter().flat_map(|tr| tr.additional_sources.iter().map(|shard| &shard.source)))
-                            .map(|source| (request.page.clone(), source.clone()))
-                            .collect::<Vec<_>>();
-                        let count = identities.len();
+                        let count = 1 + request.transform.as_ref().map_or(0, |tr| tr.additional_sources.len());
                         let wave_limit = crate::global_param::limits::REMOTE_SOURCE_MAX_PAGES;
+                        let dup = seen.contains(&(&request.page, &request.source))
+                            || request.transform.as_ref().is_some_and(|tr| {
+                                tr.additional_sources.iter().any(|shard| seen.contains(&(&request.page, &shard.source)))
+                            });
                         if end > first
                             && (sources + count > wave_limit
                                 || (effective_byte_cap > 0 && wave_bytes.saturating_add(page_bytes) > effective_byte_cap)
-                                || identities.iter().any(|id| seen.contains(id)))
+                                || dup)
                         {
                             break;
                         }
                         if count > wave_limit {
                             return Err(DataFlowError::Invalid("sender source wave bound".into()));
                         }
-                        seen.extend(identities);
+                        seen.insert((&request.page, &request.source));
+                        if let Some(tr) = &request.transform {
+                            for shard in &tr.additional_sources {
+                                seen.insert((&request.page, &shard.source));
+                            }
+                        }
                         sources += count;
                         wave_bytes = wave_bytes.saturating_add(page_bytes);
                         end += 1;
                     }
-                    let wave = &bucket_items[first..end];
+                    wave_lens.push(end - first);
+                    first = end;
+                }
+                let mut bwaves = VecDeque::with_capacity(wave_lens.len());
+                let mut drain_iter = bucket_items.into_iter();
+                for wave_len in wave_lens {
+                    let wave: Vec<(RemotePage, PlannedWaveTarget)> = drain_iter.by_ref().take(wave_len).collect();
                     let allowed_source_media = wave.first().and_then(|(page, _)| {
                         let policy = self.store.match_policy_for(&page.page.parameter);
                         if !policy.prefix_cost.enabled || policy.require_complete {
@@ -1298,15 +1511,23 @@ impl RemoteMaterializer {
                         let media = crate::global_param::tier_cost::AllowedSourceMedia::from_remote_prefix_cost(&policy.prefix_cost);
                         (!media.is_all()).then_some(media)
                     });
+                    let mut wave_pages: Vec<RemotePage> = Vec::with_capacity(wave.len());
                     let (allocations, packed_slices, wave_staging, h2d_pairs) = if kind_tag == 0 {
-                        let direct_allocs: Vec<Allocation> = wave
-                            .iter()
-                            .map(|(_, target)| match target {
-                                PlannedWaveTarget::Direct(alloc) => alloc.clone(),
+                        let mut direct_allocs: Vec<Allocation> = Vec::with_capacity(wave.len());
+                        let mut fanout_h2d: WaveH2dPairs = Vec::new();
+                        for (page, target) in wave {
+                            wave_pages.push(page);
+                            match target {
+                                PlannedWaveTarget::Direct { dst, fanout } => {
+                                    for (sibling_dst, copy_bytes) in fanout {
+                                        fanout_h2d.push((dst.clone(), 0, sibling_dst, 0, copy_bytes));
+                                    }
+                                    direct_allocs.push(dst);
+                                }
                                 _ => unreachable!(),
-                            })
-                            .collect();
-                        (direct_allocs, None, None, Vec::new())
+                            }
+                        }
+                        (direct_allocs, None, None, fanout_h2d)
                     } else {
                         let staging_loc = self.staging.as_ref().ok_or_else(|| {
                             DataFlowError::Invalid(if kind_tag == 2 {
@@ -1325,44 +1546,56 @@ impl RemoteMaterializer {
                             let slab_alloc = slab.clone();
                             let slice_vec = slices.to_vec();
                             let mut h2d: WaveH2dPairs = Vec::new();
-                            for ((_, target), &(offset, bytes)) in wave.iter().zip(&slice_vec) {
+                            for ((page, target), &(offset, bytes)) in wave.into_iter().zip(&slice_vec) {
+                                wave_pages.push(page);
                                 match target {
-                                    PlannedWaveTarget::StagedH2d { dst, copy_bytes } => {
-                                        h2d.push((slab_alloc.clone(), offset, dst.clone(), 0, (*copy_bytes).min(bytes)));
+                                    PlannedWaveTarget::StagedH2d { dst, copy_bytes, extra_dsts } => {
+                                        h2d.push((slab_alloc.clone(), offset, dst, 0, copy_bytes.min(bytes)));
+                                        for (extra_dst, extra_bytes) in extra_dsts {
+                                            h2d.push((slab_alloc.clone(), offset, extra_dst, 0, extra_bytes.min(bytes)));
+                                        }
                                     }
-                                    PlannedWaveTarget::StagedTransform { program_idx, source_id, bytes: expected_bytes, .. } => {
-                                        if *expected_bytes != bytes {
+                                    PlannedWaveTarget::StagedTransform { consumers, bytes: expected_bytes, .. } => {
+                                        if expected_bytes != bytes {
                                             return Err(DataFlowError::Invalid("cross-TP source typed extent".into()));
                                         }
-                                        transform_spans.push((
-                                            *program_idx,
-                                            source_id.clone(),
-                                            crate::memory::LayoutSpan { allocation: slab_alloc.clone(), offset, bytes },
-                                        ));
+                                        for (program_idx, source_id) in consumers {
+                                            transform_spans.push((
+                                                program_idx,
+                                                source_id,
+                                                crate::memory::LayoutSpan { allocation: slab_alloc.clone(), offset, bytes },
+                                            ));
+                                        }
                                     }
-                                    PlannedWaveTarget::Direct(_) => unreachable!(),
+                                    PlannedWaveTarget::Direct { .. } => unreachable!(),
                                 }
                             }
                             (vec![slab_alloc], Some(slice_vec), Some(stage), h2d)
                         } else {
                             let stage_allocs = stage.allocations().to_vec();
                             let mut h2d: WaveH2dPairs = Vec::new();
-                            for ((_, target), stage_alloc) in wave.iter().zip(&stage_allocs) {
+                            for ((page, target), stage_alloc) in wave.into_iter().zip(&stage_allocs) {
+                                wave_pages.push(page);
                                 match target {
-                                    PlannedWaveTarget::StagedH2d { dst, copy_bytes } => {
-                                        h2d.push((stage_alloc.clone(), 0, dst.clone(), 0, *copy_bytes));
+                                    PlannedWaveTarget::StagedH2d { dst, copy_bytes, extra_dsts } => {
+                                        h2d.push((stage_alloc.clone(), 0, dst, 0, copy_bytes));
+                                        for (extra_dst, extra_bytes) in extra_dsts {
+                                            h2d.push((stage_alloc.clone(), 0, extra_dst, 0, extra_bytes));
+                                        }
                                     }
-                                    PlannedWaveTarget::StagedTransform { program_idx, source_id, bytes: expected_bytes, .. } => {
-                                        if *expected_bytes != stage_alloc.bytes {
+                                    PlannedWaveTarget::StagedTransform { consumers, bytes: expected_bytes, .. } => {
+                                        if expected_bytes != stage_alloc.bytes {
                                             return Err(DataFlowError::Invalid("cross-TP source typed extent".into()));
                                         }
-                                        transform_spans.push((
-                                            *program_idx,
-                                            source_id.clone(),
-                                            crate::memory::LayoutSpan { allocation: stage_alloc.clone(), offset: 0, bytes: stage_alloc.bytes },
-                                        ));
+                                        for (program_idx, source_id) in consumers {
+                                            transform_spans.push((
+                                                program_idx,
+                                                source_id,
+                                                crate::memory::LayoutSpan { allocation: stage_alloc.clone(), offset: 0, bytes: stage_alloc.bytes },
+                                            ));
+                                        }
                                     }
-                                    PlannedWaveTarget::Direct(_) => unreachable!(),
+                                    PlannedWaveTarget::Direct { .. } => unreachable!(),
                                 }
                             }
                             (stage_allocs, None, Some(stage), h2d)
@@ -1381,7 +1614,7 @@ impl RemoteMaterializer {
                             token: self.token.clone(),
                             provider: provider.clone(),
                             epoch,
-                            pages: wave.iter().map(|(page, _)| page.clone()).collect(),
+                            pages: wave_pages,
                         },
                         allocations,
                         packed_slices,
@@ -1389,7 +1622,6 @@ impl RemoteMaterializer {
                         selection: None,
                         h2d_pairs,
                     });
-                    first = end;
                 }
                 if !bwaves.is_empty() { per_bucket_waves.push(bwaves); }
             }
@@ -1430,19 +1662,20 @@ impl RemoteMaterializer {
         granted:Option<crate::global_param::request_refs::RequestLandingTargets>,
         deferred_sink:Option<Arc<Mutex<StagedIncomingReservation>>>,
         speculative:bool)->Result<Box<dyn SequenceMaterialization>> {
-        let mut rows=Vec::with_capacity(pages.len());let mut sources=std::collections::HashMap::with_capacity(pages.len());
-        let mut spec_cache: std::collections::HashMap<(String, String), (crate::core::layout::LayoutSpec, usize)> = std::collections::HashMap::new();
-        let mut layout_cache: std::collections::HashMap<(String, String), crate::core::layout::LayoutSpec> = std::collections::HashMap::new();
-        let mut key_cache: std::collections::HashMap<Arc<str>, ReplicaKey> = std::collections::HashMap::new();
-        let mut fragment_cache: std::collections::HashMap<(String, String, Vec<String>), Option<crate::core::layout::LayoutSpec>> = std::collections::HashMap::new();
-        let mut direct_cache: std::collections::HashMap<Location, bool> = std::collections::HashMap::new();
+        let mut rows=Vec::with_capacity(pages.len());
+        let mut sources: ahash::AHashMap<(PageIdentity, ReplicaKey), Vec<RemotePage>> = ahash::AHashMap::with_capacity(pages.len());
+        let mut spec_cache: ahash::AHashMap<(String, String), (Arc<crate::core::layout::LayoutSpec>, usize)> = ahash::AHashMap::new();
+        let mut layout_cache: ahash::AHashMap<(String, String), Arc<crate::core::layout::LayoutSpec>> = ahash::AHashMap::new();
+        let mut key_cache: ahash::AHashMap<Arc<str>, ReplicaKey> = ahash::AHashMap::new();
+        let mut fragment_cache: ahash::AHashMap<(String, String, Vec<String>), Option<Arc<crate::core::layout::LayoutSpec>>> = ahash::AHashMap::new();
+        let mut direct_cache: ahash::AHashMap<Location, bool> = ahash::AHashMap::new();
         for page in pages {
             if page.sources.len()>256 {return Err(DataFlowError::Invalid("cross-TP source descriptor bound".into()));}
             let key = (page.target.layout.clone(), page.page.component.to_string());
             let bytes = match spec_cache.get(&key) {
                 Some((_, cached)) => *cached,
                 None => {
-                    let spec = self.store.component_layout(&page.target.layout, &page.page.component)?;
+                    let spec = Arc::new(self.store.component_layout(&page.target.layout, &page.page.component)?);
                     let compiled_bytes = spec.compile(crate::global_param::replicas::layout_limits()).map_err(|e| DataFlowError::Invalid(e.to_string()))?.bytes() as usize;
                     layout_cache.insert(key.clone(), spec.clone());
                     spec_cache.insert(key, (spec, compiled_bytes));
@@ -1454,12 +1687,13 @@ impl RemoteMaterializer {
             rows.push((page.page,page.target,bytes));
         }
         let incoming=MaterializationTargets::prepare(&self.store,&scope,&rows,granted,deferred_sink)?;
-        let mut target_direct=Vec::new();
+        let mut target_direct: Vec<(bool, Arc<crate::core::layout::LayoutSpec>)> = Vec::with_capacity(rows.len());
         let mut any_targets=false;
         for (page,target,allocation) in incoming.targets()? {
             any_targets=true;
             let selected=&sources[&(page.clone(),target.clone())];
-            let (target_spec, target_bytes) = spec_cache.get(&(target.layout.clone(), page.component.to_string())).cloned()
+            let (target_spec, target_bytes) = spec_cache.get(&(target.layout.clone(), page.component.to_string()))
+                .map(|(spec, bytes)| (spec.clone(), *bytes))
                 .ok_or_else(|| DataFlowError::NotFound("registered typed component layout".into()))?;
             let loc_direct = match direct_cache.get(&target.location) {
                 Some(&cached) => cached,
@@ -1471,7 +1705,7 @@ impl RemoteMaterializer {
             };
             let is_direct = selected.len()==1
                 && selected[0].source.location.endpoint != target.location.endpoint
-                && selected[0].transform.as_ref().map(|tr| &tr.target_layout).unwrap_or_else(|| selected[0].layout.as_ref().unwrap()) == &target_spec
+                && selected[0].transform.as_ref().map(|tr| &tr.target_layout).unwrap_or_else(|| selected[0].layout.as_ref().unwrap()) == target_spec.as_ref()
                 && target_bytes == allocation.bytes
                 && loc_direct;
             target_direct.push((is_direct, target_spec));
@@ -1487,14 +1721,69 @@ impl RemoteMaterializer {
         }
         let mut pending_transforms: Vec<PendingTransform> = Vec::new();
         let mut sender_permute=false;
+        let dedup_enabled = crate::service::remote_dedup::remote_pull_dedup_enabled();
+        let mut reshard_direct_inputs: Vec<
+            crate::service::remote_dedup::DedupTargetInput<PageIdentity, Allocation, RemotePage>,
+        > = Vec::new();
+        type StagedTransformDedupKey = (
+            String,
+            u64,
+            PageIdentity,
+            ReplicaKey,
+            Arc<str>,
+            Option<crate::core::layout::LayoutSpec>,
+            usize,
+            crate::memory::StorageMedium,
+        );
+        let mut staged_transform_index: std::collections::HashMap<
+            StagedTransformDedupKey,
+            ((String, u64), usize),
+            ahash::RandomState,
+        > = std::collections::HashMap::with_hasher(ahash::RandomState::default());
         for ((page,target,allocation),(is_direct,target_spec)) in incoming.targets()?.zip(target_direct) {
             let mut selected=sources.remove(&(page.clone(),target.clone()))
                 .ok_or_else(|| DataFlowError::Stale("cross-TP target sources absent".into()))?;
             if is_direct {
                 let request=selected.remove(0);
                 sender_permute |= request.transform.is_some();
-                groups.entry((request.source.location.endpoint.clone(),request.source.location.epoch))
-                    .or_default().push((request,PlannedWaveTarget::Direct(allocation.clone())));
+                let token_shard = self.store.registered_target_token_shard(target);
+                let page_stripe = self.store.registered_target_page_stripe(target);
+                let unique_id = reshard_direct_inputs.len();
+                let delivery_domain = crate::service::remote_dedup::DedupDeliveryDomain::from_target(
+                    &target.location.storage,
+                    true,
+                    dedup_enabled,
+                    unique_id,
+                );
+                let source_key = format!(
+                    "{}|{}|{}|{}|{}",
+                    request.source.location.endpoint,
+                    request.source.location.epoch,
+                    request.source.location.pool,
+                    request.source.layout,
+                    request.published.id
+                );
+                let src_rank_hint =
+                    crate::service::remote_dedup::storage_device_hint(&request.source.location.storage);
+                let local_device_hint =
+                    crate::service::remote_dedup::storage_device_hint(&target.location.storage);
+                reshard_direct_inputs.push(crate::service::remote_dedup::DedupTargetInput {
+                    signature: crate::service::remote_dedup::ReplicaPayloadSignature {
+                        content: page.clone(),
+                        layout: crate::service::remote_dedup::LayoutEquivalence::Spec(target_spec.as_ref().clone()),
+                        token_shard,
+                        page_stripe,
+                        transfer_bytes: allocation.bytes,
+                        delivery_domain,
+                    },
+                    local_device_hint,
+                    target: allocation.clone(),
+                    sources: vec![crate::service::remote_dedup::DedupSourceCandidate {
+                        source_key,
+                        rank_hint: src_rank_hint,
+                        source: request,
+                    }],
+                });
                 continue;
             }
             let program_idx = pending_transforms.len();
@@ -1515,18 +1804,68 @@ impl RemoteMaterializer {
                 } else {
                     let out_bytes = request.output_bytes()?;
                     specs.push(layout);
-                    groups.entry((request.source.location.endpoint.clone(),request.source.location.epoch)).or_default().push((
+                    let peer_key = (request.source.location.endpoint.clone(), request.source.location.epoch);
+                    let source_id = format!("s{i}");
+                    let dedup_key = if dedup_enabled {
+                        Some((
+                            peer_key.0.clone(),
+                            peer_key.1,
+                            request.page.clone(),
+                            request.source.clone(),
+                            request.published.id.clone(),
+                            request.transform.as_ref().map(|tr| tr.target_layout.clone()),
+                            out_bytes,
+                            target.location.storage.clone(),
+                        ))
+                    } else {
+                        None
+                    };
+                    if let Some(existing_loc) = dedup_key.as_ref().and_then(|k| staged_transform_index.get(k)) {
+                        if let Some(entry) = groups.get_mut(&existing_loc.0).and_then(|v| v.get_mut(existing_loc.1)) {
+                            if let PlannedWaveTarget::StagedTransform { consumers, .. } = &mut entry.1 {
+                                consumers.push((program_idx, source_id));
+                                continue;
+                            }
+                        }
+                    }
+                    let peer_items = groups.entry(peer_key.clone()).or_default();
+                    let item_idx = peer_items.len();
+                    peer_items.push((
                         request,
                         PlannedWaveTarget::StagedTransform {
                             storage: target.location.storage.clone(),
-                            program_idx,
-                            source_id: format!("s{i}"),
+                            consumers: vec![(program_idx, source_id)],
                             bytes: out_bytes,
                         },
                     ));
+                    if let Some(key) = dedup_key {
+                        staged_transform_index.insert(key, (peer_key, item_idx));
+                    }
                 }
             }
-            pending_transforms.push(PendingTransform { specs, target_spec, sources: bindings, target: allocation.clone() });
+            pending_transforms.push(PendingTransform { specs, target_spec: target_spec.as_ref().clone(), sources: bindings, target: allocation.clone() });
+        }
+        if !reshard_direct_inputs.is_empty() {
+            let plan = crate::service::remote_dedup::plan_remote_replica_dedup(
+                reshard_direct_inputs,
+                dedup_enabled,
+            )?;
+            for group in plan.groups {
+                let request = group.chosen_source;
+                let peer_key = (request.source.location.endpoint.clone(), request.source.location.epoch);
+                let fanout: Vec<(Allocation, usize)> = group
+                    .siblings
+                    .into_iter()
+                    .map(|alloc| {
+                        let len = alloc.bytes;
+                        (alloc, len)
+                    })
+                    .collect();
+                groups.entry(peer_key).or_default().push((
+                    request,
+                    PlannedWaveTarget::Direct { dst: group.primary, fanout },
+                ));
+            }
         }
         let (waves, transform_spans) = self.remote_waves_planned(groups, speculative, remote_pipeline_wave_bytes())?;
         for (program_idx, source_id, span) in transform_spans {
@@ -1594,11 +1933,11 @@ impl Materialization {
             match self.connecting[index].0.as_mut().poll(context) {
                 Poll::Pending=>index+=1,
                 Poll::Ready(result)=>{
-                    let (fut,permit,guard,h2d_pairs,mut wave_staging)=self.connecting.swap_remove(index);
+                    let (fut,h2d_pairs,mut wave_staging)=self.connecting.swap_remove(index);
                     drop(fut);
                     match result {
-                        Ok(mut read)=>{
-                            let (keep_permit,keep_guard,keep_h2d)=if self.cancelled || self.failure.is_some() {read.cancel();(None,None,None)} else {read.submit();(permit,guard,h2d_pairs)};
+                        Ok((mut read, permit, guard))=>{
+                            let (keep_permit,keep_guard,keep_h2d)=if self.cancelled || self.failure.is_some() {read.cancel();(None,None,None)} else {read.submit();(Some(permit),Some(guard),h2d_pairs)};
                             self.reads.push((read,keep_permit,keep_guard,keep_h2d,wave_staging));
                         },
                         Err(DataFlowError::Quarantined(reason))=>self.fail_batch(ReadOutcome::Unknown(reason)),
@@ -1671,7 +2010,7 @@ impl Materialization {
             if let Some(stage)=&mut wave.staging {stage.fenced();}
         }
         self.waves.clear();
-        for (_,_,_,h2d,_) in &mut self.connecting {h2d.take();}
+        for (_,h2d,_) in &mut self.connecting {h2d.take();}
         for (read,_,guard,h2d,_) in &mut self.reads {read.cancel();guard.take();h2d.take();}
     }
     fn fill_sources(&mut self) {
@@ -1699,24 +2038,51 @@ impl Materialization {
             );
             let store=self.store.clone();let timeout=self.timeout;let scope=self.scope.clone();let stopped=self.stop_connecting.clone();
             let keep_h2d = (!h2d_pairs.is_empty()).then_some(h2d_pairs);
-            self.connecting.push((Box::pin(async move {
+            // Move `permit` and `inflight_guard` into the offloaded handshake
+            // task so permit/accounting bounds hold until the worker settles
+            // even if `Materialization` is dropped before polling to completion.
+            let handshake = async move {
+                let _permit = permit;
+                let _inflight_guard = inflight_guard;
                 scope.check()?;
+                if stopped.load(Ordering::Acquire) {
+                    return Err(DataFlowError::Cancelled);
+                }
                 let (descriptor,channel)=connect_source(address,&request,timeout,&scope,&stopped).await?;
                 let cancel=channel.try_clone()?;
+                if stopped.load(Ordering::Acquire) || scope.check().is_err() {
+                    let _=omni_native_runtime::io::tcp::write_owned(cancel,b"D".to_vec(),timeout).await;
+                    return Err(DataFlowError::Cancelled);
+                }
                 let prepared=unsafe {match (packed_slices.as_deref(), selection.as_deref()) {
                     (Some(slices), Some(indices))=>store.prepare_remote_read_packed_selected(&allocations[0],slices,descriptor,indices,channel),
                     (Some(slices), None)=>store.prepare_remote_read_packed(&allocations[0],slices,descriptor,channel),
                     (None, Some(indices))=>store.prepare_remote_read_selected(&allocations,descriptor,indices,channel),
                     (None, None)=>store.prepare_remote_read(&allocations,descriptor,channel)}};
                 match prepared {
-                    Ok(read)=>Ok(read),Err(error)=>{
+                    Ok(read)=>{
+                        if stopped.load(Ordering::Acquire) || scope.check().is_err() {
+                            drop(read);
+                            return Err(DataFlowError::Cancelled);
+                        }
+                        Ok((read, _permit, _inflight_guard))
+                    },
+                    Err(error)=>{
                         // No DMA has been submitted. ACK only this no-IO export;
                         // an error never permits replay of a consumed source.
                         let _=omni_native_runtime::io::tcp::write_owned(cancel,b"D".to_vec(),timeout).await;
                         Err(error)
                     }
                 }
-            }),Some(permit),Some(inflight_guard),keep_h2d,staging));
+            };
+            let future: MaterializerFuture<'static, HandshakeOutput> =
+                match omni_native_runtime::task::submit_owned(handshake) {
+                    Ok(pending) => Box::pin(async move {
+                        pending.await.unwrap_or_else(|| Err(DataFlowError::Stopping))
+                    }),
+                    Err(_) => Box::pin(async { Err(DataFlowError::Stopping) }),
+                };
+            self.connecting.push((future, keep_h2d, staging));
         }
     }
 }
@@ -1725,7 +2091,7 @@ impl SequenceMaterialization for Materialization {
     fn attach_shared_targets(&self,attach:&dyn Fn(&Allocation)) {
         if let MaterializationTargets::Published(incoming)=&self.incoming {
             for (_,_,allocation) in incoming.targets() {attach(allocation);}
-            self.store.shared_copy_attached(incoming.targets());
+            incoming.mark_handles_changed();
         }
     }
     fn detach_initiator(&mut self) {
@@ -1738,7 +2104,7 @@ impl SequenceMaterialization for Materialization {
             if let Some(stage)=&mut wave.staging {stage.fenced();}
         }
         self.waves.clear();
-        for (_,_,_,h2d,_) in &mut self.connecting {h2d.take();}
+        for (_,h2d,_) in &mut self.connecting {h2d.take();}
         for (read,_,guard,h2d,_) in &mut self.reads {read.cancel();guard.take();h2d.take();}
     }
     fn poll(&mut self)->Poll<ReadOutcome> {
@@ -2071,7 +2437,7 @@ type MaterializerFuture<'a,T> = std::pin::Pin<Box<dyn std::future::Future<Output
         use std::{future::Future,task::{Context,Waker},sync::atomic::{AtomicUsize,Ordering}};
         use crate::global_param::{request_refs::GlobalRequestRefs,allocation_plan::AllocationPlan};
         for kind in 0..3 {for mode in 0..4 {
-            let page_count:usize=if kind==2 {129} else {513};
+            let page_count:usize=if kind==2 {129} else {1025};
             let backend=Arc::new(InterruptedLocalCopy {local:Arc::new(LocalTransport::default()),calls:AtomicUsize::new(0),mode});
             let key=|pool:&str|ReplicaKey {layout:"rows".into(),location:Location {endpoint:"local".into(),epoch:1,
                 pool:pool.into(),storage:StorageMedium::Host {numa:None,pinned:false}}};
@@ -2946,6 +3312,7 @@ type MaterializerFuture<'a,T> = std::pin::Pin<Box<dyn std::future::Future<Output
                     PlannedWaveTarget::StagedH2d {
                         dst: dst_allocs[idx].clone(),
                         copy_bytes: 64,
+                        extra_dsts: Vec::new(),
                     },
                 ));
             }
@@ -3196,7 +3563,7 @@ type MaterializerFuture<'a,T> = std::pin::Pin<Box<dyn std::future::Future<Output
         let mut single = BTreeMap::new();
         single.insert(
             ("127.0.0.1:41002".into(), 1u64),
-            vec![(rpage.clone(), PlannedWaveTarget::Direct(alloc0.clone()))],
+            vec![(rpage.clone(), PlannedWaveTarget::direct(alloc0.clone()))],
         );
         let (single_waves, _) = mat.remote_waves_planned(single, false, remote_pipeline_wave_bytes()).unwrap();
         assert_eq!(single_waves.len(), 1);
@@ -3206,8 +3573,8 @@ type MaterializerFuture<'a,T> = std::pin::Pin<Box<dyn std::future::Future<Output
         multi.insert(
             ("127.0.0.1:41002".into(), 1u64),
             vec![
-                (rpage.clone(), PlannedWaveTarget::Direct(alloc0)),
-                (rpage, PlannedWaveTarget::Direct(alloc1)),
+                (rpage.clone(), PlannedWaveTarget::direct(alloc0)),
+                (rpage, PlannedWaveTarget::direct(alloc1)),
             ],
         );
         let (multi_waves, _) = mat.remote_waves_planned(multi, false, remote_pipeline_wave_bytes()).unwrap();
@@ -3250,7 +3617,7 @@ type MaterializerFuture<'a,T> = std::pin::Pin<Box<dyn std::future::Future<Output
                 transform: None,
                 valid_bytes: None,
             };
-            (rpage, PlannedWaveTarget::Direct(alloc))
+            (rpage, PlannedWaveTarget::direct(alloc))
         };
         let mut mat = RemoteMaterializer::local(store.clone(), 4096).unwrap();
         mat.peers.push("127.0.0.1".parse().unwrap());
@@ -3372,6 +3739,7 @@ type MaterializerFuture<'a,T> = std::pin::Pin<Box<dyn std::future::Future<Output
                     PlannedWaveTarget::StagedH2d {
                         dst: dst_alloc.clone(),
                         copy_bytes: page_bytes,
+                        extra_dsts: Vec::new(),
                     },
                 )
             })
@@ -3451,5 +3819,362 @@ type MaterializerFuture<'a,T> = std::pin::Pin<Box<dyn std::future::Future<Output
             assert!(elapsed >= Duration::from_millis(100), "returned before timeout: {elapsed:?}");
             assert!(elapsed < Duration::from_secs(2), "exceeded bounded deadline: {elapsed:?}");
         });
+    }
+
+    #[test]
+    fn remote_dedup_collapses_mla_and_kvp_while_isolating_dcp_token_shards() {
+        use crate::core::layout::{Codec, DType, LayoutSpec, TensorSchema};
+        use crate::service::models::{ComponentTokenShard, PageStripe};
+
+        let backend = Arc::new(LocalTransport::default());
+        let store = Arc::new(ReplicaStore::new(backend.clone()));
+        let stage_loc = Location {
+            endpoint: "local".into(),
+            epoch: 1,
+            pool: "stage".into(),
+            storage: StorageMedium::Host { numa: None, pinned: false },
+        };
+        backend.register_location(stage_loc.clone(), 16, 64).unwrap();
+        let make_loc = |pool: &str, idx: u32| Location {
+            endpoint: "local".into(),
+            epoch: 1,
+            pool: pool.into(),
+            storage: StorageMedium::Host { numa: Some(idx), pinned: false },
+        };
+        let loc0 = make_loc("gpu0", 0);
+        let loc1 = make_loc("gpu1", 1);
+        backend.register_location(loc0.clone(), 8, 64).unwrap();
+        backend.register_location(loc1.clone(), 8, 64).unwrap();
+
+        let mla_spec = LayoutSpec {
+            version: 2,
+            sub_axes: vec![vec!["kv".into()]],
+            slice_axes: vec![vec!["latent".into()]],
+            tensor: TensorSchema {
+                page_size: 4,
+                mid_shape: vec![],
+                post_shape: vec![16],
+                dtype: DType::U8,
+                dummy_prefix_rows: 0,
+                sliding_window: None,
+            },
+            codec: Codec::L1Block {},
+        };
+        store
+            .register_component_layout("mla_tp2".into(), "l0".into(), mla_spec.clone())
+            .unwrap();
+        let dst0 = ReplicaKey { layout: "mla_tp2".into(), location: loc0.clone() };
+        let dst1 = ReplicaKey { layout: "mla_tp2".into(), location: loc1.clone() };
+
+        let dcp_loc0 = make_loc("dcp_gpu0", 0);
+        let dcp_loc1 = make_loc("dcp_gpu1", 1);
+        backend.register_location(dcp_loc0.clone(), 8, 64).unwrap();
+        backend.register_location(dcp_loc1.clone(), 8, 64).unwrap();
+        let dcp0 = ReplicaKey { layout: "mla_tp2".into(), location: dcp_loc0 };
+        let dcp1 = ReplicaKey { layout: "mla_tp2".into(), location: dcp_loc1 };
+        store.register_target_token_shard(
+            &dcp0,
+            ComponentTokenShard::Cyclic { stride: 2, first: 0, interleave_size: 1 },
+        );
+        store.register_target_token_shard(
+            &dcp1,
+            ComponentTokenShard::Cyclic { stride: 2, first: 1, interleave_size: 1 },
+        );
+        assert_eq!(store.registered_target_token_shard(&dst0), ComponentTokenShard::Full);
+        assert_eq!(
+            store.registered_target_token_shard(&dcp0),
+            ComponentTokenShard::Cyclic { stride: 2, first: 0, interleave_size: 1 }
+        );
+        assert_eq!(
+            store.registered_target_token_shard(&dcp1),
+            ComponentTokenShard::Cyclic { stride: 2, first: 1, interleave_size: 1 }
+        );
+
+        let page = PageIdentity {
+            parameter: "kv".into(),
+            revision: "r1".into(),
+            schema: "s1".into(),
+            component: "l0".into(),
+            page_id: 7,
+        };
+        let make_input = |key: &ReplicaKey, rank: u32| {
+            crate::service::remote_dedup::DedupTargetInput {
+                signature: crate::service::remote_dedup::ReplicaPayloadSignature {
+                    content: page.clone(),
+                    layout: crate::service::remote_dedup::LayoutEquivalence::Spec(mla_spec.clone()),
+                    token_shard: store.registered_target_token_shard(key),
+                    page_stripe: store.registered_target_page_stripe(key),
+                    transfer_bytes: 64,
+                    delivery_domain: crate::service::remote_dedup::DedupDeliveryDomain::Staged,
+                },
+                local_device_hint: Some(rank),
+                target: key.clone(),
+                sources: vec![crate::service::remote_dedup::DedupSourceCandidate {
+                    source_key: format!("remote_r{rank}"),
+                    rank_hint: Some(rank),
+                    source: rank,
+                }],
+            }
+        };
+        let mla_plan = crate::service::remote_dedup::plan_remote_replica_dedup(
+            vec![make_input(&dst0, 0), make_input(&dst1, 1)],
+            true,
+        )
+        .unwrap();
+        assert_eq!(mla_plan.stats.remote_pulls, 1);
+        assert_eq!(mla_plan.stats.local_fanouts, 1);
+
+        let dcp_plan = crate::service::remote_dedup::plan_remote_replica_dedup(
+            vec![make_input(&dcp0, 0), make_input(&dcp1, 1)],
+            true,
+        )
+        .unwrap();
+        assert_eq!(dcp_plan.stats.remote_pulls, 2);
+        assert_eq!(dcp_plan.stats.local_fanouts, 0);
+
+        let stripe0 = ReplicaKey { layout: "mla_tp2".into(), location: make_loc("stripe0", 0) };
+        let stripe1 = ReplicaKey { layout: "mla_tp2".into(), location: make_loc("stripe1", 1) };
+        store.register_target_page_stripe(&stripe0, PageStripe { stride: 2, first: 0 });
+        store.register_target_page_stripe(&stripe1, PageStripe { stride: 2, first: 1 });
+        let stripe_plan = crate::service::remote_dedup::plan_remote_replica_dedup(
+            vec![make_input(&stripe0, 0), make_input(&stripe1, 1)],
+            true,
+        )
+        .unwrap();
+        assert_eq!(stripe_plan.stats.remote_pulls, 2);
+        assert_eq!(stripe_plan.stats.local_fanouts, 0);
+    }
+
+    #[test]
+    fn offloaded_wave_handshakes_run_concurrently_and_cancel_cleanly_without_leaking_permits() {
+        use std::io::{BufRead, BufReader, Write};
+        use std::sync::{Barrier, atomic::AtomicUsize};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let barrier = Arc::new(Barrier::new(2));
+        let concurrent_seen = Arc::new(AtomicUsize::new(0));
+        let release = Arc::new(AtomicBool::new(false));
+        let srv_barrier = barrier.clone();
+        let srv_seen = concurrent_seen.clone();
+        let srv_release = release.clone();
+        let server = std::thread::spawn(move || {
+            let mut workers = Vec::new();
+            for _ in 0..2 {
+                let (stream, _) = listener.accept().unwrap();
+                let b = srv_barrier.clone();
+                let seen = srv_seen.clone();
+                let rel = srv_release.clone();
+                workers.push(std::thread::spawn(move || {
+                    stream.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+                    let mut line = String::new();
+                    let mut reader = BufReader::new(&stream);
+                    reader.read_line(&mut line).unwrap();
+                    seen.fetch_add(1, Ordering::SeqCst);
+                    b.wait();
+                    let deadline = Instant::now() + Duration::from_secs(2);
+                    while !rel.load(Ordering::Acquire) && Instant::now() < deadline {
+                        std::thread::sleep(Duration::from_millis(5));
+                    }
+                    let mut s = reader.into_inner();
+                    let _ = s.write_all(b"{\"status\":\"busy\",\"message\":\"cancelled\"}\n");
+                }));
+            }
+            for w in workers {
+                w.join().unwrap();
+            }
+        });
+
+        let backend = Arc::new(LocalTransport::default());
+        let store = Arc::new(ReplicaStore::new(backend.clone()));
+        let loc = Location {
+            endpoint: "local".into(),
+            epoch: 1,
+            pool: "host".into(),
+            storage: StorageMedium::Host { numa: None, pinned: false },
+        };
+        backend.register_location(loc.clone(), 4, 8).unwrap();
+        let allocs = backend.allocate_replicas(&loc, 8, 2).unwrap();
+        let scope = Arc::new(RequestScope::new(
+            crate::lifecycle::OwnerToken { epoch: 1, id: 1 },
+            1,
+            Arc::new(AtomicBool::new(false)),
+        ));
+        let connect_permits = Arc::new(tokio::sync::Semaphore::new(2));
+        let mk_wave = |alloc: Allocation| RemoteWave {
+            address: addr,
+            request: RemoteRequest {
+                frozen: None,
+                namespace: "ns".into(),
+                token: "x".repeat(32),
+                provider: addr.to_string(),
+                epoch: 1,
+                pages: vec![],
+                allow_device: false,
+                speculative: false,
+                transfer_protocol: None,
+                allowed_source_media: None,
+                typed: None,
+            },
+            allocations: vec![alloc],
+            packed_slices: None,
+            staging: None,
+            selection: None,
+            h2d_pairs: vec![],
+        };
+        let mut mat = Materialization {
+            scope: scope.clone(),
+            incoming: MaterializationTargets::Published(store.prepare_incoming(&[(
+                PageIdentity { parameter: "p".into(), revision: "r".into(), schema: "s".into(), component: "k".into(), page_id: 99 },
+                ReplicaKey { location: loc.clone(), layout: "tp1".into() },
+                8,
+            )]).unwrap()),
+            reads: vec![],
+            cancelled: false,
+            outcome: None,
+            waves: VecDeque::from([mk_wave(allocs[0].clone()), mk_wave(allocs[1].clone())]),
+            timeout: Duration::from_secs(3),
+            source_limit: 2,
+            connect_permits: connect_permits.clone(),
+            connecting: vec![],
+            stop_connecting: Arc::new(AtomicBool::new(false)),
+            failure: None,
+            staging: None,
+            completed_stagings: vec![],
+            staged_targets: vec![],
+            h2d_inflight: vec![],
+            pending_finish_h2d: vec![],
+            pipelined_h2d: false,
+            local_leases: vec![],
+            local_leases_unknown: false,
+            local_pages: vec![],
+            speculative: false,
+            transforms: vec![],
+            store: store.clone(),
+            peer_control: None,
+            deferred_handoff_acks: vec![],
+            speculative_remote_provenance: vec![],
+            remote_pages: 0,
+            remote_bytes: 0,
+            full_slot_bytes: 0,
+            sender_permute: false,
+            receipt_emitted: false,
+            registered_real_waker: false,
+        };
+        mat.fill_sources();
+        assert_eq!(mat.connecting.len(), 2);
+        assert_eq!(connect_permits.available_permits(), 0);
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while concurrent_seen.load(Ordering::SeqCst) < 2 {
+            assert!(Instant::now() < deadline, "offloaded handshakes did not execute concurrently");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        mat.cancel();
+        release.store(true, Ordering::Release);
+        let poll_deadline = Instant::now() + Duration::from_secs(2);
+        while !matches!(mat.poll(), Poll::Ready(ReadOutcome::Cancelled)) {
+            assert!(Instant::now() < poll_deadline, "cancelled materialization did not settle");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        drop(mat);
+        assert_eq!(connect_permits.available_permits(), 2, "all connect permits must return after cancel");
+        backend.free_replicas(&allocs).unwrap();
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn remote_waves_planned_orders_component_major_preserving_exact_target_pairing() {
+        let backend = Arc::new(LocalTransport::default());
+        let store = Arc::new(ReplicaStore::new(backend.clone()));
+        let mut pools = Vec::new();
+        for comp in ["l0_k", "l0_v", "l1_k", "l1_v"] {
+            let loc = Location {
+                endpoint: "local".into(),
+                epoch: 1,
+                pool: comp.into(),
+                storage: StorageMedium::Host { numa: None, pinned: false },
+            };
+            backend.register_location(loc.clone(), 8, 64).unwrap();
+            let allocs = backend.allocate_replicas(&loc, 64, 4).unwrap();
+            pools.push((comp, loc, allocs));
+        }
+        let peer: SocketAddr = "127.0.0.1:41234".parse().unwrap();
+        let tok_env = "DFV2_UNIT_WAVE_ORDER_SECRET";
+        std::env::set_var(tok_env, "unit-wave-order-secret-0000000000000000");
+        let cfg = RemoteConfig {
+            bind: "127.0.0.1:41235".parse().unwrap(),
+            namespace: "ns".into(),
+            token_env: tok_env.into(),
+            allowed_peers: vec![peer.ip()],
+            max_connections: 4,
+            handshake_ms: 2000,
+            staging_pool: None,
+            preload_max_metadata_bytes: 0,
+            preload_collection_timeout_ms: 300_000,
+        };
+        let mat = RemoteMaterializer::new(store.clone(), &cfg, 64 * 1024).unwrap();
+        std::env::remove_var(tok_env);
+        let mut items = Vec::new();
+        let mut expected_pairs = std::collections::HashMap::new();
+        for page_idx in (0..4usize).rev() {
+            for (comp, _loc, allocs) in &pools {
+                let alloc = allocs[page_idx].clone();
+                let page = PageIdentity {
+                    parameter: "kv".into(),
+                    revision: "r1".into(),
+                    schema: "s1".into(),
+                    component: Arc::from(*comp),
+                    page_id: page_idx as u64,
+                };
+                expected_pairs.insert((page.component.clone(), page.page_id), (alloc.location.pool.clone(), alloc.slot));
+                let source = ReplicaKey {
+                    location: Location {
+                        endpoint: peer.to_string(),
+                        epoch: 2,
+                        pool: (*comp).into(),
+                        storage: StorageMedium::Host { numa: None, pinned: false },
+                    },
+                    layout: "tp1".into(),
+                };
+                let rp = RemotePage {
+                    page,
+                    source,
+                    published: PublishedReplica {
+                        id: Arc::from(*comp),
+                        provider: peer.to_string(),
+                        epoch: "2".into(),
+                        layout: "tp1".into(),
+                        generation: "1".into(),
+                        slot: page_idx.to_string(),
+                        bytes: "64".into(),
+                        state: "ready".into(),
+                    },
+                    layout: None,
+                    transform: None,
+                    valid_bytes: None,
+                };
+                items.push((rp, PlannedWaveTarget::direct(alloc)));
+            }
+        }
+        let mut groups = BTreeMap::new();
+        groups.insert((peer.to_string(), 2u64), items);
+        let (waves, _) = mat.remote_waves_planned(groups, false, 0).unwrap();
+        assert_eq!(waves.len(), 1);
+        let wave = &waves[0];
+        assert_eq!(wave.request.pages.len(), 16);
+        assert_eq!(wave.allocations.len(), 16);
+        for pair in wave.allocations.windows(2) {
+            assert!(
+                (pair[0].location.pool.as_str(), pair[0].slot)
+                    < (pair[1].location.pool.as_str(), pair[1].slot),
+                "wave allocations must be component-major / slot-ascending"
+            );
+        }
+        for (rp, alloc) in wave.request.pages.iter().zip(&wave.allocations) {
+            let expected = &expected_pairs[&(rp.page.component.clone(), rp.page.page_id)];
+            assert_eq!((alloc.location.pool.as_str(), alloc.slot), (expected.0.as_str(), expected.1));
+        }
+        for (_, _, allocs) in pools {
+            backend.free_replicas(&allocs).unwrap();
+        }
     }
 }

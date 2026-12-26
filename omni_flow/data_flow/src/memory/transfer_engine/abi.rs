@@ -75,12 +75,14 @@ impl Api {
 #[cfg(test)]
 pub(super) mod faults {
     use super::*;
+    use parking_lot::Mutex;
     use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
     #[derive(Clone, Copy)]
     pub enum Fault { None, Register, Submit, Query, Pending, PendingOnce, Short, Free, FreeDeferred, Unregister }
     pub struct Counters {
         pub fault: Fault, pub frees: AtomicUsize, pub unregisters: AtomicUsize, pub destroys: AtomicUsize,
         pub submits: AtomicUsize, pub queries: AtomicUsize,
+        pub submitted_lengths: Mutex<Vec<u64>>,
     }
     unsafe fn state<'a>(handle: *mut c_void) -> &'a Arc<Counters> { &*handle.cast::<Arc<Counters>>() }
     unsafe extern "C" fn create(_: *const c_char, _: *const c_char, _: *const c_char, _: u64, _: c_int) -> *mut c_void { std::ptr::null_mut() }
@@ -92,16 +94,21 @@ pub(super) mod faults {
     unsafe extern "C" fn unregister(h: *mut c_void, _: *mut c_void) -> c_int { state(h).unregisters.fetch_add(1, Ordering::SeqCst); if matches!(state(h).fault, Fault::Unregister) { -1 } else { 0 } }
     unsafe extern "C" fn open(_: *mut c_void, _: *const c_char) -> i32 { 1 }
     unsafe extern "C" fn allocate(_: *mut c_void, _: usize) -> u64 { 1 }
-    unsafe extern "C" fn submit(h: *mut c_void, _: u64, _: *mut Request, _: usize) -> c_int {
+    unsafe extern "C" fn submit(h: *mut c_void, _: u64, reqs: *mut Request, count: usize) -> c_int {
         state(h).submits.fetch_add(1, Ordering::SeqCst);
+        if !reqs.is_null() && count > 0 {
+            let slice = std::slice::from_raw_parts(reqs, count);
+            *state(h).submitted_lengths.lock() = slice.iter().map(|r| r.length).collect();
+        }
         if matches!(state(h).fault, Fault::Submit) { -1 } else { 0 }
     }
-    unsafe extern "C" fn status(h: *mut c_void, _: u64, _: usize, out: *mut Status) -> c_int {
+    unsafe extern "C" fn status(h: *mut c_void, _: u64, index: usize, out: *mut Status) -> c_int {
         let count = state(h).queries.fetch_add(1, Ordering::SeqCst);
         if matches!(state(h).fault, Fault::Query) { return -1; }
         (*out).status = if matches!(state(h).fault, Fault::Pending)
             || (matches!(state(h).fault, Fault::PendingOnce) && count == 0) { 1 } else { 4 };
-        (*out).transferred_bytes = if matches!(state(h).fault, Fault::Short) { 7 } else { 8 }; 0
+        let expected = state(h).submitted_lengths.lock().get(index).copied().unwrap_or(8);
+        (*out).transferred_bytes = if matches!(state(h).fault, Fault::Short) { expected.saturating_sub(1) } else { expected }; 0
     }
     unsafe extern "C" fn free(h: *mut c_void, _: u64) -> c_int {
         state(h).frees.fetch_add(1, Ordering::SeqCst);
@@ -113,7 +120,8 @@ pub(super) mod faults {
     }
     pub fn api(fault: Fault) -> (Api, *mut c_void, Arc<Counters>) {
         let counters = Arc::new(Counters { fault, frees: AtomicUsize::new(0), unregisters: AtomicUsize::new(0),
-            destroys: AtomicUsize::new(0), submits: AtomicUsize::new(0), queries: AtomicUsize::new(0) });
+            destroys: AtomicUsize::new(0), submits: AtomicUsize::new(0), queries: AtomicUsize::new(0),
+            submitted_lengths: Mutex::new(Vec::new()) });
         let handle = Box::into_raw(Box::new(counters.clone())).cast();
         (Api { completion_abi, transport_abi: completion_abi, create, destroy, endpoint, install, register, unregister, open, allocate, submit, status, free,
             _library: Library(std::ptr::null_mut()) }, handle, counters)

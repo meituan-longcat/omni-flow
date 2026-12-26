@@ -6,7 +6,22 @@ use crate::global_param::transfers::ChildBatchLifecycle;
 use crate::types::{DataFlowError,Result};
 use serde_json::{json,Value};
 type RequestKey=(String,Option<String>);
-pub(super) struct NamedRequest {publication_owner:Option<std::sync::Arc<super::publication_owner::NativePublicationOwner>>,id:u64,ready:bool,closing:bool,pending:bool,cancelled:bool,release_started:bool,release_submitted:bool,children:Vec<RequestKey>,children_sealed:bool,ephemeral_child_high:Option<u64>,ephemeral_parent:Option<(RequestKey,u64)>,child_batches:std::collections::BTreeMap<u64,Vec<(u64,String,String)>>,preloads:std::sync::Arc<omni_native_runtime::io::AsyncMutex<std::collections::HashMap<String,std::result::Result<(),String>>>>,peer_subscribers:std::sync::Arc<omni_native_runtime::io::AsyncMutex<std::collections::HashSet<String>>>}
+pub struct EarlyKvPrefetchEntry {
+    pub request_id: u64,
+    pub operation: u64,
+    pub page_size: usize,
+    pub total_tokens: usize,
+    pub page_ids: Vec<u64>,
+    pub config: super::sequence::NativeKvConfig,
+}
+/// Holds an already-completed early KV prefetch's local L1 read pins under the
+/// graph-call request while a distinct residency request (e.g. `session_hold`
+/// Turn 1) acquires its own local L1 pins via `resource_prepare`.
+pub struct EarlyKvPrefetchWarmGuard {
+    entry: EarlyKvPrefetchEntry,
+    matched_pages: usize,
+}
+pub(super) struct NamedRequest {publication_owner:Option<std::sync::Arc<super::publication_owner::NativePublicationOwner>>,id:u64,ready:bool,closing:bool,pending:bool,cancelled:bool,release_started:bool,release_submitted:bool,children:Vec<RequestKey>,children_sealed:bool,ephemeral_child_high:Option<u64>,ephemeral_parent:Option<(RequestKey,u64)>,child_batches:std::collections::BTreeMap<u64,Vec<(u64,String,String)>>,preloads:std::sync::Arc<omni_native_runtime::io::AsyncMutex<std::collections::HashMap<String,std::result::Result<(),String>>>>,peer_subscribers:std::sync::Arc<omni_native_runtime::io::AsyncMutex<std::collections::HashSet<String>>>,early_kv_prefetch:Option<EarlyKvPrefetchEntry>}
 fn remove_family(requests:&mut std::collections::HashMap<RequestKey,NamedRequest>,key:&RequestKey,id:u64) {
     if requests.get(key).is_some_and(|entry|entry.id==id) {
         let entry=requests.remove(key).unwrap();
@@ -192,6 +207,337 @@ pub fn existing_publication_owner(&self,name:&str,session:Option<&str>,request:u
         self.register_named_peer_subscribers(name, session, model, revision, local_endpoint, subscribers)
             .await?;
         Ok(Value::Null)
+    }
+
+    /// Startup-only registration of local DP KV bindings so inbound diamond
+    /// arrival frames can submit non-blocking opportunistic `submit_prefix_match`
+    /// work under the exact existing `(owner, request_id)` without introducing a
+    /// second resource or lifecycle authority.
+    pub fn register_early_kv_prefetch_bindings(
+        &self,
+        bindings: std::collections::HashMap<u32, (super::sequence::NativeKvConfig, usize)>,
+    ) {
+        let mut guard = self.early_kv_prefetch_bindings.lock();
+        guard.extend(bindings);
+    }
+
+    /// Non-blocking opportunistic prefix match submission triggered at inbound
+    /// frame arrival before diamond `activate_by_count` joins fire. Submits the
+    /// MM `submit_prefix_match` RPC with `opportunistic_no_wait: true` and
+    /// returns immediately without awaiting transfer completion.
+    pub async fn submit_early_kv_prefetch_async(
+        self: &std::sync::Arc<Self>,
+        name: &str,
+        session: &str,
+        dp_rank: u32,
+        page_size: usize,
+        total_tokens: usize,
+        page_ids: Vec<u64>,
+    ) -> Result<Value> {
+        if self.is_resident_session_active(session) {
+            return Ok(Value::Null);
+        }
+        if page_size == 0 || total_tokens == 0 || page_ids.is_empty() {
+            return Ok(Value::Null);
+        }
+        let bound = self.early_kv_prefetch_bindings.lock().get(&dp_rank).cloned();
+        let Some((config, bound_page_size)) = bound else {
+            return Ok(Value::Null);
+        };
+        if bound_page_size != page_size || config.is_opaque() || config.content_lookahead != 0 {
+            return Ok(Value::Null);
+        }
+        let req_key = key(name, Some(session))?;
+        let request_id = {
+            let requests = self.requests.lock();
+            match requests.get(&req_key) {
+                Some(entry) if entry.cancelled => return Err(DataFlowError::Cancelled),
+                Some(entry) if entry.ready && !entry.closing => {
+                    if entry.early_kv_prefetch.is_some() {
+                        return Ok(Value::Null);
+                    }
+                    entry.id
+                }
+                _ => return Ok(Value::Null),
+            }
+        };
+        let components = super::kv_sequence::build_prefix_match_components(&config)?;
+        let operation = self.next_operation_id(request_id)?;
+        let mut req = json!({
+            "operation": "submit_prefix_match",
+            "owner": self.owner()?,
+            "request": request_id,
+            "operation_id": operation,
+            "components": components,
+            "page_ids": page_ids,
+            "opportunistic_no_wait": true,
+        });
+        let rem = total_tokens % page_size;
+        if rem > 0 && page_ids.len() == total_tokens.div_ceil(page_size) {
+            req["page_size"] = json!(page_size);
+            req["tail_valid_tokens"] = json!(rem);
+        }
+        self.call_async(json!({"method": "transfer", "request": req})).await?;
+        let entry_record = EarlyKvPrefetchEntry {
+            request_id,
+            operation,
+            page_size,
+            total_tokens,
+            page_ids,
+            config,
+        };
+        let stored = {
+            let mut requests = self.requests.lock();
+            match requests.get_mut(&req_key) {
+                Some(entry)
+                    if entry.id == request_id
+                        && entry.ready
+                        && !entry.closing
+                        && !entry.cancelled
+                        && entry.early_kv_prefetch.is_none() =>
+                {
+                    entry.early_kv_prefetch = Some(entry_record);
+                    None
+                }
+                _ => Some(entry_record),
+            }
+        };
+        if let Some(unused) = stored {
+            let _ = self.discard_early_kv_prefetch_entry_async(unused).await;
+        }
+        Ok(Value::Null)
+    }
+
+    async fn discard_early_kv_prefetch_entry_async(
+        self: &std::sync::Arc<Self>,
+        entry: EarlyKvPrefetchEntry,
+    ) {
+        let Ok(owner) = self.owner() else {
+            return;
+        };
+        if let Ok(result) =
+            super::operations::wait_async(self, owner, entry.request_id, entry.operation).await
+        {
+            if result["state"] == "prefix_matched" && result["cancel_requested"] != true {
+                if let Some(matched) = result["pages"]
+                    .as_u64()
+                    .and_then(|n| usize::try_from(n).ok())
+                    .filter(|&n| n > 0 && n <= entry.page_ids.len())
+                {
+                    let _ = super::kv_sequence::release_all_matched_pages_async(
+                        self,
+                        entry.request_id,
+                        &entry.config,
+                        &entry.page_ids[..matched],
+                    )
+                    .await;
+                }
+            }
+        }
+        let _ = self
+            .call_async(json!({
+                "method": "transfer",
+                "request": {
+                    "operation": "retire_native_operations",
+                    "owner": owner,
+                    "request": entry.request_id,
+                    "operations": [entry.operation],
+                }
+            }))
+            .await;
+    }
+
+    /// Cleanly discard any pending early KV prefetch attached to `(name, session)`
+    /// when the execution path cannot adopt it (e.g. `session_hold` or `peer_mode`).
+    pub async fn discard_early_kv_prefetch_async(
+        self: &std::sync::Arc<Self>,
+        name: &str,
+        session: &str,
+    ) {
+        let Ok(req_key) = key(name, Some(session)) else {
+            return;
+        };
+        let taken = self
+            .requests
+            .lock()
+            .get_mut(&req_key)
+            .and_then(|entry| entry.early_kv_prefetch.take());
+        if let Some(entry) = taken {
+            self.discard_early_kv_prefetch_entry_async(entry).await;
+        }
+    }
+
+    /// Adopt an in-flight or already completed opportunistic early KV prefetch
+    /// operation when its request identity, KV config, page size, total length,
+    /// and page IDs match the assembled prompt exactly. Otherwise discards it
+    /// cleanly without leaking read pins and returns `Ok(None)`.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn adopt_or_discard_early_kv_prefetch_async(
+        self: &std::sync::Arc<Self>,
+        name: &str,
+        session: &str,
+        allocation_request: u64,
+        expected_config: &super::sequence::NativeKvConfig,
+        expected_page_size: usize,
+        expected_page_ids: &[u64],
+        expected_total_len: usize,
+        expected_kv_end: usize,
+    ) -> Result<Option<u64>> {
+        let req_key = key(name, Some(session))?;
+        let taken = self
+            .requests
+            .lock()
+            .get_mut(&req_key)
+            .and_then(|entry| entry.early_kv_prefetch.take());
+        let Some(entry) = taken else {
+            return Ok(None);
+        };
+        let matches_exactly = entry.request_id == allocation_request
+            && entry.page_size == expected_page_size
+            && entry.total_tokens == expected_total_len
+            && expected_kv_end == expected_total_len
+            && entry.page_ids == expected_page_ids
+            && &entry.config == expected_config;
+        if !matches_exactly {
+            self.discard_early_kv_prefetch_entry_async(entry).await;
+            return Ok(None);
+        }
+        let owner = self.owner()?;
+        match super::operations::wait_async(self, owner, entry.request_id, entry.operation).await {
+            Ok(result) if result["state"] == "prefix_matched" && result["cancel_requested"] != true => {
+                Ok(Some(entry.operation))
+            }
+            Ok(result) if result["cancel_requested"] == true => Err(DataFlowError::Cancelled),
+            Err(DataFlowError::Cancelled) => Err(DataFlowError::Cancelled),
+            Ok(_) | Err(_) => {
+                let _ = self
+                    .call_async(json!({
+                        "method": "transfer",
+                        "request": {
+                            "operation": "retire_native_operations",
+                            "owner": owner,
+                            "request": entry.request_id,
+                            "operations": [entry.operation],
+                        }
+                    }))
+                    .await;
+                Ok(None)
+            }
+        }
+    }
+
+    /// Wait for an in-flight opportunistic early KV prefetch submitted under the
+    /// graph-call request to finish materializing and pinning matched pages into
+    /// local GPU L1 so a distinct residency request (e.g. `session_hold` Turn 1)
+    /// can run `resource_prepare` against already-warm pinned local L1 replicas.
+    /// The returned guard keeps those pins alive until the caller invokes
+    /// `release_early_kv_prefetch_warm_l1_async` after `resource_prepare` returns.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn wait_or_discard_early_kv_prefetch_for_warm_l1_async(
+        self: &std::sync::Arc<Self>,
+        name: &str,
+        session: &str,
+        expected_config: &super::sequence::NativeKvConfig,
+        expected_page_size: usize,
+        expected_page_ids: &[u64],
+        expected_total_len: usize,
+        expected_kv_end: usize,
+    ) -> Result<Option<EarlyKvPrefetchWarmGuard>> {
+        let req_key = key(name, Some(session))?;
+        let taken = self
+            .requests
+            .lock()
+            .get_mut(&req_key)
+            .and_then(|entry| entry.early_kv_prefetch.take());
+        let Some(entry) = taken else {
+            return Ok(None);
+        };
+        let matches_content = entry.page_size == expected_page_size
+            && entry.total_tokens == expected_total_len
+            && expected_kv_end == expected_total_len
+            && entry.page_ids == expected_page_ids
+            && &entry.config == expected_config;
+        if !matches_content {
+            self.discard_early_kv_prefetch_entry_async(entry).await;
+            return Ok(None);
+        }
+        let owner = self.owner()?;
+        match super::operations::wait_async(self, owner, entry.request_id, entry.operation).await {
+            Ok(result) if result["state"] == "prefix_matched" && result["cancel_requested"] != true => {
+                let matched_pages = result["pages"]
+                    .as_u64()
+                    .and_then(|n| usize::try_from(n).ok())
+                    .unwrap_or(0)
+                    .min(entry.page_ids.len());
+                if matched_pages > 0 {
+                    Ok(Some(EarlyKvPrefetchWarmGuard {
+                        entry,
+                        matched_pages,
+                    }))
+                } else {
+                    let _ = self
+                        .call_async(json!({
+                            "method": "transfer",
+                            "request": {
+                                "operation": "retire_native_operations",
+                                "owner": owner,
+                                "request": entry.request_id,
+                                "operations": [entry.operation],
+                            }
+                        }))
+                        .await;
+                    Ok(None)
+                }
+            }
+            Ok(result) if result["cancel_requested"] == true => Err(DataFlowError::Cancelled),
+            Err(DataFlowError::Cancelled) => Err(DataFlowError::Cancelled),
+            Ok(_) | Err(_) => {
+                let _ = self
+                    .call_async(json!({
+                        "method": "transfer",
+                        "request": {
+                            "operation": "retire_native_operations",
+                            "owner": owner,
+                            "request": entry.request_id,
+                            "operations": [entry.operation],
+                        }
+                    }))
+                    .await;
+                Ok(None)
+            }
+        }
+    }
+
+    /// Release the graph-call request's temporary L1 pins and retire the early
+    /// KV prefetch operation after a distinct residency request has finished its
+    /// `resource_prepare` handoff.
+    pub async fn release_early_kv_prefetch_warm_l1_async(
+        self: &std::sync::Arc<Self>,
+        guard: EarlyKvPrefetchWarmGuard,
+    ) {
+        let Ok(owner) = self.owner() else {
+            return;
+        };
+        if guard.matched_pages > 0 {
+            let _ = super::kv_sequence::release_all_matched_pages_async(
+                self,
+                guard.entry.request_id,
+                &guard.entry.config,
+                &guard.entry.page_ids[..guard.matched_pages],
+            )
+            .await;
+        }
+        let _ = self
+            .call_async(json!({
+                "method": "transfer",
+                "request": {
+                    "operation": "retire_native_operations",
+                    "owner": owner,
+                    "request": guard.entry.request_id,
+                    "operations": [guard.entry.operation],
+                }
+            }))
+            .await;
     }
 
     pub async fn register_named_peer_subscribers(
@@ -544,7 +890,7 @@ pub fn existing_publication_owner(&self,name:&str,session:Option<&str>,request:u
                     }
                     if requests.len()>=65536 {return Err(DataFlowError::Exhausted("native named requests".into()));}
                     let id=self.next_request_id()?;
-                    requests.insert(key.clone(),NamedRequest {publication_owner:None,id,ready:false,closing:false,pending:true,cancelled:false,release_started:false,release_submitted:false,children:Vec::new(),children_sealed:false,ephemeral_child_high:None,ephemeral_parent:None,child_batches:Default::default(),preloads:Default::default(),peer_subscribers:Default::default()});
+                    requests.insert(key.clone(),NamedRequest {publication_owner:None,id,ready:false,closing:false,pending:true,cancelled:false,release_started:false,release_submitted:false,children:Vec::new(),children_sealed:false,ephemeral_child_high:None,ephemeral_parent:None,child_batches:Default::default(),preloads:Default::default(),peer_subscribers:Default::default(),early_kv_prefetch:None});
                     break id;
                 }
             }
@@ -603,7 +949,7 @@ pub fn existing_publication_owner(&self,name:&str,session:Option<&str>,request:u
             let parent_entry=requests.get_mut(&parent_key).unwrap();
             parent_entry.pending=true;parent_entry.children=child_keys;
             for (id,name,session) in &children {
-                requests.insert((name.clone(),Some(session.clone())),NamedRequest {publication_owner:None,id:*id,ready:false,closing:false,pending:true,cancelled:false,release_started:false,release_submitted:false,children:Vec::new(),children_sealed:false,ephemeral_child_high:None,ephemeral_parent:None,child_batches:Default::default(),preloads:Default::default(),peer_subscribers:Default::default()});
+                requests.insert((name.clone(),Some(session.clone())),NamedRequest {publication_owner:None,id:*id,ready:false,closing:false,pending:true,cancelled:false,release_started:false,release_submitted:false,children:Vec::new(),children_sealed:false,ephemeral_child_high:None,ephemeral_parent:None,child_batches:Default::default(),preloads:Default::default(),peer_subscribers:Default::default(),early_kv_prefetch:None});
             }
             (parent,children)
         };
@@ -701,7 +1047,7 @@ pub fn existing_publication_owner(&self,name:&str,session:Option<&str>,request:u
                 if lifecycle==ChildBatchLifecycle::Ephemeral {entry.ephemeral_child_high=Some(batch);}
                 entry.children.extend(child_keys);entry.child_batches.insert(batch,children.clone());
                 for (id,name,session) in &children {
-                    requests.insert((name.clone(),Some(session.clone())),NamedRequest {publication_owner:None,id:*id,ready:false,closing:false,pending:true,cancelled:false,release_started:false,release_submitted:false,children:Vec::new(),children_sealed:false,ephemeral_child_high:None,ephemeral_parent:(lifecycle==ChildBatchLifecycle::Ephemeral).then(||(parent_key.clone(),batch)),child_batches:Default::default(),preloads:Default::default(),peer_subscribers:Default::default()});
+                    requests.insert((name.clone(),Some(session.clone())),NamedRequest {publication_owner:None,id:*id,ready:false,closing:false,pending:true,cancelled:false,release_started:false,release_submitted:false,children:Vec::new(),children_sealed:false,ephemeral_child_high:None,ephemeral_parent:(lifecycle==ChildBatchLifecycle::Ephemeral).then(||(parent_key.clone(),batch)),child_batches:Default::default(),preloads:Default::default(),peer_subscribers:Default::default(),early_kv_prefetch:None});
                 }
             }
             (parent,children,admission)

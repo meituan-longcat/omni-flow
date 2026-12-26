@@ -84,7 +84,7 @@ fn typed_request_names_replay_cache_fanout_handoff_and_cancel_share_one_store() 
     let moved=p.transfer_tensors(&a,3,&moving,true).unwrap();assert_eq!(moved,p.transfer_tensors(&a,3,&moving,true).unwrap());
     assert!(p.acquire_tensor(&a,"x").is_err());a.cancel();p.release_request(a.owner(),1).unwrap();
     assert_eq!(p.acquire_tensor(&b,"moved").unwrap().read_bytes().unwrap(),vec![7;8]);
-    let hits=p.query_tensor_cache(&c,vec![(CacheQuery {name:"hit".into(),key:"cache".into()},spec()),(CacheQuery {name:"miss".into(),key:"absent".into()},spec())]).unwrap();
+    let hits=p.query_tensor_cache(&c,vec![(CacheQuery {name:"hit".into(),key:"cache".into(),preferred_pools:vec![]},spec()),(CacheQuery {name:"miss".into(),key:"absent".into(),preferred_pools:vec![]},spec())]).unwrap();
     assert!(hits[0].hit);assert!(!hits[1].hit);assert!(p.acquire_tensor(&c,"miss").is_err());
     b.cancel();c.cancel();p.release_request(b.owner(),2).unwrap();p.release_request(c.owner(),1).unwrap();
     assert_eq!(p.clear_cache(),0);drop(original);drop(replay);assert_eq!(p.clear_cache(),1);assert_eq!(p.used_bytes(),0);
@@ -93,7 +93,7 @@ fn typed_request_names_replay_cache_fanout_handoff_and_cancel_share_one_store() 
 fn typed_cache_mismatch_and_fanout_error_install_nothing() {
     let (_,arena)=arena(2);let p=store();let a=scope(&p,1);let b=scope(&p,1);let c=scope(&p,1);
     put(&p,&a,1,"x",tensor(&arena,1));p.publish_tensor_cache(&a,vec![CachePublication {name:"x".into(),key:"k".into(),aux:None}]).unwrap();
-    assert!(p.query_tensor_cache(&b,vec![(CacheQuery {name:"x".into(),key:"k".into()},TensorSpec::contiguous(Dtype::I64,vec![1]))]).is_err());
+    assert!(p.query_tensor_cache(&b,vec![(CacheQuery {name:"x".into(),key:"k".into(),preferred_pools:vec![]},TensorSpec::contiguous(Dtype::I64,vec![1]))]).is_err());
     assert!(p.acquire_tensor(&b,"x").is_err());c.cancel();
     assert!(p.transfer_tensors(&a,2,&[(b.clone(),vec![("x".into(),"x".into())]),(c,vec![("x".into(),"x".into())])],false).is_err());
     assert!(p.acquire_tensor(&b,"x").is_err());assert_eq!(p.used_bytes(),32);
@@ -246,7 +246,7 @@ fn tmp_cache_retains_storage_without_retaining_finished_session_usage() {
     assert_eq!(raw.session_count(),1);
     source.cancel();p.release_request(source.owner(),source.request()).unwrap();assert_eq!(raw.session_count(),0);
     for _ in 0..3 {
-        let hits=p.query_tensor_cache(&consumer,vec![(CacheQuery {name:"output".into(),key:"cached".into()},spec())]).unwrap();
+        let hits=p.query_tensor_cache(&consumer,vec![(CacheQuery {name:"output".into(),key:"cached".into(),preferred_pools:vec![]},spec())]).unwrap();
         assert!(hits[0].hit);assert_eq!(raw.session_count(),1);
         assert_eq!(p.acquire_tensor(&consumer,"output").unwrap().read_bytes().unwrap(),vec![8;8]);
         p.release_batch(consumer.owner(),&[hits[0].binding.clone().unwrap()]).unwrap();assert_eq!(raw.session_count(),0);
@@ -443,7 +443,7 @@ fn write_tensor_batch_charges_used_bytes_and_failed_cache_query_preserves_lru() 
     assert_eq!(store.cached_entries(),2);
     let probe=scope(&store,2);
     let wrong=TensorSpec::contiguous(Dtype::I64,vec![1]);
-    assert!(store.query_tensor_cache(&probe,vec![(CacheQuery {name:"hit".into(),key:"k1".into()},wrong)]).is_err());
+    assert!(store.query_tensor_cache(&probe,vec![(CacheQuery {name:"hit".into(),key:"k1".into(),preferred_pools:vec![]},wrong)]).is_err());
     let third_req=scope(&store,3);
     let tensors_c=omni_native_runtime::task::block_on(store.write_tensor_batch(&third_req,&arena,&[spec()],&[vec![3;8]])).unwrap();
     store.publish_tensors(&third_req,1,vec![NamedTensor {name:"c".into(),tensor:tensors_c[0].clone()}]).unwrap();
@@ -453,9 +453,130 @@ fn write_tensor_batch_charges_used_bytes_and_failed_cache_query_preserves_lru() 
     // Because the failed query did not touch k1's LRU stamp, k1 was evicted first and k2 remains cached.
     let verify=scope(&store,4);
     let hits=store.query_tensor_cache(&verify,vec![
-        (CacheQuery {name:"q1".into(),key:"k1".into()},spec()),
-        (CacheQuery {name:"q2".into(),key:"k2".into()},spec()),
+        (CacheQuery {name:"q1".into(),key:"k1".into(),preferred_pools:vec![]},spec()),
+        (CacheQuery {name:"q2".into(),key:"k2".into(),preferred_pools:vec![]},spec()),
     ]).unwrap();
     assert!(!hits[0].hit,"k1 should have been evicted as oldest entry");
     assert!(hits[1].hit,"k2 should survive eviction");
+}
+
+#[test]
+fn tiered_tmp_cache_preserves_cold_file_replica_across_hot_eviction_and_prefers_warmer_tier() {
+    let (transport, hot) = arena(2);
+    let temporary = tempfile::tempdir().unwrap();
+    let mut file_loc = location("tmp-ssd");
+    file_loc.storage = StorageMedium::File { volume: "tmp-ssd".into() };
+    transport
+        .register_temporary_file_location(file_loc.clone(), temporary.path(), 4, 32, FileDurability::Buffered)
+        .unwrap();
+    let cold = TensorArena::new(transport.clone(), file_loc, 32).unwrap();
+    let store = TmpParams::new(
+        1,
+        TmpLimits {
+            capacity_bytes: 512,
+            max_owners: 8,
+            max_outputs_per_owner: 16,
+            max_output_bytes: 256,
+            max_cache_entries: 16,
+        },
+    )
+    .unwrap();
+    let producer = scope(&store, 1);
+    let tensor_hot = omni_native_runtime::task::block_on(
+        store.write_tensor_batch(&producer, &hot, &[spec()], &[vec![7u8; 8]]),
+    )
+    .unwrap()
+    .remove(0);
+    put(&store, &producer, 1, "emb", tensor_hot.clone());
+    store
+        .publish_tensor_cache(
+            &producer,
+            vec![CachePublication {
+                name: "emb".into(),
+                key: "img:1".into(),
+                aux: Some(serde_json::json!({"tokens": 4})),
+            }],
+        )
+        .unwrap();
+    let tensor_cold = omni_native_runtime::task::block_on(cold.copy_batch(&[tensor_hot]))
+        .unwrap()
+        .remove(0);
+    assert!(store.publish_demoted_tensor_cache(
+        "img:1".into(),
+        tensor_cold,
+        Some(serde_json::json!({"tokens": 4})),
+    ));
+    assert_eq!(store.cached_entries(), 2);
+    assert!(store.cache_has_pool("img:1", "tmp"));
+    assert!(store.cache_has_pool("img:1", "tmp-ssd"));
+
+    producer.cancel();
+    store.release_request(producer.owner(), 1).unwrap();
+
+    let reader1 = scope(&store, 2);
+    let hit_warm = store
+        .query_tensor_cache(
+            &reader1,
+            vec![(
+                CacheQuery { name: "q".into(), key: "img:1".into(), preferred_pools: vec![] },
+                spec(),
+            )],
+        )
+        .unwrap();
+    assert!(hit_warm[0].hit);
+    assert_eq!(hit_warm[0].pool.as_deref(), Some("tmp"));
+    reader1.cancel();
+    store.release_request(reader1.owner(), 2).unwrap();
+
+    let reader2 = scope(&store, 3);
+    let hit_pref = store
+        .query_tensor_cache(
+            &reader2,
+            vec![(
+                CacheQuery {
+                    name: "q".into(),
+                    key: "img:1".into(),
+                    preferred_pools: vec!["tmp-ssd".into()],
+                },
+                spec(),
+            )],
+        )
+        .unwrap();
+    assert!(hit_pref[0].hit);
+    assert_eq!(hit_pref[0].pool.as_deref(), Some("tmp-ssd"));
+    reader2.cancel();
+    store.release_request(reader2.owner(), 3).unwrap();
+
+    assert_eq!(store.reclaim_location_idle(hot.location(), 2), 1);
+    assert!(!store.cache_has_pool("img:1", "tmp"));
+    assert!(store.cache_has_pool("img:1", "tmp-ssd"));
+    let reader3 = scope(&store, 4);
+    let hit_fallback = store
+        .query_tensor_cache(
+            &reader3,
+            vec![(
+                CacheQuery {
+                    name: "q".into(),
+                    key: "img:1".into(),
+                    preferred_pools: vec!["tmp".into()],
+                },
+                spec(),
+            )],
+        )
+        .unwrap();
+    assert!(hit_fallback[0].hit);
+    assert_eq!(hit_fallback[0].pool.as_deref(), Some("tmp-ssd"));
+    assert_eq!(hit_fallback[0].aux, Some(serde_json::json!({"tokens": 4})));
+    assert_eq!(
+        store
+            .acquire_tensor(&reader3, "q")
+            .unwrap()
+            .tensor()
+            .unwrap()
+            .read()
+            .unwrap(),
+        vec![7u8; 8]
+    );
+    reader3.cancel();
+    store.release_request(reader3.owner(), 4).unwrap();
 }

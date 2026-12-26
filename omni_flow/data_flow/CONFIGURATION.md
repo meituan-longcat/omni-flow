@@ -67,7 +67,7 @@
 | 退避与轮询 | `RETRY_BACKOFF_INITIAL_MS` / `RETRY_BACKOFF_MAX_MS` | `10ms` / `1000ms` | 分层/发现/预加载统一指数退避上下界 |
 | | `FAST_POLL_INTERVAL` / `MAINTENANCE_POLL_INTERVAL` / `RECOVERY_POLL_INTERVAL` | `20ms` / `50ms` / `250ms` | 热轮询、维护清扫与元数据恢复轮询三档节奏 |
 | 回收与分层 | `RECLAIM_MAX_PARALLEL_GROUPS` / `RECLAIM_MAX_RETIREMENT_WIDTH` / `HEADROOM` | `16` / `8` / `4` | 并发回收池组数、单组退休宽度与额外预留槽位上限 |
-| | `TIER_FOREGROUND_QUIET_WINDOW` / `TIER_RPC_ACTIVITY_QUIET_WINDOW` | `500ms` / `2s` | 前台引用归零静默窗口与 RPC 活动让行窗口 |
+| | `TIER_FOREGROUND_QUIET_WINDOW` | `500ms` | 前台引用归零与 RPC 活动静默窗口 |
 | | `DEFAULT_OFFLOAD_EVICTION_TIMEOUT_MS` / `MAX_OFFLOAD_EVICTION_TIMEOUT_MS` | `5000ms` / `600000ms` | 需求 offload 超时回退直接前缀一致驱逐的默认值与配置上限（`0` 关闭） |
 | | `EXTERNAL_KV_RECLAIM_PAGES` / `RECLAIM_HOTNESS_TOUCH_THROTTLE` | `4` / `1ms` | 3FS 冷恢复单次回收页数与前缀/大页热度节流间隔 |
 | 帧与缓存 | `MAX_METADATA_PIPELINE_BYTES` / `MAX_METADATA_ATOMIC_COMMAND_BYTES` | `8 MiB` / `64 MiB` | 常规 Redis pipeline 与联合 CAS 载荷上限 |

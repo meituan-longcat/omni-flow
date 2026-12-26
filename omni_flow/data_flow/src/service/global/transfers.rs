@@ -308,6 +308,8 @@ pub enum TransferRequest {
         tail_valid_tokens:Option<usize>,
         #[serde(default)]
         require_complete:bool,
+        #[serde(default)]
+        opportunistic_no_wait:bool,
     },
     SubmitReshard {owner:OwnerToken,request:u64,operation_id:u64,sources:Vec<super::global::PageItem>,targets:Vec<super::global::PageItem>},
     SubmitRequest {owner:OwnerToken,request:u64,items:Vec<RequestItem>},

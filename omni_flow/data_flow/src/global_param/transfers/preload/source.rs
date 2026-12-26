@@ -56,8 +56,100 @@ impl Notice {
         Self::StagedWave {pages,..}=>(pages.as_ref().clone(),vec![]),
     }}
 }
+const COMPACT_PREFIX_DEDUP_MAX_TEMPLATES: usize = 8;
+const COMPACT_PREFIX_DEDUP_MAX_IDS: usize = 8192;
+enum DeliveredCompactPrefix {
+    SortedIds(Vec<u64>),
+    Digest([u8; 32]),
+}
+impl DeliveredCompactPrefix {
+    fn digest_ids(sorted_ids: &[u64]) -> [u8; 32] {
+        let mut hasher = blake3::Hasher::new();
+        hasher.update(&(sorted_ids.len() as u64).to_le_bytes());
+        for &id in sorted_ids {
+            hasher.update(&id.to_le_bytes());
+        }
+        *hasher.finalize().as_bytes()
+    }
+    fn from_sorted_ids(sorted_ids: Vec<u64>) -> Self {
+        if sorted_ids.len() <= COMPACT_PREFIX_DEDUP_MAX_IDS {
+            Self::SortedIds(sorted_ids)
+        } else {
+            Self::Digest(Self::digest_ids(&sorted_ids))
+        }
+    }
+    fn covers(&self, sorted_ids: &[u64]) -> bool {
+        match self {
+            Self::SortedIds(existing) => {
+                let mut idx = 0usize;
+                for &target in sorted_ids {
+                    while idx < existing.len() && existing[idx] < target {
+                        idx += 1;
+                    }
+                    if idx >= existing.len() || existing[idx] != target {
+                        return false;
+                    }
+                }
+                true
+            }
+            Self::Digest(digest) => Self::digest_ids(sorted_ids) == *digest,
+        }
+    }
+}
 struct Queued {pages:Vec<PageIdentity>,sequence:std::collections::BTreeMap<(String,usize),PageIdentity>,proofs:Vec<Notice>,bytes:usize}
-struct MailboxState {notified_at:Instant,batches:std::collections::VecDeque<Queued>,pending:Option<Queued>,flight_active:bool,error:Option<String>,cursors:std::collections::BTreeMap<String,(usize,u64)>,versions:std::collections::BTreeMap<String,u64>}
+struct MailboxState {
+    notified_at:Instant,
+    batches:std::collections::VecDeque<Queued>,
+    pending:Option<Queued>,
+    flight_active:bool,
+    error:Option<String>,
+    cursors:std::collections::BTreeMap<String,(usize,u64)>,
+    versions:std::collections::BTreeMap<String,u64>,
+    compact_prefixes:Vec<([u8; 32], DeliveredCompactPrefix)>,
+}
+impl MailboxState {
+    fn new() -> Self {
+        Self {
+            notified_at: Instant::now(),
+            batches: Default::default(),
+            pending: None,
+            flight_active: false,
+            error: None,
+            cursors: Default::default(),
+            versions: Default::default(),
+            compact_prefixes: Vec::new(),
+        }
+    }
+    fn compact_prefix_covered(&self, templates_hash: &[u8; 32], sorted_ids: &[u64]) -> bool {
+        self.compact_prefixes
+            .iter()
+            .find(|(hash, _)| hash == templates_hash)
+            .is_some_and(|(_, delivered)| delivered.covers(sorted_ids))
+    }
+    fn record_compact_prefix(&mut self, templates_hash: [u8; 32], sorted_ids: Vec<u64>) {
+        if let Some((_, existing)) = self.compact_prefixes.iter_mut().find(|(hash, _)| *hash == templates_hash) {
+            match existing {
+                DeliveredCompactPrefix::SortedIds(prev) => {
+                    if prev.len().saturating_add(sorted_ids.len()) <= COMPACT_PREFIX_DEDUP_MAX_IDS {
+                        prev.extend(sorted_ids);
+                        prev.sort_unstable();
+                        prev.dedup();
+                    } else {
+                        *existing = DeliveredCompactPrefix::from_sorted_ids(sorted_ids);
+                    }
+                }
+                DeliveredCompactPrefix::Digest(_) => {
+                    *existing = DeliveredCompactPrefix::from_sorted_ids(sorted_ids);
+                }
+            }
+            return;
+        }
+        if self.compact_prefixes.len() >= COMPACT_PREFIX_DEDUP_MAX_TEMPLATES {
+            self.compact_prefixes.remove(0);
+        }
+        self.compact_prefixes.push((templates_hash, DeliveredCompactPrefix::from_sorted_ids(sorted_ids)));
+    }
+}
 pub(super) struct Mailbox {subscription:bool,target:PreloadTarget,session:String,max_bytes:usize,state:Mutex<MailboxState>}
 impl Mailbox {
     pub(super) fn session(&self)->&str {&self.session}
@@ -82,16 +174,14 @@ impl Mailbox {
             target,
             session: "test".into(),
             max_bytes: 1 << 20,
-            state: Mutex::new(MailboxState {
-                notified_at: Instant::now(),
-                batches: Default::default(),
-                pending: None,
-                flight_active: false,
-                error: None,
-                cursors: Default::default(),
-                versions: Default::default(),
-            }),
+            state: Mutex::new(MailboxState::new()),
         }
+    }
+    #[cfg(test)]
+    pub(crate) fn take_queued_for_test(&self) -> Result<Option<Vec<PageIdentity>>> {
+        let item = self.take_queued()?;
+        self.state.lock().flight_active = false;
+        Ok(item.map(|queued| queued.pages))
     }
     fn take_queued(&self)->Result<Option<Queued>> {
         let mut state=self.state.lock();
@@ -127,6 +217,7 @@ impl Mailbox {
         // Only Sequence mutates stream cursors. Other notices use an empty
         // scratch map for page extraction and retain the original cursor map.
         let mut cursors=if version.is_some() {state.cursors.clone()} else {Default::default()};
+        let mut compact_prefix_dedup: Option<([u8; 32], Vec<u64>)> = None;
         // Fast path for compact prefix notices: evaluate exact filter & budget
         // directly from the compact template/id axes before materializing
         // potentially tens of thousands of PageIdentity clones.
@@ -145,6 +236,16 @@ impl Mailbox {
             ) {
                 if matching_pages == 0 {
                     return;
+                }
+                if let Some((templates_hash, selected_ids)) = groups.compact_preload_dedup_key(
+                    *count,
+                    self.target.revision.as_str(),
+                    &self.target.parameters,
+                ) {
+                    if state.compact_prefix_covered(&templates_hash, &selected_ids) {
+                        return;
+                    }
+                    compact_prefix_dedup = Some((templates_hash, selected_ids));
                 }
                 let batch_bytes = state.batches.iter().map(|queued| queued.bytes).sum::<usize>();
                 let estimated = matching_bytes.saturating_mul(16);
@@ -251,6 +352,9 @@ impl Mailbox {
         // The receiver independently acquires exact published source leases.
         if matches!(notice,Notice::Produced(_)) {queued.proofs.push(notice);}
         if let Some((parameter,version))=version {state.cursors=cursors;state.versions.insert(parameter,version);}
+        if let Some((templates_hash, selected_ids)) = compact_prefix_dedup {
+            state.record_compact_prefix(templates_hash, selected_ids);
+        }
     }
 }
 /// Subscription and publication may have different request owners. A live
@@ -996,7 +1100,7 @@ impl PhysicalTransfers {
         self.submit_request_work(owner,request,"preload_source",vec![(operation,(session,target))],|mut plans| {
             let scope=self.request_scopes(&[(owner,request)])?.remove(0);let (session,target)=plans.pop().unwrap().1;
             scope.bind_session(&session)?;
-            Ok(vec![Pending {plan:WorkPlan::PreloadSource(SourceWork {scope,batch:None,mailbox:Arc::new(Mailbox {subscription:true,target,session,max_bytes:config.preload_max_metadata_bytes,state:Mutex::new(MailboxState {notified_at:Instant::now(),batches:Default::default(),pending:None,flight_active:false,error:None,cursors:Default::default(),versions:Default::default()})}),
+            Ok(vec![Pending {plan:WorkPlan::PreloadSource(SourceWork {scope,batch:None,mailbox:Arc::new(Mailbox {subscription:true,target,session,max_bytes:config.preload_max_metadata_bytes,state:Mutex::new(MailboxState::new())}),
                 metadata,config,state:omni_native_runtime::io::AsyncMutex::new(SourceState {channel:None,epoch:None,flight:None,version:0,input:vec![],retry:Instant::now(),backoff:10,staged_stream_pages:Default::default()}),meta_poll_at:Mutex::new(Instant::now()),local_bindings}),bytes:0,waiting_for:None,after:vec![],frontier:vec![]}])
         })
     }
@@ -1042,7 +1146,7 @@ impl PhysicalTransfers {
             Ok(vec![Pending {plan:WorkPlan::PreloadSource(SourceWork {scope,
                 batch:Some(PreloadBatchAttachment {receiver,member:assignment.source}),
                 mailbox:Arc::new(Mailbox {subscription:false,target,session,max_bytes:config.preload_max_metadata_bytes,
-                    state:Mutex::new(MailboxState {notified_at:Instant::now(),batches:Default::default(),pending:None,flight_active:false,error:None,cursors:Default::default(),versions:Default::default()})}),
+                    state:Mutex::new(MailboxState::new())}),
                 metadata,config,state:omni_native_runtime::io::AsyncMutex::new(SourceState {channel:None,epoch:None,
                     flight:Some(flight),version:1,input:vec![],retry:Instant::now(),backoff:10,staged_stream_pages:Default::default()}),meta_poll_at:Mutex::new(Instant::now()),local_bindings:None}),
                 bytes:0,waiting_for:None,after:vec![],frontier:vec![]}])
@@ -1264,7 +1368,7 @@ mod tests {
     #[test]
     fn publication_wakes_idle_source_without_bypassing_inflight_backoff() {
         let mailbox=Mailbox {subscription:true,target:PreloadTarget {placement:Default::default(),direction:Default::default(),role:"consumer".into(),endpoint:"127.0.0.1:1".into(),parameters:vec!["kv".into()],revision:"v1".into()},session:"s".into(),max_bytes:1<<20,
-            state:Mutex::new(MailboxState {notified_at:Instant::now(),batches:Default::default(),pending:None,flight_active:false,error:None,cursors:Default::default(),versions:Default::default()})};
+            state:Mutex::new(MailboxState::new())};
         let deadline=Instant::now()+Duration::from_secs(1);
         let mut source=SourceState {channel:None,epoch:None,flight:None,version:0,input:vec![],retry:deadline,backoff:10,staged_stream_pages:Default::default()};
         assert_eq!(source.retry_at(&mailbox.state.lock()),deadline);
@@ -1280,7 +1384,7 @@ mod tests {
     #[test]
     fn committed_stream_cursor_reuses_prefix_and_coalesces_only_new_tail() {
         let mailbox=Mailbox {subscription:true,target:PreloadTarget {placement:Default::default(),direction:Default::default(),role:"d".into(),endpoint:"127.0.0.1:1".into(),parameters:vec!["kv".into()],revision:"v1".into()},session:"s".into(),max_bytes:1<<20,
-            state:Mutex::new(MailboxState {notified_at:Instant::now(),batches:Default::default(),pending:None,flight_active:false,error:None,cursors:Default::default(),versions:Default::default()})};
+            state:Mutex::new(MailboxState::new())};
         mailbox.push(notice(1,&(0..300).collect::<Vec<_>>()));
         assert_eq!(mailbox.state.lock().pending.take().unwrap().sequence.len(),300);
         let mut ids=(0..300).collect::<Vec<_>>();ids.push(400);
@@ -1298,7 +1402,7 @@ mod tests {
     fn independent_parameters_do_not_share_versions_or_stream_cursors() {
         let mailbox=Mailbox {subscription:true,target:PreloadTarget {placement:Default::default(),direction:Default::default(),role:"d".into(),endpoint:"127.0.0.1:1".into(),
             parameters:vec!["kv".into()],revision:"v1".into()},session:"s".into(),max_bytes:1<<20,
-            state:Mutex::new(MailboxState {notified_at:Instant::now(),batches:Default::default(),pending:None,flight_active:false,error:None,cursors:Default::default(),versions:Default::default()})};
+            state:Mutex::new(MailboxState::new())};
         mailbox.push(notice(9,&[10,11]));
         let mut other=notice(1,&[20,21]);
         if let Notice::Sequence(SequenceNotice {parameter,..})=&mut other {*parameter="other_sequence".into();}
@@ -1320,7 +1424,7 @@ mod tests {
         let page=PageIdentity {parameter:"kv".into(),revision:"v1".into(),schema:"s".into(),component:"k".into(),page_id:7};
         let mailbox=Mailbox {subscription:true,target:PreloadTarget {placement:Default::default(),direction:Default::default(),role:"d".into(),endpoint:"127.0.0.1:1".into(),parameters:vec!["kv".into()],revision:"v1".into()},
             session:"s".into(),max_bytes:page_bytes(&page)*16,
-            state:Mutex::new(MailboxState {notified_at:Instant::now(),batches:Default::default(),pending:None,flight_active:false,error:None,cursors:Default::default(),versions:Default::default()})};
+            state:Mutex::new(MailboxState::new())};
         for _ in 0..3 {mailbox.push(Notice::Prefix(Arc::new(vec![page.clone()])));}
         let state=mailbox.state.lock();
         assert!(state.error.is_none());
@@ -1357,7 +1461,7 @@ mod tests {
         expected.sort_unstable_by_key(original_page_order);expected.dedup();
         let budget=expected.iter().map(page_bytes).sum::<usize>()*16;
         let mailbox=Mailbox {subscription:true,target:PreloadTarget {placement:Default::default(),direction:Default::default(),role:"d".into(),endpoint:"127.0.0.1:1".into(),parameters:vec!["a".into(),"β".into()],revision:"r".into()},session:"s".into(),max_bytes:budget,
-            state:Mutex::new(MailboxState {notified_at:Instant::now(),batches:Default::default(),pending:None,flight_active:false,error:None,cursors:Default::default(),versions:Default::default()})};
+            state:Mutex::new(MailboxState::new())};
         pages.reverse();
         mailbox.push(Notice::Prefix(Arc::new(pages)));
         // Each new notice has equal string contents but independent Arc owners.
@@ -1376,7 +1480,7 @@ mod tests {
         let retained=Arc::downgrade(&proof);
         let page=PageIdentity {parameter:"kv".into(),revision:"v1".into(),schema:"s".into(),component:"k".into(),page_id:7};
         let mailbox=Arc::new(Mailbox {subscription:true,target:PreloadTarget {placement:Default::default(),direction:Default::default(),role:"reader".into(),endpoint:"127.0.0.1:1".into(),parameters:vec!["kv".into()],revision:"v1".into()},session:"s".into(),max_bytes:page_bytes(&page)*16,
-            state:Mutex::new(MailboxState {notified_at:Instant::now(),batches:Default::default(),pending:Some(Queued {pages:vec![page.clone()],sequence:Default::default(),proofs:vec![Notice::Produced(proof)],bytes:page_bytes(&page)*16}),flight_active:false,error:None,cursors:Default::default(),versions:Default::default()})});
+            state:Mutex::new(MailboxState {notified_at:Instant::now(),batches:Default::default(),pending:Some(Queued {pages:vec![page.clone()],sequence:Default::default(),proofs:vec![Notice::Produced(proof)],bytes:page_bytes(&page)*16}),flight_active:false,error:None,cursors:Default::default(),versions:Default::default(),compact_prefixes:Vec::new()})});
         // Stop deterministically at SourceWork's metadata-await boundary: its
         // initial check succeeded, then a publisher fails the original intent.
         assert!(mailbox.state.lock().error.is_none());
@@ -1424,7 +1528,7 @@ mod tests {
             parameter:"kv".into(),revision:"v1".into(),schema:"s".into(),component:"k".into(),bytes:8,target:primary_key.clone(),fallback:None,page_stripe:None,
         };
         let mailbox=Arc::new(Mailbox {subscription:true,target:target.clone(),session:"s".into(),max_bytes:65536,
-            state:Mutex::new(MailboxState {notified_at:Instant::now(),batches:Default::default(),pending:None,flight_active:false,error:None,cursors:Default::default(),versions:Default::default()})});
+            state:Mutex::new(MailboxState::new())});
         mailbox.push(Notice::Prefix(Arc::new(vec![page.clone()])));
         let work=SourceWork {scope:scope.clone(),batch:None,mailbox:mailbox.clone(),metadata:Arc::new(RedisMetadata::new_local("local-noop").unwrap()),config:config.clone(),
             state:omni_native_runtime::io::AsyncMutex::new(SourceState {channel:None,epoch:None,flight:None,version:0,input:vec![],retry:Instant::now(),backoff:10,staged_stream_pages:Default::default()}),
@@ -1437,7 +1541,7 @@ mod tests {
             parameter:"kv".into(),revision:"v1".into(),schema:"s".into(),component:"k".into(),bytes:8,target:cold_key,fallback:None,page_stripe:None,
         };
         let mailbox2=Arc::new(Mailbox {subscription:true,target,session:"s".into(),max_bytes:65536,
-            state:Mutex::new(MailboxState {notified_at:Instant::now(),batches:Default::default(),pending:None,flight_active:false,error:None,cursors:Default::default(),versions:Default::default()})});
+            state:Mutex::new(MailboxState::new())});
         mailbox2.push(Notice::Prefix(Arc::new(vec![page])));
         let work2=SourceWork {scope,batch:None,mailbox:mailbox2,metadata:Arc::new(RedisMetadata::new_local("local-missing").unwrap()),config,
             state:omni_native_runtime::io::AsyncMutex::new(SourceState {channel:None,epoch:None,flight:None,version:0,input:vec![],retry:Instant::now(),backoff:10,staged_stream_pages:Default::default()}),
@@ -1483,7 +1587,7 @@ mod tests {
             parameter:"kv".into(),revision:"v1".into(),schema:"s".into(),component:"k".into(),bytes:8,target:primary_key,fallback:Some(fallback_key),page_stripe:None,
         };
         let mailbox=Arc::new(Mailbox {subscription:true,target:target.clone(),session:"s".into(),max_bytes:65536,
-            state:Mutex::new(MailboxState {notified_at:Instant::now(),batches:Default::default(),pending:None,flight_active:false,error:None,cursors:Default::default(),versions:Default::default()})});
+            state:Mutex::new(MailboxState::new())});
         mailbox.push(Notice::Prefix(Arc::new(pages.clone())));
         let work=SourceWork {scope:scope.clone(),batch:None,mailbox,metadata:Arc::new(RedisMetadata::new_local("local-large").unwrap()),config:config.clone(),
             state:omni_native_runtime::io::AsyncMutex::new(SourceState {channel:None,epoch:None,flight:None,version:0,input:vec![],retry:Instant::now(),backoff:10,staged_stream_pages:Default::default()}),
@@ -1497,7 +1601,7 @@ mod tests {
             parameter:"kv".into(),revision:"v1".into(),schema:"s".into(),component:"k".into(),bytes:8,target:ReplicaKey {location:fallback_loc,layout:"whole".into()},fallback:None,page_stripe:None,
         };
         let work_cold=SourceWork {scope,batch:None,mailbox:Arc::new(Mailbox {subscription:true,target:below_l1_target,session:"s".into(),max_bytes:65536,
-            state:Mutex::new(MailboxState {notified_at:Instant::now(),batches:Default::default(),pending:None,flight_active:false,error:None,cursors:Default::default(),versions:Default::default()})}),metadata:Arc::new(RedisMetadata::new_local("local-below-l1").unwrap()),config,
+            state:Mutex::new(MailboxState::new())}),metadata:Arc::new(RedisMetadata::new_local("local-below-l1").unwrap()),config,
             state:omni_native_runtime::io::AsyncMutex::new(SourceState {channel:None,epoch:None,flight:None,version:0,input:vec![],retry:Instant::now(),backoff:10,staged_stream_pages:Default::default()}),
             meta_poll_at:Mutex::new(Instant::now()),local_bindings:Some(Arc::new(move |_|Ok(vec![below_l1_binding.clone()])))};
         assert!(!work_cold.already_satisfied_locally(&scheduler.shared,&pages),"BelowL1 target missing pages 1..=4 in cold tier must not short-circuit");
@@ -1509,7 +1613,7 @@ mod tests {
                 target:work_cold.mailbox.target.clone(),
                 session:"s".into(),
                 max_bytes:65536,
-                state:Mutex::new(MailboxState {notified_at:Instant::now(),batches:Default::default(),pending:None,flight_active:false,error:None,cursors:Default::default(),versions:Default::default()}),
+                state:Mutex::new(MailboxState::new()),
             }),
             metadata:Arc::new(RedisMetadata::new_local("local-missing-feedback").unwrap()),
             config:work_cold.config.clone(),
@@ -1563,15 +1667,7 @@ mod tests {
             },
             session: "s".into(),
             max_bytes: 1 << 20,
-            state: Mutex::new(MailboxState {
-                notified_at: Instant::now(),
-                batches: Default::default(),
-                pending: None,
-                flight_active: false,
-                error: None,
-                cursors: Default::default(),
-                versions: Default::default(),
-            }),
+            state: Mutex::new(MailboxState::new()),
         };
         let forward = make_mailbox(
             super::preload_protocol::PreloadPlacement::Highest,
@@ -1615,15 +1711,7 @@ mod tests {
             },
             session: "sess".into(),
             max_bytes: 1 << 20,
-            state: Mutex::new(MailboxState {
-                notified_at: Instant::now(),
-                batches: Default::default(),
-                pending: None,
-                flight_active: false,
-                error: None,
-                cursors: Default::default(),
-                versions: Default::default(),
-            }),
+            state: Mutex::new(MailboxState::new()),
         };
         let forward = make_mailbox(
             super::preload_protocol::PreloadPlacement::Highest,
@@ -1828,15 +1916,7 @@ mod tests {
                 target,
                 session: "sess-stall".into(),
                 max_bytes: 1024 * 1024,
-                state: Mutex::new(MailboxState {
-                    notified_at: Instant::now(),
-                    batches: Default::default(),
-                    pending: None,
-                    flight_active: false,
-                    error: None,
-                    cursors: Default::default(),
-                    versions: Default::default(),
-                }),
+                state: Mutex::new(MailboxState::new()),
             });
             mailbox.push(Notice::Prefix(Arc::new(vec![page])));
             let config = RemoteConfig {
@@ -1933,6 +2013,76 @@ mod tests {
         assert_eq!(cold_hints[0].macro_page_id, 208);
         assert_eq!(cold_hints[0].macro_index, 1);
         assert_eq!(cold_hints[0].fine_page_ids, vec![205, 206, 207, 208]);
+    }
+
+    #[test]
+    fn compact_prefix_dedup_skips_identical_and_subset_but_accepts_extended_prefix() {
+        let template_page = PageIdentity {
+            parameter: "kv".into(),
+            revision: "v1".into(),
+            schema: "s".into(),
+            component: "k".into(),
+            page_id: 0,
+        };
+        let key = crate::global_param::replicas::ReplicaKey {
+            layout: "l".into(),
+            location: crate::memory::Location {
+                endpoint: "127.0.0.1:1".into(),
+                epoch: 1,
+                pool: "gpu".into(),
+                storage: crate::memory::StorageMedium::Host { numa: None, pinned: false },
+            },
+        };
+        let groups_a = Arc::new(
+            PhysicalTransfers::compact_prefix_groups(
+                vec![(template_page.clone(), key.clone())],
+                None,
+                vec![11, 12, 13, 14, 15, 16],
+            )
+            .unwrap(),
+        );
+        let groups_b = Arc::new(
+            PhysicalTransfers::compact_prefix_groups(
+                vec![(template_page, key)],
+                None,
+                vec![11, 12, 13, 14, 15, 16],
+            )
+            .unwrap(),
+        );
+        let mailbox = Mailbox::test_with_target(PreloadTarget {
+            placement: super::preload_protocol::PreloadPlacement::Highest,
+            direction: super::preload_protocol::PreloadDirection::Forward,
+            role: "decode".into(),
+            endpoint: "127.0.0.1:2".into(),
+            parameters: vec!["kv".into()],
+            revision: "v1".into(),
+        });
+        mailbox.push(Notice::CompactPrefix(groups_a.clone(), 4));
+        let first = mailbox.take_queued().unwrap().unwrap();
+        assert_eq!(first.pages.len(), 4);
+        assert_eq!(
+            first.pages.iter().map(|p| p.page_id).collect::<Vec<_>>(),
+            vec![11, 12, 13, 14]
+        );
+        mailbox.state.lock().flight_active = false;
+
+        // Identical prefix from a second request owner in the same session (e.g.
+        // `session_hold` Turn 1 after `EarlyKvPrefetch`) is skipped cleanly.
+        mailbox.push(Notice::CompactPrefix(groups_b.clone(), 4));
+        assert!(mailbox.take_queued().unwrap().is_none());
+
+        // Strictly shorter covered prefix is also skipped.
+        mailbox.push(Notice::CompactPrefix(groups_b.clone(), 2));
+        assert!(mailbox.take_queued().unwrap().is_none());
+
+        // Extended prefix with newly cached pages is accepted.
+        mailbox.push(Notice::CompactPrefix(groups_b, 6));
+        let extended = mailbox.take_queued().unwrap().unwrap();
+        assert_eq!(extended.pages.len(), 6);
+        assert_eq!(
+            extended.pages.iter().map(|p| p.page_id).collect::<Vec<_>>(),
+            vec![11, 12, 13, 14, 15, 16]
+        );
     }
 
     #[test]

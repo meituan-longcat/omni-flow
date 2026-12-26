@@ -92,7 +92,10 @@ fn capacity_wave_needs<'a>(
 ) -> HashMap<crate::memory::Location, CapacityWaveNeed> {
     let mut needs = HashMap::<_, CapacityWaveNeed>::new();
     for job in jobs.filter(|job| !job.cancelled() && !job.progress().terminal()) {
-        let Some(pending) = job.pending.as_ref().filter(|p| p.waiting_for.is_some()) else { continue; };
+        let Some(pending) = job.pending.as_ref() else { continue; };
+        let has_tickets = pending.waiting_for.is_some();
+        let has_prefix_block = matches!(&pending.plan, WorkPlan::Prefix(work) if work.has_blocked_needs());
+        if !has_tickets && !has_prefix_block { continue; }
         let mut allocation_needs = HashMap::<_, usize>::new();
         if let WorkPlan::Allocation(work) = &pending.plan {
             for branch in &work.plan.branches {
@@ -106,8 +109,8 @@ fn capacity_wave_needs<'a>(
                 WorkPlan::Prefix(work) => work.blocked_need(location),
                 _ => allocation_needs.get(location).copied(),
             };
-            if count.is_none() && !pending.waiting_for.as_ref().unwrap().iter().any(|ticket|
-                ticket.location() == Some(location) && ticket.unchanged()) { continue; }
+            if count.is_none() && !pending.waiting_for.as_ref().is_some_and(|tickets| tickets.iter().any(|ticket|
+                ticket.location() == Some(location) && ticket.unchanged())) { continue; }
             record_capacity_wave_need(&mut needs, location, count);
         }
     }
@@ -202,7 +205,15 @@ fn merge_routes(policy:&LayoutMergePolicy)->Vec<(ReplicaKey,ReplicaKey)> {
 struct Monitor {route_locations:HashMap<crate::memory::Location,usize>,merge_descriptors:Vec<Vec<(ReplicaKey,ReplicaKey)>>,pending:Vec<(TransferToken,crate::memory::Location,bool)>,cursors:Vec<super::super::replicas::ReplicaScanCursor>,merge_cursors:Vec<super::super::replicas::ReplicaScanCursor>,route_cursor:usize,merge_route_cursor:usize,draining:HashSet<ReplicaKey>,retry:HashMap<crate::memory::Location,Retry>,foreground_quiet_until:Instant}
 struct Retry {until:Instant,delay:u64,tickets:Vec<crate::memory::CapacityTicket>,for_demand:bool}
 fn defer(retry:&mut HashMap<crate::memory::Location,Retry>,source:&crate::memory::Location,target:&crate::memory::Location,scheduler:&PhysicalTransfers,for_demand:bool) {
-    let delay=retry.get(source).map_or(crate::global_param::limits::RETRY_BACKOFF_INITIAL_MS,|r|(r.delay*2).min(crate::global_param::limits::RETRY_BACKOFF_MAX_MS));
+    let max_delay = if for_demand {
+        crate::global_param::limits::TIER_DEMAND_RETRY_MAX_MS
+    } else {
+        crate::global_param::limits::RETRY_BACKOFF_MAX_MS
+    };
+    let delay = retry
+        .get(source)
+        .filter(|r| r.for_demand == for_demand)
+        .map_or(crate::global_param::limits::RETRY_BACKOFF_INITIAL_MS, |r| (r.delay * 2).min(max_delay));
     let mut tickets: Vec<_> = [source, target]
         .into_iter()
         .flat_map(|l| [scheduler.shared.events.ticket(l), scheduler.shared.events.reclaim_ticket(l)])
@@ -755,9 +766,13 @@ impl TierMaintenance {
                 scheduler.shared.events.reclaimable(&wake_locs);
             }
         }
+        let mut running_soft: HashSet<(u64, u64)> = HashSet::new();
         if !tracked.is_empty() {
             let mut keep=Vec::with_capacity(tracked.len());
             let mut to_forget=Vec::new();
+            // Aggregate per-source completion outcomes across the wave so a multi-page
+            // failure advances backoff at most once per tick and any real progress clears retry.
+            let mut completed_outcomes: HashMap<crate::memory::Location, (bool, Option<bool>)> = HashMap::new();
             let tokens:Vec<_>=tracked.iter().map(|(token,_,_)|*token).collect();
             let mut statuses=Vec::with_capacity(tokens.len());
             for chunk in tokens.chunks(TIER_TOKEN_CHUNK_SIZE) {
@@ -767,10 +782,14 @@ impl TierMaintenance {
                 match status {
                     TransferStatus::Failed {quarantined:true,..}=>{report.quarantined+=1;keep.push((token,source,retire_source));}
                     status if status.has_result()=>{
-                        if matches!(status,TransferStatus::Failed {..}) || (retire_source && matches!(status,TransferStatus::Complete {source_retired:false,retirement_error:Some(_),..})) {
-                            if let Some(policy)=policies.iter().find(|p|p.source.location==source) {defer(retry,&source,&policy.target.location,scheduler,retire_source);}
-                            else if let Some(merge)=merges.iter().find(|p|p.sources.iter().any(|g|g[0].1.location==source)) {defer(retry,&source,&merge.target().location,scheduler,retire_source);}
-                        } else {retry.remove(&source);}
+                        let is_failure = matches!(status, TransferStatus::Failed {..})
+                            || (retire_source && matches!(status, TransferStatus::Complete {source_retired:false, retirement_error:Some(_), ..}));
+                        let entry = completed_outcomes.entry(source).or_insert((false, None));
+                        if is_failure {
+                            entry.1 = Some(entry.1.map_or(retire_source, |prev| prev || retire_source));
+                        } else if !matches!(status, TransferStatus::Cancelled | TransferStatus::Expired) {
+                            entry.0 = true;
+                        }
                         to_forget.push(token);report.retired+=1;
                     }
                     TransferStatus::WaitingCapacity if retire_source => {
@@ -785,7 +804,19 @@ impl TierMaintenance {
                         }
                         keep.push((token, source, retire_source));
                     }
+                    TransferStatus::Running | TransferStatus::CancelRequested if !retire_source => {
+                        running_soft.insert((token.epoch, token.id));
+                        keep.push((token, source, retire_source));
+                    }
                     _=>keep.push((token,source,retire_source))}
+            }
+            for (source, (had_success, failed_for_demand)) in completed_outcomes {
+                if had_success || failed_for_demand.is_none() {
+                    retry.remove(&source);
+                } else if let Some(for_demand) = failed_for_demand {
+                    if let Some(policy)=policies.iter().find(|p|p.source.location==source) {defer(retry,&source,&policy.target.location,scheduler,for_demand);}
+                    else if let Some(merge)=merges.iter().find(|p|p.sources.iter().any(|g|g[0].1.location==source)) {defer(retry,&source,&merge.target().location,scheduler,for_demand);}
+                }
             }
             for chunk in to_forget.chunks(TIER_TOKEN_CHUNK_SIZE) {
                 scheduler.forget_batch(chunk)?;
@@ -895,47 +926,53 @@ impl TierMaintenance {
             // concurrent background Device offload concurrency when foreground is
             // active and no explicit capacity waiter demands retirement (`!retire_source`).
             let is_device_source = scheduler.shared.store.aligned_group_has_device(&policy.source.location);
+            let has_handoff_protections = scheduler.shared.store.has_active_handoff_protections();
             if !retire_source && foreground_busy && is_device_source {
-                let has_active_foreground_pressure =
-                    !demand.is_empty() || scheduler.shared.store.has_active_handoff_protections();
-                if has_active_foreground_pressure && usage.available > 0 && usage.capacity > 8 {
+                let local_demand = demand.contains_key(&policy.source.location)
+                    || members.iter().any(|loc| demand.contains_key(loc));
+                if (local_demand || has_handoff_protections) && usage.available > 0 && usage.capacity > 8 {
                     report.deferred_foreground += 1;
                     continue;
                 }
             }
             if retire_source {
-                // Preempt speculative soft-watermark backups on this source so they
-                // cannot occupy `batch_pages` or park on a full target and starve
-                // foreground demand retirement.
+                // Preempt unstarted/parked speculative soft-watermark backups on this
+                // source so they cannot occupy `batch_pages` or park on a full target,
+                // while letting already-`Running` DMA/NVMe backups finish and publish
+                // cleanly instead of wasting in-flight writes.
                 for (token, source, job_retire) in tracked.iter() {
-                    if source == &policy.source.location && !*job_retire {
+                    if source == &policy.source.location && !*job_retire && !running_soft.contains(&(token.epoch, token.id)) {
                         let _ = scheduler.cancel(*token);
                     }
                 }
             }
+            let macro_enabled = scheduler.shared.store.macro_page_policy().enabled();
             let underway=tracked.iter().filter(|(_,source,job_retire)|source==&policy.source.location && (!retire_source || *job_retire)).count();
             let count=if retire_source {
                 let floor = if !is_device_source {
                     policy.batch_pages.min(16).max(1)
-                } else if retry.contains_key(&policy.source.location) || usage.capacity >= 32 {
+                } else if usage.capacity >= 32 {
+                    policy.batch_pages.min(8).max(1)
+                } else if retry.contains_key(&policy.source.location) {
                     policy.batch_pages.min(4).max(1)
                 } else {
                     1
                 };
                 let mut target_count=demand_deficit.max(floor).min(policy.batch_pages).max(1);
-                if destination.available == 0
+                if macro_enabled
+                    && destination.available == 0
                     && policies.iter().any(|p| p.watermark_enabled && p.source == policy.target)
                     && tracked.iter().any(|(_, src, _)| src == &policy.target.location)
                 {
                     // Target tier (e.g. Host) is full and actively draining to a
                     // deeper tier (e.g. SSD). Throttle upstream demand offload
-                    // waves to 1 so sibling GPUs (e.g. DCP=2) do not cannibalize
-                    // each other's partially-offloaded macro blocks in Host.
+                    // waves to 1 in macro mode so sibling GPUs (e.g. DCP=2) do not
+                    // cannibalize each other's partially-offloaded macro blocks in Host.
                     target_count = 1;
                 }
                 target_count.saturating_sub(underway)
             } else {
-                let effective_batch = if foreground_busy && is_device_source {
+                let effective_batch = if foreground_busy && is_device_source && has_handoff_protections {
                     policy.batch_pages.min(4)
                 } else {
                     policy.batch_pages
@@ -954,7 +991,6 @@ impl TierMaintenance {
             if count==0 {continue;}
             // Across all routes, at most 1024 page records per maintenance tick.
             // LRU chooses the oldest eligible pages in this bounded scan window.
-            let macro_enabled = scheduler.shared.store.macro_page_policy().enabled();
             let mut selected = if macro_enabled {
                 let macro_candidates = scheduler.shared.store.macro_coherent_offload_candidates(
                     &policy.source,
@@ -1027,11 +1063,13 @@ impl TierMaintenance {
             let plans:Vec<_>=selected.into_iter()
                 .map(|page|TransferPlan {page,source:policy.source.clone(),target:policy.target.clone(),kind:TransferKind::Offload,retire_source,queue_timeout:if retire_source {offload_timeout} else {None}}).collect();
             if plans.is_empty(){
-                // A bounded partial scan has not proved this route idle. Resume
-                // next tick; exponential backoff belongs only to a full miss.
-                if completed_cycle {
+                // A bounded partial scan has not proved this route idle, and active
+                // in-flight offloads (`underway > 0`) may temporarily hide tail ancestors
+                // via `PrefixTailOnly` + `in_flight_pages`. Exponential backoff belongs
+                // only to a full miss with zero underway offloads.
+                if completed_cycle && underway == 0 {
                     defer(retry,&policy.source.location,&policy.target.location,scheduler,retire_source);
-                    if retire_source && underway == 0 && usage.available == 0 {
+                    if retire_source && usage.available == 0 {
                         let tickets = Self::stall_tickets(scheduler, &policy.source.location);
                         let newly_stalled = {
                             let mut stalled = self.demand_stalled.write();
@@ -1059,7 +1097,7 @@ impl TierMaintenance {
             self.demand_stalled.write().remove(&policy.source.location);
             let submitted=if let Some(routes)=group_routes {scheduler.submit_tier_groups(plans,routes)} else {scheduler.submit_batch(plans)};
             match submitted {
-                Ok(tokens)=>{report.queued+=tokens.len();tracked.extend(tokens.into_iter().map(|t|(t,policy.source.location.clone(),retire_source)));}
+                Ok(tokens)=>{retry.remove(&policy.source.location);report.queued+=tokens.len();tracked.extend(tokens.into_iter().map(|t|(t,policy.source.location.clone(),retire_source)));}
                 Err(DataFlowError::Busy(_)|DataFlowError::Exhausted(_))=>defer(retry,&policy.source.location,&policy.target.location,scheduler,retire_source),
                 Err(error)=>return Err(error)}
         }
@@ -1110,10 +1148,10 @@ impl TierMaintenance {
             if !retire_source && !draining.contains(anchor) {continue;}
             if !retire_source && foreground_busy && usage.available>usage.capacity/10 {report.deferred_foreground+=1;continue;}
             let is_device_merge = scheduler.shared.store.aligned_group_has_device(&anchor.location);
+            let has_handoff_protections = scheduler.shared.store.has_active_handoff_protections();
             if !retire_source && foreground_busy && is_device_merge {
-                let has_active_foreground_pressure =
-                    !demand.is_empty() || scheduler.shared.store.has_active_handoff_protections();
-                if has_active_foreground_pressure && usage.available > 0 && usage.capacity > 8 {
+                let local_demand = policy.sources.iter().flatten().any(|(_, src)| demand.contains_key(&src.location));
+                if (local_demand || has_handoff_protections) && usage.available > 0 && usage.capacity > 8 {
                     report.deferred_foreground += 1;
                     continue;
                 }
@@ -1123,7 +1161,7 @@ impl TierMaintenance {
                     continue;
                 }
                 for (token, source, job_retire) in tracked.iter() {
-                    if source == &anchor.location && !*job_retire {
+                    if source == &anchor.location && !*job_retire && !running_soft.contains(&(token.epoch, token.id)) {
                         let _ = scheduler.cancel(*token);
                     }
                 }
@@ -1131,14 +1169,14 @@ impl TierMaintenance {
             let underway=tracked.iter().filter(|(_,source,job_retire)|source==&anchor.location && (!retire_source || *job_retire)).count();
             let count=if retire_source {
                 let floor = if usage.capacity >= 32 {
-                    policy.batch_pages.min(4).max(1)
+                    policy.batch_pages.min(8).max(1)
                 } else {
                     1
                 };
                 let target_count=demand_deficit.max(floor).min(policy.batch_pages).max(1);
                 target_count.saturating_sub(underway)
             } else {
-                let effective_batch = if foreground_busy && is_device_merge {
+                let effective_batch = if foreground_busy && is_device_merge && has_handoff_protections {
                     policy.batch_pages.min(4)
                 } else {
                     policy.batch_pages
@@ -1297,9 +1335,9 @@ impl TierMaintenance {
                 }
             }
             if candidates.is_empty(){
-                if completed_cycle {
+                if completed_cycle && underway == 0 {
                     defer(retry,&anchor.location,&target.location,scheduler,retire_source);
-                    if retire_source && underway == 0 && usage.available == 0 {
+                    if retire_source && usage.available == 0 {
                         let tickets = Self::stall_tickets(scheduler, &anchor.location);
                         let newly_stalled = {
                             let mut stalled = self.demand_stalled.write();
@@ -1325,7 +1363,7 @@ impl TierMaintenance {
             }
             self.demand_stalled.write().remove(&anchor.location);
             match scheduler.submit_layout_merges(candidates,policy,anchor,&merge_descriptors[index],retire_source,if retire_source {offload_timeout} else {None}) {
-                Ok(tokens)=>{report.queued+=tokens.len();tracked.extend(tokens.into_iter().map(|t|(t,anchor.location.clone(),retire_source)));}
+                Ok(tokens)=>{retry.remove(&anchor.location);report.queued+=tokens.len();tracked.extend(tokens.into_iter().map(|t|(t,anchor.location.clone(),retire_source)));}
                 Err(DataFlowError::Busy(_)|DataFlowError::Exhausted(_))=>defer(retry,&anchor.location,&target.location,scheduler,retire_source),
                 Err(error)=>return Err(error)}
         }
@@ -1460,6 +1498,9 @@ fn tier_group_has_cold_backup(store: &ReplicaStore, work: &work::TierGroup) -> b
 async fn run_single_group(shared:&Shared,id:u64,mut pending:Pending)->(u64,Pending,Event,Option<Outcome>) {
     let WorkPlan::TierGroup(work)=&pending.plan else {unreachable!()};
     *work.capacity_retry.lock() = None;
+    if shared.state.lock().jobs[&id].cancelled() {
+        return (id, pending, Event::AbortConfirmed, Some(Outcome::Cancelled));
+    }
     let started=Instant::now();
     let already_on_target = shared.store.has_ready_replica(&work.anchor.page, &work.anchor.target);
     // If this is a retirement-only trigger whose page is already backed on a
@@ -1667,6 +1708,21 @@ pub(super) async fn run_group(shared:&Shared,mut wave:Vec<(u64,Pending)>)->worke
         let (id,pending)=wave.pop().unwrap();
         return vec![run_single_group(shared,id,pending).await];
     }
+    let (cancelled_jobs, active_wave): (Vec<_>, Vec<_>) = {
+        let state = shared.state.lock();
+        wave.into_iter().partition(|(id, _)| state.jobs[id].cancelled())
+    };
+    if !cancelled_jobs.is_empty() {
+        let mut finished: worker::Finished = cancelled_jobs
+            .into_iter()
+            .map(|(id, pending)| (id, pending, Event::AbortConfirmed, Some(Outcome::Cancelled)))
+            .collect();
+        if !active_wave.is_empty() {
+            finished.extend(Box::pin(run_group(shared, active_wave)).await);
+        }
+        return finished;
+    }
+    let wave = active_wave;
     // Split out any retire-only jobs already backed on a strictly colder tier
     // (e.g. SSD/File after Host spilled them) so they retire directly without
     // allocating Host slots or copying data back up from GPU to Host.
@@ -1676,8 +1732,110 @@ pub(super) async fn run_group(shared:&Shared,mut wave:Vec<(u64,Pending)>)->worke
     });
     if !direct_retire_jobs.is_empty() {
         let mut finished = Vec::with_capacity(direct_retire_jobs.len() + batch_wave.len());
-        for (id, pending) in direct_retire_jobs {
+        let (non_merge_direct, merge_direct): (Vec<_>, Vec<_>) =
+            direct_retire_jobs.into_iter().partition(|(_, pending)| {
+                matches!(&pending.plan, WorkPlan::TierGroup(work) if work.merge.is_none())
+            });
+        for (id, pending) in merge_direct {
             finished.push(run_single_group(shared, id, pending).await);
+        }
+        if non_merge_direct.len() <= 1 {
+            for (id, pending) in non_merge_direct {
+                finished.push(run_single_group(shared, id, pending).await);
+            }
+        } else {
+            // Group already-backed direct retirements by source anchor so all pages
+            // retire in ONE atomic `retire_offloaded_source_pages` transaction instead
+            // of N serial single-page metadata withdrawals + frees.
+            let mut by_source: Vec<(ReplicaKey, Vec<(u64, Pending)>)> = Vec::new();
+            for (id, pending) in non_merge_direct {
+                let source = {
+                    let WorkPlan::TierGroup(work) = &pending.plan else { unreachable!() };
+                    work.anchor.source.clone()
+                };
+                if let Some((_, group)) = by_source.iter_mut().find(|(src, _)| src == &source) {
+                    group.push((id, pending));
+                } else {
+                    by_source.push((source, vec![(id, pending)]));
+                }
+            }
+            for (source, group) in by_source {
+                let mut admitted_jobs: Vec<(u64, Pending, Result<Allocation>, bool)> =
+                    Vec::with_capacity(group.len());
+                let mut retire_indices = Vec::with_capacity(group.len());
+                let mut retire_pages = Vec::with_capacity(group.len());
+                for (id, pending) in group {
+                    let WorkPlan::TierGroup(work) = &pending.plan else { unreachable!() };
+                    *work.capacity_retry.lock() = None;
+                    let admitted = {
+                        let mut state = shared.state.lock();
+                        let job = state.jobs.get_mut(&id).unwrap();
+                        !job.cancelled() && job.admit_publication()
+                    };
+                    if !admitted {
+                        finished.push((id, pending, Event::AbortConfirmed, Some(Outcome::Cancelled)));
+                        continue;
+                    }
+                    let src_alloc = shared
+                        .store
+                        .acquire(&work.anchor.page, &source)
+                        .map(|lease| lease.allocation().clone());
+                    let retire = !shared.state.lock().jobs[&id].cancelled();
+                    let idx = admitted_jobs.len();
+                    if retire {
+                        retire_indices.push(idx);
+                        retire_pages.push(work.anchor.page.clone());
+                    }
+                    admitted_jobs.push((id, pending, src_alloc, retire));
+                }
+                let mut retired_flags: Vec<bool> = admitted_jobs.iter().map(|(_, _, _, r)| *r).collect();
+                let mut retire_errors: Vec<Option<String>> = vec![None; admitted_jobs.len()];
+                if !retire_pages.is_empty() {
+                    let outcomes = shared
+                        .store
+                        .retire_offloaded_source_pages(&retire_pages, &source)
+                        .await;
+                    for (idx, outcome) in retire_indices.into_iter().zip(outcomes) {
+                        match outcome {
+                            crate::global_param::replicas::OffloadRetirement::Retired => {}
+                            crate::global_param::replicas::OffloadRetirement::DeferredPartialMacro => {
+                                retired_flags[idx] = false;
+                                retire_errors[idx] = Some(
+                                    "deferred partial macro without new backup progress".into(),
+                                );
+                            }
+                            crate::global_param::replicas::OffloadRetirement::Failed(msg) => {
+                                if !msg.contains("not found") {
+                                    retired_flags[idx] = false;
+                                    retire_errors[idx] = Some(msg);
+                                }
+                            }
+                        }
+                    }
+                }
+                for ((id, pending, src_alloc, retire), (source_retired, error)) in
+                    admitted_jobs.into_iter().zip(retired_flags.into_iter().zip(retire_errors))
+                {
+                    match src_alloc {
+                        Ok(allocation) => finished.push((
+                            id,
+                            pending,
+                            Event::CommitConfirmed,
+                            Some(Outcome::Complete {
+                                allocation,
+                                source_retired: retire && source_retired && error.is_none(),
+                                retirement_error: error,
+                            }),
+                        )),
+                        Err(err) => finished.push((
+                            id,
+                            pending,
+                            Event::AbortConfirmed,
+                            Some(Outcome::from_error(err)),
+                        )),
+                    }
+                }
+            }
         }
         if !batch_wave.is_empty() {
             finished.extend(Box::pin(run_group(shared, batch_wave)).await);
@@ -1948,6 +2106,10 @@ pub(super) async fn run_group(shared:&Shared,mut wave:Vec<(u64,Pending)>)->worke
             }
             let mut finished=Vec::with_capacity(wave.len());
             for (id,pending) in wave {
+                if shared.state.lock().jobs[&id].cancelled() {
+                    finished.push((id,pending,Event::AbortConfirmed,Some(Outcome::Cancelled)));
+                    continue;
+                }
                 finished.push(run_single_group(shared,id,pending).await);
             }
             finished
@@ -2515,6 +2677,908 @@ impl ReplicaMetadata for ProtectOldest {
         assert_eq!(store.acquire(&page(11),&hot).unwrap().read().unwrap(),vec![12;8]);
         scheduler.close_owner(owner).unwrap();
     }) }
+    #[test]
+    fn demand_defer_caps_at_50ms_resets_on_submit_and_ignores_in_flight_tail_blocking() {
+        omni_native_runtime::task::block_on(async {
+            use std::sync::atomic::{AtomicBool, Ordering};
+            struct GatedCopy {
+                local: Arc<LocalTransport>,
+                gate_copies: AtomicBool,
+                entered: AtomicBool,
+            }
+            impl Transport for GatedCopy {
+                fn capacity_events(&self) -> Option<Arc<crate::memory::CapacityEvents>> { self.local.capacity_events() }
+                fn aligned_group_locations(&self, l: &Location) -> Result<Vec<Location>> { self.local.aligned_group_locations(l) }
+                fn pool_usage(&self, l: &Location) -> Result<crate::memory::PoolUsage> { self.local.pool_usage(l) }
+                fn allocate_replica(&self, l: &Location, b: usize) -> Result<Allocation> { self.local.allocate_replica(l, b) }
+                fn allocate_replicas(&self, l: &Location, b: usize, c: usize) -> Result<Vec<Allocation>> { self.local.allocate_replicas(l, b, c) }
+                fn allocate_group(&self, r: &[(Location, usize, usize)]) -> Result<Vec<Vec<Allocation>>> { self.local.allocate_group(r) }
+                fn allocate_aligned_group(&self, r: &[(Location, usize, usize)]) -> Result<Vec<Vec<Allocation>>> { self.local.allocate_aligned_group(r) }
+                fn allocate_requests(&self, l: &Location, b: usize, c: &[usize]) -> Result<Vec<Result<Vec<Allocation>>>> { self.local.allocate_requests(l, b, c) }
+                fn write_replica(&self, a: &Allocation, d: &[u8]) -> crate::memory::Completion { self.local.write_replica(a, d) }
+                fn read_replica(&self, a: &Allocation) -> Result<Vec<u8>> { self.local.read_replica(a) }
+                fn try_read_replica(&self, a: &Allocation) -> Result<Option<Vec<u8>>> { self.local.try_read_replica(a) }
+                fn free_replica(&self, a: &Allocation) -> Result<()> { self.local.free_replica(a) }
+                fn free_replicas(&self, a: &[Allocation]) -> Result<()> { self.local.free_replicas(a) }
+                fn free_group(&self, a: &[Allocation]) -> Result<()> { self.local.free_group(a) }
+                fn copy_replicas_async(self: Arc<Self>, copies: Vec<(Allocation, Allocation)>) -> std::pin::Pin<Box<dyn std::future::Future<Output = crate::memory::Completion> + Send>> {
+                    Box::pin(async move {
+                        if self.gate_copies.load(Ordering::Acquire) {
+                            self.entered.store(true, Ordering::Release);
+                            while self.gate_copies.load(Ordering::Acquire) {
+                                let _ = omni_native_runtime::io::sleep(Duration::from_millis(1)).await;
+                            }
+                        }
+                        self.local.clone().copy_replicas_async(copies).await
+                    })
+                }
+            }
+
+            let transport = Arc::new(GatedCopy {
+                local: Arc::new(LocalTransport::default()),
+                gate_copies: AtomicBool::new(false),
+                entered: AtomicBool::new(false),
+            });
+            let key = |pool: &str| ReplicaKey {
+                layout: "full".into(),
+                location: Location {
+                    endpoint: "local".into(),
+                    epoch: 1,
+                    pool: pool.into(),
+                    storage: StorageMedium::Host { numa: None, pinned: false },
+                },
+            };
+            let hot = key("hot");
+            let cold = key("cold");
+            transport.local.register_location(hot.location.clone(), 4, 8).unwrap();
+            transport.local.register_location(cold.location.clone(), 8, 8).unwrap();
+            let store = Arc::new(ReplicaStore::new(transport.clone()));
+            let page = |id| PageIdentity { parameter: "kv".into(), revision: "r".into(), schema: "s".into(), component: "kv".into(), page_id: id };
+            let ns = crate::global_param::replicas::prefix_topology::PrefixNamespace::new("kv".into(), "r".into(), "s".into());
+            store.prefix_topology().register_sequence(&ns, &[0, 1, 2, 3]);
+            for id in 0..4u64 {
+                drop(store.initialize(&page(id), &hot, &[(id + 1) as u8; 8]).await.unwrap());
+            }
+            let scheduler = PhysicalTransfers::new(
+                1,
+                store.clone(),
+                TransferLimits { workers: 1, capacity: 32, reserved_demand: 2, max_records: 64, max_active_bytes: 1024, aging_ms: 100 },
+            ).unwrap();
+
+            // 1) Demand backoff caps at TIER_DEMAND_RETRY_MAX_MS (50ms) and resets across soft -> demand transitions.
+            let mut retry_map = HashMap::new();
+            for _ in 0..10 {
+                defer(&mut retry_map, &hot.location, &cold.location, &scheduler, false);
+            }
+            assert_eq!(retry_map[&hot.location].delay, crate::global_param::limits::RETRY_BACKOFF_MAX_MS);
+            defer(&mut retry_map, &hot.location, &cold.location, &scheduler, true);
+            assert_eq!(retry_map[&hot.location].delay, crate::global_param::limits::RETRY_BACKOFF_INITIAL_MS);
+            assert!(retry_map[&hot.location].for_demand);
+            for _ in 0..10 {
+                defer(&mut retry_map, &hot.location, &cold.location, &scheduler, true);
+            }
+            assert_eq!(retry_map[&hot.location].delay, crate::global_param::limits::TIER_DEMAND_RETRY_MAX_MS);
+
+            // 2) Successful submit (`Ok(tokens)`) clears stale retry state, and an in-flight tail
+            //    (`underway > 0`) hiding PrefixTailOnly ancestors does NOT arm retry backoff.
+            let tiers = Arc::new(TierMaintenance::new(vec![TierPolicy {
+                watermark_enabled: true,
+                source: hot.clone(),
+                target: cold.clone(),
+                high_percent: 90,
+                low_percent: 50,
+                batch_pages: 4,
+            }]).unwrap());
+            scheduler.bind_tier_maintenance(&tiers);
+            let owner = scheduler.open_owner().unwrap();
+            let refs = Arc::new(crate::global_param::request_refs::GlobalRequestRefs::new(1, 32, store.clone()).unwrap());
+            let insert_parked_waiter = |job_id: u64, op: u64| {
+                let scope = scheduler.request_scopes(&[(owner, op)]).unwrap().remove(0);
+                let ticket = scheduler.shared.events.ticket(&hot.location).unwrap();
+                let mut state = scheduler.shared.state.lock();
+                let plan = crate::global_param::allocation_group::AllocationGroup::from(
+                    crate::global_param::allocation_plan::AllocationPlan {
+                        target: hot.clone(),
+                        page_bytes: 8,
+                        read_pages: vec![].into(),
+                        cow_sources: vec![],
+                        scratch_pages: 4,
+                        cow_copy_bytes: vec![],
+                    },
+                ).into();
+                let mut parked = Job::new(
+                    Pending {
+                        plan: WorkPlan::Allocation(work::AllocationWork {
+                            plan,
+                            refs: refs.clone(),
+                            scope,
+                            operation: op,
+                            preload_retry: Mutex::new(None),
+                            wait_override: None,
+                        }),
+                        bytes: 8,
+                        waiting_for: Some(vec![ticket]),
+                        after: vec![],
+                        frontier: vec![],
+                    },
+                    Instant::now(),
+                    None,
+                    false,
+                );
+                parked.capacity_pressure = vec![hot.location.clone()];
+                state.jobs.insert(job_id, parked);
+                state.queue.insert(job_id);
+            };
+            insert_parked_waiter(9101, 1);
+
+            // Hold the tail page `3` actively in-flight (`underway = 1`) so PrefixTailOnly + in_flight_pages
+            // hides ancestors `[0, 1, 2]` while demand still wants `count = 3`.
+            transport.entered.store(false, Ordering::Release);
+            transport.gate_copies.store(true, Ordering::Release);
+            let tail_tok = scheduler.submit(TransferPlan {
+                page: page(3),
+                source: hot.clone(),
+                target: cold.clone(),
+                kind: TransferKind::Offload,
+                retire_source: true,
+                queue_timeout: None,
+            }).unwrap();
+            let enter_deadline = Instant::now() + Duration::from_secs(5);
+            while !transport.entered.load(Ordering::Acquire) {
+                assert!(Instant::now() < enter_deadline, "timed out waiting for gated tail copy");
+                omni_native_runtime::io::sleep(Duration::from_millis(1)).await.unwrap();
+            }
+            {
+                let mut monitor = tiers.monitor.lock();
+                monitor.pending.push((tail_tok, hot.location.clone(), true));
+                monitor.retry.clear();
+            }
+            let tick = tiers.tick_with_foreground(&scheduler, true).unwrap();
+            assert_eq!(tick.queued, 0, "in-flight tail blocks PrefixTailOnly ancestors");
+            assert!(
+                !tiers.monitor.lock().retry.contains_key(&hot.location),
+                "empty scan while underway > 0 must NOT arm backoff"
+            );
+
+            // Remove waiter 9101 cleanly before releasing the tail copy, let page 3 retire,
+            // then park a fresh waiter 9102 and verify `Ok(tokens)` clears a stale retry entry.
+            {
+                let mut state = scheduler.shared.state.lock();
+                state.queue.remove(&9101);
+                state.jobs.remove(&9101);
+            }
+            transport.gate_copies.store(false, Ordering::Release);
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while !scheduler.status(tail_tok).unwrap().has_result() {
+                assert!(Instant::now() < deadline);
+                omni_native_runtime::io::sleep(Duration::from_millis(2)).await.unwrap();
+            }
+            tiers.monitor.lock().pending.clear();
+            let _ = scheduler.forget(tail_tok);
+            insert_parked_waiter(9102, 2);
+            {
+                let mut monitor = tiers.monitor.lock();
+                monitor.retry.insert(
+                    hot.location.clone(),
+                    Retry {
+                        until: Instant::now() - Duration::from_millis(1),
+                        delay: 50,
+                        tickets: vec![],
+                        for_demand: true,
+                    },
+                );
+            }
+            let submitted = tiers.tick_with_foreground(&scheduler, true).unwrap();
+            assert!(submitted.queued > 0);
+            assert!(
+                !tiers.monitor.lock().retry.contains_key(&hot.location),
+                "Ok(tokens) submit must immediately clear stale retry entry"
+            );
+            {
+                let mut state = scheduler.shared.state.lock();
+                state.queue.remove(&9102);
+                state.jobs.remove(&9102);
+            }
+            let _ = scheduler.close_owner(owner);
+        });
+    }
+
+    #[test]
+    fn multi_job_wave_failure_defers_once_per_tick_and_partial_success_clears_retry() {
+        omni_native_runtime::task::block_on(async {
+            use std::sync::atomic::{AtomicUsize, Ordering};
+            struct FailCopyTransport {
+                local: Arc<LocalTransport>,
+                fail_remaining: AtomicUsize,
+            }
+            impl Transport for FailCopyTransport {
+                fn capacity_events(&self) -> Option<Arc<crate::memory::CapacityEvents>> { self.local.capacity_events() }
+                fn pool_usage(&self, l: &Location) -> Result<crate::memory::PoolUsage> { self.local.pool_usage(l) }
+                fn allocate_replica(&self, l: &Location, b: usize) -> Result<Allocation> { self.local.allocate_replica(l, b) }
+                fn allocate_replicas(&self, l: &Location, b: usize, c: usize) -> Result<Vec<Allocation>> { self.local.allocate_replicas(l, b, c) }
+                fn aligned_group_locations(&self, l: &Location) -> Result<Vec<Location>> { self.local.aligned_group_locations(l) }
+                fn allocate_group(&self, r: &[(Location, usize, usize)]) -> Result<Vec<Vec<Allocation>>> { self.local.allocate_group(r) }
+                fn allocate_aligned_group(&self, r: &[(Location, usize, usize)]) -> Result<Vec<Vec<Allocation>>> { self.local.allocate_aligned_group(r) }
+                fn allocate_requests(&self, l: &Location, b: usize, c: &[usize]) -> Result<Vec<Result<Vec<Allocation>>>> { self.local.allocate_requests(l, b, c) }
+                fn write_replica(&self, a: &Allocation, d: &[u8]) -> crate::memory::Completion { self.local.write_replica(a, d) }
+                fn read_replica(&self, a: &Allocation) -> Result<Vec<u8>> { self.local.read_replica(a) }
+                fn try_read_replica(&self, a: &Allocation) -> Result<Option<Vec<u8>>> { self.local.try_read_replica(a) }
+                fn free_replica(&self, a: &Allocation) -> Result<()> { self.local.free_replica(a) }
+                fn free_replicas(&self, a: &[Allocation]) -> Result<()> { self.local.free_replicas(a) }
+                fn free_group(&self, a: &[Allocation]) -> Result<()> { self.local.free_group(a) }
+                fn copy_replicas_async(self: Arc<Self>, copies: Vec<(Allocation, Allocation)>) -> std::pin::Pin<Box<dyn std::future::Future<Output = crate::memory::Completion> + Send>> {
+                    Box::pin(async move {
+                        let prev = self.fail_remaining.fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| n.checked_sub(1));
+                        if prev.is_ok() {
+                            return crate::memory::Completion::FailedSafe("injected transient io failure".into());
+                        }
+                        self.local.clone().copy_replicas_async(copies).await
+                    })
+                }
+            }
+
+            let transport = Arc::new(FailCopyTransport {
+                local: Arc::new(LocalTransport::default()),
+                fail_remaining: AtomicUsize::new(100),
+            });
+            let key = |pool: &str| ReplicaKey {
+                layout: "full".into(),
+                location: Location {
+                    endpoint: "local".into(),
+                    epoch: 1,
+                    pool: pool.into(),
+                    storage: StorageMedium::Host { numa: None, pinned: false },
+                },
+            };
+            let hot = key("hot");
+            let cold = key("cold");
+            // Keep usage = 8/10 (80%): between low=50% and high=90%, so non-demand tick only reconciles tracked jobs.
+            transport.local.register_location(hot.location.clone(), 10, 8).unwrap();
+            transport.local.register_location(cold.location.clone(), 16, 8).unwrap();
+            let store = Arc::new(ReplicaStore::new(transport.clone()));
+            let page = |id| PageIdentity { parameter: "kv".into(), revision: "r".into(), schema: "s".into(), component: "kv".into(), page_id: id };
+            for id in 0..8u64 {
+                drop(store.initialize(&page(id), &hot, &[(id + 1) as u8; 8]).await.unwrap());
+            }
+            let scheduler = PhysicalTransfers::new(
+                1,
+                store.clone(),
+                TransferLimits { workers: 1, capacity: 32, reserved_demand: 2, max_records: 64, max_active_bytes: 1024, aging_ms: 100 },
+            ).unwrap();
+            let tiers = TierMaintenance::new(vec![TierPolicy {
+                watermark_enabled: true,
+                source: hot.clone(),
+                target: cold.clone(),
+                high_percent: 90,
+                low_percent: 50,
+                batch_pages: 8,
+            }]).unwrap();
+
+            // Wave 1: 8 failed demand jobs reconciled in one tick -> delay must be INITIAL (10ms), not 10*2^7.
+            let mut tokens = Vec::new();
+            for id in 0..8u64 {
+                tokens.push(scheduler.submit(TransferPlan {
+                    page: page(id),
+                    source: hot.clone(),
+                    target: cold.clone(),
+                    kind: TransferKind::Offload,
+                    retire_source: true,
+                    queue_timeout: None,
+                }).unwrap());
+            }
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while tokens.iter().any(|t| !scheduler.status(*t).unwrap().has_result()) {
+                assert!(Instant::now() < deadline);
+                omni_native_runtime::io::sleep(Duration::from_millis(2)).await.unwrap();
+            }
+            tiers.monitor.lock().pending.extend(tokens.into_iter().map(|t| (t, hot.location.clone(), true)));
+            tiers.tick_with_foreground(&scheduler, false).unwrap();
+            assert_eq!(
+                tiers.monitor.lock().retry.get(&hot.location).map(|r| r.delay),
+                Some(crate::global_param::limits::RETRY_BACKOFF_INITIAL_MS),
+                "reconciling 8 failed jobs in one tick must advance backoff only once (10ms)"
+            );
+
+            // Wave 2: 8 more failures in a second tick -> delay advances one step (20ms), never exploding in one tick.
+            let mut tokens2 = Vec::new();
+            for id in 0..8u64 {
+                tokens2.push(scheduler.submit(TransferPlan {
+                    page: page(id),
+                    source: hot.clone(),
+                    target: cold.clone(),
+                    kind: TransferKind::Offload,
+                    retire_source: true,
+                    queue_timeout: None,
+                }).unwrap());
+            }
+            while tokens2.iter().any(|t| !scheduler.status(*t).unwrap().has_result()) {
+                assert!(Instant::now() < deadline);
+                omni_native_runtime::io::sleep(Duration::from_millis(2)).await.unwrap();
+            }
+            tiers.monitor.lock().pending.extend(tokens2.into_iter().map(|t| (t, hot.location.clone(), true)));
+            tiers.tick_with_foreground(&scheduler, false).unwrap();
+            assert_eq!(
+                tiers.monitor.lock().retry.get(&hot.location).map(|r| r.delay),
+                Some(crate::global_param::limits::RETRY_BACKOFF_INITIAL_MS * 2),
+            );
+
+            // Wave 3: partial success (1 failure + 3 successes) reconciled together -> clears retry!
+            transport.fail_remaining.store(1, Ordering::Release);
+            let mut tokens3 = Vec::new();
+            for id in 0..4u64 {
+                let tok = scheduler.submit(TransferPlan {
+                    page: page(id),
+                    source: hot.clone(),
+                    target: cold.clone(),
+                    kind: TransferKind::Offload,
+                    retire_source: false,
+                    queue_timeout: None,
+                }).unwrap();
+                while !scheduler.status(tok).unwrap().has_result() {
+                    assert!(Instant::now() < deadline);
+                    omni_native_runtime::io::sleep(Duration::from_millis(2)).await.unwrap();
+                }
+                tokens3.push(tok);
+            }
+            let w3_statuses: Vec<_> = tokens3.iter().map(|t| scheduler.status(*t).unwrap()).collect();
+            tiers.monitor.lock().pending.extend(tokens3.into_iter().map(|t| (t, hot.location.clone(), false)));
+            tiers.tick_with_foreground(&scheduler, false).unwrap();
+            let retry_after = tiers.monitor.lock().retry.get(&hot.location).map(|r| (r.delay, r.for_demand));
+            assert!(
+                retry_after.is_none(),
+                "partial wave success must clear retry instead of letting one trailing failure re-arm backoff; retry={retry_after:?}, w3_statuses={w3_statuses:?}"
+            );
+        });
+    }
+
+    #[test]
+    fn demand_preemption_never_cancels_running_soft_backup_and_cancelled_single_group_skips_io() {
+        omni_native_runtime::task::block_on(async {
+            use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+            struct CountingGatedTransport {
+                local: Arc<LocalTransport>,
+                copy_calls: AtomicUsize,
+                gate_first: AtomicBool,
+                entered: AtomicBool,
+                released: AtomicBool,
+            }
+            impl Transport for CountingGatedTransport {
+                fn capacity_events(&self) -> Option<Arc<crate::memory::CapacityEvents>> { self.local.capacity_events() }
+                fn aligned_group_locations(&self, l: &Location) -> Result<Vec<Location>> { self.local.aligned_group_locations(l) }
+                fn pool_usage(&self, l: &Location) -> Result<crate::memory::PoolUsage> { self.local.pool_usage(l) }
+                fn allocate_replica(&self, l: &Location, b: usize) -> Result<Allocation> { self.local.allocate_replica(l, b) }
+                fn allocate_replicas(&self, l: &Location, b: usize, c: usize) -> Result<Vec<Allocation>> { self.local.allocate_replicas(l, b, c) }
+                fn allocate_group(&self, r: &[(Location, usize, usize)]) -> Result<Vec<Vec<Allocation>>> { self.local.allocate_group(r) }
+                fn allocate_aligned_group(&self, r: &[(Location, usize, usize)]) -> Result<Vec<Vec<Allocation>>> { self.local.allocate_aligned_group(r) }
+                fn allocate_requests(&self, l: &Location, b: usize, c: &[usize]) -> Result<Vec<Result<Vec<Allocation>>>> { self.local.allocate_requests(l, b, c) }
+                fn write_replica(&self, a: &Allocation, d: &[u8]) -> crate::memory::Completion { self.local.write_replica(a, d) }
+                fn read_replica(&self, a: &Allocation) -> Result<Vec<u8>> { self.local.read_replica(a) }
+                fn try_read_replica(&self, a: &Allocation) -> Result<Option<Vec<u8>>> { self.local.try_read_replica(a) }
+                fn free_replica(&self, a: &Allocation) -> Result<()> { self.local.free_replica(a) }
+                fn free_replicas(&self, a: &[Allocation]) -> Result<()> { self.local.free_replicas(a) }
+                fn free_group(&self, a: &[Allocation]) -> Result<()> { self.local.free_group(a) }
+                fn copy_replicas_async(self: Arc<Self>, copies: Vec<(Allocation, Allocation)>) -> std::pin::Pin<Box<dyn std::future::Future<Output = crate::memory::Completion> + Send>> {
+                    Box::pin(async move {
+                        self.copy_calls.fetch_add(1, Ordering::AcqRel);
+                        if self.gate_first.swap(false, Ordering::AcqRel) {
+                            self.entered.store(true, Ordering::Release);
+                            while !self.released.load(Ordering::Acquire) {
+                                let _ = omni_native_runtime::io::sleep(Duration::from_millis(1)).await;
+                            }
+                        }
+                        self.local.clone().copy_replicas_async(copies).await
+                    })
+                }
+            }
+
+            let transport = Arc::new(CountingGatedTransport {
+                local: Arc::new(LocalTransport::default()),
+                copy_calls: AtomicUsize::new(0),
+                gate_first: AtomicBool::new(true),
+                entered: AtomicBool::new(false),
+                released: AtomicBool::new(false),
+            });
+            let dir = tempfile::tempdir().unwrap();
+            let hot = ReplicaKey {
+                layout: "full".into(),
+                location: Location {
+                    endpoint: "local".into(),
+                    epoch: 1,
+                    pool: "host".into(),
+                    storage: StorageMedium::Host { numa: None, pinned: false },
+                },
+            };
+            let cold = ReplicaKey {
+                layout: "full".into(),
+                location: Location {
+                    endpoint: "local".into(),
+                    epoch: 1,
+                    pool: "ssd".into(),
+                    storage: StorageMedium::File { volume: "ssd".into() },
+                },
+            };
+            transport.local.register_location(hot.location.clone(), 4, 8).unwrap();
+            transport.local.register_temporary_file_location(cold.location.clone(), dir.path(), 8, 8, FileDurability::SyncData).unwrap();
+            transport.local.bind_aligned_group(std::slice::from_ref(&hot.location)).unwrap();
+            transport.local.bind_aligned_group(std::slice::from_ref(&cold.location)).unwrap();
+            let store = Arc::new(ReplicaStore::new(transport.clone()));
+            let page = |id| PageIdentity { parameter: "kv".into(), revision: "r".into(), schema: "s".into(), component: "kv".into(), page_id: id };
+            for id in 0..4u64 {
+                let alloc = transport.local.allocate_aligned_group(&[(hot.location.clone(), 8, 1)]).unwrap().remove(0).remove(0);
+                assert!(matches!(transport.local.write_replica(&alloc, &[(id + 1) as u8; 8]), crate::memory::Completion::Complete));
+                drop(store.adopt_completed(&[(page(id), hot.clone(), alloc)], || {}).await.unwrap());
+            }
+            let scheduler = PhysicalTransfers::new(
+                1,
+                store.clone(),
+                TransferLimits { workers: 1, capacity: 32, reserved_demand: 2, max_records: 64, max_active_bytes: 1024, aging_ms: 100 },
+            ).unwrap();
+            let tiers = TierMaintenance::new(vec![TierPolicy {
+                watermark_enabled: true,
+                source: hot.clone(),
+                target: cold.clone(),
+                high_percent: 50,
+                low_percent: 25,
+                batch_pages: 2,
+            }]).unwrap();
+
+            // (a) Soft-watermark Host -> File submits 2-page wave and enters physical IO (`Running`).
+            let soft = tiers.tick_with_foreground(&scheduler, true).unwrap();
+            assert_eq!(soft.queued, 2);
+            let enter_deadline = Instant::now() + Duration::from_secs(5);
+            while !transport.entered.load(Ordering::Acquire) {
+                assert!(Instant::now() < enter_deadline, "timed out waiting for gated soft backup");
+                omni_native_runtime::io::sleep(Duration::from_millis(1)).await.unwrap();
+            }
+            let soft_tokens: Vec<_> = tiers.monitor.lock().pending.iter().map(|(t, _, _)| *t).collect();
+            assert_eq!(soft_tokens.len(), 2);
+            for &tok in &soft_tokens {
+                assert!(matches!(scheduler.status(tok).unwrap(), TransferStatus::Running));
+            }
+            assert_eq!(transport.copy_calls.load(Ordering::Acquire), 1);
+
+            // Inject demand waiter on `hot` so `retire_source` flips to true while soft wave is `Running`.
+            let owner = scheduler.open_owner().unwrap();
+            let scope = scheduler.request_scopes(&[(owner, 1)]).unwrap().remove(0);
+            let refs = Arc::new(crate::global_param::request_refs::GlobalRequestRefs::new(1, 32, store.clone()).unwrap());
+            let ticket = scheduler.shared.events.ticket(&hot.location).unwrap();
+            {
+                let mut state = scheduler.shared.state.lock();
+                let plan = crate::global_param::allocation_group::AllocationGroup::from(
+                    crate::global_param::allocation_plan::AllocationPlan {
+                        target: hot.clone(),
+                        page_bytes: 8,
+                        read_pages: vec![].into(),
+                        cow_sources: vec![],
+                        scratch_pages: 2,
+                        cow_copy_bytes: vec![],
+                    },
+                ).into();
+                let mut parked = Job::new(
+                    Pending {
+                        plan: WorkPlan::Allocation(work::AllocationWork {
+                            plan,
+                            refs,
+                            scope,
+                            operation: 1,
+                            preload_retry: Mutex::new(None),
+                            wait_override: None,
+                        }),
+                        bytes: 8,
+                        waiting_for: Some(vec![ticket]),
+                        after: vec![],
+                        frontier: vec![],
+                    },
+                    Instant::now(),
+                    None,
+                    false,
+                );
+                parked.capacity_pressure = vec![hot.location.clone()];
+                state.jobs.insert(9201, parked);
+                state.queue.insert(9201);
+            }
+            let _ = tiers.tick_with_foreground(&scheduler, true).unwrap();
+            for &tok in &soft_tokens {
+                assert!(
+                    matches!(scheduler.status(tok).unwrap(), TransferStatus::Running),
+                    "Running soft-watermark backup must NOT be cancelled on demand preemption"
+                );
+            }
+            transport.released.store(true, Ordering::Release);
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while soft_tokens.iter().any(|t| !scheduler.status(*t).unwrap().has_result()) {
+                assert!(Instant::now() < deadline);
+                omni_native_runtime::io::sleep(Duration::from_millis(2)).await.unwrap();
+            }
+            for &tok in &soft_tokens {
+                assert!(
+                    matches!(scheduler.status(tok).unwrap(), TransferStatus::Complete { .. }),
+                    "in-flight soft backup must publish cleanly instead of discarding physical writes"
+                );
+            }
+            {
+                let mut state = scheduler.shared.state.lock();
+                state.queue.remove(&9201);
+                state.jobs.remove(&9201);
+            }
+            // Wait for any queued demand jobs to drain before testing pre-cancelled direct execution.
+            let remaining: Vec<_> = tiers.monitor.lock().pending.iter().map(|(t, _, _)| *t).collect();
+            while remaining.iter().any(|t| !scheduler.status(*t).unwrap().has_result()) {
+                assert!(Instant::now() < deadline);
+                omni_native_runtime::io::sleep(Duration::from_millis(2)).await.unwrap();
+            }
+
+            // (b) Pre-cancelled `run_single_group` & `run_group` must skip all copy IO (0 extra copy calls).
+            let calls_before = transport.copy_calls.load(Ordering::Acquire);
+            let mk_cancelled_pending = |pid: u64, job_id: u64| -> (u64, Pending) {
+                let pending = Pending {
+                    plan: WorkPlan::TierGroup(work::TierGroup {
+                        anchor: TransferPlan {
+                            page: page(pid),
+                            source: hot.clone(),
+                            target: cold.clone(),
+                            kind: TransferKind::Offload,
+                            retire_source: false,
+                            queue_timeout: None,
+                        },
+                        routes: vec![(hot.clone(), cold.clone())],
+                        merge: None,
+                        source_anchors: Vec::new(),
+                        capacity_retry: Mutex::new(None),
+                    }),
+                    bytes: 8,
+                    waiting_for: None,
+                    after: Vec::new(),
+                    frontier: Vec::new(),
+                };
+                let mut job = Job::new(
+                    Pending {
+                        plan: WorkPlan::Copy(TransferPlan {
+                            page: page(pid),
+                            source: hot.clone(),
+                            target: cold.clone(),
+                            kind: TransferKind::Offload,
+                            retire_source: false,
+                            queue_timeout: None,
+                        }),
+                        bytes: 8,
+                        waiting_for: None,
+                        after: Vec::new(),
+                        frontier: Vec::new(),
+                    },
+                    Instant::now(),
+                    None,
+                    false,
+                );
+                job.cancel();
+                scheduler.shared.state.lock().jobs.insert(job_id, job);
+                (job_id, pending)
+            };
+            let (id1, p1) = mk_cancelled_pending(0, 9301);
+            let (_, _, ev1, out1) = run_single_group(&scheduler.shared, id1, p1).await;
+            assert_eq!(ev1, Event::AbortConfirmed);
+            assert!(matches!(out1, Some(Outcome::Cancelled)));
+            let wave = vec![mk_cancelled_pending(0, 9302), mk_cancelled_pending(1, 9303)];
+            let res = run_group(&scheduler.shared, wave).await;
+            assert_eq!(res.len(), 2);
+            for (_, _, ev, out) in res {
+                assert_eq!(ev, Event::AbortConfirmed);
+                assert!(matches!(out, Some(Outcome::Cancelled)));
+            }
+            assert_eq!(
+                transport.copy_calls.load(Ordering::Acquire),
+                calls_before,
+                "cancelled TierGroup jobs must perform zero copy_replicas_async IO"
+            );
+            {
+                let mut state = scheduler.shared.state.lock();
+                for id in [9301, 9302, 9303] {
+                    state.jobs.remove(&id);
+                }
+            }
+            let _ = scheduler.close_owner(owner);
+        });
+    }
+
+    #[test]
+    fn deferred_tier_offload_wakes_immediately_on_last_reader_drop() {
+        omni_native_runtime::task::block_on(async {
+            let transport = Arc::new(LocalTransport::default());
+            let key = |pool: &str| ReplicaKey {
+                layout: "full".into(),
+                location: Location {
+                    endpoint: "local".into(),
+                    epoch: 1,
+                    pool: pool.into(),
+                    storage: StorageMedium::Host { numa: None, pinned: false },
+                },
+            };
+            let hot = key("hot");
+            let cold = key("cold");
+            for k in [&hot, &cold] {
+                transport.register_location(k.location.clone(), 4, 8).unwrap();
+            }
+            let store = Arc::new(ReplicaStore::new(transport.clone()));
+            let page = |id| PageIdentity { parameter: "kv".into(), revision: "r".into(), schema: "s".into(), component: "kv".into(), page_id: id };
+            let mut readers = Vec::new();
+            for id in 0..4u64 {
+                readers.push(store.initialize(&page(id), &hot, &[id as u8; 8]).await.unwrap());
+            }
+            let scheduler = PhysicalTransfers::new(
+                1,
+                store,
+                TransferLimits { workers: 1, capacity: 8, reserved_demand: 2, max_records: 16, max_active_bytes: 64, aging_ms: 100 },
+            ).unwrap();
+            let tiers = TierMaintenance::new(vec![TierPolicy {
+                watermark_enabled: true,
+                source: hot.clone(),
+                target: cold,
+                high_percent: 75,
+                low_percent: 25,
+                batch_pages: 2,
+            }]).unwrap();
+            // All 4 pages are leased -> full miss defers with backoff.
+            assert_eq!(tiers.tick(&scheduler).unwrap().queued, 0);
+            assert!(tiers.monitor.lock().retry.contains_key(&hot.location));
+            // Push deadline far in the future so timer expiry cannot fire.
+            tiers.monitor.lock().retry.get_mut(&hot.location).unwrap().until = Instant::now() + Duration::from_secs(60);
+            assert_eq!(tiers.tick(&scheduler).unwrap().queued, 0);
+            // Dropping a reader lease emits reclaimable(hot) without freeing any physical slot.
+            readers.pop();
+            let woke = tiers.tick(&scheduler).unwrap();
+            assert_eq!(woke.queued, 1, "last-reader drop must immediately bypass deferred tier backoff");
+        });
+    }
+
+    #[test]
+    fn prefix_match_three_tier_full_hot_and_warm_with_partial_hot_page_cascades_without_livelock() {
+        omni_native_runtime::task::block_on(async {
+            use crate::global_param::{metadata::redis::RedisMetadata, request_refs::GlobalRequestRefs};
+            use crate::service::remote::RemoteMaterializer;
+            let transport = Arc::new(LocalTransport::default());
+            let dir = tempfile::tempdir().unwrap();
+            let key = |pool: &str, storage: StorageMedium| ReplicaKey {
+                layout: "full".into(),
+                location: Location { endpoint: "local".into(), epoch: 1, pool: pool.into(), storage },
+            };
+            let hot = key("hbm", StorageMedium::Host { numa: None, pinned: false });
+            let warm = key("cpu", StorageMedium::Host { numa: None, pinned: false });
+            let cold = key("ssd", StorageMedium::File { volume: "ssd".into() });
+            transport.register_location(hot.location.clone(), 3, 8).unwrap();
+            transport.register_location(warm.location.clone(), 3, 8).unwrap();
+            transport.register_temporary_file_location(cold.location.clone(), dir.path(), 12, 8, FileDurability::SyncData).unwrap();
+            let metadata = Arc::new(RedisMetadata::new_local("prefix-3tier-cascade").unwrap());
+            let store = Arc::new(ReplicaStore::with_metadata(transport.clone(), Some(metadata.clone())));
+            use crate::core::layout::{Codec, DType, LayoutSpec, TensorSchema};
+            store.register_component_layout(
+                "full".into(),
+                "kv".into(),
+                LayoutSpec {
+                    version: 2,
+                    sub_axes: vec![vec!["kv".into()]],
+                    slice_axes: vec![vec!["0".into()]],
+                    tensor: TensorSchema { page_size: 8, mid_shape: vec![], post_shape: vec![], dtype: DType::U8, dummy_prefix_rows: 0, sliding_window: None },
+                    codec: Codec::L1Block {},
+                },
+            ).unwrap();
+            let page = |id: u64| PageIdentity { parameter: "kv".into(), revision: "r".into(), schema: "s".into(), component: "kv".into(), page_id: id };
+            metadata.configure(&page(0), vec!["full".into()], vec![vec!["full".into()]]).await.unwrap();
+            metadata.heartbeat(&page(0), "local", 1, 60_000).await.unwrap();
+            // Fill hot with unbacked pages 0, 1 plus partial hot target page 21; fill warm with 10, 11, 12; cold has 20, 22.
+            for id in [0u64, 1, 21] {
+                drop(store.initialize(&page(id), &hot, &[(id + 1) as u8; 8]).await.unwrap());
+            }
+            for id in [10u64, 11, 12] {
+                drop(store.initialize(&page(id), &warm, &[(id + 1) as u8; 8]).await.unwrap());
+            }
+            for id in [20u64, 22] {
+                drop(store.initialize(&page(id), &cold, &[(id + 1) as u8; 8]).await.unwrap());
+            }
+            let scheduler = PhysicalTransfers::new(
+                1,
+                store.clone(),
+                TransferLimits { workers: 2, capacity: 32, reserved_demand: 4, max_records: 128, max_active_bytes: 1024, aging_ms: 100 },
+            ).unwrap();
+            let tiers = Arc::new(TierMaintenance::new(vec![
+                TierPolicy { watermark_enabled: true, source: hot.clone(), target: warm.clone(), high_percent: 90, low_percent: 10, batch_pages: 4 },
+                TierPolicy { watermark_enabled: true, source: warm.clone(), target: cold.clone(), high_percent: 90, low_percent: 10, batch_pages: 4 },
+            ]).unwrap());
+            scheduler.bind_tier_maintenance(&tiers);
+            assert!(tiers.backup_has_capacity(&hot, &store), "recursive chain must see cold capacity");
+            let refs = Arc::new(GlobalRequestRefs::new(1, 64, store.clone()).unwrap());
+            let materializer = Arc::new(RemoteMaterializer::local(store.clone(), 1024).unwrap());
+            let owner = scheduler.open_owner().unwrap();
+            scheduler.bind_global_references(owner, refs.clone()).unwrap();
+            scheduler.submit_prefix_match(
+                owner,
+                1,
+                1,
+                vec![vec![(page(20), hot.clone()), (page(21), hot.clone()), (page(22), hot.clone())]],
+                refs.clone(),
+                metadata.clone(),
+                Some(materializer),
+            ).unwrap();
+            let deadline = Instant::now() + Duration::from_secs(5);
+            loop {
+                tiers.tick_with_foreground(&scheduler, true).unwrap();
+                let reports = scheduler.poll_request(owner, 1).unwrap();
+                if reports.iter().any(|r| matches!(r.status, TransferStatus::PrefixMatched { pages: 3, .. })) {
+                    break;
+                }
+                assert!(Instant::now() < deadline, "three-tier prefix match cascade livelocked: {reports:?}");
+                omni_native_runtime::io::sleep(Duration::from_millis(5)).await.unwrap();
+            }
+            for id in [20u64, 21, 22] {
+                assert_eq!(store.acquire(&page(id), &hot).unwrap().read().unwrap(), vec![(id + 1) as u8; 8]);
+            }
+            scheduler.close_owner(owner).unwrap();
+        });
+    }
+
+    #[test]
+    fn direct_retire_tier_group_wave_retires_already_backed_pages_in_single_batch() {
+        omni_native_runtime::task::block_on(async {
+            use std::sync::atomic::{AtomicUsize, Ordering};
+            struct CountingFreeTransport {
+                local: Arc<LocalTransport>,
+                free_group_calls: AtomicUsize,
+                copy_calls: AtomicUsize,
+            }
+            impl Transport for CountingFreeTransport {
+                fn capacity_events(&self) -> Option<Arc<crate::memory::CapacityEvents>> { self.local.capacity_events() }
+                fn aligned_group_locations(&self, l: &Location) -> Result<Vec<Location>> { self.local.aligned_group_locations(l) }
+                fn pool_usage(&self, l: &Location) -> Result<crate::memory::PoolUsage> { self.local.pool_usage(l) }
+                fn allocate_replica(&self, l: &Location, b: usize) -> Result<Allocation> { self.local.allocate_replica(l, b) }
+                fn allocate_replicas(&self, l: &Location, b: usize, c: usize) -> Result<Vec<Allocation>> { self.local.allocate_replicas(l, b, c) }
+                fn allocate_group(&self, r: &[(Location, usize, usize)]) -> Result<Vec<Vec<Allocation>>> { self.local.allocate_group(r) }
+                fn allocate_aligned_group(&self, r: &[(Location, usize, usize)]) -> Result<Vec<Vec<Allocation>>> { self.local.allocate_aligned_group(r) }
+                fn allocate_requests(&self, l: &Location, b: usize, c: &[usize]) -> Result<Vec<Result<Vec<Allocation>>>> { self.local.allocate_requests(l, b, c) }
+                fn write_replica(&self, a: &Allocation, d: &[u8]) -> crate::memory::Completion { self.local.write_replica(a, d) }
+                fn read_replica(&self, a: &Allocation) -> Result<Vec<u8>> { self.local.read_replica(a) }
+                fn try_read_replica(&self, a: &Allocation) -> Result<Option<Vec<u8>>> { self.local.try_read_replica(a) }
+                fn free_replica(&self, a: &Allocation) -> Result<()> { self.local.free_replica(a) }
+                fn free_replicas(&self, a: &[Allocation]) -> Result<()> { self.local.free_replicas(a) }
+                fn free_group(&self, a: &[Allocation]) -> Result<()> {
+                    self.free_group_calls.fetch_add(1, Ordering::AcqRel);
+                    self.local.free_group(a)
+                }
+                fn copy_replicas_async(self: Arc<Self>, copies: Vec<(Allocation, Allocation)>) -> std::pin::Pin<Box<dyn std::future::Future<Output = crate::memory::Completion> + Send>> {
+                    self.copy_calls.fetch_add(1, Ordering::AcqRel);
+                    self.local.clone().copy_replicas_async(copies)
+                }
+            }
+
+            let transport = Arc::new(CountingFreeTransport {
+                local: Arc::new(LocalTransport::default()),
+                free_group_calls: AtomicUsize::new(0),
+                copy_calls: AtomicUsize::new(0),
+            });
+            let dir = tempfile::tempdir().unwrap();
+            let hot = ReplicaKey {
+                layout: "full".into(),
+                location: Location {
+                    endpoint: "local".into(),
+                    epoch: 1,
+                    pool: "hbm-dr".into(),
+                    storage: StorageMedium::Host { numa: None, pinned: false },
+                },
+            };
+            let warm = ReplicaKey {
+                layout: "full".into(),
+                location: Location {
+                    endpoint: "local".into(),
+                    epoch: 1,
+                    pool: "host-dr".into(),
+                    storage: StorageMedium::Host { numa: None, pinned: false },
+                },
+            };
+            let cold = ReplicaKey {
+                layout: "full".into(),
+                location: Location {
+                    endpoint: "local".into(),
+                    epoch: 1,
+                    pool: "ssd-dr".into(),
+                    storage: StorageMedium::File { volume: "ssd-dr".into() },
+                },
+            };
+            transport.local.register_location(hot.location.clone(), 8, 8).unwrap();
+            transport.local.register_location(warm.location.clone(), 8, 8).unwrap();
+            transport
+                .local
+                .register_temporary_file_location(cold.location.clone(), dir.path(), 8, 8, FileDurability::SyncData)
+                .unwrap();
+            transport.local.bind_aligned_group(std::slice::from_ref(&hot.location)).unwrap();
+            transport.local.bind_aligned_group(std::slice::from_ref(&warm.location)).unwrap();
+            transport.local.bind_aligned_group(std::slice::from_ref(&cold.location)).unwrap();
+            let store = Arc::new(ReplicaStore::new(transport.clone()));
+            let page = |id| PageIdentity { parameter: "kv".into(), revision: "r".into(), schema: "s".into(), component: "kv".into(), page_id: id };
+            // Pre-populate 6 pages on `hot` and `cold` (SSD), NOT on intermediate `warm` (Host),
+            // so `tier_group_has_cold_backup` routes all 6 jobs into `direct_retire_jobs`.
+            for id in 0..6u64 {
+                let alloc = transport.local.allocate_aligned_group(&[(hot.location.clone(), 8, 1)]).unwrap().remove(0).remove(0);
+                assert!(matches!(transport.local.write_replica(&alloc, &[(id + 1) as u8; 8]), crate::memory::Completion::Complete));
+                drop(store.adopt_completed(&[(page(id), hot.clone(), alloc)], || {}).await.unwrap());
+                let cold_alloc = transport.local.allocate_aligned_group(&[(cold.location.clone(), 8, 1)]).unwrap().remove(0).remove(0);
+                assert!(matches!(transport.local.write_replica(&cold_alloc, &[(id + 1) as u8; 8]), crate::memory::Completion::Complete));
+                drop(store.adopt_completed(&[(page(id), cold.clone(), cold_alloc)], || {}).await.unwrap());
+            }
+            let scheduler = PhysicalTransfers::new(
+                1,
+                store.clone(),
+                TransferLimits { workers: 1, capacity: 32, reserved_demand: 2, max_records: 64, max_active_bytes: 1024, aging_ms: 100 },
+            ).unwrap();
+            let mut wave = Vec::new();
+            for id in 0..6u64 {
+                let job_id = 9600 + id;
+                let mk_plan = || TransferPlan {
+                    page: page(id),
+                    source: hot.clone(),
+                    target: warm.clone(),
+                    kind: TransferKind::Offload,
+                    retire_source: true,
+                    queue_timeout: None,
+                };
+                let group_work = work::TierGroup {
+                    anchor: mk_plan(),
+                    routes: vec![(hot.clone(), warm.clone())],
+                    merge: None,
+                    source_anchors: Vec::new(),
+                    capacity_retry: Mutex::new(None),
+                };
+                assert!(
+                    tier_group_has_cold_backup(&store, &group_work),
+                    "3-tier SSD-backed page must enter direct_retire_jobs"
+                );
+                let pending = Pending {
+                    plan: WorkPlan::TierGroup(group_work),
+                    bytes: 8,
+                    waiting_for: None,
+                    after: Vec::new(),
+                    frontier: Vec::new(),
+                };
+                let mut job = Job::new(
+                    Pending {
+                        plan: WorkPlan::Copy(mk_plan()),
+                        bytes: 8,
+                        waiting_for: None,
+                        after: Vec::new(),
+                        frontier: Vec::new(),
+                    },
+                    Instant::now(),
+                    None,
+                    false,
+                );
+                job.launch();
+                scheduler.shared.state.lock().jobs.insert(job_id, job);
+                wave.push((job_id, pending));
+            }
+            let frees_before = transport.free_group_calls.load(Ordering::Acquire);
+            let res = run_group(&scheduler.shared, wave).await;
+            let frees_delta = transport.free_group_calls.load(Ordering::Acquire) - frees_before;
+            assert_eq!(res.len(), 6);
+            for (_, _, ev, out) in res {
+                assert_eq!(ev, Event::CommitConfirmed);
+                assert!(matches!(out, Some(Outcome::Complete { source_retired: true, retirement_error: None, .. })));
+            }
+            assert_eq!(
+                transport.copy_calls.load(Ordering::Acquire),
+                0,
+                "direct_retire_jobs must perform zero Host copy IO"
+            );
+            assert_eq!(
+                frees_delta, 1,
+                "6 already-backed direct_retire_jobs must retire in ONE atomic free_group batch, not 6 serial retirements"
+            );
+            assert_eq!(transport.pool_usage(&hot.location).unwrap().available, 8);
+            assert_eq!(transport.pool_usage(&warm.location).unwrap().available, 8);
+            for id in 0..6u64 {
+                assert!(!store.has_ready_replica(&page(id), &hot));
+                assert!(!store.has_ready_replica(&page(id), &warm));
+                assert_eq!(store.acquire(&page(id), &cold).unwrap().read().unwrap(), vec![(id + 1) as u8; 8]);
+                scheduler.shared.state.lock().jobs.remove(&(9600 + id));
+            }
+        });
+    }
 }
 
 #[cfg(test)]

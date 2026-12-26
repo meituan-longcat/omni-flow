@@ -1003,6 +1003,8 @@ impl NativeResources {
                                 cache_hit: true,
                             });
                         }
+                        let physical = self.output_name(request, &name);
+                        self.state.lock().aliases.remove(&(request, name.clone()));
                         let _ = self
                             .rpc_async(
                                 "tmp",
@@ -1010,7 +1012,7 @@ impl NativeResources {
                                     "operation": "release_names",
                                     "owner": self.client.owner()?,
                                     "request": request,
-                                    "names": [&name]
+                                    "names": [physical]
                                 }),
                             )
                             .await;

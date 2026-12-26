@@ -45,3 +45,12 @@ pub const KEYED_GATE_MAX_PENDING: usize = 65_536;
 pub const DEPLOY_PROCESS_OWNER_ENV_PREFIX: &[u8] = b"OMNI_FLOW_DEPLOY_PROCESS_OWNER=";
 pub const DEPLOY_PROCESS_DIRECTORY_ENV_PREFIX: &[u8] = b"OMNI_FLOW_DEPLOY_PROCESS_DIRECTORY=";
 pub const DEPLOY_PROCESS_OWNER_MARKER: &str = ".omni-deploy-owner";
+
+/// Shared live telemetry metric key tracking in-flight uncached prefill tokens
+/// exported by Compute roles and consumed by Control Flow cache-aware routing.
+pub const INFLIGHT_UNCACHED_TOKENS_METRIC: &str = "inflight_uncached_tokens";
+
+/// Shared hint key carried inside `cache_affinity_hints` to trigger
+/// opportunistic non-blocking KV prefix prefetch at inbound arrival before
+/// diamond `activate_by_count` joins complete.
+pub const EARLY_KV_PREFETCH_HINT_KEY: &str = "early_kv_prefetch";

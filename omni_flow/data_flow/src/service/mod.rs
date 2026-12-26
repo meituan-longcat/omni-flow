@@ -5,6 +5,7 @@
 #[path="daemon/capacity.rs"] pub mod capacity;
 #[path="daemon/tiering.rs"] pub mod tiering;
 #[path="global/remote.rs"] pub mod remote;
+#[path="global/remote_dedup.rs"] pub mod remote_dedup;
 #[path="daemon/client.rs"] pub mod client;
 #[path="daemon/cleanup.rs"] mod cleanup;
 #[path="daemon/protocol.rs"] pub mod protocol;

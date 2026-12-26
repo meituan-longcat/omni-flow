@@ -953,6 +953,122 @@ impl PrefixTopology {
         chain
     }
 
+    fn subtree_has_backed_on_tier(tree: &PrefixTree, start_id: u64, tier: &Location) -> bool {
+        const MAX_BACKED_SUBTREE_SCAN: usize = 512;
+        let mut stack = vec![start_id];
+        let mut visited = 0usize;
+        while let Some(nid) = stack.pop() {
+            visited += 1;
+            if visited > MAX_BACKED_SUBTREE_SCAN {
+                return true;
+            }
+            let Some(node) = tree.nodes.get(&nid) else {
+                continue;
+            };
+            if !node.is_tier_active(tier) {
+                continue;
+            }
+            if node.has_tier(tier) && !node.is_last_resident_tier(tier) {
+                return true;
+            }
+            for &cid in &node.children {
+                stack.push(cid);
+            }
+        }
+        false
+    }
+
+    /// True when a backed page on `tier` has NO backed descendants on `tier` —
+    /// any blocking descendants on `tier` are solely unbacked (`is_last_resident_tier`).
+    /// Used only as a strictly `backed_only` fallback pass in `reclaim_wave` so
+    /// foreground backed demotion is never paralyzed behind an unbacked suffix/decode
+    /// tail page, while preserving strict tail-to-head order across backed pages and
+    /// full global `L1 U CPU U SSD` prefix closure.
+    pub fn can_evict_backed_under_unbacked_children(
+        &self,
+        namespace: &PrefixNamespace,
+        page_id: u64,
+        tier: &Location,
+    ) -> bool {
+        let Some(tree_lock) = self.tree_for_read(namespace) else {
+            return true;
+        };
+        let tree = tree_lock.read();
+        let Some(node) = tree.nodes.get(&page_id) else {
+            return true;
+        };
+        if node.is_last_resident_tier(tier) {
+            return false;
+        }
+        if node.tier_child_count(tier) == 0 {
+            return true;
+        }
+        !node
+            .children
+            .iter()
+            .any(|&cid| Self::subtree_has_backed_on_tier(&tree, cid, tier))
+    }
+
+    /// Starting from a backed page eligible under `can_evict_backed_under_unbacked_children`,
+    /// peel up to `max_len` consecutive backed ancestors on `tier` in strict tail-to-head
+    /// order, stopping at unbacked ancestors or branches with another backed child on `tier`.
+    pub fn peel_backed_tail_chain_under_unbacked_children(
+        &self,
+        namespace: &PrefixNamespace,
+        leaf_page_id: u64,
+        tier: &Location,
+        max_len: usize,
+    ) -> Vec<u64> {
+        if max_len == 0 {
+            return Vec::new();
+        }
+        let Some(tree_lock) = self.tree_for_read(namespace) else {
+            return vec![leaf_page_id];
+        };
+        let tree = tree_lock.read();
+        let Some(first) = tree.nodes.get(&leaf_page_id) else {
+            return vec![leaf_page_id];
+        };
+        if first.is_last_resident_tier(tier)
+            || first
+                .children
+                .iter()
+                .any(|&cid| Self::subtree_has_backed_on_tier(&tree, cid, tier))
+        {
+            return Vec::new();
+        }
+        let mut chain = vec![leaf_page_id];
+        let mut current = leaf_page_id;
+        let mut steps = 0usize;
+        while chain.len() < max_len {
+            let Some(parent_id) = tree.nodes.get(&current).and_then(|node| node.parent) else {
+                break;
+            };
+            let Some(parent_node) = tree.nodes.get(&parent_id) else {
+                break;
+            };
+            steps += 1;
+            if steps > PrefixTree::MAX_ANCESTOR_HOPS {
+                break;
+            }
+            if parent_node.is_last_resident_tier(tier) {
+                break;
+            }
+            let has_other_backed_branch = parent_node
+                .children
+                .iter()
+                .any(|&cid| cid != current && Self::subtree_has_backed_on_tier(&tree, cid, tier));
+            if has_other_backed_branch {
+                break;
+            }
+            if parent_node.has_tier(tier) {
+                chain.push(parent_id);
+            }
+            current = parent_id;
+        }
+        chain
+    }
+
     /// Check whether a mounted macro block (`mounted_fine_ids` on `tier`, full global
     /// template `full_fine_ids`) has zero external live children outside the block.
     pub fn can_evict_macro_block(
@@ -1305,5 +1421,37 @@ mod tests {
             false,
             TierEvictionPolicy::PrefixTailOnly,
         ));
+    }
+
+    #[test]
+    fn backed_under_unbacked_tail_peels_backed_chain_without_breaking_backed_order() {
+        let topo = PrefixTopology::default();
+        let ns = PrefixNamespace::new("kv".into(), "r".into(), "s".into());
+        let gpu = loc("gpu", StorageMedium::Device { device: 0 });
+        let host = loc("host", StorageMedium::Host { numa: None, pinned: false });
+
+        // Prompt A: [1, 2, 3] backed on gpu+host, unbacked suffix tail [4] on gpu only.
+        // Shared branch Prompt B off [1]: [5] backed on gpu+host.
+        topo.register_sequence(&ns, &[1, 2, 3, 4]);
+        topo.register_sequence(&ns, &[1, 5]);
+        topo.mark_resident_batch(&ns, &[1, 2, 3, 4, 5], &gpu);
+        topo.mark_resident_batch(&ns, &[1, 2, 3, 5], &host);
+
+        // Strict PrefixTailOnly blocks 3 because unbacked 4 is on gpu.
+        assert!(!topo.can_evict_fine_page(&ns, 3, &gpu, true, TierEvictionPolicy::PrefixTailOnly));
+        // Under backed-under-unbacked fallback:
+        // - 4 is unbacked -> false
+        // - 3 has only unbacked child 4 -> true
+        // - 2 has backed child 3 -> false (strict tail-to-head order preserved!)
+        assert!(!topo.can_evict_backed_under_unbacked_children(&ns, 4, &gpu));
+        assert!(topo.can_evict_backed_under_unbacked_children(&ns, 3, &gpu));
+        assert!(!topo.can_evict_backed_under_unbacked_children(&ns, 2, &gpu));
+        assert!(!topo.can_evict_backed_under_unbacked_children(&ns, 1, &gpu));
+        // Peeling from 3 peels [3, 2] and stops before shared root 1 (which still has backed branch 5).
+        assert_eq!(topo.peel_backed_tail_chain_under_unbacked_children(&ns, 3, &gpu, 8), vec![3, 2]);
+
+        // Once 5 is evicted from gpu, peeling from 3 peels the entire backed chain [3, 2, 1].
+        topo.mark_evicted_batch(&ns, &[5], &gpu);
+        assert_eq!(topo.peel_backed_tail_chain_under_unbacked_children(&ns, 3, &gpu, 8), vec![3, 2, 1]);
     }
 }

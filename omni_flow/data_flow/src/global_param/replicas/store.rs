@@ -1645,14 +1645,18 @@ impl ReplicaStore {
         &self,
         rows: &[(PageIdentity, ReplicaKey)],
     ) {
-        if rows.is_empty() {
-            return;
-        }
-        let mut anchor_cache: HashMap<&Location, Location, ahash::RandomState> =
+        self.mark_pages_resident_in_topology_refs(rows.iter().map(|(page, key)| (page, key)), rows.len());
+    }
+    pub(crate) fn mark_pages_resident_in_topology_refs<'a>(
+        &self,
+        rows: impl Iterator<Item = (&'a PageIdentity, &'a ReplicaKey)>,
+        capacity_hint: usize,
+    ) {
+        let mut anchor_cache: HashMap<&'a Location, Location, ahash::RandomState> =
             HashMap::with_hasher(ahash::RandomState::default());
-        let mut grouped: HashMap<(&str, &str, &str, Location), (super::prefix_topology::PrefixNamespace, Vec<u64>), ahash::RandomState> =
+        let mut grouped: HashMap<(&'a str, &'a str, &'a str, Location), (super::prefix_topology::PrefixNamespace, Vec<u64>), ahash::RandomState> =
             HashMap::with_hasher(ahash::RandomState::default());
-        let mut single_fast: Option<(&str, &str, &str, Location, super::prefix_topology::PrefixNamespace, Vec<u64>)> = None;
+        let mut single_fast: Option<(&'a str, &'a str, &'a str, Location, super::prefix_topology::PrefixNamespace, Vec<u64>)> = None;
         for (page, key) in rows {
             let anchor = if let Some(cached) = anchor_cache.get(&key.location) {
                 cached
@@ -1675,7 +1679,7 @@ impl ReplicaStore {
                     page.revision.clone(),
                     page.schema.clone(),
                 );
-                let mut ids = Vec::with_capacity(rows.len().min(256));
+                let mut ids = Vec::with_capacity(capacity_hint.min(256));
                 ids.push(page.page_id);
                 single_fast = Some((
                     page.parameter.as_ref(),
@@ -1955,9 +1959,16 @@ impl ReplicaStore {
         rows: &'a [(PageIdentity, ReplicaKey, Allocation)],
         capacity_hint: usize,
     ) -> ahash::AHashMap<&'a ReplicaKey, (ReplicaPoolIndex, Arc<ReplicaKey>)> {
+        self.index_pools_batch_keys(rows.iter().map(|(_, key, _)| key), capacity_hint)
+    }
+    pub(super) fn index_pools_batch_keys<'a>(
+        &self,
+        keys: impl Iterator<Item = &'a ReplicaKey>,
+        capacity_hint: usize,
+    ) -> ahash::AHashMap<&'a ReplicaKey, (ReplicaPoolIndex, Arc<ReplicaKey>)> {
         let mut unique_keys: Vec<&'a ReplicaKey> = Vec::with_capacity(capacity_hint);
         let mut seen: ahash::AHashSet<&'a ReplicaKey> = ahash::AHashSet::with_capacity(capacity_hint);
-        for (_, key, _) in rows {
+        for key in keys {
             if seen.insert(key) {
                 unique_keys.push(key);
             }
@@ -2269,6 +2280,7 @@ impl ReplicaStore {
             Some((allocation.content().shared_copy()?,allocation.bytes))
         }).collect()
     }
+    #[allow(dead_code)]
     pub(crate) fn shared_copy_attached<'a>(&self,targets:impl Iterator<Item=(&'a PageIdentity,&'a ReplicaKey,&'a Allocation)>) {
         let ids:Vec<&PageIdentity>=targets.map(|(identity,_,_)|identity).collect();
         for handle in self.find_existing_page_refs(ids.into_iter()).into_iter().flatten() {
@@ -2969,7 +2981,55 @@ impl ReplicaStore {
         (removed, (start + step) % total)
     }
 
-
+    /// Partial-progress batch retirement for offloaded pages: if the whole batch
+    /// fails because a subset was transiently leased, already evicted, or mounted
+    /// in a live macro block, filter out those members so the remaining idle pages
+    /// still retire in ONE atomic metadata+free transaction instead of falling back
+    /// to N single-page retirements.
+    /// Returns per-index `Option<String>` error matching `identities`.
+    pub async fn evict_if_backed_batch_partial(&self, identities: &[PageIdentity], key: &ReplicaKey) -> Vec<Option<String>> {
+        let mut errors: Vec<Option<String>> = vec![None; identities.len()];
+        if identities.is_empty() {
+            return errors;
+        }
+        let members = self.aligned_locations(&key.location).unwrap_or_default();
+        if identities.len() > 1 && !members.is_empty() {
+            if self.evict_if_backed_batch(identities, key).await.is_ok() {
+                return errors;
+            }
+            if let Ok(member_inventories) = self.resolve_slot_member_inventories(&key.location) {
+                let (mut idle_indices, mut idle_pages) = (
+                    Vec::with_capacity(identities.len()),
+                    Vec::with_capacity(identities.len()),
+                );
+                for (idx, id) in identities.iter().enumerate() {
+                    if self.is_macro_mounted_fine_page(id, key, &members) {
+                        errors[idx] = Some("fine page is mounted in a live macro block".into());
+                        continue;
+                    }
+                    match self.idle_slot_records_with_inventories(id, key, &member_inventories, true) {
+                        Ok(rows) if rows.len() == members.len() => {
+                            idle_indices.push(idx);
+                            idle_pages.push(id.clone());
+                        }
+                        Ok(_) => errors[idx] = Some("retirement slot incomplete or leased".into()),
+                        Err(err) => errors[idx] = Some(err.to_string()),
+                    }
+                }
+                if idle_pages.is_empty() || self.evict_if_backed_batch(&idle_pages, key).await.is_ok() {
+                    return errors;
+                }
+                for idx in idle_indices {
+                    errors[idx] = self.evict_if_backed(&identities[idx], key).await.err().map(|e| e.to_string());
+                }
+                return errors;
+            }
+        }
+        for (idx, id) in identities.iter().enumerate() {
+            errors[idx] = self.evict_if_backed(id, key).await.err().map(|e| e.to_string());
+        }
+        errors
+    }
 }
 
 #[cfg(test)]

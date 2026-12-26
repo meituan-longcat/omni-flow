@@ -484,9 +484,19 @@ class EntryImpl(EntryRequestParsingMixin, RoleImpl):
                 output_service = factory()
         from .output_codec import graph_chat_options, output_protocols, http_output_codecs
         if not hasattr(self, "_graph_http_request_limits"):
+            merged_limits = dict(self.GRAPH_HTTP_REQUEST_LIMITS)
+            configured_limits = (self.config or {}).get("graph_http_request_limits")
+            if configured_limits is not None:
+                if not isinstance(configured_limits, dict):
+                    raise TypeError("entry.graph_http_request_limits must be a mapping")
+                for graph_name, limit_value in configured_limits.items():
+                    parsed_limit = int(limit_value)
+                    if parsed_limit < 1:
+                        raise ValueError(f"entry.graph_http_request_limits[{graph_name!r}] must be >= 1")
+                    merged_limits[str(graph_name)] = parsed_limit
             self._graph_http_request_limits = {
                 name: native().RequestCountLimiter(limit, count_sessions=False)
-                for name, limit in self.GRAPH_HTTP_REQUEST_LIMITS.items()
+                for name, limit in merged_limits.items()
             }
         return native().NativeGraphHttpRoute(
             plans,

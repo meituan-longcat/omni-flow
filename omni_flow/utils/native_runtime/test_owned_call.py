@@ -272,3 +272,45 @@ def test_native_join_reads_completed_foreign_loop_and_thread_futures():
         assert await bridge.join_owned(foreign) == 17
         assert await bridge.join_owned(threaded) == 23
     asyncio.run(scenario())
+
+
+def test_parallel_calls_runs_concurrently_in_async_and_sequentially_in_sync():
+    from omni_flow.utils.native_runtime.calls import parallel_calls
+
+    class _StubCall:
+        def __init__(self, value, gate=None, started=None):
+            self._value = value
+            self._gate = gate
+            self._started = started
+
+        def run(self):
+            return self._value
+
+        async def run_async(self, native, business, owners):
+            if self._started is not None:
+                self._started.append(self._value)
+            if self._gate is not None:
+                await self._gate.wait()
+            return self._value
+
+    assert parallel_calls().run() == ()
+    assert parallel_calls(_StubCall("a"), _StubCall("b")).run() == ("a", "b")
+
+    async def scenario():
+        assert await parallel_calls().run_async(None, None, None) == ()
+        assert await parallel_calls(_StubCall(1)).run_async(None, None, None) == (1,)
+        gate = asyncio.Event()
+        started = []
+        task = asyncio.create_task(
+            parallel_calls(
+                _StubCall("first", gate, started),
+                _StubCall("second", gate, started),
+            ).run_async(None, None, None)
+        )
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        assert started == ["first", "second"]
+        gate.set()
+        assert await task == ("first", "second")
+
+    asyncio.run(scenario())

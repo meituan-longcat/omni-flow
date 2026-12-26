@@ -150,7 +150,7 @@ fn published_read_recovers_lost_release_ack_without_resubmitting_native_io() {
         assert_eq!(operation.lease_release(), &LeaseRelease::Released);
         fixture.withdrawal().unwrap();
         assert_eq!(fixture.counters.submits.load(Ordering::SeqCst), 1);
-        assert_eq!(fixture.counters.queries.load(Ordering::SeqCst), 2);
+        assert_eq!(fixture.counters.queries.load(Ordering::SeqCst), 1);
         assert_eq!(fixture.counters.frees.load(Ordering::SeqCst), 1);
     }
 }
@@ -347,8 +347,8 @@ fn owned_exports_allow_shared_reads_but_exclude_writes_and_outlive_facades() {
 fn multi_target_batch_is_one_submission_and_can_move_to_another_worker() {
     let (engine, counters) = fault_engine(Fault::PendingOnce);
     let targets = [engine.allocate_host(8).unwrap(), engine.allocate_host(8).unwrap()];
-    let spans = [TargetReadSpan { target: 0, local_offset: 0, remote_address: 64, bytes: 8 },
-        TargetReadSpan { target: 1, local_offset: 0, remote_address: 128, bytes: 8 }];
+    let spans = [TargetReadSpan { target: 0, local_offset: 0, remote_address: 64, bytes: 8, remote_region: None },
+        TargetReadSpan { target: 1, local_offset: 0, remote_address: 128, bytes: 8, remote_region: None }];
     // Mock never dereferences these source addresses; no actual remote DMA.
     let mut operation = unsafe { engine.submit_targets(&targets, "peer", &spans) }.unwrap();
     assert!(targets[0].read().is_err());
@@ -371,8 +371,8 @@ fn multi_target_preflight_rolls_back_on_late_bounds_alias_or_foreign_engine() {
     let (foreign, _) = fault_engine(Fault::None);
     let first = engine.allocate_host(8).unwrap();
     let second = engine.allocate_host(8).unwrap();
-    let spans = [TargetReadSpan { target: 0, local_offset: 0, remote_address: 64, bytes: 8 },
-        TargetReadSpan { target: 1, local_offset: 0, remote_address: 128, bytes: 8 }];
+    let spans = [TargetReadSpan { target: 0, local_offset: 0, remote_address: 64, bytes: 8, remote_region: None },
+        TargetReadSpan { target: 1, local_offset: 0, remote_address: 128, bytes: 8, remote_region: None }];
     for targets in [vec![first.clone(), first.clone()], vec![first.clone(), foreign.allocate_host(8).unwrap()]] {
         assert!(matches!(unsafe { engine.submit_targets(&targets, "peer", &spans) }, Err(Completion::FailedSafe(_))));
         first.write(0, &[0; 8]).unwrap();
@@ -572,4 +572,69 @@ fn registered_copy_backing_rejects_allocation_and_retains_failed_unregister() {
         }
         assert_eq!(counters.unregisters.load(Ordering::SeqCst),1);
     }
+}
+
+#[test]
+fn rdma_wr_coalescing_merges_interleaved_same_mr_runs_and_enforces_mr_and_size_bounds() {
+    use super::read::{coalesce_read_spans, CoalescedReadWr, RdmaCoalescePolicy, ResolvedReadSpan};
+
+    // Simulate column-major prefix load: 2 layers (distinct MRs: 10/100 and 20/200),
+    // 3 contiguous 4 KiB pages each, arriving interleaved (p0_l0, p0_l1, p1_l0, p1_l1, p2_l0, p2_l1).
+    let interleaved = vec![
+        ResolvedReadSpan { local_region: 10, remote_region: Some(100), local_address: 0x1000, remote_address: 0x5000, bytes: 4096 },
+        ResolvedReadSpan { local_region: 20, remote_region: Some(200), local_address: 0x8000, remote_address: 0x9000, bytes: 4096 },
+        ResolvedReadSpan { local_region: 10, remote_region: Some(100), local_address: 0x2000, remote_address: 0x6000, bytes: 4096 },
+        ResolvedReadSpan { local_region: 20, remote_region: Some(200), local_address: 0x9000, remote_address: 0xA000, bytes: 4096 },
+        ResolvedReadSpan { local_region: 10, remote_region: Some(100), local_address: 0x3000, remote_address: 0x7000, bytes: 4096 },
+        ResolvedReadSpan { local_region: 20, remote_region: Some(200), local_address: 0xA000, remote_address: 0xB000, bytes: 4096 },
+    ];
+    let merged = coalesce_read_spans(
+        &interleaved,
+        RdmaCoalescePolicy { enabled: true, max_wr_bytes: 16 * 1024 * 1024 },
+    );
+    assert_eq!(
+        merged,
+        vec![
+            CoalescedReadWr { local_address: 0x1000, remote_address: 0x5000, bytes: 12288 },
+            CoalescedReadWr { local_address: 0x8000, remote_address: 0x9000, bytes: 12288 },
+        ]
+    );
+
+    // Max WR byte cap splits large contiguous runs to preserve multi-NIC striping.
+    let capped = coalesce_read_spans(
+        &interleaved,
+        RdmaCoalescePolicy { enabled: true, max_wr_bytes: 8192 },
+    );
+    assert_eq!(
+        capped,
+        vec![
+            CoalescedReadWr { local_address: 0x1000, remote_address: 0x5000, bytes: 8192 },
+            CoalescedReadWr { local_address: 0x3000, remote_address: 0x7000, bytes: 4096 },
+            CoalescedReadWr { local_address: 0x8000, remote_address: 0x9000, bytes: 8192 },
+            CoalescedReadWr { local_address: 0xA000, remote_address: 0xB000, bytes: 4096 },
+        ]
+    );
+
+    // Different local MR, different remote MR, or missing remote_region (None) MUST NEVER coalesce.
+    let unsafe_neighbors = vec![
+        ResolvedReadSpan { local_region: 10, remote_region: Some(100), local_address: 0x1000, remote_address: 0x5000, bytes: 4096 },
+        ResolvedReadSpan { local_region: 11, remote_region: Some(100), local_address: 0x2000, remote_address: 0x6000, bytes: 4096 },
+        ResolvedReadSpan { local_region: 10, remote_region: Some(101), local_address: 0x2000, remote_address: 0x6000, bytes: 4096 },
+        ResolvedReadSpan { local_region: 10, remote_region: None, local_address: 0x3000, remote_address: 0x7000, bytes: 4096 },
+        ResolvedReadSpan { local_region: 10, remote_region: None, local_address: 0x4000, remote_address: 0x8000, bytes: 4096 },
+    ];
+    let unmerged = coalesce_read_spans(
+        &unsafe_neighbors,
+        RdmaCoalescePolicy { enabled: true, max_wr_bytes: 0 },
+    );
+    assert_eq!(unmerged.len(), 5);
+
+    // Disabled policy preserves 1-to-1 input ordering without sorting or merging.
+    let disabled = coalesce_read_spans(
+        &interleaved,
+        RdmaCoalescePolicy { enabled: false, max_wr_bytes: 0 },
+    );
+    assert_eq!(disabled.len(), 6);
+    assert_eq!(disabled[0].local_address, 0x1000);
+    assert_eq!(disabled[1].local_address, 0x8000);
 }

@@ -434,6 +434,48 @@ async fn release_unselected_prefix_async(client:&RpcClient,request:u64,config:&N
     Ok(())
 }
 
+pub(super) async fn release_all_matched_pages_async(client:&RpcClient,request:u64,config:&NativeKvConfig,matched:&[u64])->Result<()> {
+    if config.is_opaque() || matched.is_empty() {return Ok(());}
+    let striped = config.has_striped_token_components();
+    let bindings = components(config)?;
+    if striped {
+        for index in config.token_component_indices()? {
+            let c = &bindings[index];
+            let stripe = c.effective_page_stripe();
+            let page_ids: Vec<u64> = matched.iter().enumerate()
+                .filter(|&(col, _)| stripe.owns(col))
+                .map(|(_, &id)| id)
+                .collect();
+            if page_ids.is_empty() { continue; }
+            let comp = vec![json!({"resource":c.resource.as_ref().unwrap_or(&config.resource),"component":c.component,"pool":c.pool})];
+            client.call_async(json!({"method":"transfer","request":{"operation":"release_matched_pages",
+                "owner":client.owner()?,"request":request,"components":comp,"page_ids":page_ids}})).await?;
+        }
+    } else {
+        let components = config.token_component_indices()?.into_iter().map(|index| {
+            let c = &bindings[index];
+            json!({"resource":c.resource.as_ref().unwrap_or(&config.resource),"component":c.component,"pool":c.pool})
+        }).collect::<Vec<_>>();
+        client.call_async(json!({"method":"transfer","request":{"operation":"release_matched_pages",
+            "owner":client.owner()?,"request":request,"components":components,"page_ids":matched}})).await?;
+    }
+    Ok(())
+}
+
+pub(super) fn build_prefix_match_components(config:&NativeKvConfig)->Result<Vec<Value>> {
+    config.writer_groups()?;
+    let bindings = components(config)?;
+    let indices = config.token_component_indices()?;
+    Ok(indices.iter().map(|index| {
+        let c = &bindings[*index];
+        let mut row = json!({"resource":c.resource.as_ref().unwrap_or(&config.resource),"component":c.component,"pool":c.pool});
+        if let Some(stripe) = c.page_stripe.filter(|s| !s.is_full()) {
+            row["page_stripe"] = json!(stripe);
+        }
+        row
+    }).collect())
+}
+
 async fn match_prefix_async(client:&RpcClient,request:u64,config:&NativeKvConfig,components:&[NativeKvComponent],pages:&[u64])->Result<usize> {
     Ok(match_prefix_operation_async(client,request,config,components,pages,None,false,false).await?.0)
 }

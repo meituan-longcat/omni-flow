@@ -266,7 +266,15 @@ class MemoryManagerConfig(StrictConfigModel):
     native_cpu_weight_gb: float = Field(default=1, gt=0)
     native_device_tmp_gb: float = Field(default=1, gt=0)
     native_max_host_gb: float = Field(default=1024, gt=0)
-    native_tmp_cache_entries: int = Field(default=4096, ge=0)
+    native_tmp_cache_entries: int = Field(default=4096, ge=0, le=262144)
+    native_tmp_ssd_gb: float = Field(default=0.0, ge=0,
+        description="Optional SSD/File tmp cache pool capacity in GiB (0 disables SSD tmp tier)")
+    native_tmp_ssd_path: Optional[str] = Field(default=None,
+        description="Absolute directory for optional SSD/File tmp cache pool; falls back to global_params_ssd_path when omitted")
+    native_tmp_ssd_durability: Literal["buffered", "sync_data"] = Field(default="buffered",
+        description="Durability mode for optional SSD/File tmp cache pool")
+    native_tmp_tiering_enabled: bool = Field(default=True,
+        description="Enable asynchronous non-blocking background demotion across configured tmp tiers (GPU -> CPU [-> SSD])")
     native_max_outputs_per_owner: int = Field(default=4096, ge=1, le=65536, strict=True,
         description="Live named Tmp references per native owner across requests; independent of physical byte capacity")
     native_session_retained_mb: Optional[int] = Field(default=None, ge=8, le=4096,

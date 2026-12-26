@@ -958,8 +958,6 @@ impl Execution {
             }
             let mut covered=std::collections::BTreeSet::new();
             let (policy, prefill_only) = *self.policy.lock().unwrap();
-            let is_pd_handoff = policy.prefill_role || prefill_only;
-            let has_partial_tail = transition.batch_end % self.page_size != 0;
             for lease in leases {
                 let allowed=lease.allocation_assignment()?.writable_slots();
                 let selected=pages.slots.iter().zip(&pages.page_ids).filter(|(slot,_)|allowed.contains(slot))
@@ -967,11 +965,15 @@ impl Execution {
                 if selected.is_empty(){continue;}
                 for (slot,_) in &selected {if !covered.insert(*slot) {return Err(invalid("publication allocations overlap"));}}
                 let (slots,ids):(Vec<u32>,Vec<u64>)=selected.into_iter().unzip();
-                let local_only_pages = if has_partial_tail && !is_pd_handoff && slots.last() == pages.slots.last() {
-                    vec![*ids.last().unwrap()]
-                } else {
-                    Vec::new()
-                };
+                let local_only_pages = trailing_local_only_pages(
+                    &policy,
+                    prefill_only,
+                    transition.batch_end,
+                    self.page_size,
+                    &slots,
+                    &pages.slots,
+                    &ids,
+                );
                 let publication=lease.publish_token_context_scoped_async(context.lane(0)?,slots,ids,start,transition.batch_end,local_only_pages).await?;
                 self.publications.lock_async().await.push(Arc::new(Publication::Kv(
                     omni_flow_data_flow_v2::sdk::kv_receipt::KvReceipt::from_publication(lease,publication,false),transition.submitted_kv)));
@@ -1514,8 +1516,7 @@ impl Invocation {
         // A non-generating intermediate activation completes its input KV
         // boundary too. Keep it in final metadata so downstream consumers
         // cannot observe the boundary before publication/resource fences.
-        if ready.only_prefill || ready.policy.prefill_role
-            || (ready.policy.intermediate && ready.policy.suppress_sample && ready.policy.max_new_tokens <= 0) {
+        if is_kv_handoff_policy(&ready.policy, ready.only_prefill) {
             ready.completion_metadata.insert("kv_prefix_len".into(),ready.policy.prefill.into());
         }
         let mut session=engine::sessions::GenerationState::new(ready.policy,ready.triggers);
@@ -2996,9 +2997,105 @@ mod writer_group_protocol_tests {
     }
 }
 
+/// True when this activation hands off its input/prefill KV prefix to a
+/// downstream consumer (explicit PD prefill role, prefill-only mode, or a
+/// non-generating intermediate activation such as BAGEL T2I with
+/// `max_new_tokens <= 0`). Such activations export `kv_prefix_len` and must
+/// publish their trailing partial KV page globally rather than keeping it
+/// local-only.
+fn is_kv_handoff_policy(policy: &engine::emission::Policy, prefill_only: bool) -> bool {
+    policy.prefill_role
+        || prefill_only
+        || (policy.intermediate && policy.suppress_sample && policy.max_new_tokens <= 0)
+}
+
+fn trailing_local_only_pages(
+    policy: &engine::emission::Policy,
+    prefill_only: bool,
+    batch_end: usize,
+    page_size: usize,
+    selected_slots: &[u32],
+    all_slots: &[u32],
+    selected_ids: &[u64],
+) -> Vec<u64> {
+    let has_partial_tail = page_size > 0 && batch_end % page_size != 0;
+    if has_partial_tail
+        && !is_kv_handoff_policy(policy, prefill_only)
+        && selected_slots.last() == all_slots.last()
+    {
+        selected_ids.last().copied().into_iter().collect()
+    } else {
+        Vec::new()
+    }
+}
+
 #[cfg(test)]
 mod publication_requirement_tests {
-    use super::{extend_publication_requirement,extend_publication_end};
+    use super::{
+        engine,
+        extend_publication_end,
+        extend_publication_requirement,
+        is_kv_handoff_policy,
+        trailing_local_only_pages,
+    };
+    #[test]
+    fn kv_handoff_policy_publishes_partial_tail_for_intermediate_zero_decode() {
+        let bagel_t2i = engine::emission::Policy {
+            prefill: 22,
+            max_new_tokens: 0,
+            prefill_role: false,
+            intermediate: true,
+            suppress_sample: true,
+        };
+        assert!(is_kv_handoff_policy(&bagel_t2i, false));
+        assert!(trailing_local_only_pages(&bagel_t2i, false, 22, 128, &[0], &[0], &[101]).is_empty());
+
+        let pd_prefill = engine::emission::Policy {
+            prefill: 22,
+            max_new_tokens: 1,
+            prefill_role: true,
+            intermediate: false,
+            suppress_sample: false,
+        };
+        assert!(is_kv_handoff_policy(&pd_prefill, false));
+        assert!(trailing_local_only_pages(&pd_prefill, false, 22, 128, &[0], &[0], &[101]).is_empty());
+
+        let normal_decode = engine::emission::Policy {
+            prefill: 22,
+            max_new_tokens: 512,
+            prefill_role: false,
+            intermediate: false,
+            suppress_sample: false,
+        };
+        assert!(is_kv_handoff_policy(&normal_decode, true));
+        assert!(trailing_local_only_pages(&normal_decode, true, 150, 128, &[0, 1], &[0, 1], &[101, 102]).is_empty());
+        assert!(!is_kv_handoff_policy(&normal_decode, false));
+        // Trailing partial decode page stays local-only only on the final lease.
+        assert_eq!(
+            trailing_local_only_pages(&normal_decode, false, 150, 128, &[0, 1], &[0, 1], &[101, 102]),
+            vec![102],
+        );
+        assert!(
+            trailing_local_only_pages(&normal_decode, false, 150, 128, &[0], &[0, 1], &[101]).is_empty()
+        );
+        // Full page boundary has no partial tail.
+        assert!(
+            trailing_local_only_pages(&normal_decode, false, 256, 128, &[0, 1], &[0, 1], &[101, 102]).is_empty()
+        );
+
+        let generating_intermediate = engine::emission::Policy {
+            prefill: 22,
+            max_new_tokens: 4,
+            prefill_role: false,
+            intermediate: true,
+            suppress_sample: false,
+        };
+        assert!(!is_kv_handoff_policy(&generating_intermediate, false));
+        assert_eq!(
+            trailing_local_only_pages(&generating_intermediate, false, 26, 128, &[0], &[0], &[201]),
+            vec![201],
+        );
+    }
     #[test]
     fn shorter_round_preserves_both_independent_obligations() {
         let mut geometry=((8,12),(20,28));

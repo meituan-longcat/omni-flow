@@ -83,6 +83,7 @@ pub mod discovery {
     pub const PREFIX_AFFINITY_LOCAL_CACHE_CAPACITY: usize = 1024;
     pub const BALANCE_AFFINITY_WEIGHT: f64 = 0.65;
     pub const BALANCE_LOAD_WEIGHT: f64 = 0.35;
+    pub const BALANCE_TOKEN_LOAD_WEIGHT: f64 = 0.75;
     pub const BALANCE_DEVICE_TIER_WEIGHT: f64 = 1.0;
     pub const BALANCE_HOST_TIER_WEIGHT: f64 = 0.6;
     pub const BALANCE_COLOCATION_BONUS: f64 = 0.15;

@@ -8,7 +8,7 @@ pub(crate) fn staged_stream_ttl() -> Duration {
 }
 // The canonical page owns identity; its entry and this IO owner share one
 // immutable allocation descriptor. Neither snapshot is a second slot authority.
-struct IncomingItem {key:ReplicaKey,handle:PageHandle,allocation:Option<Arc<Allocation>>}
+struct IncomingItem {key:Arc<ReplicaKey>,handle:PageHandle,allocation:Option<Arc<Allocation>>,ord:usize}
 pub(crate) struct IncomingReplicas {
     store:Arc<ReplicaStore>,items:Vec<IncomingItem>,leases:Vec<Arc<ReplicaLease>>,
     source_leases:Vec<SourceLease>,safe:bool,committed:bool,publication_started:bool}
@@ -195,7 +195,7 @@ impl StagedIncomingReservation {
     pub(crate) fn new(incoming: IncomingReplicas) -> Self {
         let mut index = HashMap::with_capacity_and_hasher(incoming.items.len(), ahash::RandomState::default());
         for (idx, item) in incoming.items.iter().enumerate() {
-            index.insert((item.handle.identity.clone(), item.key.clone()), idx);
+            index.insert((item.handle.identity.clone(), item.key.as_ref().clone()), idx);
         }
         let words = Self::bit_words(incoming.items.len());
         Self {
@@ -321,7 +321,7 @@ impl StagedIncomingReservation {
         incoming.items.iter().all(|item| {
             item.allocation.as_deref().is_some_and(|alloc| {
                 row_map
-                    .get(&(&item.handle.identity, &item.key))
+                    .get(&(&item.handle.identity, item.key.as_ref()))
                     .is_some_and(|&bytes| bytes == alloc.bytes)
             })
         })
@@ -339,7 +339,7 @@ impl StagedIncomingReservation {
                     return None;
                 }
                 let alloc = item.allocation.as_deref()?.clone();
-                Some((item.handle.identity.clone(), item.key.clone(), alloc))
+                Some((item.handle.identity.clone(), item.key.as_ref().clone(), alloc))
             })
             .collect()
     }
@@ -437,7 +437,7 @@ impl StagedIncomingReservation {
         for item in &incoming.items {
             let is_match = item.allocation.as_deref().is_some_and(|alloc| {
                 row_map
-                    .get(&(&item.handle.identity, &item.key))
+                    .get(&(&item.handle.identity, item.key.as_ref()))
                     .is_some_and(|&bytes| bytes == alloc.bytes)
             });
             if is_match {
@@ -502,7 +502,7 @@ impl StagedIncomingReservation {
         incoming.items = remaining_items;
         self.index.clear();
         for (idx, item) in incoming.items.iter().enumerate() {
-            self.index.insert((item.handle.identity.clone(), item.key.clone()), idx);
+            self.index.insert((item.handle.identity.clone(), item.key.as_ref().clone()), idx);
         }
         self.written_bits = vec![0u64; Self::bit_words(incoming.items.len())];
         self.written_count = 0;
@@ -538,7 +538,7 @@ impl StagedIncomingReservation {
         let Some(other_inc) = other.incoming.as_ref() else {
             return false;
         };
-        if other_inc.items.iter().any(|item| self.index.contains_key(&(item.handle.identity.clone(), item.key.clone()))) {
+        if other_inc.items.iter().any(|item| self.index.contains_key(&(item.handle.identity.clone(), item.key.as_ref().clone()))) {
             return false;
         }
         let Some(mut other_inc) = other.incoming.take() else {
@@ -551,7 +551,7 @@ impl StagedIncomingReservation {
         other_inc.source_leases.clear();
         let base = self_inc.items.len();
         for (offset, item) in other_inc.items.drain(..).enumerate() {
-            self.index.insert((item.handle.identity.clone(), item.key.clone()), base + offset);
+            self.index.insert((item.handle.identity.clone(), item.key.as_ref().clone()), base + offset);
             self_inc.items.push(item);
             if other.bit_is_set(offset) {
                 Self::bit_set_in(&mut self.written_bits, &mut self.written_count, base + offset);
@@ -735,6 +735,38 @@ impl ReplicaStore {
         };
         drop(removed);
     }
+    /// Atomically remove `reservation_id` and extract its `IncomingReplicas`
+    /// only when it is still owned by the staged registry (not yet adopted by
+    /// foreground Decode or another receiver), safe, idle, and fully written.
+    pub(crate) fn take_completed_staged_reservation(
+        &self,
+        reservation_id: u64,
+        reservation: &Arc<Mutex<StagedIncomingReservation>>,
+    ) -> Option<IncomingReplicas> {
+        let mut taken = None;
+        let removed = {
+            let mut reg = self.staged_reservations.lock();
+            let mut removed_entry = None;
+            let mut idx = 0;
+            while idx < reg.entries.len() {
+                if reg.entries[idx].id == reservation_id
+                    && Arc::ptr_eq(&reg.entries[idx].reservation, reservation)
+                {
+                    let mut guard = reservation.lock();
+                    if guard.is_safe() && guard.in_flight_waves() == 0 && guard.all_written() {
+                        taken = guard.take_incoming();
+                        drop(guard);
+                        removed_entry = Some(reg.entries.swap_remove(idx));
+                    }
+                    break;
+                }
+                idx += 1;
+            }
+            removed_entry
+        };
+        drop(removed);
+        taken
+    }
     pub(crate) fn adopt_staged_reservation_for_rows(
         &self,
         rows: &[(PageIdentity, ReplicaKey, usize)],
@@ -804,7 +836,7 @@ impl ReplicaStore {
                     guard.incoming.as_ref().is_some_and(|inc| {
                         inc.items
                             .iter()
-                            .all(|item| !claimed_targets.contains(&(item.handle.identity.clone(), item.key.clone())))
+                            .all(|item| !claimed_targets.contains(&(item.handle.identity.clone(), item.key.as_ref().clone())))
                     })
                 };
                 if !is_disjoint {
@@ -1219,25 +1251,30 @@ impl ReplicaStore {
         let mut seen:HashSet<(&PageIdentity,&ReplicaKey),ahash::RandomState>=HashSet::with_capacity_and_hasher(rows.len(),ahash::RandomState::new());
         let mut validated_keys:HashSet<&ReplicaKey,ahash::RandomState>=HashSet::with_capacity_and_hasher(geometry.len(),ahash::RandomState::new());
         let mut first_seen_page:HashMap<(&str,&str,&str,u64),usize,ahash::RandomState>=HashMap::with_hasher(ahash::RandomState::new());
+        let mut row_ords: Vec<usize> = Vec::with_capacity(rows.len());
         for (identity,key,bytes) in rows {
             if validated_keys.insert(key) {
                 key.validate()?;
             }
             if *bytes==0 || !seen.insert((identity,key)) {return Err(DataFlowError::Invalid("incoming replica identity/size".into()));}
             let next_ord = first_seen_page.len();
-            first_seen_page
+            let ord = *first_seen_page
                 .entry((identity.parameter.as_ref(), identity.revision.as_ref(), identity.schema.as_ref(), identity.page_id))
                 .or_insert(next_ord);
+            row_ords.push(ord);
         }
+        let indexed_pools = self.index_pools_batch_keys(validated_keys.iter().copied(), validated_keys.len());
+        let now = std::time::Instant::now();
         // Stop at the first occupied target without eagerly creating the rest
         // of a large request's directory. Each wave owns only original handles.
         let mut offset = 0usize;
         let mut chunk_size = 256usize;
         while offset < rows.len() {
             let end = (offset + chunk_size).min(rows.len());
-            let rows = &rows[offset..end];
-            let handles=self.create_pages(rows.iter().map(|(identity,_,_)|identity))?;
-            for ((_,key,bytes),handle) in rows.iter().zip(handles) {
+            let chunk_rows = &rows[offset..end];
+            let chunk_ords = &row_ords[offset..end];
+            let handles=self.create_pages(chunk_rows.iter().map(|(identity,_,_)|identity))?;
+            for (((_,key,bytes),&ord),handle) in chunk_rows.iter().zip(chunk_ords).zip(handles) {
                 let mut page=handle.lock();
                 if let Some(entry)=page.replicas.get(key) {
                     if entry.phase()==ReplicaPhase::Quarantined {return Err(DataFlowError::Transfer("incoming canonical target is quarantined".into()));}
@@ -1248,13 +1285,14 @@ impl ReplicaStore {
                     if lease.allocation().bytes!=*bytes {return Err(DataFlowError::Invalid("incoming ready page size".into()));}
                     incoming.leases.push(Arc::new(lease));continue;
                 }
-                let membership=self.index_replica(key,&handle);
+                let (pool_idx, shared_key) = &indexed_pools[key];
+                let membership = pool_idx.membership(shared_key.clone(), &handle);
                 // Never call `should_publish_fine_replica_to_metadata_for_target`
                 // while holding `page`'s mutex (it acquires other pages' locks out
                 // of pointer order and can AB-BA deadlock with `claim_retirement_rows`).
                 // `IncomingReplicas::publish` sets exact `metadata_published` on commit.
-                page.replicas.insert(membership.key.clone(),Entry {_scan_membership:membership,publication_owner:None,touched:std::time::Instant::now(),allocation:None,column_view:None,pending_failed:false,metadata_published:false,sessions:None,source:None});
-                drop(page);incoming.items.push(IncomingItem {key:key.clone(),handle,allocation:None});
+                page.replicas.insert(shared_key.clone(),Entry {_scan_membership:membership,publication_owner:None,touched:now,allocation:None,column_view:None,pending_failed:false,metadata_published:false,sessions:None,source:None});
+                drop(page);incoming.items.push(IncomingItem {key:shared_key.clone(),handle,allocation:None,ord});
             }
             offset = end;
             chunk_size = (chunk_size * 4).min(2048);
@@ -1263,16 +1301,8 @@ impl ReplicaStore {
         // Each component consumes an identical logical-page order before the
         // arena assigns shared slot indices; input wire order is not authority.
         incoming.items.sort_by(|a,b| {
-            let ord_a = first_seen_page
-                .get(&(a.handle.identity.parameter.as_ref(), a.handle.identity.revision.as_ref(), a.handle.identity.schema.as_ref(), a.handle.identity.page_id))
-                .copied()
-                .unwrap_or(usize::MAX);
-            let ord_b = first_seen_page
-                .get(&(b.handle.identity.parameter.as_ref(), b.handle.identity.revision.as_ref(), b.handle.identity.schema.as_ref(), b.handle.identity.page_id))
-                .copied()
-                .unwrap_or(usize::MAX);
-            (&a.handle.identity.parameter,&a.handle.identity.revision,&a.handle.identity.schema,ord_a,a.handle.identity.page_id,&a.handle.identity.component)
-                .cmp(&(&b.handle.identity.parameter,&b.handle.identity.revision,&b.handle.identity.schema,ord_b,b.handle.identity.page_id,&b.handle.identity.component))
+            (&a.handle.identity.parameter,&a.handle.identity.revision,&a.handle.identity.schema,a.ord,a.handle.identity.page_id,&a.handle.identity.component)
+                .cmp(&(&b.handle.identity.parameter,&b.handle.identity.revision,&b.handle.identity.schema,b.ord,b.handle.identity.page_id,&b.handle.identity.component))
         });
         let mut requests:Vec<(Location,usize,usize)>=Vec::new();
         // One position list per pool serves coverage validation and allocation
@@ -1325,7 +1355,7 @@ impl ReplicaStore {
         for (positions,allocations) in groups.into_iter().zip(allocated) {
             for (position,allocation) in positions.into_iter().zip(allocations) {
                 let item=&mut incoming.items[position];let allocation=Arc::new(allocation);let mut page=item.handle.lock();
-                let entry=page.replicas.get_mut(&item.key).unwrap();entry.allocation=Some(allocation.clone());entry.set_phase(ReplicaPhase::Writing);
+                let entry=page.replicas.get_mut(item.key.as_ref()).unwrap();entry.allocation=Some(allocation.clone());entry.set_phase(ReplicaPhase::Writing);
                 item.allocation=Some(allocation);
             }
         }
@@ -1334,7 +1364,17 @@ impl ReplicaStore {
 }
 impl IncomingReplicas {
     pub fn targets(&self)->impl ExactSizeIterator<Item=(&PageIdentity,&ReplicaKey,&Allocation)>+'_ {
-        self.items.iter().map(|i|(&i.handle.identity,&i.key,i.allocation.as_deref().unwrap()))
+        self.items.iter().map(|i|(&i.handle.identity,i.key.as_ref(),i.allocation.as_deref().unwrap()))
+    }
+    /// Mark all owned incoming canonical page handles changed directly and
+    /// notify capacity waiters, avoiding a redundant PageDirectory lookup scan.
+    pub(crate) fn mark_handles_changed(&self) {
+        for item in &self.items {
+            item.handle.lock().changed = true;
+        }
+        if let Some(events) = self.store.capacity_events() {
+            events.notify();
+        }
     }
     /// Transfer existing source leases before submitting physical IO. The same
     /// owner validates them before publication and retains them on unknown IO,
@@ -1359,95 +1399,126 @@ impl IncomingReplicas {
         if !self.safe {return Err(DataFlowError::Quarantined("incoming IO lacks completion fence".into()));}
         if self.committed {return Ok(());}
         let _wake=CanonicalWake {pages:self.items.iter().map(|i|i.handle.clone()).collect(),events:self.store.capacity_events()};
-        let mut published_targets: std::collections::HashSet<(PageIdentity, ReplicaKey)> = std::collections::HashSet::new();
-        let mut batch_pages_by_target: HashMap<ReplicaKey, std::collections::HashSet<u64>, ahash::RandomState> =
-            HashMap::with_hasher(ahash::RandomState::new());
-        for item in &self.items {
-            batch_pages_by_target
-                .entry(item.key.clone())
-                .or_default()
-                .insert(item.handle.identity.page_id);
-        }
+        let macro_enabled = self.store.macro_page_policy().enabled();
+        let mut published_mask = vec![false; self.items.len()];
         if let Some(metadata)=&self.store.metadata {
+            // Split-field borrows allow zero-clone `PublicationRefView` across the metadata await.
+            let items = &self.items;
+            let store = &self.store;
+            let publication_started = &mut self.publication_started;
+            let safe = &mut self.safe;
+            let mut batch_pages_by_target: HashMap<&ReplicaKey, std::collections::HashSet<u64>, ahash::RandomState> =
+                HashMap::with_hasher(ahash::RandomState::new());
+            if macro_enabled {
+                for item in items {
+                    batch_pages_by_target
+                        .entry(item.key.as_ref())
+                        .or_default()
+                        .insert(item.handle.identity.page_id);
+                }
+            }
             // Every target belongs to this one original receive operation.
             // Batch components of the same resource while caching immutable policy lookups.
-            let macro_enabled = self.store.macro_page_policy().enabled();
-            let mut candidates: Vec<(&PageIdentity, &ReplicaKey, &Allocation, Option<(LogicalPageKey, Location, usize)>)> =
-                Vec::new();
-            let mut aligned_group_cache: HashMap<Location, Option<(Location, usize)>, ahash::RandomState> =
-                HashMap::with_hasher(ahash::RandomState::new());
-            let mut aligned_group_counts: HashMap<(LogicalPageKey, Location), (usize, std::collections::HashSet<Location, ahash::RandomState>), ahash::RandomState> =
-                HashMap::with_hasher(ahash::RandomState::new());
-            for row in self.targets() {
-                let batch_set = batch_pages_by_target.get(row.1);
-                if !self.store.should_publish_fine_replica_to_metadata_for_target(row.0, row.1, batch_set) {
-                    continue;
-                }
-                let aligned_tag = if macro_enabled
-                    && self.store.effective_macro_pages_for(row.0) > 1
-                    && self.store.has_complete_local_stripes_for(row.1)
-                {
-                    let info = aligned_group_cache
-                        .entry(row.1.location.clone())
-                        .or_insert_with(|| {
-                            let members = self
-                                .store
-                                .transport
-                                .aligned_group_locations(&row.1.location)
-                                .unwrap_or_default();
-                            if members.len() > 1 {
-                                members.iter().min().cloned().map(|anchor| (anchor, members.len()))
-                            } else {
-                                None
-                            }
-                        })
-                        .clone();
-                    if let Some((anchor, expected_len)) = info {
-                        let key = (row.0.logical_key(), anchor.clone());
-                        aligned_group_counts
-                            .entry(key.clone())
-                            .or_insert_with(|| (expected_len, std::collections::HashSet::with_hasher(ahash::RandomState::new())))
-                            .1
-                            .insert(row.1.location.clone());
-                        Some((key.0, anchor, expected_len))
+            let mut views: Vec<crate::global_param::metadata::PublicationRefView<'_>> = Vec::with_capacity((items.len() + 255) / 256);
+            if !macro_enabled {
+                for (idx, item) in items.iter().enumerate() {
+                    let page = &item.handle.identity;
+                    let key = item.key.as_ref();
+                    let allocation = item.allocation.as_deref().unwrap();
+                    published_mask[idx] = true;
+                    let append = views.last().is_some_and(|view| {
+                        let first = view.pages[0].0;
+                        view.pages.len() < 256
+                            && (&first.parameter, &first.revision, &first.schema) == (&page.parameter, &page.revision, &page.schema)
+                    });
+                    if append {
+                        views.last_mut().unwrap().pages.push((page, key, allocation));
                     } else {
-                        None
+                        let mut pages = Vec::with_capacity(items.len().saturating_sub(idx).min(256));
+                        pages.push((page, key, allocation));
+                        views.push(crate::global_param::metadata::PublicationRefView { pages });
                     }
-                } else {
-                    None
-                };
-                candidates.push((row.0, row.1, row.2, aligned_tag));
-            }
-            let mut requests:Vec<crate::global_param::metadata::Publication>=Vec::new();
-            for (page, key, allocation, aligned_tag) in candidates {
-                if let Some((logical_key, anchor, expected_len)) = aligned_tag {
-                    let seen_len = aligned_group_counts
-                        .get(&(logical_key, anchor))
-                        .map_or(0, |(_, locs)| locs.len());
-                    if seen_len != expected_len {
-                        // Never publish a partial component subset of an aligned pool group
-                        // into legacy `:page:` keys; `try_mirror_mount_and_publish_for_pages`
-                        // publishes the full aligned group atomically once all members are Ready.
+                }
+            } else {
+                let mut candidates: Vec<(usize, &PageIdentity, &ReplicaKey, &Allocation, Option<(LogicalPageKey, Location, usize)>)> =
+                    Vec::with_capacity(items.len());
+                let mut aligned_group_cache: HashMap<&Location, Option<(Location, usize)>, ahash::RandomState> =
+                    HashMap::with_hasher(ahash::RandomState::new());
+                let mut aligned_group_counts: HashMap<(LogicalPageKey, Location), (usize, std::collections::HashSet<&Location, ahash::RandomState>), ahash::RandomState> =
+                    HashMap::with_hasher(ahash::RandomState::new());
+                for (idx, item) in items.iter().enumerate() {
+                    let page = &item.handle.identity;
+                    let key = item.key.as_ref();
+                    let allocation = item.allocation.as_deref().unwrap();
+                    let batch_set = batch_pages_by_target.get(key);
+                    if !store.should_publish_fine_replica_to_metadata_for_target(page, key, batch_set) {
                         continue;
                     }
+                    let aligned_tag = if store.effective_macro_pages_for(page) > 1
+                        && store.has_complete_local_stripes_for(key)
+                    {
+                        let info = aligned_group_cache
+                            .entry(&key.location)
+                            .or_insert_with(|| {
+                                let members = store
+                                    .transport
+                                    .aligned_group_locations(&key.location)
+                                    .unwrap_or_default();
+                                if members.len() > 1 {
+                                    members.iter().min().cloned().map(|anchor| (anchor, members.len()))
+                                } else {
+                                    None
+                                }
+                            })
+                            .clone();
+                        if let Some((anchor, expected_len)) = info {
+                            let gkey = (page.logical_key(), anchor.clone());
+                            aligned_group_counts
+                                .entry(gkey.clone())
+                                .or_insert_with(|| (expected_len, std::collections::HashSet::with_hasher(ahash::RandomState::new())))
+                                .1
+                                .insert(&key.location);
+                            Some((gkey.0, anchor, expected_len))
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    };
+                    candidates.push((idx, page, key, allocation, aligned_tag));
                 }
-                published_targets.insert((page.clone(), key.clone()));
-                let append=requests.last().is_some_and(|request| {
-                    let first=&request.pages[0].0;
-                    request.pages.len()<256
-                        && (&first.parameter,&first.revision,&first.schema)==(&page.parameter,&page.revision,&page.schema)
-                });
-                let row=(page.clone(),key.clone(),allocation.clone());
-                if append {requests.last_mut().unwrap().pages.push(row);}
-                else {requests.push(crate::global_param::metadata::Publication {pages:vec![row]});}
+                for (idx, page, key, allocation, aligned_tag) in candidates {
+                    if let Some((logical_key, anchor, expected_len)) = aligned_tag {
+                        let seen_len = aligned_group_counts
+                            .get(&(logical_key, anchor))
+                            .map_or(0, |(_, locs)| locs.len());
+                        if seen_len != expected_len {
+                            // Never publish a partial component subset of an aligned pool group
+                            // into legacy `:page:` keys; `try_mirror_mount_and_publish_for_pages`
+                            // publishes the full aligned group atomically once all members are Ready.
+                            continue;
+                        }
+                    }
+                    published_mask[idx] = true;
+                    let append = views.last().is_some_and(|view| {
+                        let first = view.pages[0].0;
+                        view.pages.len() < 256
+                            && (&first.parameter, &first.revision, &first.schema) == (&page.parameter, &page.revision, &page.schema)
+                    });
+                    if append {
+                        views.last_mut().unwrap().pages.push((page, key, allocation));
+                    } else {
+                        views.push(crate::global_param::metadata::PublicationRefView { pages: vec![(page, key, allocation)] });
+                    }
+                }
             }
-            if !requests.is_empty() {
-                self.publication_started=true; // actual receive IO was fenced above
-                self.safe=false; // publication ACK can be lost after commit
+            if !views.is_empty() {
+                *publication_started=true; // actual receive IO was fenced above
+                *safe=false; // publication ACK can be lost after commit
                 let mut published_batches:Vec<usize>=Vec::new();
-                for (wave_index, wave) in requests.chunks(256).enumerate() {
+                for (wave_index, wave) in views.chunks(256).enumerate() {
                     let wave_base=wave_index*256;
-                    let oom_error:Option<DataFlowError>=match metadata.publish_requests(wave).await {
+                    let oom_error:Option<DataFlowError>=match metadata.publish_ref_views(wave).await {
                         Ok(outcomes) if outcomes.len()==wave.len() => {
                             if outcomes.iter().all(Result::is_ok) {
                                 published_batches.extend(wave_base..wave_base+wave.len());
@@ -1470,8 +1541,8 @@ impl IncomingReplicas {
                     if let Some(oom) = oom_error {
                         let mut rollback_ok = true;
                         for &batch_idx in &published_batches {
-                            let batch = &requests[batch_idx];
-                            if metadata.withdraw_batch(&batch.pages).await.is_err() {
+                            let owned = views[batch_idx].to_owned();
+                            if metadata.withdraw_batch(&owned.pages).await.is_err() {
                                 rollback_ok = false;
                                 break;
                             }
@@ -1479,32 +1550,60 @@ impl IncomingReplicas {
                         if !rollback_ok {
                             return Err(DataFlowError::Quarantined(format!("incoming publication OOM rollback unconfirmed: {oom}")));
                         }
-                        self.publication_started=false;
-                        self.safe=true;
+                        *publication_started=false;
+                        *safe=true;
                         return Err(DataFlowError::Exhausted(format!("metadata storage full: {oom}")));
                     }
                 }
-                self.safe=true;
+                *safe=true;
             }
         }
         {
-            let handles:BTreeMap<_,_>=self.items.iter().map(|item|(Arc::as_ptr(&item.handle) as usize,item.handle.clone())).collect();
-            let mut guards:BTreeMap<_,_>=handles.iter().map(|(id,h)|(*id,h.lock())).collect();
-            for item in &self.items {
-                let page=guards.get_mut(&(Arc::as_ptr(&item.handle) as usize)).unwrap();let entry=page.replicas.get_mut(&item.key).unwrap();
-                entry.metadata_published = published_targets.contains(&(item.handle.identity.clone(), item.key.clone()));
-                entry.mark_ready();entry.references().acquire()?;entry.touched=std::time::Instant::now();
-                self.leases.push(Arc::new(ReplicaLease {page:item.handle.clone(),key:entry._scan_membership.key.clone(),allocation:entry.allocation.clone().unwrap(),heat:entry._scan_membership.heat.clone(),session:std::sync::OnceLock::new(),column_gate:None,transport:self.store.transport.clone()}));
+            // Preserve strict ascending pointer lock order without BTreeMap node allocations.
+            let mut ptr_order: Vec<(usize, &PageHandle)> = self
+                .items
+                .iter()
+                .map(|item| (Arc::as_ptr(&item.handle) as usize, &item.handle))
+                .collect();
+            ptr_order.sort_unstable_by_key(|&(ptr, _)| ptr);
+            ptr_order.dedup_by_key(|(ptr, _)| *ptr);
+            let mut guards = Vec::with_capacity(ptr_order.len());
+            for (ptr, handle) in ptr_order {
+                guards.push((ptr, handle.lock()));
             }
-            release_pages(guards.into_values());
+            let now = std::time::Instant::now();
+            self.leases.reserve(self.items.len());
+            for (idx, item) in self.items.iter().enumerate() {
+                let ptr = Arc::as_ptr(&item.handle) as usize;
+                let guard_pos = guards.binary_search_by_key(&ptr, |&(p, _)| p).unwrap();
+                let page = &mut guards[guard_pos].1;
+                let entry = page.replicas.get_mut(item.key.as_ref()).unwrap();
+                entry.metadata_published = published_mask[idx];
+                entry.mark_ready();
+                entry.references().acquire()?;
+                entry.touched = now;
+                self.leases.push(Arc::new(ReplicaLease {
+                    page: item.handle.clone(),
+                    key: entry._scan_membership.key.clone(),
+                    allocation: entry.allocation.clone().unwrap(),
+                    heat: entry._scan_membership.heat.clone(),
+                    session: std::sync::OnceLock::new(),
+                    column_gate: None,
+                    transport: self.store.transport.clone(),
+                }));
+            }
+            release_pages(guards.into_iter().map(|(_, g)| g));
         }
-        let installed: Vec<(PageIdentity, ReplicaKey)> = self
-            .items
-            .iter()
-            .map(|item| (item.handle.identity.clone(), item.key.clone()))
-            .collect();
-        self.store.mark_pages_resident_in_topology(&installed);
-        if self.store.macro_page_policy().enabled() {
+        self.store.mark_pages_resident_in_topology_refs(
+            self.items.iter().map(|item| (&item.handle.identity, item.key.as_ref())),
+            self.items.len(),
+        );
+        if macro_enabled {
+            let installed: Vec<(PageIdentity, ReplicaKey)> = self
+                .items
+                .iter()
+                .map(|item| (item.handle.identity.clone(), item.key.as_ref().clone()))
+                .collect();
             self.store
                 .try_mirror_mount_and_publish_for_pages(&installed)
                 .await;
@@ -1526,7 +1625,7 @@ impl Drop for IncomingReplicas {
         let _wake=CanonicalWake {pages:self.items.iter().map(|i|i.handle.clone()).collect(),events:self.store.capacity_events()};
         if self.publication_started {
             let owner=adoption::PublicationOwner::failed(self.targets().map(|(page,key,allocation)|(page.clone(),key.clone(),allocation.clone())).collect());
-            for item in &self.items {item.handle.lock().replicas.get_mut(&item.key).unwrap().fail_completed_publication(owner.clone());}
+            for item in &self.items {item.handle.lock().replicas.get_mut(item.key.as_ref()).unwrap().fail_completed_publication(owner.clone());}
             return;
         }
         let allocations:Vec<_>=self.items.iter().filter_map(|i|i.allocation.as_deref().cloned()).collect();
@@ -1535,9 +1634,9 @@ impl Drop for IncomingReplicas {
         let deferred=matches!(&result,Err(DataFlowError::Busy(_))).then(||adoption::PublicationOwner::unpublished(self.targets().map(|(page,key,allocation)|(page.clone(),key.clone(),allocation.clone())).collect()));
         for item in &self.items {
             let mut page=item.handle.lock();
-            if result.is_ok() {page.replicas.remove(&item.key);}
-            else if let Some(owner)=&deferred {page.replicas.get_mut(&item.key).unwrap().fail_completed_publication(owner.clone());}
-            else {page.replicas.get_mut(&item.key).unwrap().set_phase(ReplicaPhase::Quarantined);}
+            if result.is_ok() {page.replicas.remove(item.key.as_ref());}
+            else if let Some(owner)=&deferred {page.replicas.get_mut(item.key.as_ref()).unwrap().fail_completed_publication(owner.clone());}
+            else {page.replicas.get_mut(item.key.as_ref()).unwrap().set_phase(ReplicaPhase::Quarantined);}
         }
     }
 }
@@ -1864,13 +1963,13 @@ mod descriptor_tests {
         assert_eq!(incoming.targets().len(),3);assert_eq!(incoming.leases.len(),1);
         for (item,(identity,key,descriptor)) in incoming.items.iter().zip(incoming.targets()) {
             assert!(std::ptr::eq(identity,&item.handle.identity));
-            assert!(std::ptr::eq(key,&item.key));
+            assert!(std::ptr::eq(key,item.key.as_ref()));
             assert!(std::ptr::eq(descriptor,item.allocation.as_deref().unwrap()));
             let canonical=store.page(&item.handle.identity,false).unwrap();
             assert!(Arc::ptr_eq(&item.handle,&canonical));
-            let guard=canonical.lock();let allocation=guard.replicas[&item.key].allocation.as_ref().unwrap();
+            let guard=canonical.lock();let allocation=guard.replicas[item.key.as_ref()].allocation.as_ref().unwrap();
             assert!(Arc::ptr_eq(item.allocation.as_ref().unwrap(),allocation));
-            assert_eq!(allocation.bytes,if item.key==a {8} else {16});
+            assert_eq!(allocation.bytes,if *item.key==a {8} else {16});
         }
         for (_,_,allocation) in incoming.targets() {
             assert!(matches!(transport.write_replica(&allocation,&vec![7;allocation.bytes]),Completion::Complete));
@@ -2655,5 +2754,145 @@ mod descriptor_tests {
         assert_eq!(slots_by_comp[&("v", 900)], 0);
         assert_eq!(slots_by_comp[&("v", 100)], 1);
         assert_eq!(slots_by_comp[&("v", 500)], 2);
+    }
+
+    #[test]
+    fn zero_clone_prepare_incoming_and_publish_parity_with_oom_rollback_and_mark_handles_changed() {
+        omni_native_runtime::task::block_on(async {
+            use crate::global_param::local_transport::LocalTransport;
+            use crate::global_param::metadata::{Publication, PublicationRefView, PublicationView, ReplicaMetadata};
+            use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+            struct RecordingOomMetadata {
+                fail_second_batch: AtomicBool,
+                published_batches: Mutex<Vec<Vec<(PageIdentity, ReplicaKey)>>>,
+                withdrawn_rows: Mutex<Vec<(PageIdentity, ReplicaKey)>>,
+                ref_view_calls: AtomicUsize,
+            }
+            #[async_trait::async_trait]
+            impl ReplicaMetadata for RecordingOomMetadata {
+                async fn publish(&self, _: &PageIdentity, _: &ReplicaKey, _: &Allocation) -> Result<()> { Ok(()) }
+                async fn withdraw(&self, _: &PageIdentity, _: &ReplicaKey, _: &Allocation) -> Result<()> { Ok(()) }
+                async fn withdraw_batch(&self, items: &[(PageIdentity, ReplicaKey, Allocation)]) -> Result<()> {
+                    let mut guard = self.withdrawn_rows.lock();
+                    for (p, k, _) in items {
+                        guard.push((p.clone(), k.clone()));
+                    }
+                    Ok(())
+                }
+                async fn publish_batch(&self, _: &[(PageIdentity, ReplicaKey, Allocation)]) -> Result<()> { Ok(()) }
+                async fn publish_requests(&self, requests: &[Publication]) -> Result<Vec<Result<()>>> {
+                    let views: Vec<_> = requests.iter().map(PublicationView::from).collect();
+                    self.publish_views(&views).await
+                }
+                async fn publish_ref_views(&self, requests: &[PublicationRefView<'_>]) -> Result<Vec<Result<()>>> {
+                    self.ref_view_calls.fetch_add(1, Ordering::SeqCst);
+                    let mut out = Vec::with_capacity(requests.len());
+                    for (idx, req) in requests.iter().enumerate() {
+                        if self.fail_second_batch.load(Ordering::Acquire) && idx == 1 {
+                            out.push(Err(DataFlowError::Metadata(
+                                "OOM command not allowed when used memory > maxmemory".into(),
+                            )));
+                        } else {
+                            self.published_batches.lock().push(
+                                req.pages.iter().map(|&(p, k, _)| (p.clone(), k.clone())).collect(),
+                            );
+                            out.push(Ok(()));
+                        }
+                    }
+                    Ok(out)
+                }
+            }
+
+            let transport = Arc::new(LocalTransport::for_endpoint("local", 1).unwrap());
+            let loc_k = Location {
+                endpoint: "local".into(),
+                epoch: 1,
+                pool: "pub_k".into(),
+                storage: StorageMedium::Host { numa: None, pinned: false },
+            };
+            let loc_v = Location {
+                endpoint: "local".into(),
+                epoch: 1,
+                pool: "pub_v".into(),
+                storage: StorageMedium::Host { numa: None, pinned: false },
+            };
+            transport.register_location(loc_k.clone(), 400, 8).unwrap();
+            transport.register_location(loc_v.clone(), 400, 8).unwrap();
+            transport.bind_aligned_group(&[loc_k.clone(), loc_v.clone()]).unwrap();
+
+            let meta = Arc::new(RecordingOomMetadata {
+                fail_second_batch: AtomicBool::new(false),
+                published_batches: Mutex::new(Vec::new()),
+                withdrawn_rows: Mutex::new(Vec::new()),
+                ref_view_calls: AtomicUsize::new(0),
+            });
+            let store = Arc::new(ReplicaStore::with_metadata(transport.clone(), Some(meta.clone())));
+            let key_k = ReplicaKey { location: loc_k.clone(), layout: "tp1".into() };
+            let key_v = ReplicaKey { location: loc_v.clone(), layout: "tp1".into() };
+            let mk_page = |comp: &str, pid: u64| PageIdentity {
+                parameter: "kv".into(),
+                revision: "r1".into(),
+                schema: "s1".into(),
+                component: Arc::from(comp),
+                page_id: pid,
+            };
+
+            // Part A: 150 logical pages x 2 components = 300 rows (> 256 batch boundary) with !macro_enabled
+            let mut rows = Vec::with_capacity(300);
+            for pid in 0..150u64 {
+                rows.push((mk_page("k", pid), key_k.clone(), 8));
+                rows.push((mk_page("v", pid), key_v.clone(), 8));
+            }
+            let mut incoming = store.prepare_incoming(&rows).unwrap();
+            assert_eq!(incoming.items.len(), 300);
+            // Verify shared Arc<ReplicaKey> deduplication across items in the same pool.
+            let first_k = incoming.items.iter().find(|i| i.handle.identity.component.as_ref() == "k").unwrap();
+            for item in incoming.items.iter().filter(|i| i.handle.identity.component.as_ref() == "k") {
+                assert!(Arc::ptr_eq(&first_k.key, &item.key));
+            }
+            // Verify mark_handles_changed notifies capacity waiters directly without PageDirectory scan.
+            let events = store.capacity_events().expect("local transport exposes CapacityEvents");
+            let obs_before = events.observe();
+            incoming.mark_handles_changed();
+            assert!(events.observe() > obs_before, "mark_handles_changed must advance capacity event revision");
+
+            incoming.arm();
+            incoming.fenced();
+            incoming.publish().await.unwrap();
+            assert_eq!(meta.ref_view_calls.load(Ordering::SeqCst), 1);
+            let batches = meta.published_batches.lock().clone();
+            assert_eq!(batches.len(), 2, "300 rows must partition into 256 + 44 publication views");
+            assert_eq!(batches[0].len(), 256);
+            assert_eq!(batches[1].len(), 44);
+            for item in &incoming.items {
+                let page = item.handle.lock();
+                assert!(page.replicas[item.key.as_ref()].metadata_published);
+            }
+            drop(incoming);
+
+            // Part B: OOM rollback on chunk 2 of 2 withdraws chunk 1 cleanly and returns Exhausted.
+            meta.published_batches.lock().clear();
+            meta.withdrawn_rows.lock().clear();
+            meta.fail_second_batch.store(true, Ordering::Release);
+            let mut oom_rows = Vec::with_capacity(300);
+            for pid in 200..350u64 {
+                oom_rows.push((mk_page("k", pid), key_k.clone(), 8));
+                oom_rows.push((mk_page("v", pid), key_v.clone(), 8));
+            }
+            let mut oom_incoming = store.prepare_incoming(&oom_rows).unwrap();
+            oom_incoming.arm();
+            oom_incoming.fenced();
+            let err = oom_incoming.publish().await.expect_err("OOM on chunk 2 must fail with Exhausted");
+            assert!(matches!(err, DataFlowError::Exhausted(_)), "expected Exhausted, got {err:?}");
+            assert!(!oom_incoming.publication_started);
+            assert!(oom_incoming.safe);
+            assert_eq!(
+                meta.withdrawn_rows.lock().len(),
+                256,
+                "first committed chunk (256 rows) must be rolled back via withdraw_batch"
+            );
+            drop(oom_incoming);
+        });
     }
 }

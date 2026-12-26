@@ -94,7 +94,7 @@ fn cover<T:Ord+Clone>(needed:&BTreeSet<T>,sets:&[BTreeSet<T>],used:&mut BTreeSet
 #[serde(deny_unknown_fields)]
 pub struct ReshardRequest {pub sources:Vec<(PageIdentity,ReplicaKey)>,pub targets:Vec<(PageIdentity,ReplicaKey)>}
 pub(super) fn limits()->LayoutLimits {LayoutLimits {max_atoms:65536,max_shards:256,max_page_bytes:1024*1024*1024,
-    max_copy_steps:64*1024*1024,max_batch_pages:256,max_batch_bytes:2*1024*1024*1024}}
+    max_copy_steps:64*1024*1024,max_batch_pages:crate::global_param::limits::REMOTE_SOURCE_MAX_PAGES,max_batch_bytes:2*1024*1024*1024}}
 impl ReplicaStore {
     /// Fetch unknown physical layouts once per (resource, layout, component),
     /// never once per token page. Reuse the existing bounded immutable registry.
@@ -159,7 +159,8 @@ impl ReplicaStore {
             .max()
             .unwrap_or(1)
             .max(1);
-        let max_pages = (crate::memory::MAX_PIN_SLOTS / slots_per_page).clamp(1, 256);
+        let max_pages = (crate::memory::MAX_PIN_SLOTS / slots_per_page)
+            .clamp(1, crate::global_param::limits::REMOTE_SOURCE_MAX_PAGES);
         if pages.len() <= max_pages {
             let outcome = self.transport.transform_replicas(plan, pages);
             if matches!(outcome, Completion::Complete) {
@@ -217,7 +218,8 @@ impl ReplicaStore {
             .max()
             .unwrap_or(1)
             .max(1);
-        let max_pages = (crate::memory::MAX_PIN_SLOTS / slots_per_page).clamp(1, 256);
+        let max_pages = (crate::memory::MAX_PIN_SLOTS / slots_per_page)
+            .clamp(1, crate::global_param::limits::REMOTE_SOURCE_MAX_PAGES);
         if pages.len() <= max_pages {
             let outcome = self.transport.transform_packed_replicas(plan, pages);
             if matches!(outcome, Completion::Complete) {

@@ -304,6 +304,8 @@ pub struct ComponentSlots {
     pub layout_spec: LayoutSpec,
     pub page_bytes: usize,
     pub aligned_group: Option<String>,
+    pub token_shard: crate::service::models::ComponentTokenShard,
+    pub page_stripe: crate::service::models::PageStripe,
     pub allocations: Vec<Allocation>,
 }
 
@@ -360,6 +362,22 @@ pub struct PeerComponentDescriptor {
     pub layout_id: String,
     pub layout: LayoutSpec,
     pub page_bytes: usize,
+    #[serde(default, skip_serializing_if = "crate::service::models::ComponentTokenShard::is_full")]
+    pub token_shard: crate::service::models::ComponentTokenShard,
+    #[serde(default, skip_serializing_if = "crate::service::models::PageStripe::is_full")]
+    pub page_stripe: crate::service::models::PageStripe,
+}
+
+#[derive(Clone, Debug)]
+pub struct PeerComponentRange {
+    pub component: String,
+    pub rank: u32,
+    pub layout_id: String,
+    pub layout: LayoutSpec,
+    pub location: Location,
+    pub token_shard: crate::service::models::ComponentTokenShard,
+    pub page_stripe: crate::service::models::PageStripe,
+    pub allocations: Vec<Allocation>,
 }
 
 pub struct PeerSessionMutable {
@@ -654,6 +672,15 @@ impl PeerSessionRecord {
         known_epoch: Option<u64>,
         known_incarnation: Option<u64>,
     ) -> Result<PeerSessionSlotView> {
+        self.snapshot_view_with_known_epoch_and_options(known_epoch, known_incarnation, false)
+    }
+
+    pub fn snapshot_view_with_known_epoch_and_options(
+        &self,
+        known_epoch: Option<u64>,
+        known_incarnation: Option<u64>,
+        omit_slot_projections: bool,
+    ) -> Result<PeerSessionSlotView> {
         let guard = self.mutable.lock();
         match &guard.status {
             PeerSessionStatus::Active => {}
@@ -674,19 +701,25 @@ impl PeerSessionRecord {
             .collect();
         let mut rank_slots = BTreeMap::new();
         let mut pool_slots = BTreeMap::new();
-        let mut components = Vec::with_capacity(guard.components.len());
-        for component in &guard.components {
-            let slot_ids = component.slot_ids();
-            rank_slots
-                .entry(component.rank.rank.to_string())
-                .or_insert_with(|| slot_ids.clone());
-            pool_slots.insert(component.pool.clone(), slot_ids.clone());
-            components.push(PeerSlotComponentProjection {
-                component: component.component.clone(),
-                pool: component.pool.clone(),
-                rank: component.rank.clone(),
-                slots: slot_ids,
-            });
+        let mut components = if omit_slot_projections {
+            Vec::new()
+        } else {
+            Vec::with_capacity(guard.components.len())
+        };
+        if !omit_slot_projections {
+            for component in &guard.components {
+                let slot_ids = component.slot_ids();
+                rank_slots
+                    .entry(component.rank.rank.to_string())
+                    .or_insert_with(|| slot_ids.clone());
+                pool_slots.insert(component.pool.clone(), slot_ids.clone());
+                components.push(PeerSlotComponentProjection {
+                    component: component.component.clone(),
+                    pool: component.pool.clone(),
+                    rank: component.rank.clone(),
+                    slots: slot_ids,
+                });
+            }
         }
         let current_epoch = guard.materialized_epoch.max(guard.committed_epoch);
         let same_incarnation = known_incarnation.is_none_or(|inc| inc == self.incarnation);
@@ -753,6 +786,8 @@ impl PeerSessionRecord {
                 layout_id: component.replica_key.layout.clone(),
                 layout: component.layout_spec.clone(),
                 page_bytes: component.page_bytes,
+                token_shard: component.token_shard.clone(),
+                page_stripe: component.page_stripe,
             })
             .collect())
     }
@@ -865,7 +900,7 @@ impl PeerSessionRecord {
         &self,
         start_page: usize,
         end_page: usize,
-    ) -> Result<Vec<(String, u32, String, LayoutSpec, Location, Vec<Allocation>)>> {
+    ) -> Result<Vec<PeerComponentRange>> {
         let guard = self.mutable.lock();
         match &guard.status {
             PeerSessionStatus::Active => {}
@@ -884,14 +919,16 @@ impl PeerSessionRecord {
         }
         let mut out = Vec::with_capacity(guard.components.len());
         for component in &guard.components {
-            out.push((
-                component.component.clone(),
-                component.rank.rank,
-                component.replica_key.layout.clone(),
-                component.layout_spec.clone(),
-                component.replica_key.location.clone(),
-                component.allocations[start_page..end_page].to_vec(),
-            ));
+            out.push(PeerComponentRange {
+                component: component.component.clone(),
+                rank: component.rank.rank,
+                layout_id: component.replica_key.layout.clone(),
+                layout: component.layout_spec.clone(),
+                location: component.replica_key.location.clone(),
+                token_shard: component.token_shard.clone(),
+                page_stripe: component.page_stripe,
+                allocations: component.allocations[start_page..end_page].to_vec(),
+            });
         }
         Ok(out)
     }
@@ -1612,6 +1649,8 @@ mod tests {
                 layout_spec: spec.clone(),
                 page_bytes: 16,
                 aligned_group: None,
+                token_shard: crate::service::models::ComponentTokenShard::Full,
+                page_stripe: crate::service::models::PageStripe::FULL,
                 allocations: Vec::new(),
             };
             let (rec_a, _) = reg.insert_or_get(
@@ -1633,6 +1672,8 @@ mod tests {
                 layout_spec: spec,
                 page_bytes: 16,
                 aligned_group: None,
+                token_shard: crate::service::models::ComponentTokenShard::Full,
+                page_stripe: crate::service::models::PageStripe::FULL,
                 allocations: Vec::new(),
             };
             let _ = reg.insert_or_get(

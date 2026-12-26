@@ -26,6 +26,7 @@ pub enum ClientCommand {
     End {name:String,session:Option<String>,cancel:bool,#[serde(default)] verify_global_integrity:bool},
     Call {request:Value},
     PreloadSubscribers {name:String,session:String,model:String,revision:String,local_endpoint:String,subscribers:Value,#[serde(default = "default_true")] enable_preload:bool},
+    EarlyKvPrefetch {name:String,session:String,dp_rank:u32,page_size:usize,total_tokens:usize,page_ids:Vec<u64>},
 }
 fn default_true() -> bool { true }
 struct ClientService(Arc<RpcClient>);
@@ -52,6 +53,7 @@ impl Service for ClientService {
                     ClientCommand::End {name,session,cancel,verify_global_integrity} => client.end_named_request_with_integrity_async(&name,session.as_deref(),cancel,verify_global_integrity).await,
                     ClientCommand::Call {request} => client.call_async(request).await,
                     ClientCommand::PreloadSubscribers {name,session,model,revision,local_endpoint,subscribers,enable_preload} => client.register_and_preload_named_subscribers(&name,&session,&model,&revision,&local_endpoint,subscribers,enable_preload).await,
+                    ClientCommand::EarlyKvPrefetch {name,session,dp_rank,page_size,total_tokens,page_ids} => client.submit_early_kv_prefetch_async(&name,&session,dp_rank,page_size,total_tokens,page_ids).await,
                 }
             }.await;
             let reply=match result {Ok(value)=>Response::ok(value),Err(error)=>Response::error(&error)};

@@ -162,6 +162,35 @@ pub async fn write_owned(stream:StdStream,bytes:Vec<u8>,timeout:Duration)->io::R
         tokio::time::timeout(timeout,stream.write_all(&bytes)).await.map_err(|_|deadline())?
     })?.await.ok_or_else(stopped)?
 }
+async fn read_line_frame(stream: &mut TcpStream, max_bytes: usize) -> io::Result<Vec<u8>> {
+    let mut frame = Vec::new();
+    let mut small = [0u8; 4096];
+    let mut large: Option<Vec<u8>> = None;
+    loop {
+        let buffer: &mut [u8] = match large.as_mut() {
+            Some(buf) => buf.as_mut_slice(),
+            None => &mut small[..max_bytes.min(4096)],
+        };
+        let count = stream.peek(buffer).await?;
+        if count == 0 {
+            return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "native TCP frame EOF"));
+        }
+        let end = buffer[..count].iter().position(|byte| *byte == b'\n');
+        let consumed = end.map_or(count, |pos| pos + 1);
+        if frame.len().checked_add(consumed).is_none_or(|bytes| bytes > max_bytes) {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "native TCP frame bound"));
+        }
+        stream.read_exact(&mut buffer[..consumed]).await?;
+        frame.extend_from_slice(&buffer[..consumed]);
+        if end.is_some() {
+            return Ok(frame);
+        }
+        if large.is_none() && max_bytes > 4096 {
+            large = Some(vec![0u8; max_bytes.min(65536)]);
+        }
+    }
+}
+
 /// Bounded newline framing only. JSON/authentication stays on the caller's Task,
 /// outside the shared readiness workers. Consume exactly one frame, leaving
 /// subsequent protocol ACK/fence bytes on the same owned socket.
@@ -170,19 +199,9 @@ pub async fn read_frame_owned(stream:StdStream,max_bytes:usize,timeout:Duration)
     if max_bytes==0 {return Err(io::Error::new(io::ErrorKind::InvalidInput,"native TCP frame bound"));}
     super::submit(async move {
         stream.set_nonblocking(true)?;let mut stream=TcpStream::from_std(stream)?;
-        tokio::time::timeout(timeout,async move {
-            let mut frame=Vec::new();let mut buffer=[0u8;4096];
-            loop {
-                let count=stream.peek(&mut buffer).await?;
-                if count==0 {return Err(io::Error::new(io::ErrorKind::UnexpectedEof,"native TCP frame EOF"));}
-                let end=buffer[..count].iter().position(|byte|*byte==b'\n');
-                let consumed=end.map_or(count,|end|end+1);
-                if frame.len().checked_add(consumed).is_none_or(|bytes|bytes>max_bytes) {return Err(io::Error::new(io::ErrorKind::InvalidData,"native TCP frame bound"));}
-                stream.read_exact(&mut buffer[..consumed]).await?;
-                frame.extend_from_slice(&buffer[..consumed]);
-                if end.is_some() {return Ok(frame);}
-            }
-        }).await.map_err(|_|deadline())?
+        tokio::time::timeout(timeout, read_line_frame(&mut stream, max_bytes))
+            .await
+            .map_err(|_| deadline())?
     })?.await.ok_or_else(stopped)?
 }
 pub async fn read_frame_owned_interruptible(
@@ -196,17 +215,7 @@ pub async fn read_frame_owned_interruptible(
         let mut closed=std::pin::pin!(wake.notified());closed.as_mut().enable();
         if closing.load(Ordering::Acquire) {return Ok(None);}
         let read_op=async move {
-            let mut frame=Vec::new();let mut buffer=[0u8;4096];
-            loop {
-                let count=stream.peek(&mut buffer).await?;
-                if count==0 {return Err(io::Error::new(io::ErrorKind::UnexpectedEof,"native TCP frame EOF"));}
-                let end=buffer[..count].iter().position(|byte|*byte==b'\n');
-                let consumed=end.map_or(count,|end|end+1);
-                if frame.len().checked_add(consumed).is_none_or(|bytes|bytes>max_bytes) {return Err(io::Error::new(io::ErrorKind::InvalidData,"native TCP frame bound"));}
-                stream.read_exact(&mut buffer[..consumed]).await?;
-                frame.extend_from_slice(&buffer[..consumed]);
-                if end.is_some() {return Ok(Some(frame));}
-            }
+            read_line_frame(&mut stream, max_bytes).await.map(Some)
         };
         let mut timed=std::pin::pin!(tokio::time::timeout(timeout,read_op));
         poll_fn(|cx| {
@@ -307,5 +316,37 @@ mod tests {
             assert!(std::time::Instant::now() < deadline, "peer close was not detected");
             std::thread::yield_now();
         }
+    }
+    #[test]
+    fn read_frame_owned_handles_small_and_large_frames_preserving_trailing_bytes() {
+        let socket = StdListener::bind("127.0.0.1:0").unwrap();
+        let address = socket.local_addr().unwrap();
+        let large_body = vec![b'x'; 12_000];
+        let mut payload = Vec::with_capacity(large_body.len() + 64);
+        payload.extend_from_slice(b"small-ok\n");
+        payload.extend_from_slice(&large_body);
+        payload.push(b'\n');
+        payload.push(b'D');
+        let peer = std::thread::spawn(move || {
+            let (mut stream, _) = socket.accept().unwrap();
+            stream.write_all(&payload).unwrap();
+        });
+        crate::task::block_on(async {
+            let mut stream = connect(address, Duration::from_secs(2)).await.unwrap();
+            let first = read_frame_owned(stream.try_clone().unwrap(), 65_536, Duration::from_secs(2))
+                .await
+                .unwrap();
+            assert_eq!(first, b"small-ok\n");
+            let second = read_frame_owned(stream.try_clone().unwrap(), 65_536, Duration::from_secs(2))
+                .await
+                .unwrap();
+            assert_eq!(second.len(), large_body.len() + 1);
+            assert_eq!(&second[..large_body.len()], large_body.as_slice());
+            assert_eq!(second.last(), Some(&b'\n'));
+            let mut tail = [0u8; 1];
+            stream.read_exact(&mut tail).unwrap();
+            assert_eq!(&tail, b"D");
+        });
+        peer.join().unwrap();
     }
 }

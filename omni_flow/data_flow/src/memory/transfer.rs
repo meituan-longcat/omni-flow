@@ -63,6 +63,7 @@ impl MemoryPools {
         let targets = target_pins.iter().map(StoragePin::registered_host).collect::<Result<Vec<_>>>()?;
         let spans = exports.iter().enumerate().map(|(target, export)| TargetReadSpan {
             target, local_offset: 0, remote_address: export.address(), bytes: export.len(),
+            remote_region: Some(export.region_id()),
         }).collect();
         pins.extend(target_pins);
         Ok(RegisteredRead { prepared: Some(Prepared { engine: engine.clone(), peer, pins, exports, targets, spans }),

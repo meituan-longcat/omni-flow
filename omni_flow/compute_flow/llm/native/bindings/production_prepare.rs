@@ -669,6 +669,110 @@ fn resolve_layout_packet(layout:&mut Value,packet:&Value,passthrough_names:&[Str
     Ok(())
 }
 
+/// Prune rows `[0, local_prefix)` from declared `sparse_inputs` segments after
+/// MM establishes `verified_kv`, avoiding unnecessary H2D copies and GPU tmp
+/// allocations for sparse embedding/feature spans already covered by KV cache.
+/// Preserves `layout[name]["rows"]` so downstream engines retain the exact
+/// logical sparse extent.
+fn prune_kv_covered_sparse_inputs(
+    payload: &mut BTreeMap<String, crate::resources::graph_inputs::InputValue>,
+    layout: &mut Value,
+    sparse_inputs: &[String],
+    passthrough_names: &[String],
+    local_prefix: usize,
+) -> Result<()> {
+    use crate::resources::graph_inputs::InputValue;
+    use omni_flow_data_flow_v2::tmp_param::TensorSpec;
+    if local_prefix == 0 || sparse_inputs.is_empty() {
+        return Ok(());
+    }
+    let Some(obj) = layout.as_object_mut() else {
+        return Ok(());
+    };
+    for name in sparse_inputs {
+        if passthrough_names.iter().any(|p| p == name) {
+            continue;
+        }
+        let Some(field) = obj.get_mut(name) else {
+            continue;
+        };
+        let Some(segments) = field.get_mut("segments").and_then(Value::as_array_mut) else {
+            continue;
+        };
+        let mut kept = Vec::with_capacity(segments.len());
+        for mut seg in std::mem::take(segments) {
+            let offset = seg
+                .get("offset")
+                .and_then(Value::as_u64)
+                .and_then(|v| usize::try_from(v).ok())
+                .ok_or_else(|| invalid("sparse input segment offset invalid"))?;
+            let key = seg
+                .get("tensor")
+                .and_then(Value::as_str)
+                .ok_or_else(|| invalid("sparse input segment tensor key missing"))?
+                .to_owned();
+            let seg_rows = match payload.get(&key) {
+                Some(InputValue::Tensor(tensor)) => tensor.spec().shape.first().copied().unwrap_or(0),
+                Some(InputValue::Inline { spec, .. }) => spec.shape.first().copied().unwrap_or(0),
+                _ => return Err(invalid("sparse input segment payload absent")),
+            };
+            let Some((new_offset, trim, keep)) =
+                engine::input_assembly::clip_sparse_segment_after_prefix(offset, seg_rows, local_prefix)
+                    .map_err(invalid)?
+            else {
+                payload.remove(&key);
+                continue;
+            };
+            if trim > 0 {
+                let item = payload
+                    .remove(&key)
+                    .ok_or_else(|| invalid("sparse input segment payload absent"))?;
+                let sliced = match item {
+                    InputValue::Tensor(tensor) => InputValue::Tensor(tensor.slice_rows(trim, keep)?),
+                    InputValue::Inline { spec, bytes } => {
+                        if !spec.is_contiguous()? {
+                            return Err(invalid("sparse inline input is not dense"));
+                        }
+                        let row_bytes = spec.strides()?[0]
+                            .checked_mul(spec.element_bytes())
+                            .ok_or_else(|| invalid("sparse inline row stride overflow"))?;
+                        let start = spec
+                            .offset
+                            .checked_add(
+                                trim.checked_mul(row_bytes)
+                                    .ok_or_else(|| invalid("sparse inline trim overflow"))?,
+                            )
+                            .ok_or_else(|| invalid("sparse inline start overflow"))?;
+                        let len = keep
+                            .checked_mul(row_bytes)
+                            .ok_or_else(|| invalid("sparse inline length overflow"))?;
+                        let end = start
+                            .checked_add(len)
+                            .ok_or_else(|| invalid("sparse inline end overflow"))?;
+                        let mut shape = spec.shape.clone();
+                        shape[0] = keep;
+                        InputValue::Inline {
+                            spec: TensorSpec::contiguous(spec.dtype, shape),
+                            bytes: Arc::new(
+                                bytes
+                                    .get(start..end)
+                                    .ok_or_else(|| invalid("sparse inline bytes truncated"))?
+                                    .to_vec(),
+                            ),
+                        }
+                    }
+                    _ => unreachable!(),
+                };
+                payload.insert(key, sliced);
+                seg["offset"] = json!(new_offset);
+            }
+            kept.push(seg);
+        }
+        *segments = kept;
+    }
+    Ok(())
+}
+
 /// Small model control transform, bound once through the native service ABI.
 /// Tensor payloads/ownership remain in the original history writer.
 #[derive(Clone,serde::Deserialize)]
@@ -1317,6 +1421,19 @@ impl BackendFactory {
             None=>crate::compute_sessions::Sessions::from_native(client.clone(),config.session_hold_idle_timeout_s,config.session_hold_initial_allocation_timeout_ms,config.session_hold_growth_allocation_timeout_ms)?,
         };
         registry.bind_compute_sessions_native(sessions.clone())?;
+        if !config.kv_bindings.is_empty() {
+            let mut early_bindings = std::collections::HashMap::with_capacity(config.local_dp_ranks.len());
+            for (local_idx, &route) in config.local_dp_ranks.iter().enumerate() {
+                if let Some(binding) = config.kv_bindings.get(&route) {
+                    if let Ok(dp_key) = u32::try_from(local_idx) {
+                        early_bindings.insert(dp_key, (binding.config.clone(), binding.page_size));
+                    }
+                }
+            }
+            if !early_bindings.is_empty() {
+                client.register_early_kv_prefetch_bindings(early_bindings);
+            }
+        }
         Ok(Self {client,registry,publications,resources,config,sessions,rpc,streams,prompt_hook,business_hook,companion_hook,generate_owner,admission,shared_cancel:None,current_coupling:None,rpc_participants,rpc_tp_size})
     }
 }
@@ -2287,26 +2404,41 @@ impl BackendFactory {
                                 .and_then(|owner|owner.peer_session.as_ref())
                                 .map(|peer_binding|peer_binding.incarnation)
                                 .filter(|inc|*inc>0);
+                            let pre_bind_alloc=existing_owner.is_none() && incoming_peer_epoch.is_some();
                             let acquire_result=hold_ref.sessions.core().retry_with_capacity_eviction_and_wait(
                                 &row_session,
-                                |allocation_wait_ms| client.acquire_peer_session_with_known_state_and_wait_async(
-                                    hold_ref.request,
-                                    row_session.clone(),
-                                    presence.parameter.clone(),
-                                    presence.revision.clone(),
-                                    binding.page_size,
-                                    incoming_peer_epoch.unwrap_or(0),
-                                    known_epoch,
-                                    known_incarnation,
-                                    0,
-                                    Some(ttl_ms.min(60_000)),
-                                    Some(ttl_ms),
-                                    binding.config.clone(),
-                                    Vec::new(),
-                                    None,
-                                    None,
-                                    allocation_wait_ms,
-                                ),
+                                |allocation_wait_ms| {
+                                    let client_ref = &client;
+                                    let hold_inner = hold_ref;
+                                    let row_session_ref = &row_session;
+                                    let presence_ref = &presence;
+                                    let binding_ref = binding;
+                                    async move {
+                                        let alloc_op = if pre_bind_alloc {
+                                            Some(client_ref.next_operation_id(hold_inner.request)?)
+                                        } else {
+                                            None
+                                        };
+                                        client_ref.acquire_peer_session_compact_with_known_state_and_wait_async(
+                                            hold_inner.request,
+                                            row_session_ref.clone(),
+                                            presence_ref.parameter.clone(),
+                                            presence_ref.revision.clone(),
+                                            binding_ref.page_size,
+                                            incoming_peer_epoch.unwrap_or(0),
+                                            known_epoch,
+                                            known_incarnation,
+                                            0,
+                                            Some(ttl_ms.min(60_000)),
+                                            Some(ttl_ms),
+                                            binding_ref.config.clone(),
+                                            Vec::new(),
+                                            alloc_op,
+                                            alloc_op.map(|_| 0),
+                                            allocation_wait_ms,
+                                        ).await
+                                    }
+                                },
                             ).await;
                             let maybe_view=match acquire_result {
                                 Ok(view)=>Some(view),
@@ -2444,6 +2576,22 @@ impl BackendFactory {
                     }
                 } else if let Some(view)=&pre_acquired_peer_view {
                     if step==Some(0) {
+                        if let (Some(op), Some(receipt), Some(binding)) = (
+                            view.allocation_operation,
+                            view.allocation_receipt.clone(),
+                            config.kv_bindings.get(&route),
+                        ) {
+                            if let Ok(lease) = omni_flow_data_flow_v2::sdk::kv_sequence::KvLease::adopt_prepared(
+                                client.clone(),
+                                hold.request,
+                                op,
+                                binding.config.clone(),
+                                receipt,
+                                view.capacity_tokens,
+                            ) {
+                                let _ = lease.close_async().await;
+                            }
+                        }
                         if incoming_peer_epoch.is_none() {
                             let _=client.release_peer_session_incarnation_async(
                                 hold.request,
@@ -2970,6 +3118,7 @@ impl BackendFactory {
                 }
                 let allocation_request=hold.as_ref().map_or(numeric,|hold|hold.request);
                 let execution=if peer_mode {
+                    client.discard_early_kv_prefetch_async(&row_request,&row_session).await;
                     let hold=hold.as_ref().ok_or_else(||invalid("peer session requires session hold"))?;
                     let presence=peer_presence.as_ref().expect("checked peer_mode");
                     let ttl_ms=(config.session_hold_idle_timeout_s.max(0.1)*1000.0).ceil() as u64;
@@ -3005,7 +3154,7 @@ impl BackendFactory {
                                 } else {
                                     None
                                 };
-                                client_ref.acquire_peer_session_with_known_state_and_wait_async(
+                                client_ref.acquire_peer_session_compact_with_known_state_and_wait_async(
                                     hold_ref.request,
                                     row_session_ref.clone(),
                                     peer_binding_ref.parameter.clone(),
@@ -3124,7 +3273,38 @@ impl BackendFactory {
                                 .ok_or_else(||invalid("peer session capacity overflow"))?
                                 .min(config.context_len)
                         };
-                        let (alloc_op,view)=hold.sessions.core().retry_with_capacity_eviction_and_wait(&row_session, |allocation_wait_ms| {
+                        let needed_pages=target_tokens.div_ceil(binding.page_size.max(1)).max(1);
+                        let reusable_pre_acquired=pre_acquired_peer_view.as_ref().and_then(|existing_view| {
+                            let op=existing_view.allocation_operation?;
+                            if existing_view.allocation_receipt.is_some()
+                                && existing_view.capacity_pages>=needed_pages
+                                && existing_view.epoch>=incoming_peer_epoch.unwrap_or(0)
+                            {
+                                Some((op,existing_view.clone()))
+                            } else {
+                                None
+                            }
+                        });
+                        let (alloc_op,view)=if let Some(pair)=reusable_pre_acquired {
+                            pair
+                        } else {
+                            if let Some(existing_view)=pre_acquired_peer_view.as_ref() {
+                                if let (Some(old_op),Some(old_receipt))=(existing_view.allocation_operation,existing_view.allocation_receipt.clone()) {
+                                    if let Ok(old_lease)=omni_flow_data_flow_v2::sdk::kv_sequence::KvLease::adopt_prepared(
+                                        client.clone(),
+                                        hold.request,
+                                        old_op,
+                                        binding.config.clone(),
+                                        old_receipt,
+                                        existing_view.capacity_tokens,
+                                    ) {
+                                        let _=old_lease.close_async().await;
+                                    }
+                                }
+                            }
+                            let prev_known_epoch=pre_acquired_peer_view.as_ref().map(|v|v.epoch).filter(|e|*e>0);
+                            let prev_known_incarnation=pre_acquired_peer_view.as_ref().map(|v|v.incarnation).filter(|inc|*inc>0);
+                            hold.sessions.core().retry_with_capacity_eviction_and_wait(&row_session, |allocation_wait_ms| {
                             let client_ref = &client;
                             let hold_ref = &hold;
                             let row_session_ref = &row_session;
@@ -3134,15 +3314,15 @@ impl BackendFactory {
                             async move {
                             let op=client_ref.next_operation_id(hold_ref.request)?;
                             let view=if use_acquire {
-                                client_ref.acquire_peer_session_with_known_state_and_wait_async(
+                                client_ref.acquire_peer_session_compact_with_known_state_and_wait_async(
                                     hold_ref.request,
                                     row_session_ref.clone(),
                                     presence_ref.parameter.clone(),
                                     presence_ref.revision.clone(),
                                     binding_ref.page_size,
                                     incoming_peer_epoch.unwrap_or(0),
-                                    None,
-                                    None,
+                                    prev_known_epoch,
+                                    prev_known_incarnation,
                                     target_tokens,
                                     Some(ttl_ms.min(60_000)),
                                     Some(ttl_ms),
@@ -3153,7 +3333,7 @@ impl BackendFactory {
                                     allocation_wait_ms,
                                 ).await?
                             } else {
-                                client_ref.ensure_peer_session_with_allocation_and_wait_async(
+                                client_ref.ensure_peer_session_compact_with_allocation_and_wait_async(
                                     hold_ref.request,
                                     row_session_ref.clone(),
                                     presence_ref.parameter.clone(),
@@ -3169,7 +3349,8 @@ impl BackendFactory {
                                 ).await?
                             };
                             Ok((op,view))
-                        }}).await?;
+                        }}).await?
+                        };
                         let mut adopted_lease:Option<Arc<omni_flow_data_flow_v2::sdk::kv_sequence::KvLease>>=None;
                         let mut execution_retained=false;
                         let setup_result:Result<(Arc<Execution>,usize,usize)>=async {
@@ -3308,6 +3489,7 @@ impl BackendFactory {
                         }
                     }
                 } else if let Some(owner)=previous {
+                    client.discard_early_kv_prefetch_async(&row_request,&row_session).await;
                     let hold=hold.as_ref().ok_or_else(||invalid("retained execution requires its session"))?;
                     let retained=hold.sessions.core().predecessor(&hold.session,hold.request).await?
                         .ok_or_else(||invalid("retained KV lease absent"))?;
@@ -3421,9 +3603,47 @@ prepared.close_readonly_async().await?;
                     {
                         0
                     } else {prefix_limit};
+                    let can_use_early_prefetch = !is_strict_pd_handoff
+                        && binding.config.content_lookahead == 0
+                        && effective_prefix_limit > 0;
+                    let mut adopted_early_prefetch = if can_use_early_prefetch && hold.is_none() {
+                        client
+                            .adopt_or_discard_early_kv_prefetch_async(
+                                &row_request,
+                                &row_session,
+                                allocation_request,
+                                &binding.config,
+                                binding.page_size,
+                                page_plan.computed_pages(),
+                                total,
+                                page_plan.kv_end(),
+                            )
+                            .await?
+                    } else {
+                        None
+                    };
+                    let mut warm_early_prefetch = if can_use_early_prefetch && hold.is_some() {
+                        client
+                            .wait_or_discard_early_kv_prefetch_for_warm_l1_async(
+                                &row_request,
+                                &row_session,
+                                &binding.config,
+                                binding.page_size,
+                                page_plan.computed_pages(),
+                                total,
+                                page_plan.kv_end(),
+                            )
+                            .await?
+                    } else {
+                        if !can_use_early_prefetch {
+                            client.discard_early_kv_prefetch_async(&row_request,&row_session).await;
+                        }
+                        None
+                    };
                     let mut attempt = 0usize;
                     let mut fallback_wait = false;
-                    let mut prepared = loop {
+                    let prepare_result: Result<_> = async {
+                    loop {
                         let allocation_wait_ms = if fallback_wait
                             || attempt >= engine::hyperparams::SESSION_CAPACITY_EVICT_MAX_RETRIES
                         {
@@ -3456,12 +3676,30 @@ prepared.close_readonly_async().await?;
                                 None=>ResourcePublicationContext::Create {operation:client.next_operation_id(allocation_request)?},
                             })
                         };
+                        let checkpoint_restore = if require_checkpoint_restore {
+                            let checkpoint=config.checkpoints.get(&route).expect("checked checkpoint presence");
+                            Some(checkpoint.storage.preparation_declaration(&client,allocation_request,&row_session,
+                                total,hash_rows.iter().map(ToString::to_string).collect(),CheckpointEndpointConstraints {
+                                    total_rows:total,atomic_ranges:atomic.clone(),chunk_rows:chunk})?)
+                        } else {
+                            None
+                        };
+                        let prepare_source = if let Some(match_operation) = adopted_early_prefetch {
+                            omni_flow_data_flow_v2::service::resource_prepare::ResourcePrepareSource::ExistingPrefix {
+                                match_operation,
+                                page_ids: page_plan.computed_pages().to_vec(),
+                                total_len: total,
+                                kv_end: page_plan.kv_end(),
+                            }
+                        } else {
+                            page_plan.resource_prepare_source()
+                        };
                         let declaration=PrepareRequest {
                             kv_options:None,existing_allocations:vec![],publication_context,
                             serving:hold.as_ref().map(|hold|omni_flow_data_flow_v2::global_param::transfers::ServingBorrow {
                                 serving_owner,serving_request:hold.serving.0,epoch:hold.serving.1}),
                             session:Some(PreparationSession {session:row_session.clone(),service_id:service.clone()}),
-                            source:page_plan.resource_prepare_source(),kv:Some(binding.config.clone()),allocate_kv:true,
+                            source:prepare_source,kv:Some(binding.config.clone()),allocate_kv:true,
                             page_size:binding.page_size,allocation_budget:budget.allocation_samples,
                             prefix:ResourcePrefixPolicy::Declared {constraints:PrefixConstraints {
                                 required_available_rows,
@@ -3472,17 +3710,24 @@ prepared.close_readonly_async().await?;
                                 policy:config.resource_policies.get(&route).cloned().unwrap_or_default(),
                                 retained_context:(held && !budget.prefill_stage).then_some(config.context_len)}),
                         };
-                        let outcome = if require_checkpoint_restore {
-                            let checkpoint=config.checkpoints.get(&route).expect("checked checkpoint presence");
-                            let restore=checkpoint.storage.preparation_declaration(&client,allocation_request,&row_session,
-                                total,hash_rows.iter().map(ToString::to_string).collect(),CheckpointEndpointConstraints {
-                                    total_rows:total,atomic_ranges:atomic.clone(),chunk_rows:chunk})?;
+                        let outcome = if let Some(restore) = checkpoint_restore {
                             resource_prepare::prepare_checkpoint_with_allocation_wait_async(client.clone(),allocation_request,declaration,restore,allocation_wait_ms).await
                         }else {
                             resource_prepare::prepare_with_allocation_wait_async(client.clone(),allocation_request,declaration,allocation_wait_ms).await
                         };
+                        if let Some(early_op) = adopted_early_prefetch.take() {
+                            let _ = client.call_async(json!({
+                                "method": "transfer",
+                                "request": {
+                                    "operation": "retire_native_operations",
+                                    "owner": serving_owner,
+                                    "request": allocation_request,
+                                    "operations": [early_op],
+                                }
+                            })).await;
+                        }
                         match outcome {
-                            Ok(value) => break value,
+                            Ok(value) => break Ok(value),
                             Err(error)
                                 if !fallback_wait
                                     && attempt < engine::hyperparams::SESSION_CAPACITY_EVICT_MAX_RETRIES
@@ -3502,11 +3747,16 @@ prepared.close_readonly_async().await?;
                                     fallback_wait = true;
                                     continue;
                                 }
-                                return Err(error);
+                                break Err(error);
                             }
-                            Err(error) => return Err(error),
+                            Err(error) => break Err(error),
                         }
-                    };
+                    }
+                    }.await;
+                    if let Some(warm_guard) = warm_early_prefetch.take() {
+                        client.release_early_kv_prefetch_warm_l1_async(warm_guard).await;
+                    }
+                    let mut prepared = prepare_result?;
                     prefix=prepared.prefix_len;
                     if let Some(checkpoint)=prepared.checkpoint.take() {
                         restored=Some(checkpoint.receipt().clone());
@@ -3622,6 +3872,19 @@ prepared.close_readonly_async().await?;
             let output_rows=if deferred || budget.suppress_sample {0}else{budget.engine_samples};
             let output_aux_rows=if deferred {0}else{auxiliary_rows};
             let output_workers=config.io_workers;
+            let verified_kv_for_sparse = owner
+                .as_ref()
+                .map_or(0, |owner| owner.bookkeeping.inner.lock().unwrap().verified_kv)
+                .min(prefix);
+            if !deferred && !forward_only && verified_kv_for_sparse > input_start {
+                prune_kv_covered_sparse_inputs(
+                    &mut payload,
+                    &mut layout,
+                    &config.sparse_inputs,
+                    &passthrough_names,
+                    verified_kv_for_sparse - input_start,
+                )?;
+            }
             let prepare_inputs=async {
             if !payload.is_empty() && !deferred {
                 let targets = if config.device == "cpu" {
@@ -3973,6 +4236,73 @@ mod prompt_companion_tests {
         let zeros=CurrentInputs {rows:5,values:Fields::new(),spans:BTreeMap::from([("emb".into(),vec![])])};
         let (payload,layout)=zeros.forward_fields(fields.iter().copied().map(Ok),&["emb".into()],5).unwrap();
         assert!(payload.is_empty());assert_eq!(layout["emb"]["segments"],json!([]));
+    }
+    #[test]
+    fn prune_kv_covered_sparse_inputs_drops_covered_and_slices_straddling_segments() {
+        use omni_flow_data_flow_v2::global_param::sequence::page_layout::SequenceSpan;
+        let fields=[
+            ("pos",Dtype::I32,&[1usize][..]),
+            ("emb",Dtype::F32,&[2usize][..]),
+        ];
+        let graph=CurrentInputs {
+            rows: 10,
+            values: Fields::from([
+                ("pos".into(), vec![InputValue::json(json!([0,1,2,3,4,5,6,7,8,9]))]),
+                (
+                    "emb".into(),
+                    vec![
+                        matrix(2, 2, &[1., 2., 3., 4.]),
+                        matrix(3, 2, &[10., 11., 20., 21., 30., 31.]),
+                        matrix(2, 2, &[40., 41., 50., 51.]),
+                    ],
+                ),
+            ]),
+            spans: BTreeMap::from([(
+                "emb".into(),
+                vec![
+                    SequenceSpan { offset: 1, rows: 2 },
+                    SequenceSpan { offset: 4, rows: 3 },
+                    SequenceSpan { offset: 8, rows: 2 },
+                ],
+            )]),
+        };
+        let (mut payload, mut layout) = graph
+            .forward_fields(fields.iter().copied().map(Ok), &["pos".into(), "emb".into()], 10)
+            .unwrap();
+        // Prefix covers [0, 5):
+        // - segment 0 [1, 3): fully covered -> dropped from payload & layout
+        // - segment 1 [4, 7): straddles 5 -> trimmed to [5, 7) with rows [20,21],[30,31]
+        // - segment 2 [8, 10): uncovered -> preserved intact
+        // - dense field "pos" (not in sparse_inputs) -> untouched
+        prune_kv_covered_sparse_inputs(&mut payload, &mut layout, &["emb".into()], &[], 5).unwrap();
+        assert_eq!(layout["emb"]["rows"], 10);
+        let emb_segs = layout["emb"]["segments"].as_array().unwrap();
+        assert_eq!(emb_segs.len(), 2);
+        assert_eq!(emb_segs[0]["offset"], 5);
+        let k0 = emb_segs[0]["tensor"].as_str().unwrap();
+        let InputValue::Inline { spec: s0, bytes: b0 } = &payload[k0] else { panic!() };
+        assert_eq!(s0.shape, vec![2, 2]);
+        assert_eq!(
+            omni_flow_data_flow_v2::sdk::output::tensor_json(s0, b0).unwrap(),
+            json!([[20., 21.], [30., 31.]])
+        );
+        assert_eq!(emb_segs[1]["offset"], 8);
+        let k1 = emb_segs[1]["tensor"].as_str().unwrap();
+        let InputValue::Inline { spec: s1, bytes: b1 } = &payload[k1] else { panic!() };
+        assert_eq!(s1.shape, vec![2, 2]);
+        assert_eq!(
+            omni_flow_data_flow_v2::sdk::output::tensor_json(s1, b1).unwrap(),
+            json!([[40., 41.], [50., 51.]])
+        );
+        // Dense non-sparse field "pos" stays completely untouched.
+        assert_eq!(layout["pos"]["segments"].as_array().unwrap().len(), 1);
+        assert_eq!(payload.len(), 3);
+
+        // Prefix covering all rows drops every sparse segment while preserving logical extent.
+        prune_kv_covered_sparse_inputs(&mut payload, &mut layout, &["emb".into()], &[], 10).unwrap();
+        assert_eq!(layout["emb"]["rows"], 10);
+        assert!(layout["emb"]["segments"].as_array().unwrap().is_empty());
+        assert_eq!(payload.len(), 1);
     }
     #[test] fn hook_metadata_uses_existing_model_namespace() {
         let mut extra=json!({"request_tag":7,"omni_flow":{"model_flag":true}}).as_object().unwrap().clone();

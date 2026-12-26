@@ -3,7 +3,113 @@ use super::{abi, retain_engine, text, validate_spans, buffer::NativePin, NativeB
 use crate::memory::Completion;
 use crate::core::completion::{CompletionSet, FenceState, Observation, Requirement, SetState, Stage, Ticket};
 use crate::core::memory::Access;
-use std::{sync::atomic::Ordering, task::Poll};
+use std::{sync::{atomic::Ordering, OnceLock}, task::Poll};
+
+const DEFAULT_RDMA_MAX_COALESCED_BYTES: u64 = 16 * 1024 * 1024;
+
+/// Policy controlling contiguous RDMA READ work-request (WR) coalescing before
+/// native submission. Coalescing only merges spans proven to share the exact
+/// same local memory registration (`local_region`) and remote memory
+/// registration (`remote_region: Some(id)`) with contiguous virtual addresses.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct RdmaCoalescePolicy {
+    pub enabled: bool,
+    /// Maximum byte length of one coalesced WR (`0` = unlimited). Capping large
+    /// contiguous runs preserves multi-NIC striping across dual/quad RoCE ports.
+    pub max_wr_bytes: u64,
+}
+
+impl RdmaCoalescePolicy {
+    pub fn from_env() -> Self {
+        static POLICY: OnceLock<RdmaCoalescePolicy> = OnceLock::new();
+        *POLICY.get_or_init(|| {
+            let enabled = !matches!(
+                std::env::var("OMNI_FLOW_RDMA_COALESCE").ok().as_deref().map(str::trim),
+                Some("0" | "false" | "FALSE" | "no" | "NO" | "off" | "OFF")
+            );
+            let max_wr_bytes = std::env::var("OMNI_FLOW_RDMA_MAX_COALESCED_BYTES")
+                .ok()
+                .and_then(|raw| raw.trim().parse::<u64>().ok())
+                .unwrap_or(DEFAULT_RDMA_MAX_COALESCED_BYTES);
+            RdmaCoalescePolicy { enabled, max_wr_bytes }
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ResolvedReadSpan {
+    pub local_region: u64,
+    pub remote_region: Option<u64>,
+    pub local_address: u64,
+    pub remote_address: u64,
+    pub bytes: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct CoalescedReadWr {
+    pub local_address: u64,
+    pub remote_address: u64,
+    pub bytes: u64,
+}
+
+/// Sorts validated disjoint spans by `(local_region, remote_region, local_address,
+/// remote_address)` and merges adjacent spans that share both the local MR and
+/// an explicitly verified remote MR (`Some(id)`), with exact byte contiguity on
+/// both ends and within `policy.max_wr_bytes`.
+///
+/// Sorting before merging ensures BOTH page-major callers (`PeerSession`) and
+/// column-major interleaved callers (`RemoteMaterializer` prefix loads) achieve
+/// maximal WR coalescing under identical MR/bounds safety guarantees.
+pub(crate) fn coalesce_read_spans(
+    spans: &[ResolvedReadSpan],
+    policy: RdmaCoalescePolicy,
+) -> Vec<CoalescedReadWr> {
+    if !policy.enabled || spans.len() <= 1 {
+        return spans
+            .iter()
+            .map(|span| CoalescedReadWr {
+                local_address: span.local_address,
+                remote_address: span.remote_address,
+                bytes: span.bytes,
+            })
+            .collect();
+    }
+    let mut sorted = spans.to_vec();
+    sorted.sort_by_key(|span| {
+        (span.local_region, span.remote_region, span.local_address, span.remote_address)
+    });
+    let mut coalesced: Vec<CoalescedReadWr> = Vec::with_capacity(sorted.len());
+    let mut prev_meta: Option<(u64, Option<u64>)> = None;
+    for span in sorted {
+        let merged = if let (Some(prev), Some((prev_local_mr, prev_remote_mr))) =
+            (coalesced.last_mut(), prev_meta)
+        {
+            let same_local_mr = prev_local_mr == span.local_region;
+            let same_remote_mr = prev_remote_mr.is_some() && prev_remote_mr == span.remote_region;
+            let contiguous_local = prev.local_address.checked_add(prev.bytes) == Some(span.local_address);
+            let contiguous_remote = prev.remote_address.checked_add(prev.bytes) == Some(span.remote_address);
+            let next_bytes = prev.bytes.checked_add(span.bytes);
+            let within_cap = next_bytes.is_some_and(|total| policy.max_wr_bytes == 0 || total <= policy.max_wr_bytes);
+            if same_local_mr && same_remote_mr && contiguous_local && contiguous_remote && within_cap {
+                prev.bytes = next_bytes.unwrap();
+                true
+            } else {
+                false
+            }
+        } else {
+            false
+        };
+        if !merged {
+            coalesced.push(CoalescedReadWr {
+                local_address: span.local_address,
+                remote_address: span.remote_address,
+                bytes: span.bytes,
+            });
+            prev_meta = Some((span.local_region, span.remote_region));
+        }
+    }
+    coalesced
+}
 
 /// Movable native operation. Owns target access leases and descriptors
 /// until every native span and batch release are confirmed. The remote export
@@ -18,6 +124,10 @@ pub struct NativeRead {
     tickets: Vec<Ticket>,
     release: Ticket,
     outcome: Option<Completion>,
+    raw_spans: usize,
+    coalesced_wrs: usize,
+    total_bytes: u64,
+    submitted_at: Option<std::time::Instant>,
 }
 
 // Requests contain pointers only into owned, exclusively pinned allocations.
@@ -32,6 +142,7 @@ pub struct TargetReadSpan {
     pub local_offset: usize,
     pub remote_address: u64,
     pub bytes: usize,
+    pub remote_region: Option<u64>,
 }
 
 impl NativeEngine {
@@ -51,6 +162,7 @@ impl NativeEngine {
         }
         let spans: Vec<_> = spans.iter().map(|span| TargetReadSpan {
             target: 0, local_offset: span.local_offset, remote_address: span.remote_address, bytes: span.bytes,
+            remote_region: None,
         }).collect();
         self.submit_targets(std::slice::from_ref(target), peer, &spans)
     }
@@ -63,7 +175,7 @@ impl NativeEngine {
     pub unsafe fn submit_targets(&self, targets: &[NativeBuffer], peer: &str, spans: &[TargetReadSpan])
         -> std::result::Result<NativeRead, Completion> {
         let failed = |message: String| Completion::FailedSafe(message);
-        if targets.is_empty() || targets.len() > 1024 || spans.is_empty() || spans.len() > 4096 {
+        if targets.is_empty() || targets.len() > 4096 || spans.is_empty() || spans.len() > 4096 {
             return Err(failed("invalid native batch size".into()));
         }
         let peer_key = peer;
@@ -81,13 +193,33 @@ impl NativeEngine {
             validate_spans(pin.len(), group).map_err(|e| failed(e.to_string()))?;
             pins.push(pin);
         }
-        let mut requests: Vec<_> = spans.iter().map(|span| abi::Request {
-            // Device addresses are not Rust/Host allocations: validated integer
-            // offsets must not use Host pointer arithmetic or dereferencing.
-            opcode: 0, source: (pins[span.target].address() as usize + span.local_offset) as *mut std::ffi::c_void, target_id: 0,
-            target_offset: span.remote_address, length: span.bytes as u64,
-        }).collect();
-        let mut requirements: Vec<_> = (0..spans.len()).map(|part| Requirement {
+        let resolved: Vec<ResolvedReadSpan> = spans
+            .iter()
+            .map(|span| ResolvedReadSpan {
+                local_region: pins[span.target].region_id(),
+                remote_region: span.remote_region,
+                local_address: pins[span.target].address() + span.local_offset as u64,
+                remote_address: span.remote_address,
+                bytes: span.bytes as u64,
+            })
+            .collect();
+        let coalesced = coalesce_read_spans(&resolved, RdmaCoalescePolicy::from_env());
+        let raw_spans = spans.len();
+        let coalesced_wrs = coalesced.len();
+        let total_bytes: u64 = coalesced.iter().map(|wr| wr.bytes).sum();
+        let mut requests: Vec<abi::Request> = coalesced
+            .into_iter()
+            .map(|wr| abi::Request {
+                // Device addresses are not Rust/Host allocations: validated integer
+                // offsets must not use Host pointer arithmetic or dereferencing.
+                opcode: 0,
+                source: wr.local_address as usize as *mut std::ffi::c_void,
+                target_id: 0,
+                target_offset: wr.remote_address,
+                length: wr.bytes,
+            })
+            .collect();
+        let mut requirements: Vec<_> = (0..requests.len()).map(|part| Requirement {
             rank: None, component: 0, stage: Stage::Transfer, part: part as u32,
         }).collect();
         requirements.push(Requirement { rank: None, component: 0, stage: Stage::Release, part: 0 });
@@ -116,13 +248,17 @@ impl NativeEngine {
             let _calls = self.inner.calls.lock();
             if !self.healthy() { return Err(failed("native engine is quarantined".into())); }
             for request in &mut requests { request.target_id = segment; }
-            let batch = (self.inner.api.allocate)(self.inner.handle, spans.len());
+            let batch = (self.inner.api.allocate)(self.inner.handle, requests.len());
             if batch == u64::MAX { return Err(failed("native batch allocation failed".into())); }
             batch
         };
         let mut operation = NativeRead {
             engine: self.clone(), targets: pins, batch, requests: Some(requests),
             fences, tickets, release, outcome: None,
+            raw_spans,
+            coalesced_wrs,
+            total_bytes,
+            submitted_at: crate::util::ttft_diagnostics_enabled().then(std::time::Instant::now),
         };
         if let Err(error) = operation.fences.start_batch(&operation.tickets) {
             return Err(operation.quarantine(error.to_string()));
@@ -204,10 +340,34 @@ impl NativeRead {
         if self.fences.state() != SetState::Complete {
             return Poll::Ready(self.quarantine("incomplete native completion coverage".into()));
         }
+        let visible_started = self.submitted_at.map(|_| std::time::Instant::now());
+        let mut seen_visibility: Vec<u64> = Vec::with_capacity(8);
         for target in &self.targets {
+            let Some(key) = target.visibility_key() else {
+                continue;
+            };
+            if seen_visibility.contains(&key) {
+                continue;
+            }
+            seen_visibility.push(key);
             if let Err(error)=target.remote_write_visible() {
                 return Poll::Ready(self.quarantine(format!("Device remote write visibility: {error}")));
             }
+        }
+        if let Some(started) = self.submitted_at {
+            let total_ms = started.elapsed().as_secs_f64() * 1000.0;
+            let vis_ms = visible_started
+                .map(|t| t.elapsed().as_secs_f64() * 1000.0)
+                .unwrap_or(0.0);
+            eprintln!(
+                "[ttft.v2.rdma.batch] spans={} coalesced_wrs={} bytes={} total_ms={:.3} visible_ms={:.3} flushes={}",
+                self.raw_spans,
+                self.coalesced_wrs,
+                self.total_bytes,
+                total_ms,
+                vis_ms,
+                seen_visibility.len(),
+            );
         }
         self.outcome = Some(Completion::Complete);
         self.requests.take();

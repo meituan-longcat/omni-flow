@@ -228,8 +228,8 @@ fn tensor_scheduler_cache_query_and_reference_replay_use_canonical_operation_nam
     let cache=TmpTensorMutation::Cache {items:vec![crate::tmp_param::CachePublication {name:"output".into(),key:"k".into(),aux:Some(serde_json::json!("aux"))}]};
     f.scheduler.submit_tmp_mutation(f.owner,1,2,cache.clone(),f.tmp.clone()).unwrap();assert!(matches!(f.wait(2),TransferStatus::TensorReady {..}));
     f.scheduler.submit_tmp_mutation(f.owner,1,2,cache,f.tmp.clone()).unwrap();
-    let query=TmpTensorMutation::Query {items:vec![(crate::tmp_param::CacheQuery {name:"hit".into(),key:"k".into()},f.plan(None).specs.remove(0)),
-        (crate::tmp_param::CacheQuery {name:"miss".into(),key:"absent".into()},TensorSpec::contiguous(Dtype::I64,vec![1]))]};
+    let query=TmpTensorMutation::Query {items:vec![(crate::tmp_param::CacheQuery {name:"hit".into(),key:"k".into(),preferred_pools:vec![]},f.plan(None).specs.remove(0)),
+        (crate::tmp_param::CacheQuery {name:"miss".into(),key:"absent".into(),preferred_pools:vec![]},TensorSpec::contiguous(Dtype::I64,vec![1]))]};
     f.scheduler.submit_tmp_mutation(f.owner,1,3,query.clone(),f.tmp.clone()).unwrap();
     let TransferStatus::TensorReady {receipt:first,..}=f.wait(3) else {panic!("query did not commit")};
     assert!(first.cache_hits[0].hit);assert!(!first.cache_hits[1].hit);
@@ -918,8 +918,8 @@ fn subslice_remote_selector_on_f64_bundle_and_key_part_cache_reuse() {
         crate::tmp_param::CachePublication {name:"p1".into(),key:k1.clone(),aux:None},
     ]).unwrap();
     let hits=f.tmp.query_tensor_cache(&scope,vec![
-        (crate::tmp_param::CacheQuery {name:"hit0".into(),key:k0},TensorSpec::contiguous(Dtype::U16,vec![2,4])),
-        (crate::tmp_param::CacheQuery {name:"hit1".into(),key:k1},TensorSpec::contiguous(Dtype::U16,vec![2,4])),
+        (crate::tmp_param::CacheQuery {name:"hit0".into(),key:k0,preferred_pools:vec![]},TensorSpec::contiguous(Dtype::U16,vec![2,4])),
+        (crate::tmp_param::CacheQuery {name:"hit1".into(),key:k1,preferred_pools:vec![]},TensorSpec::contiguous(Dtype::U16,vec![2,4])),
     ]).unwrap();
     assert!(hits.iter().all(|h|h.hit));
     assert_eq!(f.tmp.acquire_tensor(&scope,"hit0").unwrap().tensor().unwrap().read().unwrap(),

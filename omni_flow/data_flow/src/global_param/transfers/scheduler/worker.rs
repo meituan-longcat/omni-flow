@@ -1730,7 +1730,10 @@ fn complete_wave(shared:&Shared,finished:Finished,revision:Option<Vec<CapacityTi
                                 }
                                 Some(preload_source::Notice::Batch(group.clone()))
                             }
-                            Some(Outcome::PrefixMatched(count)) if *count > 0 => match &pending.plan { WorkPlan::Prefix(work) => Some(preload_source::Notice::CompactPrefix(work.declaration(), *count)), _ => None },
+                            Some(Outcome::PrefixMatched(count)) if *count > 0 => match &pending.plan {
+                                WorkPlan::Prefix(work) if *count > work.early_preload_notified_count() => Some(preload_source::Notice::CompactPrefix(work.declaration(), *count)),
+                                _ => None,
+                            },
                             _ => None};
                         if !mailboxes.is_empty() {
                             if let Some(notice) = notice { notifications.push((mailboxes, notice)); }

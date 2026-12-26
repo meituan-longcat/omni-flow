@@ -1238,3 +1238,182 @@ fn standalone_primary_host_pool_releases_aged_handoff_while_cold_host_target_pre
         );
     });
 }
+
+#[test]
+fn backed_only_preserve_colder_falls_back_to_pass2_when_unbacked_tier0_suffix_blocks_backed_tier1_prefix() {
+    omni_native_runtime::task::block_on(async {
+        let backend = Arc::new(LocalTransport::default());
+        let hot = key("hbm-pass2", false);
+        let cold = key("host-pass2", false);
+        backend.register_location(hot.location.clone(), 6, 8).unwrap();
+        backend.register_location(cold.location.clone(), 6, 8).unwrap();
+        let store = Arc::new(ReplicaStore::new(backend.clone()));
+
+        // Pages 0, 1, 2 exist on both `hot` and `cold` (backed, tier == 1, skipped in Pass 1 when preserve_colder=true).
+        for id in 0..3u64 {
+            drop(store.initialize(&page(id), &hot, &[(id + 1) as u8; 8]).await.unwrap());
+            drop(store.copy(&page(id), &hot, &cold).await.unwrap());
+        }
+        // Pages 3, 4, 5 exist ONLY on `hot` (unbacked, tier == 0, ineligible under backed_only=true).
+        for id in 3..6u64 {
+            drop(store.initialize(&page(id), &hot, &[(id + 1) as u8; 8]).await.unwrap());
+        }
+        assert_eq!(backend.pool_usage(&hot.location).unwrap().available, 0);
+
+        // Request 2 pages with backed_only=true and preserve_colder=true:
+        // Pass 1 skips tier-1 pages (preserve_colder) and tier-0 pages (backed_only),
+        // so Pass 2 (preserve_colder=false, backed_only=true) must immediately reclaim 2 backed pages.
+        reclaim_wave::reclaim_capacity_group_with_route(
+            &store,
+            &hot,
+            std::slice::from_ref(&hot.location),
+            2,
+            2,
+            &HashSet::new(),
+            true,
+            true,
+            1,
+            false,
+            false,
+        )
+        .await;
+
+        assert!(
+            backend.pool_usage(&hot.location).unwrap().available >= 2,
+            "backed_only + preserve_colder must fall back to Pass 2 to reclaim backed tier-1 pages"
+        );
+        // Unbacked pages 3, 4, 5 must remain untouched on `hot`.
+        for id in 3..6u64 {
+            assert!(
+                store.has_ready_replica(&page(id), &hot),
+                "backed_only Pass 2 must never evict unbacked page {id}"
+            );
+        }
+        // All previously backed pages remain intact on `cold`.
+        for id in 0..3u64 {
+            assert_eq!(store.acquire(&page(id), &cold).unwrap().read().unwrap(), vec![(id + 1) as u8; 8]);
+        }
+    });
+}
+
+#[test]
+fn evict_if_backed_batch_partial_evicts_idle_subset_in_one_batch() {
+    omni_native_runtime::task::block_on(async {
+        let backend = Arc::new(LocalTransport::default());
+        let hot = key("hot-partial", false);
+        let cold = key("cold-partial", false);
+        backend.register_location(hot.location.clone(), 4, 8).unwrap();
+        backend.register_location(cold.location.clone(), 4, 8).unwrap();
+        backend.bind_aligned_group(std::slice::from_ref(&hot.location)).unwrap();
+        let store = Arc::new(ReplicaStore::new(backend.clone()));
+        assert!(!store.aligned_locations(&hot.location).unwrap().is_empty());
+
+        for id in 0..4u64 {
+            let alloc = backend
+                .allocate_aligned_group(&[(hot.location.clone(), 8, 1)])
+                .unwrap()
+                .remove(0)
+                .remove(0);
+            assert!(matches!(backend.write_replica(&alloc, &[(id + 10) as u8; 8]), Completion::Complete));
+            drop(store.adopt_completed(&[(page(id), hot.clone(), alloc)], || {}).await.unwrap());
+            drop(store.copy(&page(id), &hot, &cold).await.unwrap());
+        }
+        // Hold an active reader lease on page 1 so it is transiently busy while 0, 2, 3 are idle.
+        let busy_reader = store.acquire(&page(1), &hot).unwrap();
+        let targets: Vec<_> = (0..4u64).map(page).collect();
+        let outcomes = store.evict_if_backed_batch_partial(&targets, &hot).await;
+        assert_eq!(outcomes.len(), 4);
+        assert!(
+            outcomes[0].is_none() && outcomes[2].is_none() && outcomes[3].is_none(),
+            "idle backed subset must retire in one atomic batch: {outcomes:?}"
+        );
+        assert!(outcomes[1].is_some(), "leased page must report transient skip without aborting idle siblings");
+        assert_eq!(backend.pool_usage(&hot.location).unwrap().available, 3);
+        assert!(store.has_ready_replica(&page(1), &hot), "leased page must remain resident");
+        for id in [0u64, 2, 3] {
+            assert!(!store.has_ready_replica(&page(id), &hot), "idle page {id} must be evicted from hot");
+            assert_eq!(store.acquire(&page(id), &cold).unwrap().read().unwrap(), vec![(id + 10) as u8; 8]);
+        }
+        // Calling partial eviction when every requested page is busy reports per-page error cleanly.
+        let none = store.evict_if_backed_batch_partial(std::slice::from_ref(&page(1)), &hot).await;
+        assert_eq!(none.len(), 1);
+        assert!(none[0].is_some());
+        drop(busy_reader);
+    });
+}
+
+#[test]
+fn backed_only_reclaim_demotes_backed_prefix_under_unbacked_suffix_tail_in_one_batch() {
+    omni_native_runtime::task::block_on(async {
+        let backend = Arc::new(LocalTransport::default());
+        let hot = key("hbm-unbacked-tail", false);
+        let cold = key("host-unbacked-tail", false);
+        backend.register_location(hot.location.clone(), 8, 8).unwrap();
+        backend.register_location(cold.location.clone(), 8, 8).unwrap();
+        let store = Arc::new(ReplicaStore::new(backend.clone()));
+
+        let ns = crate::global_param::replicas::prefix_topology::PrefixNamespace::new(
+            "resource".into(),
+            "r".into(),
+            "s".into(),
+        );
+        // Sequence [0, 1, 2, 3, 4, 5, 6] backed on hot+cold, plus unbacked suffix tail [7] on hot only.
+        store.prefix_topology().register_sequence(&ns, &[0, 1, 2, 3, 4, 5, 6, 7]);
+        for id in 0..7u64 {
+            drop(store.initialize(&page(id), &hot, &[(id + 1) as u8; 8]).await.unwrap());
+            drop(store.copy(&page(id), &hot, &cold).await.unwrap());
+        }
+        drop(store.initialize(&page(7), &hot, &[8u8; 8]).await.unwrap());
+        assert_eq!(backend.pool_usage(&hot.location).unwrap().available, 0);
+
+        // Request 3 pages with backed_only=true, preserve_colder=true:
+        // Strict PrefixTailOnly skips [0..=6] because unbacked tail [7] is on hot,
+        // and backed_only skips unbacked [7]. Pass 3 must demote backed [6, 5, 4]
+        // tail-to-head while keeping [0..=3] contiguous on hot and [7] untouched!
+        reclaim_wave::reclaim_capacity_group_with_route(
+            &store,
+            &hot,
+            std::slice::from_ref(&hot.location),
+            3,
+            3,
+            &HashSet::new(),
+            true,
+            true,
+            1,
+            false,
+            false,
+        )
+        .await;
+
+        assert!(
+            backend.pool_usage(&hot.location).unwrap().available >= 3,
+            "backed_only reclaim must demote backed prefix beneath unbacked suffix tail without stalling"
+        );
+        assert!(store.has_ready_replica(&page(7), &hot), "unbacked suffix tail must never be evicted under backed_only");
+        for id in 0..4u64 {
+            assert!(store.has_ready_replica(&page(id), &hot), "contiguous prefix page {id} must survive 3-page tail demotion");
+        }
+        for id in 4..7u64 {
+            assert!(!store.has_ready_replica(&page(id), &hot), "backed tail page {id} must be demoted first");
+            assert_eq!(store.acquire(&page(id), &cold).unwrap().read().unwrap(), vec![(id + 1) as u8; 8]);
+        }
+
+        // Now demote remaining 4 backed pages [3, 2, 1, 0]: all 4 must evict cleanly while [7] stays intact on hot.
+        reclaim_wave::reclaim_capacity_group_with_route(
+            &store,
+            &hot,
+            std::slice::from_ref(&hot.location),
+            7,
+            7,
+            &HashSet::new(),
+            true,
+            true,
+            1,
+            false,
+            false,
+        )
+        .await;
+        assert_eq!(backend.pool_usage(&hot.location).unwrap().available, 7);
+        assert!(store.has_ready_replica(&page(7), &hot));
+    });
+}

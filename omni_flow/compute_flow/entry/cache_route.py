@@ -44,6 +44,7 @@ class CacheRoutePolicy:
     top_k: int = CACHE_ROUTE_DEFAULT_TOP_K
     probe_timeout_ms: int = CACHE_ROUTE_DEFAULT_PROBE_TIMEOUT_MS
     short_max_uncached_tokens: int = CACHE_ROUTE_DEFAULT_SHORT_MAX_UNCACHED_TOKENS
+    warm_max_primary_uncached_tokens: Optional[int] = None
     warm_hit_ratio_threshold: float = CACHE_ROUTE_DEFAULT_WARM_HIT_RATIO_THRESHOLD
     secondary_feedback_to_primary: bool = False
     branch_rules: Tuple[Mapping[str, Any], ...] = ()
@@ -84,7 +85,18 @@ class CacheRoutePolicy:
             top_k=max(1, int(cfg.get("top_k", cls.top_k))),
             probe_timeout_ms=max(1, int(cfg.get("probe_timeout_ms", cls.probe_timeout_ms))),
             short_max_uncached_tokens=max(
-                0, int(cfg.get("short_max_uncached_tokens", cls.short_max_uncached_tokens))
+                0,
+                int(
+                    cfg.get(
+                        "short_max_uncached_tokens",
+                        cfg.get("max_primary_uncached_tokens", cls.short_max_uncached_tokens),
+                    )
+                ),
+            ),
+            warm_max_primary_uncached_tokens=(
+                max(0, int(cfg["warm_max_primary_uncached_tokens"]))
+                if cfg.get("warm_max_primary_uncached_tokens") is not None
+                else None
             ),
             warm_hit_ratio_threshold=float(
                 cfg.get("warm_hit_ratio_threshold", cls.warm_hit_ratio_threshold)
@@ -300,7 +312,16 @@ def decide_prefill_branch(
                 reason = str(rule.get("name") or f"json_rule_{idx}")
                 break
     elif best_short is not None and (
-        short_hit_ratio >= policy.warm_hit_ratio_threshold
+        (
+            short_hit_ratio >= policy.warm_hit_ratio_threshold
+            and short_uncached
+            <= max(
+                policy.short_max_uncached_tokens,
+                policy.warm_max_primary_uncached_tokens
+                if policy.warm_max_primary_uncached_tokens is not None
+                else policy.short_max_uncached_tokens,
+            )
+        )
         or short_uncached <= policy.short_max_uncached_tokens
     ):
         branch = "short"

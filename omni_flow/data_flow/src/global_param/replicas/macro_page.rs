@@ -477,6 +477,10 @@ struct MacroDirectoryState {
     /// Per-target cyclic `PageStripe` registered by striped distributed layouts
     /// (e.g., DCP / KVP where rank `r` owns global fine pages `k % stride == r`).
     target_page_stripes: HashMap<ReplicaKey, crate::service::models::PageStripe, ahash::RandomState>,
+    /// Per-target `ComponentTokenShard` registered from `ComponentParallelDomain`
+    /// (e.g. `Cyclic { stride, first, interleave_size }` under DCP). Only non-`Full`
+    /// entries are stored so non-DCP workloads incur zero lookup overhead.
+    target_token_shards: HashMap<ReplicaKey, crate::service::models::ComponentTokenShard, ahash::RandomState>,
     /// Targets explicitly marked `publish_owner = false` by `ComponentParallelDomain`
     /// (redundant KVP/CP replicas under `rank0_only` policy): adopted locally
     /// for warm hits while skipping duplicate Redis directory announcements.
@@ -1290,6 +1294,37 @@ impl MacroDirectory {
         let guard = self.state.read();
         guard.non_publish_owner_targets.is_empty()
             || !guard.non_publish_owner_targets.contains(target)
+    }
+
+    /// Record the `ComponentTokenShard` (`Full` vs `Cyclic` DCP token shard)
+    /// owned by `target` from `ComponentParallelDomain`.
+    pub fn register_target_token_shard(
+        &self,
+        target: &ReplicaKey,
+        shard: crate::service::models::ComponentTokenShard,
+    ) {
+        let mut guard = self.state.write();
+        if shard.is_full() {
+            guard.target_token_shards.remove(target);
+        } else {
+            guard.target_token_shards.insert(target.clone(), shard);
+        }
+    }
+
+    #[inline]
+    pub fn registered_target_token_shard(
+        &self,
+        target: &ReplicaKey,
+    ) -> crate::service::models::ComponentTokenShard {
+        let guard = self.state.read();
+        if guard.target_token_shards.is_empty() {
+            return crate::service::models::ComponentTokenShard::Full;
+        }
+        guard
+            .target_token_shards
+            .get(target)
+            .cloned()
+            .unwrap_or_default()
     }
 
     /// Select eviction-ordered macro blocks whose attached Linear/SWA boundary

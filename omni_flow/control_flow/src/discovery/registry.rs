@@ -819,7 +819,7 @@ struct StrategyState {
 
 struct DispatchLoadCommitAction {
     registry: ServiceRegistry,
-    targets: Vec<RoleRouteCandidate>,
+    targets: Vec<(RoleRouteCandidate, usize)>,
 }
 
 impl RouteCommitAction for DispatchLoadCommitAction {
@@ -841,8 +841,13 @@ impl RouteCommitAction for DispatchLoadCommitAction {
                 .dispatch_load
                 .lock()
                 .map_err(|_| DiscoveryError::Poisoned)?;
-            for target in &self.targets {
-                estimates.note_dispatch(&target.instance_id, &target.boot_id, target.dp_idx);
+            for (target, uncached_tokens) in &self.targets {
+                estimates.note_dispatch_with_uncached(
+                    &target.instance_id,
+                    &target.boot_id,
+                    target.dp_idx,
+                    *uncached_tokens,
+                );
             }
             Ok(())
         })
@@ -2505,6 +2510,12 @@ return 1
                             *dp,
                             m.load.as_ref().map_or(0, |r| r.sequence),
                         ),
+                        pending_uncached_tokens: estimates.pending_uncached(
+                            &m.instance_id,
+                            &m.boot_id,
+                            *dp,
+                            m.load.as_ref().map_or(0, |r| r.sequence),
+                        ),
                         prefix_affinity_score: prefix_scores
                             .as_ref()
                             .and_then(|s| s.get(slot_idx))
@@ -2651,8 +2662,10 @@ return 1
                             )
                             .await?;
                     }
-                    self.note_evaluated_dispatch(&chosen_target);
+                    let chosen_uncached = snapshot.candidates[idx].cache_uncached_tokens;
+                    self.note_evaluated_dispatch_with_uncached(&chosen_target, chosen_uncached);
                 } else {
+                    let chosen_uncached = snapshot.candidates[idx].cache_uncached_tokens;
                     if let Some(action) = state.strategy.commit_existing_action_with_tokens(
                         session_id,
                         &chosen_target,
@@ -2671,7 +2684,7 @@ return 1
                     if scheduling.enabled {
                         pending_actions.push(Arc::new(DispatchLoadCommitAction {
                             registry: self.clone(),
-                            targets: vec![chosen_target],
+                            targets: vec![(chosen_target, chosen_uncached)],
                         }));
                     }
                 }
@@ -2720,8 +2733,9 @@ return 1
                         DiscoveryError::Invalid("load balance strategy returned unknown target".into())
                     })?;
                 let chosen_target = snapshot.candidates[idx].target.clone();
+                let chosen_uncached = snapshot.candidates[idx].cache_uncached_tokens;
                 if save_decision {
-                    self.note_evaluated_dispatch(&chosen_target);
+                    self.note_evaluated_dispatch_with_uncached(&chosen_target, chosen_uncached);
                 } else {
                     if let Some(action) = outcome.pending_commit {
                         pending_actions.push(Arc::new(FencedStrategyCommitAction {
@@ -2734,7 +2748,7 @@ return 1
                     if scheduling.enabled {
                         pending_actions.push(Arc::new(DispatchLoadCommitAction {
                             registry: self.clone(),
-                            targets: vec![chosen_target],
+                            targets: vec![(chosen_target, chosen_uncached)],
                         }));
                     }
                 }
@@ -2746,12 +2760,13 @@ return 1
                     .map_err(|_| DiscoveryError::Invalid("Rust load balance policy panicked".into()))??;
             let idx = snapshot.validate_decision(&decision)?;
             let chosen_target = snapshot.candidates[idx].target.clone();
+            let chosen_uncached = snapshot.candidates[idx].cache_uncached_tokens;
             if save_decision {
-                self.note_evaluated_dispatch(&chosen_target);
+                self.note_evaluated_dispatch_with_uncached(&chosen_target, chosen_uncached);
             } else if scheduling.enabled {
                 pending_actions.push(Arc::new(DispatchLoadCommitAction {
                     registry: self.clone(),
-                    targets: vec![chosen_target],
+                    targets: vec![(chosen_target, chosen_uncached)],
                 }));
             }
             idx
@@ -2948,14 +2963,22 @@ return 1
     /// by an ingress router (e.g. `entry.cache_route`) so concurrent evaluations
     /// observe immediate load feedback before the next telemetry heartbeat.
     pub fn note_evaluated_dispatch(&self, candidate: &RoleRouteCandidate) {
+        self.note_evaluated_dispatch_with_uncached(candidate, 0);
+    }
+    pub fn note_evaluated_dispatch_with_uncached(
+        &self,
+        candidate: &RoleRouteCandidate,
+        uncached_tokens: usize,
+    ) {
         if !self.scheduling_config_arc().enabled {
             return;
         }
         if let Ok(mut estimates) = self.inner.dispatch_load.lock() {
-            estimates.note_dispatch(
+            estimates.note_dispatch_with_uncached(
                 &candidate.instance_id,
                 &candidate.boot_id,
                 candidate.dp_idx,
+                uncached_tokens,
             );
         }
     }
@@ -4954,21 +4977,26 @@ return 1
                     }
                     Ok(())
                 };
-                let targets_for_addrs = |selected: &[RouteAddress]| -> Vec<RoleRouteCandidate> {
+                let targets_for_addrs = |selected: &[RouteAddress]| -> Vec<(RoleRouteCandidate, usize)> {
                     selected
                         .iter()
                         .filter_map(|(ip, port, dp, ipc)| {
                             replicas
                                 .values()
                                 .find(|meta| &meta.ip == ip && meta.port == *port)
-                                .map(|meta| RoleRouteCandidate {
-                                    role: role.clone(),
-                                    instance_id: meta.instance_id.clone(),
-                                    boot_id: meta.boot_id.clone(),
-                                    ip: ip.clone(),
-                                    port: *port,
-                                    dp_idx: *dp,
-                                    ipc_path: ipc.clone(),
+                                .map(|meta| {
+                                    (
+                                        RoleRouteCandidate {
+                                            role: role.clone(),
+                                            instance_id: meta.instance_id.clone(),
+                                            boot_id: meta.boot_id.clone(),
+                                            ip: ip.clone(),
+                                            port: *port,
+                                            dp_idx: *dp,
+                                            ipc_path: ipc.clone(),
+                                        },
+                                        0usize,
+                                    )
                                 })
                         })
                         .collect()
@@ -5060,6 +5088,7 @@ return 1
                             super::policy::CandidateLoad {
                                 target:RoleRouteCandidate {role:role.clone(),instance_id:m.instance_id.clone(),boot_id:m.boot_id.clone(),ip:ip.clone(),port:*port,dp_idx:*dp,ipc_path:ipc.clone()},
                                 instance_index,pending_dispatches:estimates.pending(&m.instance_id,&m.boot_id,*dp,m.load.as_ref().map_or(0,|r|r.sequence)),
+                                pending_uncached_tokens:estimates.pending_uncached(&m.instance_id,&m.boot_id,*dp,m.load.as_ref().map_or(0,|r|r.sequence)),
                                 prefix_affinity_score: prefix_scores.as_ref().and_then(|s| s.get(slot_idx)).copied().unwrap_or(0.0),
                                 cache_matched_tokens: hit.map_or(0, |h| h.matched_tokens),
                                 cache_device_tokens: hit.map_or(0, |h| h.device_tokens),
@@ -5163,7 +5192,7 @@ return 1
                                     if let Some(target) = targets.first() {
                                         if let Some(action) = state.strategy.commit_existing_action(
                                             &value,
-                                            target,
+                                            &target.0,
                                             &affinity_candidates,
                                             false,
                                             current_gc_id,
@@ -5524,7 +5553,7 @@ return 1
                             } else if !pin_already_noted && scheduling.enabled {
                                 pending_actions.push(Arc::new(DispatchLoadCommitAction {
                                     registry: self.clone(),
-                                    targets: vec![pinned_cand.clone()],
+                                    targets: vec![(pinned_cand.clone(), 0)],
                                 }));
                             }
                             chosen
@@ -6482,6 +6511,7 @@ mod routing_coordination_tests {
             },
             instance_index: 0,
             pending_dispatches: 0,
+            pending_uncached_tokens: 0,
             prefix_affinity_score: 0.0,
             cache_matched_tokens: 0,
             cache_device_tokens: 0,
@@ -6501,6 +6531,7 @@ mod routing_coordination_tests {
             },
             instance_index: 1,
             pending_dispatches: 0,
+            pending_uncached_tokens: 0,
             prefix_affinity_score: 0.0,
             cache_matched_tokens: 0,
             cache_device_tokens: 0,

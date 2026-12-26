@@ -179,3 +179,126 @@ fn daemon_multiplex_observation_does_not_hide_ready_receipt_behind_capacity_wait
     client.close();wait_tmp_empty(&c.socket);
     assert_eq!(request(&c.socket,json!({"method":"shutdown"})).unwrap()["status"],"ok");assert!(exit_status(&mut daemon).success());
 }
+
+#[test]
+fn daemon_tmp_background_demotion_survives_hot_eviction_and_promotes_from_ssd() {
+    let redis = RedisServer::start();
+    let dir = tempfile::tempdir().unwrap();
+    let ssd_dir = dir.path().join("tmp-ssd");
+    std::fs::create_dir_all(&ssd_dir).unwrap();
+    let mut c = config(dir.path(), true);
+    c.provider_ttl_ms = 10000;
+    c.tmp.capacity_bytes = 2 * 32 + 8 * 32;
+    c.tmp.max_output_bytes = 2 * 32;
+    c.tmp.max_cache_entries = 16;
+    c.pools.push(PoolConfig {
+        name: "tmp-hot".into(),
+        slots: 2,
+        page_bytes: 32,
+        storage: PoolStorage::Host,
+        reserved_prefix_slots: 0,
+    });
+    c.pools.push(PoolConfig {
+        name: "tmp-ssd".into(),
+        slots: 8,
+        page_bytes: 32,
+        storage: PoolStorage::File {
+            directory: ssd_dir,
+            volume: "tmp-ssd-vol".into(),
+            durability: omni_flow_data_flow_v2::memory::FileDurability::Buffered,
+        },
+        reserved_prefix_slots: 0,
+    });
+    c.pool_domains.insert("tmp-hot".into(), PoolDomain::Tmp);
+    c.pool_domains.insert("tmp-ssd".into(), PoolDomain::Tmp);
+    c.tmp_cache_tiers = vec!["tmp-ssd".into()];
+
+    let mut daemon = spawn(&c, dir.path(), &redis);
+    ready(&mut daemon, &c.socket);
+    let producer = RpcClient::connect(&c.socket, RpcLimits::default()).unwrap();
+    let consumer = RpcClient::connect(&c.socket, RpcLimits::default()).unwrap();
+    let p_owner = producer.owner().unwrap();
+    let c_owner = consumer.owner().unwrap();
+
+    // 1. Producer writes and publishes `img:k1` into small 2-slot hot pool.
+    producer.call(json!({"method":"tmp","request":{
+        "operation":"submit_tensor","owner":p_owner,"request":1,"operation_id":1,
+        "pool":"tmp-hot","names":["emb"],"specs":[{"dtype":"u8","shape":[4]}],
+        "bytes":[[11,22,33,44]]
+    }})).unwrap();
+    assert_eq!(wait_operation(&producer, 1, 1)["state"], "tensor_ready");
+    producer.call(json!({"method":"tmp","request":{
+        "operation":"publish_tensor_cache","owner":p_owner,"request":1,"operation_id":2,
+        "items":[{"name":"emb","key":"img:k1","aux":{"tokens":4}}]
+    }})).unwrap();
+    assert_eq!(wait_operation(&producer, 1, 2)["state"], "tensor_ready");
+    producer.call(json!({"method":"transfer","request":{
+        "operation":"release_request","owner":p_owner,"request":1
+    }})).unwrap();
+
+    // 2. Wait for background demotion worker to replicate `img:k1` onto `tmp-ssd`.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let health = request(&c.socket, json!({"method":"health"})).unwrap()["data"].clone();
+        if health["tmp_cached_entries"].as_u64() == Some(2) {
+            break;
+        }
+        assert!(Instant::now() < deadline, "background demotion did not replicate to tmp-ssd: {health}");
+        thread::sleep(Duration::from_millis(10));
+    }
+
+    // 3. Fill both slots of `tmp-hot` so `img:k1` is evicted from `tmp-hot`.
+    producer.call(json!({"method":"tmp","request":{
+        "operation":"submit_tensor","owner":p_owner,"request":2,"operation_id":1,
+        "pool":"tmp-hot","names":["fill0","fill1"],
+        "specs":[{"dtype":"u8","shape":[4]},{"dtype":"u8","shape":[4]}],
+        "bytes":[[1,2,3,4],[5,6,7,8]]
+    }})).unwrap();
+    assert_eq!(wait_operation(&producer, 2, 1)["state"], "tensor_ready");
+    producer.call(json!({"method":"transfer","request":{
+        "operation":"release_request","owner":p_owner,"request":2
+    }})).unwrap();
+
+    // 4. Consumer queries `img:k1` preferring `tmp-hot`: hot was evicted, so it hits `tmp-ssd`!
+    consumer.call(json!({"method":"tmp","request":{
+        "operation":"query_tensor_cache","owner":c_owner,"request":10,"operation_id":1,
+        "items":[[{"name":"cold_hit","key":"img:k1","preferred_pools":["tmp-hot"]},{"dtype":"u8","shape":[4]}]]
+    }})).unwrap();
+    let hit_status = wait_operation(&consumer, 10, 1);
+    assert_eq!(hit_status["state"], "tensor_ready");
+    let hit = &hit_status["receipt"]["cache_hits"][0];
+    assert_eq!(hit["hit"], true);
+    assert_eq!(hit["pool"], "tmp-ssd");
+    assert_eq!(hit["aux"], json!({"tokens": 4}));
+
+    // 5. Promote locally from `tmp-ssd` back into `tmp-hot` via `copy_tensors` and verify exact bytes!
+    let layout = consumer.call(json!({"method":"tmp","request":{
+        "operation":"read_tensor","owner":c_owner,"request":10,"name":"cold_hit"
+    }})).unwrap();
+    consumer.call(json!({"method":"tmp","request":{
+        "operation":"copy_tensors","owner":c_owner,"request":10,"operation_id":2,
+        "source":c_owner,"source_request":10,"names":[["cold_hit","promoted"]],
+        "expected":[layout["binding"]],"pool":"tmp-hot"
+    }})).unwrap();
+    assert_eq!(wait_operation(&consumer, 10, 2)["state"], "tensor_ready");
+    consumer.call(json!({"method":"tmp","request":{
+        "operation":"release_names","owner":c_owner,"request":10,"names":["cold_hit"]
+    }})).unwrap();
+    consumer.call(json!({"method":"tmp","request":{
+        "operation":"borrow_tensors","owner":c_owner,"request":10,"operation_id":3,
+        "pool":"tmp-hot","names":["promoted"]
+    }})).unwrap();
+    let mut grant = attach(&c.socket, &consumer, 10, 3);
+    let views = unsafe { grant.views().unwrap() };
+    let bytes = unsafe { std::slice::from_raw_parts(views[0].address as *const u8, 4) }.to_vec();
+    unsafe { grant.close().unwrap(); }
+    drop(grant);
+    assert_eq!(bytes, vec![11, 22, 33, 44]);
+    consumer.call(json!({"method":"transfer","request":{
+        "operation":"release_request","owner":c_owner,"request":10
+    }})).unwrap();
+    producer.close();
+    consumer.close();
+    assert_eq!(request(&c.socket, json!({"method":"shutdown"})).unwrap()["status"], "ok");
+    assert!(exit_status(&mut daemon).success());
+}

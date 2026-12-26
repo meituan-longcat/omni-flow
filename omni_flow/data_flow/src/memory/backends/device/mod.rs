@@ -102,6 +102,31 @@ impl Context {
     fn device_kind(&self) -> crate::memory::DeviceKind {
         self.kind
     }
+    fn pci_numa_node(&self) -> Option<i32> {
+        const CU_DEVICE_ATTRIBUTE_PCI_BUS_ID: i32 = 33;
+        const CU_DEVICE_ATTRIBUTE_PCI_DEVICE_ID: i32 = 34;
+        const CU_DEVICE_ATTRIBUTE_PCI_DOMAIN_ID: i32 = 50;
+        let direct = self.api.direct_api()?;
+        let mut domain = 0i32;
+        let mut bus = 0i32;
+        let mut dev = 0i32;
+        unsafe {
+            if (direct.attribute)(&mut domain, CU_DEVICE_ATTRIBUTE_PCI_DOMAIN_ID, self.device) != 0 {
+                domain = 0;
+            }
+            if (direct.attribute)(&mut bus, CU_DEVICE_ATTRIBUTE_PCI_BUS_ID, self.device) != 0 {
+                return None;
+            }
+            if (direct.attribute)(&mut dev, CU_DEVICE_ATTRIBUTE_PCI_DEVICE_ID, self.device) != 0 {
+                return None;
+            }
+        }
+        let path = format!("/sys/bus/pci/devices/{domain:04x}:{bus:02x}:{dev:02x}.0/numa_node");
+        std::fs::read_to_string(path)
+            .ok()
+            .and_then(|raw| raw.trim().parse::<i32>().ok())
+            .filter(|&node| node >= 0)
+    }
     fn device_uuid(&self) -> Result<[u8; 16]> {
         if self.pool_events {
             if let Some(uuid_bytes) = self.cached_uuid.get() {
@@ -243,6 +268,56 @@ impl Drop for Current<'_> {
             self.0.healthy.store(false, Ordering::Release);
         }
     }
+}
+
+/// Return the Linux NUMA node of a local GPU ordinal by resolving its CUDA PCI
+/// BDF (`domain:bus:device.0`) against sysfs. Cached per ordinal; returns `None`
+/// on non-Linux or driverless environments.
+pub(crate) fn device_numa_node(ordinal: u32) -> Option<i32> {
+    static CACHE: OnceLock<Mutex<HashMap<u32, Option<i32>>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Ok(guard) = cache.lock() {
+        if let Some(&cached) = guard.get(&ordinal) {
+            return cached;
+        }
+    }
+    let resolved = Context::shared_auto(ordinal)
+        .ok()
+        .and_then(|ctx| ctx.pci_numa_node());
+    if let Ok(mut guard) = cache.lock() {
+        guard.insert(ordinal, resolved);
+    }
+    resolved
+}
+
+/// Return whether `dst_ordinal` has direct GPU P2P access to `src_ordinal`.
+/// Cached per `(dst_ordinal, src_ordinal)`; returns `false` on non-P2P PCIe
+/// topologies or environments without peer-access APIs.
+pub(crate) fn device_can_access_peer(dst_ordinal: u32, src_ordinal: u32) -> bool {
+    if dst_ordinal == src_ordinal {
+        return true;
+    }
+    static CACHE: OnceLock<Mutex<HashMap<(u32, u32), bool>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Ok(guard) = cache.lock() {
+        if let Some(&cached) = guard.get(&(dst_ordinal, src_ordinal)) {
+            return cached;
+        }
+    }
+    let resolved = (|| -> Option<bool> {
+        let dst = Context::shared_auto(dst_ordinal).ok()?;
+        let src = Context::shared_auto(src_ordinal).ok()?;
+        let api = dst.api.strided_peer_api()?;
+        let can_peer = api.can_access_peer?;
+        let mut can = 0i32;
+        let ok = unsafe { can_peer(&mut can, dst.device, src.device) == 0 && can != 0 };
+        Some(ok)
+    })()
+    .unwrap_or(false);
+    if let Ok(mut guard) = cache.lock() {
+        guard.insert((dst_ordinal, src_ordinal), resolved);
+    }
+    resolved
 }
 
 pub(in crate::memory) struct Device { context: Arc<Context>, address: u64, page_bytes: usize, waves: Arc<WavePool>, strided_waves: parking_lot::Mutex<Option<Arc<WavePool>>>, direct:Option<(abi::DirectApi,bool)>, on_demand:Option<on_demand::Segments> }

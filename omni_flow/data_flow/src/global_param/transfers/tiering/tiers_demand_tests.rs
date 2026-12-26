@@ -905,3 +905,169 @@ fn tier_wave_demand_sums_concurrent_capacity_waiters_into_single_batch() {
         let _ = scheduler.close_owner(owner);
     });
 }
+
+#[test]
+fn fine_mode_full_intermediate_tier_keeps_coalesced_demand_wave_without_single_page_throttle() {
+    omni_native_runtime::task::block_on(async {
+        use crate::Transport;
+        let transport = Arc::new(LocalTransport::default());
+        let dir = tempfile::tempdir().unwrap();
+        let hot = key("hbm-fine");
+        let warm = key("cpu-fine");
+        let cold = ReplicaKey {
+            layout: "full".into(),
+            location: Location {
+                endpoint: "local".into(),
+                epoch: 1,
+                pool: "ssd-fine".into(),
+                storage: StorageMedium::File { volume: "ssd-fine".into() },
+            },
+        };
+        transport.register_location(hot.location.clone(), 32, 8).unwrap();
+        transport.register_location(warm.location.clone(), 4, 8).unwrap();
+        transport
+            .register_temporary_file_location(
+                cold.location.clone(),
+                dir.path(),
+                32,
+                8,
+                crate::memory::FileDurability::SyncData,
+            )
+            .unwrap();
+        let store = Arc::new(ReplicaStore::new(transport.clone()));
+        assert!(!store.macro_page_policy().enabled(), "default store must be in fine mode");
+        let page = |id| PageIdentity {
+            parameter: "kv".into(),
+            revision: "r".into(),
+            schema: "s".into(),
+            component: "kv".into(),
+            page_id: id,
+        };
+        for id in 0..32u64 {
+            drop(store.initialize(&page(id), &hot, &[(id + 1) as u8; 8]).await.unwrap());
+        }
+        // Fill intermediate `warm` tier completely (`available == 0`).
+        for id in 100..104u64 {
+            drop(store.initialize(&page(id), &warm, &[(id % 250) as u8; 8]).await.unwrap());
+        }
+        assert_eq!(transport.pool_usage(&warm.location).unwrap().available, 0);
+
+        let scheduler = PhysicalTransfers::new(
+            1,
+            store.clone(),
+            TransferLimits {
+                workers: 2,
+                capacity: 128,
+                reserved_demand: 4,
+                max_records: 256,
+                max_active_bytes: 4096,
+                aging_ms: 100,
+            },
+        )
+        .unwrap();
+        let tiers = TierMaintenance::new(vec![
+            TierPolicy {
+                watermark_enabled: true,
+                source: hot.clone(),
+                target: warm.clone(),
+                high_percent: 85,
+                low_percent: 50,
+                batch_pages: 8,
+            },
+            TierPolicy {
+                watermark_enabled: true,
+                source: warm.clone(),
+                target: cold.clone(),
+                high_percent: 85,
+                low_percent: 50,
+                batch_pages: 8,
+            },
+        ])
+        .unwrap();
+        // Inject a tracked `warm -> cold` job so the `tracked.iter().any(|(_, src, _)| src == &policy.target.location)`
+        // full-intermediate-tier condition is actively true while `warm` has 0 available slots.
+        let dummy_warm_tok = scheduler
+            .submit_batch(vec![TransferPlan {
+                page: page(100),
+                source: warm.clone(),
+                target: cold.clone(),
+                kind: TransferKind::Offload,
+                retire_source: false,
+                queue_timeout: None,
+            }])
+            .unwrap()
+            .remove(0);
+        tiers
+            .monitor
+            .lock()
+            .pending
+            .push((dummy_warm_tok, warm.location.clone(), false));
+
+        // Park 8 concurrent 1-page demand waiters on `hot`.
+        let owner = scheduler.open_owner().unwrap();
+        let refs = Arc::new(crate::global_param::request_refs::GlobalRequestRefs::new(1, 64, store.clone()).unwrap());
+        let ticket = scheduler.shared.events.ticket(&hot.location).unwrap();
+        {
+            let mut state = scheduler.shared.state.lock();
+            for req in 1u64..=8 {
+                let scope = Arc::new(crate::lifecycle::RequestScope::new(
+                    owner,
+                    req,
+                    Arc::new(std::sync::atomic::AtomicBool::new(false)),
+                ));
+                let plan = crate::global_param::allocation_plan::AllocationPlan {
+                    target: hot.clone(),
+                    page_bytes: 8,
+                    read_pages: vec![].into(),
+                    cow_sources: vec![],
+                    scratch_pages: 1,
+                    cow_copy_bytes: vec![],
+                };
+                let mut parked = Job::new(
+                    Pending {
+                        plan: WorkPlan::Allocation(work::AllocationWork {
+                            plan: crate::global_param::allocation_group::AllocationGroup::from(plan).into(),
+                            refs: refs.clone(),
+                            scope,
+                            operation: req,
+                            preload_retry: Mutex::new(None),
+                            wait_override: None,
+                        }),
+                        bytes: 8,
+                        waiting_for: Some(vec![ticket.clone()]),
+                        after: vec![],
+                        frontier: vec![],
+                    },
+                    Instant::now(),
+                    None,
+                    false,
+                );
+                parked.capacity_pressure = vec![hot.location.clone()];
+                let job_id = 8500 + req;
+                state.jobs.insert(job_id, parked);
+                state.queue.insert(job_id);
+            }
+        }
+        let _ = tiers.tick_with_foreground(&scheduler, true).unwrap();
+        let hot_demand_queued = tiers
+            .monitor
+            .lock()
+            .pending
+            .iter()
+            .filter(|(_, src, retire)| src == &hot.location && *retire)
+            .count();
+        assert_eq!(
+            hot_demand_queued, 8,
+            "fine-mode upstream demand offload must NOT throttle to 1 page when intermediate tier is full and draining"
+        );
+        {
+            let mut state = scheduler.shared.state.lock();
+            for req in 1u64..=8 {
+                let job_id = 8500 + req;
+                state.queue.remove(&job_id);
+                state.jobs.remove(&job_id);
+            }
+        }
+        let _ = scheduler.close_owner(owner);
+    });
+}

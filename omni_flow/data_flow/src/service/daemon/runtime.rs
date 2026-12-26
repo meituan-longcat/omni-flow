@@ -67,6 +67,7 @@ pub struct ServiceRuntime {
     cleanup: super::cleanup::CleanupWorker,
     external_kv_gc_task: Option<super::cleanup::Background>,
     external_kv_gc_report: Arc<Mutex<Value>>,
+    tmp_demotion_task: Option<super::cleanup::Background>,
     admission: AsyncRwLock<()>, stopping: AtomicBool, foreground_quiet_until:Mutex<Instant>}
 impl ServiceRuntime {
     fn register_macro_metadata_from_manifest(&self, manifest: &super::models::ModelManifest) {
@@ -97,6 +98,20 @@ impl ServiceRuntime {
                     };
                     if let Some(domain) = domain_key.and_then(|key| strategy.component_domains.get(key)) {
                         self.replicas.register_target_publish_owner(&target, domain.publish_owner);
+                        self.replicas.register_target_token_shard(&target, domain.token_shard.clone());
+                    } else if matches!(
+                        component.resource_group.kind,
+                        super::models::ResourceGroupKind::TokenPages
+                    ) && strategy.attn_dcp_size > 1
+                    {
+                        self.replicas.register_target_token_shard(
+                            &target,
+                            super::models::ComponentTokenShard::Cyclic {
+                                stride: strategy.attn_dcp_size,
+                                first: strategy.attn_dcp_rank,
+                                interleave_size: 1,
+                            },
+                        );
                     }
                 }
             }
@@ -704,6 +719,143 @@ impl ServiceRuntime {
         let worker_transport = transport.clone();
         let tmp = Arc::new(crate::tmp_param::TmpParams::new(epoch, config.tmp.clone())?);
         let weights = Arc::new(crate::weight_share::WeightShare::new(epoch, config.weights.clone())?);
+        let tmp_demotion_task = if !config.tmp_cache_tiers.is_empty() && config.tmp.max_cache_entries > 0 {
+            let mut pool_tiers: HashMap<String, u8> = HashMap::with_capacity(pools.len());
+            for (name, loc) in &pools {
+                let rank = match loc.storage {
+                    StorageMedium::Device { .. } => 0u8,
+                    StorageMedium::Host { .. } => 1u8,
+                    StorageMedium::File { .. } => 2u8,
+                };
+                pool_tiers.insert(name.clone(), rank);
+            }
+            let mut tier_targets: Vec<(String, u8, crate::tmp_param::TensorArena)> =
+                Vec::with_capacity(config.tmp_cache_tiers.len());
+            for tier_name in &config.tmp_cache_tiers {
+                if let Some(pool_cfg) = config.pools.iter().find(|p| p.name == *tier_name) {
+                    if let (Some(loc), Some(&rank)) = (pools.get(tier_name), pool_tiers.get(tier_name)) {
+                        let arena = crate::tmp_param::TensorArena::new(
+                            transport.clone(),
+                            loc.clone(),
+                            pool_cfg.page_bytes,
+                        )?;
+                        tier_targets.push((tier_name.clone(), rank, arena));
+                    }
+                }
+            }
+            if tier_targets.is_empty() {
+                None
+            } else {
+                const MAX_DEMOTION_QUEUE: usize = 256;
+                let queue: Arc<Mutex<std::collections::VecDeque<(String, String)>>> =
+                    Arc::new(Mutex::new(std::collections::VecDeque::new()));
+                let notify = Arc::new(omni_native_runtime::io::Notify::new());
+                {
+                    let q = queue.clone();
+                    let n = notify.clone();
+                    let max_target_rank = tier_targets.iter().map(|(_, r, _)| *r).max().unwrap_or(0);
+                    let ranks = pool_tiers.clone();
+                    tmp.set_demotion_notifier(Some(Arc::new(move |items: Vec<(String, String)>| {
+                        let mut pushed = false;
+                        {
+                            let mut guard = q.lock();
+                            for (key, source_pool) in items {
+                                let src_rank = ranks.get(&source_pool).copied().unwrap_or(0);
+                                if src_rank >= max_target_rank {
+                                    continue;
+                                }
+                                if guard.len() >= MAX_DEMOTION_QUEUE {
+                                    break;
+                                }
+                                guard.push_back((key, source_pool));
+                                pushed = true;
+                            }
+                        }
+                        if pushed {
+                            n.notify_one();
+                        }
+                    })));
+                }
+                let demote_tmp = tmp.clone();
+                let demote_q = queue.clone();
+                let demote_n = notify.clone();
+                Some(super::cleanup::Background::start(move |stop| async move {
+                    while stop
+                        .wait_or_notify(Duration::from_secs(60), &demote_n, {
+                            let q = demote_q.clone();
+                            move || !q.lock().is_empty()
+                        })
+                        .await
+                    {
+                        while !stop.stopped() {
+                            let next = { demote_q.lock().pop_front() };
+                            let Some((key, source_pool)) = next else { break; };
+                            let Some((mut current_lease, aux)) =
+                                demote_tmp.borrow_cached_tensor_for_demotion(&key, &source_pool)
+                            else {
+                                continue;
+                            };
+                            let src_rank = match current_lease.allocation().location.storage {
+                                StorageMedium::Device { .. } => 0u8,
+                                StorageMedium::Host { .. } => 1u8,
+                                StorageMedium::File { .. } => 2u8,
+                            };
+                            for (target_pool, target_rank, target_arena) in &tier_targets {
+                                if stop.stopped() {
+                                    break;
+                                }
+                                if *target_rank <= src_rank {
+                                    continue;
+                                }
+                                if demote_tmp.cache_has_pool(&key, target_pool) {
+                                    if let Some((existing, _)) =
+                                        demote_tmp.borrow_cached_tensor_for_demotion(&key, target_pool)
+                                    {
+                                        current_lease = existing;
+                                    }
+                                    continue;
+                                }
+                                let mut copied = target_arena
+                                    .copy_batch(std::slice::from_ref(&current_lease))
+                                    .await;
+                                if matches!(copied, Err(DataFlowError::Capacity(_))) {
+                                    if let Ok(bytes) = target_arena
+                                        .copy_reservation_bytes(std::slice::from_ref(&current_lease))
+                                    {
+                                        let slots = bytes
+                                            .div_ceil(target_arena.slot_bytes().max(1))
+                                            .max(1);
+                                        if demote_tmp
+                                            .reclaim_location_idle(target_arena.location(), slots)
+                                            > 0
+                                        {
+                                            copied = target_arena
+                                                .copy_batch(std::slice::from_ref(&current_lease))
+                                                .await;
+                                        }
+                                    }
+                                }
+                                match copied {
+                                    Ok(mut leases) if !leases.is_empty() => {
+                                        let demoted = leases.remove(0);
+                                        if demote_tmp.publish_demoted_tensor_cache(
+                                            key.clone(),
+                                            demoted.clone(),
+                                            aux.clone(),
+                                        ) {
+                                            current_lease = demoted;
+                                        }
+                                    }
+                                    _ => break,
+                                }
+                            }
+                        }
+                    }
+                })?)
+            }
+        } else {
+            None
+        };
         let interval = Duration::from_millis(config.heartbeat_ms); let ttl = config.provider_ttl_ms;
         // One cursor step per tick, with an extra full liveness interval as
         // grace. Maintenance has its own connection, never the heartbeat lane.
@@ -762,7 +914,7 @@ impl ServiceRuntime {
             transfers.bind_peer_page_lookup(client.clone());
         }
         Ok(Self { observer,copy_client,peer_session_client,peer_allowlist,peer_sessions,peer_sweeper:Mutex::new(None),self_weak:Mutex::new(None),config, replicas, transfers, epoch, registry,workspaces:Arc::new(model_workspace::Workspaces::default()),capacity,tiers:Mutex::new(None),tier_report:Mutex::new(json!({"state":"disabled"})), transport, metadata,materializer,tmp, weights, global_refs, heartbeat, heartbeat_task,
-            cleanup, external_kv_gc_task, external_kv_gc_report, admission: AsyncRwLock::new(()), stopping: AtomicBool::new(false),foreground_quiet_until:Mutex::new(Instant::now()) })
+            cleanup, external_kv_gc_task, external_kv_gc_report, tmp_demotion_task, admission: AsyncRwLock::new(()), stopping: AtomicBool::new(false),foreground_quiet_until:Mutex::new(Instant::now()) })
     }
     pub fn stopping(&self) -> bool { self.stopping.load(Ordering::Acquire) }
     fn healthy(&self) -> bool {
@@ -1360,7 +1512,7 @@ impl ServiceRuntime {
         // streaming page operations. Emergency reclaim remains permitted.
         if matches!(&request,ServiceRequest::CopyIntoRequest {..}|ServiceRequest::PeerSession {..}|ServiceRequest::Transfer {..}|ServiceRequest::Global {..}|ServiceRequest::Tmp {..}|ServiceRequest::HoldSession {..}
             |ServiceRequest::Initialize {..}|ServiceRequest::Copy {..}|ServiceRequest::Read {..}) {
-            *self.foreground_quiet_until.lock()=Instant::now()+crate::global_param::limits::TIER_RPC_ACTIVITY_QUIET_WINDOW;
+            *self.foreground_quiet_until.lock()=Instant::now()+crate::global_param::limits::TIER_FOREGROUND_QUIET_WINDOW;
         }
         if let ServiceRequest::RetireRegistration {owner,request}=&request {
             // Do not queue a fair writer behind in-flight IO: that would
@@ -2002,7 +2154,7 @@ impl ServiceRuntime {
                         self.metadata.release_published_cache_protection(&scope,pages.iter().map(|(page,_)|page))?;
                         Ok(json!({"released":released}))
                     },
-                    TransferRequest::SubmitPrefixMatch {owner,request,operation_id,components,page_ids,page_size,tail_valid_tokens,require_complete}=> {
+                    TransferRequest::SubmitPrefixMatch {owner,request,operation_id,components,page_ids,page_size,tail_valid_tokens,require_complete,opportunistic_no_wait}=> {
                         let trace=std::env::var_os("OMNI_FLOW_SGLANG_TTFT_DIAGNOSTICS").as_deref()==Some(std::ffi::OsStr::new("1"));
                         let started=Instant::now();
                         let component_count=components.len();let page_count=page_ids.len();
@@ -2012,8 +2164,8 @@ impl ServiceRuntime {
                         let templates=self.prefix_templates(&components,page_ids.len())?;
                         let mapped=started.elapsed();
                         let tail_partial = page_size.zip(tail_valid_tokens).filter(|&(ps, vt)| ps > 0 && vt > 0 && vt < ps);
-                        let operations=self.transfers.submit_prefix_match_compact_striped(owner,request,operation_id,
-                            templates,stripes,page_ids,tail_partial,require_complete,self.global_refs.clone(),self.metadata.clone(),self.materializer.clone())?;
+                        let operations=self.transfers.submit_prefix_match_compact_striped_with_policy(owner,request,operation_id,
+                            templates,stripes,page_ids,tail_partial,require_complete,opportunistic_no_wait,self.global_refs.clone(),self.metadata.clone(),self.materializer.clone())?;
                         if trace {eprintln!("[ttft.v2.prefix.submit] request={request} components={component_count} pages={page_count} map_ms={:.3} schedule_ms={:.3}",
                             mapped.as_secs_f64()*1000.0,(started.elapsed()-mapped).as_secs_f64()*1000.0);}
                         Ok(json!({"operations":operations}))
@@ -2441,6 +2593,7 @@ impl ServiceRuntime {
         let sweeper_res=if let Some(task)=sweeper { task.shutdown().await } else { Ok(()) };
         self.cleanup.stop();
         if let Some(gc) = &self.external_kv_gc_task { gc.stop(); }
+        if let Some(demote) = &self.tmp_demotion_task { demote.stop(); }
         if let Some(ext) = self.replicas.external_kv() { ext.shutdown(); }
         self.transfers.stop();
         // Provider leases remain live throughout physical drain. Stopping the
@@ -2448,13 +2601,14 @@ impl ServiceRuntime {
         let physical=self.transfers.shutdown().await;
         let cleanup=self.cleanup.shutdown().await;
         let gc = if let Some(gc) = &self.external_kv_gc_task { gc.shutdown().await } else { Ok(()) };
+        let demote = if let Some(demote) = &self.tmp_demotion_task { demote.shutdown().await } else { Ok(()) };
         // Quarantine is a failed drain, not physical completion. A caller may
         // inspect/retry this error while retaining the runtime: keep provider
         // leases live until actual drain or destruction of the daemon owner.
         physical?;
         while self.metadata.sync_session_updates().await? {}
         let heartbeat=self.heartbeat_task.shutdown().await;
-        peer_drain.and(sweeper_res).and(cleanup).and(gc).and(heartbeat)
+        peer_drain.and(sweeper_res).and(cleanup).and(gc).and(demote).and(heartbeat)
     }
 }
 impl Drop for ServiceRuntime {
@@ -2462,6 +2616,7 @@ impl Drop for ServiceRuntime {
         if let Some(task)=self.peer_sweeper.get_mut().as_ref() { task.stop(); }
         self.heartbeat_task.stop();
         if let Some(gc) = &self.external_kv_gc_task { gc.stop(); }
+        if let Some(demote) = &self.tmp_demotion_task { demote.stop(); }
     }
 }
 

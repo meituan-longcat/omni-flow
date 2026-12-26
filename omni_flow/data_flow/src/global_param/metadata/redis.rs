@@ -1360,15 +1360,15 @@ impl RedisMetadata {
     /// descriptor IDs and resource prefixes across requests in the same wave.
     fn prepare_local_native_publication_view(
         &self,
-        request: &PublicationView<'_>,
+        pages: &[(&PageIdentity, &ReplicaKey, &Allocation)],
         headers: &mut HashMap<ReplicaKey, Arc<NativeDescriptorHeader>, ahash::RandomState>,
         prefixes: &mut HashMap<(Arc<str>, Arc<str>, Arc<str>), (String, String), ahash::RandomState>,
     ) -> Result<(String, Vec<(String, NativeDescriptor)>)> {
-        let count = request.pages.len();
+        let count = pages.len();
         if count == 0 || count > 256 {
             return Err(DataFlowError::Invalid("publication descriptor count".into()));
         }
-        let first = &request.pages[0].0;
+        let first = pages[0].0;
         first.validate()?;
         let res_key = (first.parameter.clone(), first.revision.clone(), first.schema.clone());
         let (prefix, config_key) = if let Some(cached) = prefixes.get(&res_key) {
@@ -1385,7 +1385,7 @@ impl RedisMetadata {
         let mut last_component: Option<(Arc<str>, Vec<u8>)> = None;
         let mut payload_bytes = serialized_bytes(&PublicationRows::<PublishedReplica> { rows: Vec::new() })?;
         let mut prev_header: Option<(*const NativeDescriptorHeader, usize)> = None;
-        for (index, &(page, key, allocation)) in request.pages.iter().enumerate() {
+        for (index, &(page, key, allocation)) in pages.iter().enumerate() {
             page.validate()?;
             if page.parameter != first.parameter || page.revision != first.revision || page.schema != first.schema {
                 return Err(DataFlowError::Invalid("publication duplicate descriptor or different schema".into()));
@@ -2330,17 +2330,17 @@ impl RedisMetadata {
     }
     fn compact_native_publication_command(
         &self,
-        request: &PublicationView<'_>,
+        pages: &[(&PageIdentity, &ReplicaKey, &Allocation)],
         staging: Option<&str>,
         local_headers: &mut HashMap<ReplicaKey, Arc<NativeDescriptorHeader>, ahash::RandomState>,
         prefixes: &mut HashMap<(Arc<str>, Arc<str>, Arc<str>), String, ahash::RandomState>,
         encoder: &mut PageSuffixEncoder,
     ) -> Result<redis::Cmd> {
-        let count = request.pages.len();
+        let count = pages.len();
         if count == 0 || count > 256 {
             return Err(DataFlowError::Invalid("publication descriptor count".into()));
         }
-        let first = &request.pages[0].0;
+        let first = pages[0].0;
         let prefix = self.cached_prefix(first, prefixes)?;
         let mut seen = HashSet::with_capacity_and_hasher(count, ahash::RandomState::new());
         let mut keys = Vec::with_capacity(2 + 2 * count);
@@ -2350,7 +2350,7 @@ impl RedisMetadata {
         let mut header_by_ptr: HashMap<*const NativeDescriptorHeader, usize, ahash::RandomState> =
             HashMap::with_capacity_and_hasher(4, ahash::RandomState::new());
         let mut rows = Vec::with_capacity(count);
-        for &(ref page, ref key, ref allocation) in request.pages.iter().copied() {
+        for &(page, key, allocation) in pages {
             page.validate()?;
             if page.parameter != first.parameter || page.revision != first.revision || page.schema != first.schema {
                 return Err(DataFlowError::Invalid("publication duplicate descriptor or different schema".into()));
@@ -2616,7 +2616,8 @@ impl ReplicaMetadata for RedisMetadata {
             let mut prefixes: HashMap<(Arc<str>, Arc<str>, Arc<str>), (String, String), ahash::RandomState> =
                 HashMap::with_hasher(ahash::RandomState::new());
             let prepared=requests.iter().map(|request| {
-                self.prepare_local_native_publication_view(request,&mut headers,&mut prefixes)
+                let ref_view = super::PublicationRefView::from(request);
+                self.prepare_local_native_publication_view(&ref_view.pages,&mut headers,&mut prefixes)
             }).collect::<Result<Vec<_>>>()?;
             let mut outcomes=Vec::with_capacity(requests.len());
             let mut state=local.lock();
@@ -2629,7 +2630,8 @@ impl ReplicaMetadata for RedisMetadata {
         let mut prefixes = HashMap::with_hasher(ahash::RandomState::new());
         let mut encoder = PageSuffixEncoder::new();
         let commands=requests.iter().map(|request| {
-            self.compact_native_publication_command(request,Some(nonce),&mut local_headers,&mut prefixes,&mut encoder)
+            let ref_view = super::PublicationRefView::from(request);
+            self.compact_native_publication_command(&ref_view.pages,Some(nonce),&mut local_headers,&mut prefixes,&mut encoder)
         }).collect::<Result<Vec<_>>>()?;
         self.run_commands(commands).await.map(|values|values.into_iter().map(|value|value.extract_error()
             .and_then(redis::from_owned_redis_value::<String>).map_err(|e|DataFlowError::Metadata(e.to_string()))
@@ -2675,6 +2677,10 @@ impl ReplicaMetadata for RedisMetadata {
         let views=requests.iter().map(PublicationView::from).collect::<Vec<_>>();self.publish_views(&views).await
     }
     async fn publish_views(&self, requests: &[PublicationView<'_>]) -> Result<Vec<Result<()>>> {
+        let refs: Vec<super::PublicationRefView<'_>> = requests.iter().map(super::PublicationRefView::from).collect();
+        self.publish_ref_views(&refs).await
+    }
+    async fn publish_ref_views(&self, requests: &[super::PublicationRefView<'_>]) -> Result<Vec<Result<()>>> {
         if requests.is_empty() || requests.len() > 256 { return Err(DataFlowError::Invalid("publication request count".into())); }
         if let Some(local)=self.local_state() {
             let mut headers=HashMap::with_hasher(ahash::RandomState::new());
@@ -2775,7 +2781,7 @@ impl ReplicaMetadata for RedisMetadata {
                     }
                     Ok(None) => {}
                 }
-                let prepared = self.prepare_local_native_publication_view(request, &mut headers, &mut prefixes);
+                let prepared = self.prepare_local_native_publication_view(&request.pages, &mut headers, &mut prefixes);
                 let mut state = local.lock();
                 outcomes.push(prepared.and_then(|(resource, rows)| {
                     state.check_resource(&resource)?;
@@ -2792,7 +2798,7 @@ impl ReplicaMetadata for RedisMetadata {
             let mut strict_encoder=PageSuffixEncoder::new();
             let mut results: Vec<Option<Result<()>>> = (0..requests.len()).map(|_| None).collect();
             for (index, request) in requests.iter().enumerate() {
-                match self.compact_native_publication_command(request, None, &mut strict_headers, &mut strict_prefixes, &mut strict_encoder) {
+                match self.compact_native_publication_command(&request.pages, None, &mut strict_headers, &mut strict_prefixes, &mut strict_encoder) {
                     Ok(command) => { positions.push(index); commands.push(command); }
                     Err(error) => results[index] = Some(Err(error)),
                 }
@@ -2820,14 +2826,15 @@ impl ReplicaMetadata for RedisMetadata {
         let mut comp_bytes_cache: HashMap<Arc<str>, usize, ahash::RandomState> =
             HashMap::with_hasher(ahash::RandomState::new());
         let trace=crate::util::ttft_diagnostics_enabled();
+        let wave_started=trace.then(std::time::Instant::now);
+        let total_capacity: usize = requests.iter().map(|r| r.pages.len()).sum();
         let mut results=Vec::with_capacity(requests.len());
-        let mut batched_rows=Vec::new();
-        let mut batched_indices=Vec::new();
+        let mut batched_rows=Vec::with_capacity(total_capacity);
+        let mut batched_indices=Vec::with_capacity(requests.len());
         for (index, request) in requests.iter().enumerate() {
-            let started=trace.then(std::time::Instant::now);
             let prepared=(||->Result<Vec<(PageIdentity,DirectoryDescriptor)>> {
                 let mut rows=Vec::with_capacity(request.pages.len());
-                for (page,key,allocation) in request.pages.iter().copied() {
+                for &(page,key,allocation) in &request.pages {
                     PublishedReplica::validate_allocation(key,allocation)?;
                     let header=self.resolve_native_header(key,&mut descriptor_headers)?;
                     rows.push((page.clone(),DirectoryDescriptor::Native(NativeDescriptor {
@@ -2838,14 +2845,16 @@ impl ReplicaMetadata for RedisMetadata {
             })();
             match prepared {
                 Ok(rows)=>{
-                    if let Some(started)=started {
-                        eprintln!("[ttft.v2.publication.enqueue] rows={} prepare_ms={:.3}",request.pages.len(),started.elapsed().as_secs_f64()*1000.0);
-                    }
                     batched_rows.extend(rows);
                     batched_indices.push(index);
                     results.push(Ok(()));
                 }
                 Err(error)=>results.push(Err(error))}
+        }
+        if let Some(started)=wave_started {
+            if !batched_rows.is_empty() {
+                eprintln!("[ttft.v2.publication.enqueue] chunks={} rows={} prepare_ms={:.3}",batched_indices.len(),batched_rows.len(),started.elapsed().as_secs_f64()*1000.0);
+            }
         }
         if !batched_rows.is_empty() {
             if let Err(error)=self.queue_directory_owned(batched_rows,true).await {

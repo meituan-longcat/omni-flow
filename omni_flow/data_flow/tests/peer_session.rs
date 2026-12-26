@@ -2493,6 +2493,7 @@ fn cross_mm_peer_session_read_abrupt_drop_avoids_self_deadlock_and_shuts_down_cl
                         component: "kv".into(),
                         rank: 0,
                         page_idx: 0,
+                        page_count: 1,
                         expected_bytes: 64,
                     }],
                 },
@@ -2840,5 +2841,569 @@ fn peer_session_async_then_zero_page_wait_preserves_epoch_order() {
             .unwrap();
         let got_p0 = read_pool_slot(&client_b, &cfg.socket, "pool_b_r0", view_b.slots[0], 64);
         assert_eq!(got_p0, payload_p0, "zero-page Wait overtook Async epoch and skipped dirty page 0");
+    });
+}
+
+#[test]
+fn cross_mm_replicated_tp2_dedup_fanout_and_compact_slot_views() {
+    let sdk_path = std::env::var("OMNI_FLOW_V2_TRANSFER_LIBRARY")
+        .ok()
+        .filter(|path| Path::new(path).exists())
+        .or_else(|| {
+            let fallback = "/opt/omni-flow/cu129-sglang0522/transfer-sdk/install/lib/libtransfer_engine.so";
+            Path::new(fallback).exists().then(|| fallback.to_owned())
+        });
+    let Some(sdk_path) = sdk_path else {
+        return;
+    };
+    let token_env = "OMNI_FLOW_PEER_DEDUP_SECRET";
+    let secret = "peer-session-dedup-secret-00000000000000000";
+    let dir_a = tempfile::tempdir().unwrap();
+    let dir_b = tempfile::tempdir().unwrap();
+    let addr_a = reserve_ephemeral_addr();
+    let addr_b = reserve_ephemeral_addr();
+
+    let mut cfg_a = base_local_config(dir_a.path(), &addr_a, 64);
+    let mut cfg_b = base_local_config(dir_b.path(), &addr_b, 64);
+    cfg_a.transport = TransportConfig::Mooncake {
+        library: sdk_path.clone().into(),
+        host: "127.0.0.1".into(),
+        port: 0,
+        protocol: Protocol::Tcp,
+        timeout_ms: 5000,
+    };
+    cfg_b.transport = TransportConfig::Mooncake {
+        library: sdk_path.into(),
+        host: "127.0.0.1".into(),
+        port: 0,
+        protocol: Protocol::Tcp,
+        timeout_ms: 5000,
+    };
+    for (cfg, addr) in [(&mut cfg_a, &addr_a), (&mut cfg_b, &addr_b)] {
+        cfg.remote = Some(RemoteConfig {
+            bind: addr.parse().unwrap(),
+            namespace: cfg.namespace.clone(),
+            token_env: token_env.into(),
+            allowed_peers: vec!["127.0.0.1".parse().unwrap()],
+            max_connections: 16,
+            handshake_ms: 5000,
+            staging_pool: Some("staging".into()),
+            preload_max_metadata_bytes: 0,
+            preload_collection_timeout_ms: 300_000,
+        });
+    }
+
+    let _daemon_a = spawn_daemon(&cfg_a, dir_a.path(), &[(token_env, secret)]);
+    let _daemon_b = spawn_daemon(&cfg_b, dir_b.path(), &[(token_env, secret)]);
+    let client_a = RpcClient::connect(&cfg_a.socket, RpcLimits::default()).unwrap();
+    let client_b = RpcClient::connect(&cfg_b.socket, RpcLimits::default()).unwrap();
+
+    // Replicated layout across TP=2 (both ranks hold identical canonical layout, like MLA KV).
+    let register_replicated = |client: &RpcClient, cfg: &ServiceConfig, pool_prefix: &str| -> NativeKvConfig {
+        let owner = client.owner().unwrap();
+        let spec = make_layout(64, vec!["mla_kv".into()]);
+        let canonical_layouts = BTreeMap::from([("kv".into(), spec.clone())]);
+        let family = "peer-mla-replicated-64".to_owned();
+        let layout = layout_id(&family, &canonical_layouts).unwrap();
+        let mut declarations = Vec::new();
+        for rank in 0..2u32 {
+            declarations.push(ModelDeclaration {
+                rank,
+                tp_size: 2,
+                parameter: "kv".into(),
+                revision: "v1".into(),
+                schema: "s1".into(),
+                family: family.clone(),
+                layout: layout.clone(),
+                component_layouts: canonical_layouts.clone(),
+                canonical_component_layouts: canonical_layouts.clone(),
+            });
+        }
+        let coverage = ModelCoverage { declarations: declarations.clone() };
+        let slot_group = format!("{pool_prefix}_grp");
+        let mut pool_entries = Vec::new();
+        let mut pool_names = Vec::new();
+        let shared_res = ResourceConfig {
+            name: format!("kv_{pool_prefix}"),
+            parameter: "kv".into(),
+            revision: "v1".into(),
+            schema: "s1".into(),
+            layout: layout.clone(),
+            components: vec!["kv".into()],
+            component_layouts: canonical_layouts.clone(),
+            layout_coverage: Some(coverage.clone()),
+        };
+        let resource_entries = vec![shared_res.clone()];
+        for rank in 0..2u32 {
+            let pool_name = format!("{pool_prefix}_r{rank}");
+            pool_names.push(pool_name.clone());
+            pool_entries.push(json!({
+                "config": {"name": pool_name, "slots": 16, "page_bytes": 64, "storage": {"medium": "host"}},
+                "domain": "global",
+                "aligned_group": slot_group
+            }));
+        }
+        let req_id = client.next_request_id().unwrap();
+        client.call(json!({"method":"register","request":{"owner":owner,"request":req_id,"pools":pool_entries,"resources":resource_entries}})).unwrap();
+        client.call(json!({"method":"register_aligned_group","request":{"owner":owner,"request":req_id,"name":slot_group,"pools":pool_names}})).unwrap();
+        let replica = ModelReplicaMembership { participants: vec![0, 1] };
+        let mut domain_regs = Vec::new();
+        for rank in 0..2u32 {
+            let pool_name = format!("{pool_prefix}_r{rank}");
+            domain_regs.push(ModelRegistrationDeclaration {
+                slot_domain: None,
+                parallel_strategy: None,
+                coverage: declarations[rank as usize].clone(),
+                mm_socket: cfg.socket.to_string_lossy().into_owned(),
+                mm_endpoint: cfg.endpoint.clone(),
+                mm_epoch: owner.epoch,
+                data_parallel_rank: None,
+                replica: Some(replica.clone()),
+                pipeline: None,
+                components: vec![ModelComponent {
+                    component: "kv".into(),
+                    pool: pool_name,
+                    device: None,
+                    layout: spec.clone(),
+                    slots: 16,
+                    slot_group: Some(slot_group.clone()),
+                    resource_group: ModelResourceGroup { group_id: "tokens".into(), kind: ResourceGroupKind::TokenPages, same_slots: true },
+                    page_stripe: None,
+                }],
+                cold_tiers: vec![],
+            });
+        }
+        let mut kv_components = Vec::new();
+        for rank in 0..2u32 {
+            let pool_name = format!("{pool_prefix}_r{rank}");
+            let res_name = shared_res.name.clone();
+            let manifest = ModelManifest {
+                slot_domain: None,
+                parallel_strategy: None,
+                data_parallel_rank: None,
+                pipeline: None,
+                replica: Some(replica.clone()),
+                resource: shared_res.clone(),
+                components: domain_regs[rank as usize].components.clone(),
+                rank,
+                cold_tiers: vec![],
+            };
+            client.call(json!({"method":"register_model","owner":owner,"request":req_id,"manifest":manifest,"domain":domain_regs})).unwrap();
+            client.call(json!({"method":"activate_model","owner":owner,"request":req_id,"pools":[pool_name.clone()]})).unwrap();
+            kv_components.push(NativeKvComponent {
+                resource: Some(res_name),
+                component: "kv".into(),
+                pool: pool_name,
+                rank: RankComponent { rank, component: 0 },
+                page_stripe: None,
+            });
+        }
+        NativeKvConfig {
+            content_lookahead: 0,
+            resource: resource_entries[0].name.clone(),
+            component: "kv".into(),
+            pool: None,
+            rank: None,
+            components: kv_components,
+            independent_groups: false,
+            resource_groups: vec![],
+        }
+    };
+    let kv_a = register_replicated(&client_a, &cfg_a, "pool_a");
+    let kv_b = register_replicated(&client_b, &cfg_b, "pool_b");
+    let peer_b = PeerParticipant {
+        role: "decode".into(),
+        endpoint: cfg_b.endpoint.clone(),
+        domain_key: domain_key_from_pools(&["pool_b_r0".into(), "pool_b_r1".into()]),
+        peer_epoch: 0,
+        parameter: Some("kv".into()),
+        revision: Some("v1".into()),
+    };
+
+    block_on(async {
+        let req_a = client_a.next_request_id().unwrap();
+        let req_b = client_b.next_request_id().unwrap();
+        let op_a = client_a.next_operation_id(req_a).unwrap();
+        let view_a = client_a
+            .ensure_peer_session_compact_with_allocation_and_wait_async(
+                req_a,
+                "sess-mla-dedup".into(),
+                "kv".into(),
+                "v1".into(),
+                32,
+                64,
+                Some(60_000),
+                kv_a.clone(),
+                vec![peer_b.clone()],
+                Some(op_a),
+                Some(0),
+                None,
+            )
+            .await
+            .unwrap();
+        assert!(view_a.rank_slots.is_empty());
+        assert!(view_a.pool_slots.is_empty());
+        assert!(view_a.components.is_empty());
+        assert_eq!(view_a.slots.len(), 2);
+        assert!(view_a.allocation_receipt.is_some());
+
+        let full_a = client_a
+            .ensure_peer_session_async(
+                req_a,
+                "sess-mla-dedup".into(),
+                "kv".into(),
+                "v1".into(),
+                32,
+                64,
+                Some(60_000),
+                kv_a.clone(),
+                vec![peer_b.clone()],
+            )
+            .await
+            .unwrap();
+        let payload_0: Vec<u8> = (0u8..64).map(|i| i.wrapping_mul(3).wrapping_add(5)).collect();
+        let payload_1: Vec<u8> = (0u8..64).map(|i| i.wrapping_mul(7).wrapping_add(11)).collect();
+        for pool_name in ["pool_a_r0", "pool_a_r1"] {
+            write_pool_slot(&client_a, &cfg_a.socket, pool_name, full_a.pool_slots[pool_name][0], &payload_0);
+            write_pool_slot(&client_a, &cfg_a.socket, pool_name, full_a.pool_slots[pool_name][1], &payload_1);
+        }
+
+        let sync_reply = client_a
+            .sync_peer_range_async(
+                req_a,
+                "sess-mla-dedup".into(),
+                "kv".into(),
+                "v1".into(),
+                view_a.domain_key.clone(),
+                0,
+                64,
+                0,
+                PeerSyncMode::Wait,
+                PeerSessionMeta {
+                    kv_len: 64,
+                    delta_offset: 0,
+                    token_delta: vec![10, 20],
+                    hash_delta: vec![100, 200],
+                    ..PeerSessionMeta::default()
+                },
+            )
+            .await
+            .unwrap();
+
+        let op_b = client_b.next_operation_id(req_b).unwrap();
+        let compact_b = client_b
+            .acquire_peer_session_compact_with_known_state_and_wait_async(
+                req_b,
+                "sess-mla-dedup".into(),
+                "kv".into(),
+                "v1".into(),
+                32,
+                sync_reply.epoch,
+                None,
+                None,
+                0,
+                Some(5000),
+                Some(60_000),
+                kv_b.clone(),
+                vec![],
+                Some(op_b),
+                Some(0),
+                None,
+            )
+            .await
+            .unwrap();
+        assert!(compact_b.rank_slots.is_empty());
+        assert!(compact_b.pool_slots.is_empty());
+        assert!(compact_b.components.is_empty());
+        assert_eq!(compact_b.allocation_operation, Some(op_b));
+        assert!(compact_b.allocation_receipt.is_some());
+
+        let full_b = client_b
+            .acquire_peer_session_async(
+                req_b,
+                "sess-mla-dedup".into(),
+                "kv".into(),
+                "v1".into(),
+                32,
+                sync_reply.epoch,
+                0,
+                Some(5000),
+                Some(60_000),
+                kv_b.clone(),
+                vec![],
+            )
+            .await
+            .unwrap();
+        for pool_name in ["pool_b_r0", "pool_b_r1"] {
+            assert_eq!(
+                read_pool_slot(&client_b, &cfg_b.socket, pool_name, full_b.pool_slots[pool_name][0], 64),
+                payload_0,
+                "replicated rank {pool_name} page 0 mismatch after dedup fanout"
+            );
+            assert_eq!(
+                read_pool_slot(&client_b, &cfg_b.socket, pool_name, full_b.pool_slots[pool_name][1], 64),
+                payload_1,
+                "replicated rank {pool_name} page 1 mismatch after dedup fanout"
+            );
+        }
+    });
+}
+
+#[test]
+fn cross_mm_dcp_cyclic_token_shards_never_cross_dedup_across_peers() {
+    let sdk_path = std::env::var("OMNI_FLOW_V2_TRANSFER_LIBRARY")
+        .ok()
+        .filter(|path| Path::new(path).exists())
+        .or_else(|| {
+            let fallback = "/opt/omni-flow/cu129-sglang0522/transfer-sdk/install/lib/libtransfer_engine.so";
+            Path::new(fallback).exists().then(|| fallback.to_owned())
+        });
+    let Some(sdk_path) = sdk_path else {
+        return;
+    };
+    let token_env = "OMNI_FLOW_PEER_DCP_SECRET";
+    let secret = "peer-session-dcp-secret-000000000000000000";
+    let dir_a = tempfile::tempdir().unwrap();
+    let dir_b = tempfile::tempdir().unwrap();
+    let addr_a = reserve_ephemeral_addr();
+    let addr_b = reserve_ephemeral_addr();
+
+    let mut cfg_a = base_local_config(dir_a.path(), &addr_a, 64);
+    let mut cfg_b = base_local_config(dir_b.path(), &addr_b, 64);
+    for (cfg, addr) in [(&mut cfg_a, &addr_a), (&mut cfg_b, &addr_b)] {
+        cfg.transport = TransportConfig::Mooncake {
+            library: sdk_path.clone().into(),
+            host: "127.0.0.1".into(),
+            port: 0,
+            protocol: Protocol::Tcp,
+            timeout_ms: 5000,
+        };
+        cfg.remote = Some(RemoteConfig {
+            bind: addr.parse().unwrap(),
+            namespace: cfg.namespace.clone(),
+            token_env: token_env.into(),
+            allowed_peers: vec!["127.0.0.1".parse().unwrap()],
+            max_connections: 16,
+            handshake_ms: 5000,
+            staging_pool: Some("staging".into()),
+            preload_max_metadata_bytes: 0,
+            preload_collection_timeout_ms: 300_000,
+        });
+    }
+
+    let _daemon_a = spawn_daemon(&cfg_a, dir_a.path(), &[(token_env, secret)]);
+    let _daemon_b = spawn_daemon(&cfg_b, dir_b.path(), &[(token_env, secret)]);
+    let client_a = RpcClient::connect(&cfg_a.socket, RpcLimits::default()).unwrap();
+    let client_b = RpcClient::connect(&cfg_b.socket, RpcLimits::default()).unwrap();
+
+    let register_dcp = |client: &RpcClient, cfg: &ServiceConfig, pool_prefix: &str| -> NativeKvConfig {
+        let owner = client.owner().unwrap();
+        let spec = make_layout(64, vec!["h0".into()]);
+        let canonical_layouts = BTreeMap::from([("kv".into(), spec.clone())]);
+        let family = "peer-dcp-cyclic-64".to_owned();
+        let layout = layout_id(&family, &canonical_layouts).unwrap();
+        let declarations: Vec<ModelDeclaration> = (0..2u32)
+            .map(|rank| ModelDeclaration {
+                rank,
+                tp_size: 2,
+                parameter: "kv".into(),
+                revision: "v1".into(),
+                schema: "s1".into(),
+                family: family.clone(),
+                layout: layout.clone(),
+                component_layouts: canonical_layouts.clone(),
+                canonical_component_layouts: canonical_layouts.clone(),
+            })
+            .collect();
+        let coverage = ModelCoverage { declarations: declarations.clone() };
+        let slot_group = format!("{pool_prefix}_grp");
+        let shared_res = ResourceConfig {
+            name: format!("kv_{pool_prefix}"),
+            parameter: "kv".into(),
+            revision: "v1".into(),
+            schema: "s1".into(),
+            layout: layout.clone(),
+            components: vec!["kv".into()],
+            component_layouts: canonical_layouts.clone(),
+            layout_coverage: Some(coverage),
+        };
+        let mut pool_entries = Vec::new();
+        let mut pool_names = Vec::new();
+        for rank in 0..2u32 {
+            let pool_name = format!("{pool_prefix}_r{rank}");
+            pool_names.push(pool_name.clone());
+            pool_entries.push(json!({
+                "config": {"name": pool_name, "slots": 16, "page_bytes": 64, "storage": {"medium": "host"}},
+                "domain": "global",
+                "aligned_group": slot_group
+            }));
+        }
+        let req_id = client.next_request_id().unwrap();
+        client.call(json!({"method":"register","request":{"owner":owner,"request":req_id,"pools":pool_entries,"resources":[shared_res.clone()]}})).unwrap();
+        client.call(json!({"method":"register_aligned_group","request":{"owner":owner,"request":req_id,"name":slot_group,"pools":pool_names}})).unwrap();
+        let replica = ModelReplicaMembership { participants: vec![0, 1] };
+        let strategy_for = |rank: u32| omni_flow_data_flow_v2::service::models::ModelParallelStrategy {
+            tp_size: 2,
+            tp_rank: rank,
+            attn_tp_size: 1,
+            attn_tp_rank: 0,
+            attn_cp_size: 2,
+            attn_cp_rank: rank,
+            attn_dcp_size: 2,
+            attn_dcp_rank: rank,
+            pp_size: 1,
+            pp_rank: 0,
+            dp_size: 1,
+            dp_rank: 0,
+            component_domains: BTreeMap::from([(
+                "full_attention".into(),
+                omni_flow_data_flow_v2::service::models::ComponentParallelDomain {
+                    pp_stage: 0,
+                    pp_size: 1,
+                    head_tp_rank: 0,
+                    head_tp_size: 1,
+                    token_shard: omni_flow_data_flow_v2::service::models::ComponentTokenShard::Cyclic {
+                        stride: 2,
+                        first: rank,
+                        interleave_size: 1,
+                    },
+                    publish_owner: true,
+                },
+            )]),
+        };
+        let mut domain_regs = Vec::new();
+        for rank in 0..2u32 {
+            let pool_name = format!("{pool_prefix}_r{rank}");
+            domain_regs.push(ModelRegistrationDeclaration {
+                slot_domain: None,
+                parallel_strategy: Some(strategy_for(rank)),
+                coverage: declarations[rank as usize].clone(),
+                mm_socket: cfg.socket.to_string_lossy().into_owned(),
+                mm_endpoint: cfg.endpoint.clone(),
+                mm_epoch: owner.epoch,
+                data_parallel_rank: None,
+                replica: Some(replica.clone()),
+                pipeline: None,
+                components: vec![ModelComponent {
+                    component: "kv".into(),
+                    pool: pool_name,
+                    device: None,
+                    layout: spec.clone(),
+                    slots: 16,
+                    slot_group: Some(slot_group.clone()),
+                    resource_group: ModelResourceGroup { group_id: "tokens".into(), kind: ResourceGroupKind::TokenPages, same_slots: true },
+                    page_stripe: None,
+                }],
+                cold_tiers: vec![],
+            });
+        }
+        let mut kv_components = Vec::new();
+        for rank in 0..2u32 {
+            let pool_name = format!("{pool_prefix}_r{rank}");
+            let manifest = ModelManifest {
+                slot_domain: None,
+                parallel_strategy: Some(strategy_for(rank)),
+                data_parallel_rank: None,
+                pipeline: None,
+                replica: Some(replica.clone()),
+                resource: shared_res.clone(),
+                components: domain_regs[rank as usize].components.clone(),
+                rank,
+                cold_tiers: vec![],
+            };
+            client.call(json!({"method":"register_model","owner":owner,"request":req_id,"manifest":manifest,"domain":domain_regs})).unwrap();
+            client.call(json!({"method":"activate_model","owner":owner,"request":req_id,"pools":[pool_name.clone()]})).unwrap();
+            kv_components.push(NativeKvComponent {
+                resource: Some(shared_res.name.clone()),
+                component: "kv".into(),
+                pool: pool_name,
+                rank: RankComponent { rank, component: 0 },
+                page_stripe: None,
+            });
+        }
+        NativeKvConfig {
+            content_lookahead: 0,
+            resource: shared_res.name,
+            component: "kv".into(),
+            pool: None,
+            rank: None,
+            components: kv_components,
+            independent_groups: false,
+            resource_groups: vec![],
+        }
+    };
+    let kv_a = register_dcp(&client_a, &cfg_a, "dcp_a");
+    let kv_b = register_dcp(&client_b, &cfg_b, "dcp_b");
+    let peer_b = PeerParticipant {
+        role: "decode".into(),
+        endpoint: cfg_b.endpoint.clone(),
+        domain_key: domain_key_from_pools(&["dcp_b_r0".into(), "dcp_b_r1".into()]),
+        peer_epoch: 0,
+        parameter: Some("kv".into()),
+        revision: Some("v1".into()),
+    };
+
+    block_on(async {
+        let req_a = client_a.next_request_id().unwrap();
+        let req_b = client_b.next_request_id().unwrap();
+        let full_a = client_a
+            .ensure_peer_session_async(
+                req_a,
+                "sess-dcp-isolated".into(),
+                "kv".into(),
+                "v1".into(),
+                32,
+                64,
+                Some(60_000),
+                kv_a.clone(),
+                vec![peer_b.clone()],
+            )
+            .await
+            .unwrap();
+        let rank0_p0: Vec<u8> = (0u8..64).map(|i| i.wrapping_add(10)).collect();
+        let rank0_p1: Vec<u8> = (0u8..64).map(|i| i.wrapping_add(20)).collect();
+        let rank1_p0: Vec<u8> = (0u8..64).map(|i| i.wrapping_add(110)).collect();
+        let rank1_p1: Vec<u8> = (0u8..64).map(|i| i.wrapping_add(120)).collect();
+        write_pool_slot(&client_a, &cfg_a.socket, "dcp_a_r0", full_a.pool_slots["dcp_a_r0"][0], &rank0_p0);
+        write_pool_slot(&client_a, &cfg_a.socket, "dcp_a_r0", full_a.pool_slots["dcp_a_r0"][1], &rank0_p1);
+        write_pool_slot(&client_a, &cfg_a.socket, "dcp_a_r1", full_a.pool_slots["dcp_a_r1"][0], &rank1_p0);
+        write_pool_slot(&client_a, &cfg_a.socket, "dcp_a_r1", full_a.pool_slots["dcp_a_r1"][1], &rank1_p1);
+
+        let sync_reply = client_a
+            .sync_peer_range_async(
+                req_a,
+                "sess-dcp-isolated".into(),
+                "kv".into(),
+                "v1".into(),
+                full_a.domain_key.clone(),
+                0,
+                64,
+                0,
+                PeerSyncMode::Wait,
+                PeerSessionMeta { kv_len: 64, ..PeerSessionMeta::default() },
+            )
+            .await
+            .unwrap();
+
+        let full_b = client_b
+            .acquire_peer_session_async(
+                req_b,
+                "sess-dcp-isolated".into(),
+                "kv".into(),
+                "v1".into(),
+                32,
+                sync_reply.epoch,
+                0,
+                Some(5000),
+                Some(60_000),
+                kv_b.clone(),
+                vec![],
+            )
+            .await
+            .unwrap();
+        assert_eq!(read_pool_slot(&client_b, &cfg_b.socket, "dcp_b_r0", full_b.pool_slots["dcp_b_r0"][0], 64), rank0_p0);
+        assert_eq!(read_pool_slot(&client_b, &cfg_b.socket, "dcp_b_r0", full_b.pool_slots["dcp_b_r0"][1], 64), rank0_p1);
+        assert_eq!(read_pool_slot(&client_b, &cfg_b.socket, "dcp_b_r1", full_b.pool_slots["dcp_b_r1"][0], 64), rank1_p0);
+        assert_eq!(read_pool_slot(&client_b, &cfg_b.socket, "dcp_b_r1", full_b.pool_slots["dcp_b_r1"][1], 64), rank1_p1);
     });
 }

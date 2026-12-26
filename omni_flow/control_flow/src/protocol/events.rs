@@ -1031,3 +1031,120 @@ impl Event {
         format!("{prefix}:{}", self.message_id())
     }
 }
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EarlyKvPrefetchSpec {
+    pub dp_rank: u32,
+    pub page_size: usize,
+    pub total_tokens: usize,
+    pub page_ids: Vec<u64>,
+}
+
+pub fn extract_early_kv_prefetch(event: &DataEvent) -> Option<EarlyKvPrefetchSpec> {
+    let raw_hints = event.payload.get("cache_affinity_hints")?;
+    let hints_obj = raw_hints.as_object().or_else(|| {
+        raw_hints
+            .as_array()
+            .and_then(|arr| arr.first())
+            .and_then(Value::as_object)
+    })?;
+    let spec = hints_obj
+        .get(omni_native_runtime::limits::EARLY_KV_PREFETCH_HINT_KEY)?
+        .as_object()?;
+    let target_role = spec.get("target_role").and_then(Value::as_str)?;
+    let event_role = event.target_node.split('.').next().unwrap_or("");
+    if target_role.is_empty() || target_role != event_role {
+        return None;
+    }
+    let page_size = spec
+        .get("page_size")
+        .and_then(Value::as_u64)
+        .and_then(|v| usize::try_from(v).ok())
+        .filter(|&v| v > 0)?;
+    let total_tokens = spec
+        .get("total_tokens")
+        .and_then(Value::as_u64)
+        .and_then(|v| usize::try_from(v).ok())
+        .filter(|&v| v > 0)?;
+    let page_ids_raw = spec.get("page_ids").and_then(Value::as_array)?;
+    if page_ids_raw.is_empty() {
+        return None;
+    }
+    let mut page_ids = Vec::with_capacity(page_ids_raw.len());
+    for item in page_ids_raw {
+        page_ids.push(item.as_u64()?);
+    }
+    let dp_rank = event
+        .framework_meta
+        .get(ROUTED_DP_INDEX)
+        .and_then(Value::as_u64)
+        .and_then(|v| u32::try_from(v).ok())
+        .unwrap_or(0);
+    Some(EarlyKvPrefetchSpec {
+        dp_rank,
+        page_size,
+        total_tokens,
+        page_ids,
+    })
+}
+
+pub fn has_early_kv_prefetch(event: &DataEvent) -> bool {
+    extract_early_kv_prefetch(event).is_some()
+}
+
+#[cfg(test)]
+mod early_kv_prefetch_tests {
+    use super::*;
+
+    #[test]
+    fn extract_early_kv_prefetch_filters_target_role_and_reads_routed_dp() {
+        let request = RequestKey::new("sess-ep", "gc-ep").unwrap();
+        let mut event: DataEvent = serde_json::from_value(serde_json::json!({
+            "request": request,
+            "event_id": "event",
+            "delivery_id": "delivery",
+            "activation_id": "activation",
+            "source_node": "entry.interface.cache_route",
+            "target_node": "llm_prefill.interface.generate",
+            "route_id": "route",
+            "group_id": "group",
+            "slot_id": "slot",
+            "path": [],
+            "payload": {},
+            "order_lane_id": "lane",
+            "broadcast_ordinal": 0,
+            "user_meta": {},
+            "framework_meta": {}
+        }))
+        .unwrap();
+        event.framework_meta.insert(
+            ROUTED_DP_INDEX.into(),
+            serde_json::json!(2),
+        );
+        event.payload.insert(
+            "cache_affinity_hints".into(),
+            serde_json::json!({
+                omni_native_runtime::limits::EARLY_KV_PREFETCH_HINT_KEY: {
+                    "target_role": "llm_prefill",
+                    "page_size": 64,
+                    "total_tokens": 130,
+                    "page_ids": [11, 22, 33]
+                }
+            }),
+        );
+        let spec = extract_early_kv_prefetch(&event).expect("matching target role extracts spec");
+        assert_eq!(spec.dp_rank, 2);
+        assert_eq!(spec.page_size, 64);
+        assert_eq!(spec.total_tokens, 130);
+        assert_eq!(spec.page_ids, vec![11, 22, 33]);
+
+        let mut decode_event = event.clone();
+        decode_event.target_node = "llm.interface.generate".into();
+        assert!(extract_early_kv_prefetch(&decode_event).is_none());
+
+        let mut wrapped = event.clone();
+        let inner = wrapped.payload.remove("cache_affinity_hints").unwrap();
+        wrapped.payload.insert("cache_affinity_hints".into(), serde_json::json!([inner]));
+        assert!(extract_early_kv_prefetch(&wrapped).is_some());
+    }
+}

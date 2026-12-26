@@ -1937,7 +1937,12 @@ impl PythonPayloadBoundary {
         engine.engine.set_async_inbound_materializer_with_export(Arc::new(move |event,plan,context| {
             let boundary=boundary.clone();let dispatcher=dispatcher.clone();
             Box::pin(async move {
-                if !has_inbound_boundary(&event.payload) && !event.framework_meta.contains_key("global_parameter_subscribers") {return Ok(event);}
+                if !has_inbound_boundary(&event.payload)
+                    && !event.framework_meta.contains_key("global_parameter_subscribers")
+                    && !crate::protocol::events::has_early_kv_prefetch(&event)
+                {
+                    return Ok(event);
+                }
                 let original=context.clone();
                 let mark=Arc::new(move || original.mark_resource_activity());
                 let mode=dispatcher.lock().unwrap().clone().map(inbound::PythonMode::Owner)

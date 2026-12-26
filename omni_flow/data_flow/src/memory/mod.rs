@@ -6,6 +6,7 @@ mod external_tensor;
 pub use external_kv::{ExternalKvConfig, ExternalKvDriver, ExternalKvGcReport, ExternalKvKey, ExternalKvStats, ExternalKvStorageMode, ExternalKvStore, ExternalKvWritePolicy};
 pub use external_tensor::{TensorReadPlan,ExternalTensorRead,ExternalTensorWrite};
 mod backends;
+pub(crate) use backends::device::{device_can_access_peer, device_numa_node};
 mod io;
 mod pool;
 mod types;

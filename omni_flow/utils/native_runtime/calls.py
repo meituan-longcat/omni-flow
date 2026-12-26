@@ -190,6 +190,27 @@ class CompletionCall:
         return await call_native(self.future.result_async, native.NativeCompletionPort)
 
 
+@dataclass(frozen=True)
+class ParallelCalls:
+    """Execute independent adapter/native calls concurrently in async mode."""
+
+    calls: tuple
+
+    def run(self):
+        return tuple(call.run() for call in self.calls)
+
+    async def run_async(self, native, business, owners):
+        if not self.calls:
+            return ()
+        if len(self.calls) == 1:
+            return (await self.calls[0].run_async(native, business, owners),)
+        return tuple(
+            await asyncio.gather(
+                *(call.run_async(native, business, owners) for call in self.calls)
+            )
+        )
+
+
 def overridable_adapter_call(target, name, default, /, *args, **kwargs):
     """Use native async adaptation only for the verified default sync hook.
 
@@ -225,6 +246,11 @@ def native_call(target, name, /, **kwargs):
 
 def business_call(callback, *args):
     return BusinessCall(callback, args)
+
+
+def parallel_calls(*calls):
+    """Run independent adapter calls concurrently on the owner event loop."""
+    return ParallelCalls(tuple(calls))
 
 
 def run(program):

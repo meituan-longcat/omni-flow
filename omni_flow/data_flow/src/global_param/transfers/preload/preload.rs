@@ -1116,23 +1116,29 @@ impl PreloadWork {
                         }
                     };
                     if let Some(stream) = ready_stream {
-                            if let Some(reg_id) = stream.registry_id {
-                                shared.store.remove_staged_reservation(reg_id);
-                            }
-                            if let Some(reservation) = stream.reservation {
-                                let incoming = reservation.lock().take_incoming();
-                                if let Some(mut incoming) = incoming {
-                                    incoming.publish().await?;
-                                    if crate::util::ttft_diagnostics_enabled() {
-                                        eprintln!(
-                                            "[ttft.v2.preload.staged_commit] stream_id={} stages={}/{}",
-                                            meta.stream_id,
-                                            stream.received_stages.len(),
-                                            stream.total_stages
-                                        );
-                                    }
+                        if let Some(reservation) = stream.reservation {
+                            let incoming = if let Some(reg_id) = stream.registry_id {
+                                shared.store.take_completed_staged_reservation(reg_id, &reservation)
+                            } else {
+                                let mut guard = reservation.lock();
+                                if guard.is_safe() && guard.in_flight_waves() == 0 && guard.all_written() {
+                                    guard.take_incoming()
+                                } else {
+                                    None
+                                }
+                            };
+                            if let Some(mut incoming) = incoming {
+                                incoming.publish().await?;
+                                if crate::util::ttft_diagnostics_enabled() {
+                                    eprintln!(
+                                        "[ttft.v2.preload.staged_commit] stream_id={} stages={}/{}",
+                                        meta.stream_id,
+                                        stream.received_stages.len(),
+                                        stream.total_stages
+                                    );
                                 }
                             }
+                        }
                     }
                 } else if let Some(reservation) = phase.staged_reservation.take() {
                     let all_written = reservation.lock().all_written();
@@ -1497,32 +1503,112 @@ impl PreloadWork {
         // The same retirement gate as foreground loads owns physical safety.
         // Never release source subscriptions while a wave is pending/unknown.
         if let Some(events)=self.events() {events.retire_materialization()?;}
-        if let Some(phase)=self.phase.lock().await.as_mut() {
+        let mut publish_err: Option<DataFlowError> = None;
+        let mut phase_guard = self.phase.lock().await;
+        if let Some(phase) = phase_guard.as_mut() {
             if let Some(res) = phase.staged_reservation.take() {
-                let preserve = !failed && {
-                    let guard = res.lock();
-                    guard.is_safe() && guard.in_flight_waves() == 0 && guard.written_count() > 0
-                };
-                if preserve {
-                    shared.store.restore_staged_reservation(res);
+                if phase.staged.is_none() {
+                    let (completed_incoming, preserve) = if !failed {
+                        let mut guard = res.lock();
+                        let safe_idle = guard.is_safe() && guard.in_flight_waves() == 0;
+                        if safe_idle && phase.commit_reservation_on_done && guard.all_written() {
+                            (guard.take_incoming(), false)
+                        } else {
+                            (None, safe_idle && guard.written_count() > 0)
+                        }
+                    } else {
+                        (None, false)
+                    };
+                    if let Some(mut incoming) = completed_incoming {
+                        match incoming.publish().await {
+                            Ok(()) => {
+                                if crate::util::ttft_diagnostics_enabled() {
+                                    eprintln!("[ttft.v2.preload.staged_adopt] published_on_cleanup=true");
+                                }
+                                if !phase.macro_mount_targets.is_empty() && shared.store.macro_page_policy().enabled() {
+                                    shared
+                                        .store
+                                        .try_mirror_mount_and_publish_for_pages(&phase.macro_mount_targets)
+                                        .await;
+                                    phase.macro_mount_targets.clear();
+                                }
+                            }
+                            Err(err @ DataFlowError::Quarantined(_)) => {
+                                publish_err = Some(err);
+                            }
+                            Err(err) => {
+                                if crate::util::ttft_diagnostics_enabled() {
+                                    eprintln!("[ttft.v2.preload.staged_adopt] cleanup_publish_err={err}");
+                                }
+                            }
+                        }
+                    } else if preserve {
+                        shared.store.restore_staged_reservation(res);
+                    }
                 }
             }
-            self.release_readers(phase).await?;
         }
-        self.control.set_staged_active(false);
         // Retain any safe partially-written staged reservation in
         // `store.staged_reservations` (bounded by sliding 3s TTL) so an
         // immediately arriving post-publish batch or foreground Decode takeover
         // can adopt already-transferred layers instead of discarding them when
         // the stream receiver closes cleanly on Notice::Batch handover or request
-        // end. On transfer/protocol failure, drop unshared reservations immediately
-        // so Decode never adopts a reservation from a broken transfer path.
+        // end. If a committed stream already finished writing all targets before
+        // cancellation and has not been adopted by Decode, publish it directly
+        // before releasing readers. On transfer/protocol failure, drop unshared
+        // reservations immediately so Decode never adopts a broken transfer path.
         let streams: Vec<StagedStreamBuffer> = {
             let mut map = self.staged_streams.lock();
             std::mem::take(&mut *map).into_values().collect()
         };
         for buf in streams {
             if let Some(res) = buf.reservation {
+                if !failed && buf.commit_seen {
+                    let completed_incoming = if let Some(reg_id) = buf.registry_id {
+                        shared.store.take_completed_staged_reservation(reg_id, &res)
+                    } else {
+                        let mut guard = res.lock();
+                        if guard.is_safe() && guard.in_flight_waves() == 0 && guard.all_written() {
+                            guard.take_incoming()
+                        } else {
+                            None
+                        }
+                    };
+                    if let Some(mut incoming) = completed_incoming {
+                        match incoming.publish().await {
+                            Ok(()) => {
+                                if crate::util::ttft_diagnostics_enabled() {
+                                    eprintln!(
+                                        "[ttft.v2.preload.staged_commit] published_on_cleanup=true stages={}/{}",
+                                        buf.received_stages.len(),
+                                        buf.total_stages
+                                    );
+                                }
+                                if let Some(phase) = phase_guard.as_mut() {
+                                    if !phase.macro_mount_targets.is_empty() && shared.store.macro_page_policy().enabled() {
+                                        shared
+                                            .store
+                                            .try_mirror_mount_and_publish_for_pages(&phase.macro_mount_targets)
+                                            .await;
+                                        phase.macro_mount_targets.clear();
+                                    }
+                                }
+                            }
+                            Err(err @ DataFlowError::Quarantined(_)) => {
+                                if publish_err.is_none() {
+                                    publish_err = Some(err);
+                                }
+                            }
+                            Err(err) => {
+                                if crate::util::ttft_diagnostics_enabled() {
+                                    eprintln!("[ttft.v2.preload.staged_commit] cleanup_publish_err={err}");
+                                }
+                            }
+                        }
+                        drop(res);
+                        continue;
+                    }
+                }
                 let preserve_for_adoption = !failed && {
                     let guard = res.lock();
                     guard.is_safe() && guard.written_count() > 0
@@ -1536,6 +1622,14 @@ impl PreloadWork {
                 }
                 drop(res);
             }
+        }
+        if let Some(phase) = phase_guard.as_mut() {
+            self.release_readers(phase).await?;
+        }
+        drop(phase_guard);
+        self.control.set_staged_active(false);
+        if let Some(err) = publish_err {
+            return Err(err);
         }
         Ok(())
     }
@@ -2072,5 +2166,371 @@ mod target_projection_tests {
 
         scheduler.release_request(owner, 1).unwrap();
         scheduler.close_owner(owner).unwrap();
+    }
+
+    fn make_cleanup_test_work(
+        store: Arc<ReplicaStore>,
+        metadata: Arc<RedisMetadata>,
+        owner: OwnerToken,
+        request: u64,
+        phase: Option<Phase>,
+        staged_streams: BTreeMap<u64, StagedStreamBuffer>,
+    ) -> (PreloadWork, std::net::TcpStream) {
+        use std::net::{TcpListener, TcpStream};
+        use crate::service::remote::RemoteMaterializer;
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let peer = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let receiver = listener.accept().unwrap().0;
+        let scope = Arc::new(RequestScope::new(owner, request, Arc::new(std::sync::atomic::AtomicBool::new(false))));
+        let control = Arc::new(Commands::Stream(
+            Control::new(receiver, scope.clone(), 16, 1 << 20, Duration::from_secs(30), Box::new(|| {})).unwrap(),
+        ));
+        let materializer: Arc<dyn SequenceMaterializer> = Arc::new(RemoteMaterializer::local(store, 1 << 20).unwrap());
+        let work = PreloadWork {
+            scope,
+            control,
+            bindings: Vec::new(),
+            metadata,
+            materializer,
+            phase: omni_native_runtime::io::AsyncMutex::new(phase),
+            events: std::sync::OnceLock::new(),
+            retry: Mutex::new(None),
+            max_metadata_bytes: 1 << 20,
+            binding_bytes: 0,
+            session: None,
+            required: false,
+            admitted_bytes: std::sync::atomic::AtomicUsize::new(0),
+            phase_started_ns: std::sync::atomic::AtomicU64::new(0),
+            staged_streams: Mutex::new(staged_streams),
+        };
+        (work, peer)
+    }
+
+    fn make_empty_phase(
+        staged: Option<super::preload_protocol::StagedUpdateMeta>,
+        staged_reservation: Option<Arc<Mutex<crate::global_param::replicas::StagedIncomingReservation>>>,
+        commit_reservation_on_done: bool,
+    ) -> Phase {
+        Phase {
+            protected: HashSet::default(),
+            force_fallback: false,
+            sources: BTreeMap::new(),
+            remote_blocks: BTreeMap::new(),
+            version: 1,
+            staged,
+            staged_reservation,
+            commit_reservation_on_done,
+            macro_mount_targets: Vec::new(),
+            targets: VecDeque::new(),
+            pages: Vec::new(),
+            readers: Vec::new(),
+            metadata_bytes: 0,
+            prepared: None,
+        }
+    }
+
+    #[test]
+    fn cleanup_publishes_completed_adopted_staged_reservation_on_cancel() {
+        use crate::{
+            global_param::{
+                local_transport::LocalTransport,
+                replicas::{ReplicaStore, StagedIncomingReservation},
+            },
+            memory::{Location, StorageMedium},
+        };
+        omni_native_runtime::task::block_on(async {
+            let backend = Arc::new(LocalTransport::default());
+            let dst = ReplicaKey {
+                layout: "whole".into(),
+                location: Location {
+                    endpoint: "local".into(),
+                    epoch: 1,
+                    pool: "dst".into(),
+                    storage: StorageMedium::Host { numa: None, pinned: false },
+                },
+            };
+            backend.register_location(dst.location.clone(), 4, 8).unwrap();
+            let store = Arc::new(ReplicaStore::new(backend.clone()));
+            let metadata = Arc::new(RedisMetadata::new_local("preload-cleanup-publish").unwrap());
+            let scheduler = PhysicalTransfers::new(
+                1,
+                store.clone(),
+                TransferLimits { workers: 1, capacity: 8, reserved_demand: 1, max_records: 32, max_active_bytes: 1 << 20, aging_ms: 100 },
+            ).unwrap();
+            let owner = scheduler.open_owner().unwrap();
+            let p0 = page("l0", 1);
+            let p1 = page("l1", 1);
+            let rows = vec![(p0.clone(), dst.clone(), 8usize), (p1.clone(), dst.clone(), 8usize)];
+
+            let incoming = store.prepare_incoming(&rows).unwrap();
+            let res = Arc::new(Mutex::new(StagedIncomingReservation::new(incoming)));
+            {
+                let mut g = res.lock();
+                g.arm().unwrap();
+                g.fenced();
+                g.mark_written([(p0.clone(), dst.clone()), (p1.clone(), dst.clone())]);
+                assert!(g.all_written());
+            }
+            // Still Writing prior to cleanup.
+            assert!(store.acquire_available_batch(&[(p0.clone(), dst.clone()), (p1.clone(), dst.clone())]).unwrap().iter().all(Option::is_none));
+
+            let phase = make_empty_phase(None, Some(res), true);
+            let (work, _peer) = make_cleanup_test_work(store.clone(), metadata, owner, 1, Some(phase), BTreeMap::new());
+            work.cleanup(&scheduler.shared, false).await.unwrap();
+
+            // Must be immediately Ready locally and NOT left in staged_reservations.
+            let leases = store.acquire_available_batch(&[(p0.clone(), dst.clone()), (p1.clone(), dst.clone())]).unwrap();
+            assert!(leases.iter().all(Option::is_some), "completed adopted reservation must publish Ready on cancel cleanup");
+            assert!(store.adopt_staged_reservation_for_rows(&rows).is_none());
+            drop(leases);
+            scheduler.close_owner(owner).unwrap();
+        });
+    }
+
+    #[test]
+    fn cleanup_preserves_partial_and_drops_failed_staged_reservation() {
+        use crate::{
+            global_param::{
+                local_transport::LocalTransport,
+                replicas::{ReplicaStore, StagedIncomingReservation},
+            },
+            memory::{Location, StorageMedium},
+            transport::Transport,
+        };
+        omni_native_runtime::task::block_on(async {
+            let backend = Arc::new(LocalTransport::default());
+            let dst = ReplicaKey {
+                layout: "whole".into(),
+                location: Location {
+                    endpoint: "local".into(),
+                    epoch: 1,
+                    pool: "dst".into(),
+                    storage: StorageMedium::Host { numa: None, pinned: false },
+                },
+            };
+            backend.register_location(dst.location.clone(), 4, 8).unwrap();
+            let store = Arc::new(ReplicaStore::new(backend.clone()));
+            let metadata = Arc::new(RedisMetadata::new_local("preload-cleanup-partial-failed").unwrap());
+            let scheduler = PhysicalTransfers::new(
+                1,
+                store.clone(),
+                TransferLimits { workers: 1, capacity: 8, reserved_demand: 1, max_records: 32, max_active_bytes: 1 << 20, aging_ms: 100 },
+            ).unwrap();
+            let owner = scheduler.open_owner().unwrap();
+            let p0 = page("l0", 1);
+            let p1 = page("l1", 1);
+            let rows = vec![(p0.clone(), dst.clone(), 8usize), (p1.clone(), dst.clone(), 8usize)];
+
+            // Case 1: Partially written + cancelled (failed=false) => restored for foreground takeover, not published.
+            {
+                let incoming = store.prepare_incoming(&rows).unwrap();
+                let res = Arc::new(Mutex::new(StagedIncomingReservation::new(incoming)));
+                {
+                    let mut g = res.lock();
+                    g.arm().unwrap();
+                    g.fenced();
+                    g.mark_written([(p0.clone(), dst.clone())]);
+                    assert!(!g.all_written());
+                }
+                let phase = make_empty_phase(None, Some(res), true);
+                let (work, _peer) = make_cleanup_test_work(store.clone(), metadata.clone(), owner, 1, Some(phase), BTreeMap::new());
+                work.cleanup(&scheduler.shared, false).await.unwrap();
+
+                assert!(store.acquire_available_batch(&[(p0.clone(), dst.clone())]).unwrap()[0].is_none());
+                let adopted = store.adopt_staged_reservation_for_rows(&rows)
+                    .expect("partial cancelled reservation must remain adoptable by foreground");
+                assert_eq!(adopted.lock().written_count(), 1);
+                drop(adopted);
+            }
+            assert_eq!(backend.pool_usage(&dst.location).unwrap().available, 4);
+
+            // Case 2: Fully written + failed (failed=true) => neither published nor restored, slots freed.
+            {
+                let incoming = store.prepare_incoming(&rows).unwrap();
+                let res = Arc::new(Mutex::new(StagedIncomingReservation::new(incoming)));
+                {
+                    let mut g = res.lock();
+                    g.arm().unwrap();
+                    g.fenced();
+                    g.mark_written([(p0.clone(), dst.clone()), (p1.clone(), dst.clone())]);
+                    assert!(g.all_written());
+                }
+                let phase = make_empty_phase(None, Some(res), true);
+                let (work, _peer) = make_cleanup_test_work(store.clone(), metadata, owner, 2, Some(phase), BTreeMap::new());
+                work.cleanup(&scheduler.shared, true).await.unwrap();
+
+                assert!(store.acquire_available_batch(&[(p0.clone(), dst.clone()), (p1.clone(), dst.clone())]).unwrap().iter().all(Option::is_none));
+                assert!(store.adopt_staged_reservation_for_rows(&rows).is_none());
+            }
+            assert_eq!(backend.pool_usage(&dst.location).unwrap().available, 4);
+            scheduler.close_owner(owner).unwrap();
+        });
+    }
+
+    #[test]
+    fn cleanup_publishes_committed_staged_stream_and_respects_foreground_adoption() {
+        use crate::{
+            global_param::{
+                local_transport::LocalTransport,
+                replicas::{ReplicaStore, StagedIncomingReservation},
+            },
+            memory::{Location, StorageMedium},
+        };
+        omni_native_runtime::task::block_on(async {
+            let backend = Arc::new(LocalTransport::default());
+            let dst = ReplicaKey {
+                layout: "whole".into(),
+                location: Location {
+                    endpoint: "local".into(),
+                    epoch: 1,
+                    pool: "dst".into(),
+                    storage: StorageMedium::Host { numa: None, pinned: false },
+                },
+            };
+            backend.register_location(dst.location.clone(), 8, 8).unwrap();
+            let store = Arc::new(ReplicaStore::new(backend));
+            let metadata = Arc::new(RedisMetadata::new_local("preload-cleanup-stream").unwrap());
+            let scheduler = PhysicalTransfers::new(
+                1,
+                store.clone(),
+                TransferLimits { workers: 1, capacity: 8, reserved_demand: 1, max_records: 32, max_active_bytes: 1 << 20, aging_ms: 100 },
+            ).unwrap();
+            let owner = scheduler.open_owner().unwrap();
+
+            // Case 1: Committed & fully written staged stream not yet adopted => published on cancel cleanup.
+            {
+                let p0 = page("l0", 1);
+                let p1 = page("l1", 1);
+                let rows = vec![(p0.clone(), dst.clone(), 8usize), (p1.clone(), dst.clone(), 8usize)];
+                let incoming = store.prepare_incoming(&rows).unwrap();
+                let res = Arc::new(Mutex::new(StagedIncomingReservation::new(incoming)));
+                let reg_id = store.register_staged_reservation(res.clone());
+                {
+                    let mut g = res.lock();
+                    g.arm().unwrap();
+                    g.fenced();
+                    g.mark_written([(p0.clone(), dst.clone()), (p1.clone(), dst.clone())]);
+                }
+                let mut streams = BTreeMap::new();
+                streams.insert(10, StagedStreamBuffer {
+                    total_stages: 2,
+                    received_stages: [0, 1].into_iter().collect(),
+                    reservation: Some(res.clone()),
+                    registry_id: Some(reg_id),
+                    logical_pages: [p0.logical_key()].into_iter().collect(),
+                    commit_seen: true,
+                    skipped: false,
+                    last_updated: Instant::now(),
+                });
+                let (work, _peer) = make_cleanup_test_work(store.clone(), metadata.clone(), owner, 1, None, streams);
+                work.cleanup(&scheduler.shared, false).await.unwrap();
+
+                assert!(!store.has_live_staged_reservation(reg_id));
+                let leases = store.acquire_available_batch(&[(p0.clone(), dst.clone()), (p1.clone(), dst.clone())]).unwrap();
+                assert!(leases.iter().all(Option::is_some), "committed complete staged stream must publish on cancel cleanup");
+            }
+
+            // Case 2: Foreground Decode ALREADY adopted the staged reservation before cleanup => cleanup must NOT steal it.
+            {
+                let p0 = page("l0", 2);
+                let p1 = page("l1", 2);
+                let rows = vec![(p0.clone(), dst.clone(), 8usize), (p1.clone(), dst.clone(), 8usize)];
+                let incoming = store.prepare_incoming(&rows).unwrap();
+                let res = Arc::new(Mutex::new(StagedIncomingReservation::new(incoming)));
+                let reg_id = store.register_staged_reservation(res.clone());
+                {
+                    let mut g = res.lock();
+                    g.arm().unwrap();
+                    g.fenced();
+                    g.mark_written([(p0.clone(), dst.clone()), (p1.clone(), dst.clone())]);
+                }
+                // Foreground Decode adopts BEFORE preload cleanup runs.
+                let adopted = store.adopt_staged_reservation_for_rows(&rows).expect("Decode adopts reservation");
+                assert!(!store.has_live_staged_reservation(reg_id));
+
+                let mut streams = BTreeMap::new();
+                streams.insert(20, StagedStreamBuffer {
+                    total_stages: 2,
+                    received_stages: [0, 1].into_iter().collect(),
+                    reservation: Some(res),
+                    registry_id: Some(reg_id),
+                    logical_pages: [p0.logical_key()].into_iter().collect(),
+                    commit_seen: true,
+                    skipped: false,
+                    last_updated: Instant::now(),
+                });
+                let (work, _peer) = make_cleanup_test_work(store.clone(), metadata, owner, 2, None, streams);
+                work.cleanup(&scheduler.shared, false).await.unwrap();
+
+                // Decode still owns the uncommitted IncomingReplicas and can publish it itself.
+                assert!(store.acquire_available_batch(&[(p0.clone(), dst.clone())]).unwrap()[0].is_none());
+                let mut inc = adopted.lock().take_incoming().expect("cleanup must not steal Decode-adopted IncomingReplicas");
+                inc.publish().await.unwrap();
+                let leases = store.acquire_available_batch(&[(p0.clone(), dst.clone()), (p1.clone(), dst.clone())]).unwrap();
+                assert!(leases.iter().all(Option::is_some));
+            }
+            scheduler.close_owner(owner).unwrap();
+        });
+    }
+
+    #[test]
+    fn cleanup_does_not_restore_untracked_staged_phase_reservation_adopted_by_decode() {
+        use crate::{
+            global_param::{
+                local_transport::LocalTransport,
+                replicas::{ReplicaStore, StagedIncomingReservation},
+            },
+            memory::{Location, StorageMedium},
+        };
+        omni_native_runtime::task::block_on(async {
+            let backend = Arc::new(LocalTransport::default());
+            let dst = ReplicaKey {
+                layout: "whole".into(),
+                location: Location {
+                    endpoint: "local".into(),
+                    epoch: 1,
+                    pool: "dst".into(),
+                    storage: StorageMedium::Host { numa: None, pinned: false },
+                },
+            };
+            backend.register_location(dst.location.clone(), 4, 8).unwrap();
+            let store = Arc::new(ReplicaStore::new(backend));
+            let metadata = Arc::new(RedisMetadata::new_local("preload-cleanup-no-restore-adopted").unwrap());
+            let scheduler = PhysicalTransfers::new(
+                1,
+                store.clone(),
+                TransferLimits { workers: 1, capacity: 8, reserved_demand: 1, max_records: 32, max_active_bytes: 1 << 20, aging_ms: 100 },
+            ).unwrap();
+            let owner = scheduler.open_owner().unwrap();
+            let p0 = page("l0", 3);
+            let p1 = page("l1", 3);
+            let rows = vec![(p0.clone(), dst.clone(), 8usize), (p1.clone(), dst.clone(), 8usize)];
+            let incoming = store.prepare_incoming(&rows).unwrap();
+            let res = Arc::new(Mutex::new(StagedIncomingReservation::new(incoming)));
+            let reg_id = store.register_staged_reservation(res.clone());
+            {
+                let mut guard = res.lock();
+                guard.arm().unwrap();
+                guard.fenced();
+                guard.mark_written([(p0.clone(), dst.clone())]);
+            }
+            let adopted = store.adopt_staged_reservation_for_rows(&rows).expect("Decode adopts reservation");
+            assert!(!store.has_live_staged_reservation(reg_id));
+            let staged_meta = super::preload_protocol::StagedUpdateMeta {
+                stream_id: 30,
+                stage_id: 0,
+                total_stages: 2,
+                commit: false,
+                abort: false,
+                page_valid_tokens: Vec::new(),
+            };
+            let phase = make_empty_phase(Some(staged_meta), Some(res), false);
+            let (work, _peer) = make_cleanup_test_work(store.clone(), metadata, owner, 3, Some(phase), BTreeMap::new());
+            work.cleanup(&scheduler.shared, false).await.unwrap();
+            assert!(!store.has_live_staged_reservation(reg_id));
+            assert!(store.adopt_staged_reservation_for_rows(&rows).is_none());
+            assert!(adopted.lock().take_incoming().is_some());
+            scheduler.close_owner(owner).unwrap();
+        });
     }
 }

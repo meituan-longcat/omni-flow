@@ -145,6 +145,15 @@ struct Inner<L: ResidencyLease, F: SessionFinalizer> {
     timeout: Duration,
     admission: omni_native_runtime::keyed_gate::KeyedGate,
 }
+impl<L: ResidencyLease, F: SessionFinalizer> Drop for Inner<L, F> {
+    fn drop(&mut self) {
+        for (session, entry) in self.entries.get_mut().drain() {
+            if entry.compute_state.is_some() {
+                self.client.mark_resident_session_inactive(&session);
+            }
+        }
+    }
+}
 // Only tracks begin futures for owner shutdown; allocations stay in Entry<L,F>/MM.
 struct Starting<L: ResidencyLease, F: SessionFinalizer>(Arc<Inner<L, F>>);
 impl<L: ResidencyLease, F: SessionFinalizer> Drop for Starting<L, F> {
@@ -616,7 +625,9 @@ impl<L: ResidencyLease, F: SessionFinalizer> Sessions<L, F> {
                 if result.is_err() {
                     entry.closing = true;
                 } else {
-                    entry.compute_state = None;
+                    if entry.compute_state.take().is_some() {
+                        owner.inner.client.mark_resident_session_inactive(&session_owned);
+                    }
                     entry.has_committed_turn = false;
                     entry.spans.clear();
                 }
@@ -976,7 +987,11 @@ impl<L: ResidencyLease, F: SessionFinalizer> Sessions<L, F> {
             {
                 continue;
             }
-            entries.remove(session);
+            if let Some(removed) = entries.remove(session) {
+                if removed.compute_state.is_some() {
+                    self.inner.client.mark_resident_session_inactive(session);
+                }
+            }
             self.inner.changed.notify_waiters();
             return Ok(true);
         }
@@ -1702,6 +1717,7 @@ impl<L: ResidencyLease, F: SessionFinalizer> Sessions<L, F> {
             ));
         }
         entry.compute_state = Some(value);
+        self.inner.client.mark_resident_session_active(session);
         Ok(())
     }
     pub async fn held_sequence(&self, session: &str, gc: &str) -> Option<L> {
@@ -2300,5 +2316,109 @@ mod capacity_eviction_tests {
         });
         assert_eq!(*observed_waits.lock().unwrap(), vec![Some(0), None]);
         assert_eq!(closed.lock().unwrap().as_slice(), &["idle-victim", "active-peer"]);
+    }
+
+    #[test]
+    fn resident_session_tracking_updates_rpc_client_on_retain_reset_release_and_drop() {
+        let (client, _guard) = test_rpc_client();
+        let data_path = client.socket().to_path_buf();
+        let _ = std::fs::remove_file(&data_path);
+        let data_listener = UnixListener::bind(&data_path).expect("bind test data socket");
+        let data_responder = std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = data_listener.accept() {
+                let mut reader = std::io::BufReader::new(stream.try_clone().unwrap());
+                let mut line = String::new();
+                let _ = std::io::BufRead::read_line(&mut reader, &mut line);
+                let _ = stream.write_all(b"{\"status\":\"ok\",\"data\":{\"released\":0}}\n");
+                let _ = stream.flush();
+            }
+        });
+        let sessions_a: Sessions<MockLease, MockFinalizer> =
+            Sessions::new(client.clone(), 60.0, 1000.0, 0.0).unwrap();
+        let sessions_b: Sessions<MockLease, MockFinalizer> =
+            Sessions::new(client.clone(), 60.0, 1000.0, 0.0).unwrap();
+        let closed = Arc::new(Mutex::new(Vec::new()));
+        let runs = Arc::new(Mutex::new(Vec::new()));
+        let fin = MockFinalizer {
+            runs,
+            delay_ms: 0,
+        };
+        let now = Instant::now();
+
+        assert!(!client.is_resident_session_active("sess-track"));
+        insert_entry(
+            &sessions_a,
+            "sess-track",
+            "gc-1",
+            true,
+            false,
+            now,
+            MockLease::new("lease-a", closed.clone()),
+            fin.clone(),
+        );
+        // Turn 1 before `retain_execution`: not yet active resident, so Turn 1
+        // early KV prefetch stays enabled.
+        assert!(!client.is_resident_session_active("sess-track"));
+
+        block_on(async {
+            sessions_a
+                .retain_execution("sess-track", "gc-1", Arc::new(()))
+                .await
+                .unwrap();
+            assert!(client.is_resident_session_active("sess-track"));
+
+            // Second Sessions owner sharing the same RpcClient refcounts cleanly.
+            insert_entry(
+                &sessions_b,
+                "sess-track",
+                "gc-b1",
+                true,
+                false,
+                now,
+                MockLease::new("lease-b", closed.clone()),
+                fin.clone(),
+            );
+            sessions_b
+                .retain_execution("sess-track", "gc-b1", Arc::new(()))
+                .await
+                .unwrap();
+            assert!(client.is_resident_session_active("sess-track"));
+
+            // Resetting sessions_a clears only sessions_a's refcount.
+            {
+                let mut entries = sessions_a.inner.entries.lock_async().await;
+                entries.get_mut("sess-track").unwrap().active = false;
+            }
+            sessions_a
+                .reset_execution("sess-track", "gc-1", None)
+                .await
+                .unwrap();
+            assert!(client.is_resident_session_active("sess-track"));
+
+            // Re-retaining on sessions_a and closing sessions_a leaves sessions_b active.
+            {
+                let mut entries = sessions_a.inner.entries.lock_async().await;
+                entries.get_mut("sess-track").unwrap().active = true;
+            }
+            sessions_a
+                .retain_execution("sess-track", "gc-1", Arc::new(()))
+                .await
+                .unwrap();
+            {
+                let mut entries = sessions_a.inner.entries.lock_async().await;
+                let entry = entries.get_mut("sess-track").unwrap();
+                entry.active = false;
+                entry.graph_terminal_done = true;
+            }
+            sessions_a.close().await.unwrap();
+            assert!(client.is_resident_session_active("sess-track"));
+        });
+
+        // Dropping sessions_b directly without explicit close() must still clear
+        // the refcount via Inner::drop.
+        drop(sessions_b);
+        assert!(!client.is_resident_session_active("sess-track"));
+        let _ = data_responder.join();
+        let _ = std::fs::remove_file(&data_path);
     }
 }

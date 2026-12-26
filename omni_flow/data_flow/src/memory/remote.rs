@@ -47,17 +47,167 @@ async fn digest_packed_pin(pin: StoragePin, ranges: Vec<(usize, usize)>) -> Resu
     result
 }
 
-#[derive(Clone,Debug,serde::Serialize,serde::Deserialize)]
+#[derive(Clone,Debug,PartialEq,Eq,serde::Serialize,serde::Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct RemoteSpan {pub address:u64,pub bytes:usize}
-#[derive(Clone,Debug,serde::Serialize,serde::Deserialize)]
+pub struct RemoteSpan {
+    pub address:u64,
+    pub bytes:usize,
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    pub region:Option<u64>,
+}
+#[derive(Clone,Debug,PartialEq,Eq,serde::Serialize,serde::Deserialize)]
 #[serde(deny_unknown_fields)]
+struct RemoteSpanRun {
+    address:u64,
+    bytes:usize,
+    count:usize,
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    region:Option<u64>,
+}
+const MAX_REMOTE_DESCRIPTOR_SPANS: usize = 65_536;
+#[derive(Clone,Debug)]
 pub struct RemoteDescriptor {
-    pub endpoint:String,pub spans:Vec<RemoteSpan>,#[serde(default,skip_serializing_if="is_false")]pub device:bool,
-    #[serde(default, skip_serializing_if="Option::is_none")]
+    pub endpoint:String,pub spans:Vec<RemoteSpan>,pub device:bool,
     pub digests: Option<Digests>,
 }
 fn is_false(value:&bool)->bool {!*value}
+
+fn compress_remote_spans(spans: &[RemoteSpan]) -> Option<Vec<RemoteSpanRun>> {
+    if spans.len() < 2 {
+        return None;
+    }
+    let mut runs: Vec<RemoteSpanRun> = Vec::with_capacity(spans.len().min(64));
+    for span in spans {
+        let merged = if let Some(prev) = runs.last_mut() {
+            let span_bytes = u64::try_from(span.bytes).ok();
+            let prev_end = span_bytes
+                .and_then(|b| (prev.count as u64).checked_mul(b))
+                .and_then(|len| prev.address.checked_add(len));
+            if prev.bytes == span.bytes
+                && prev.region == span.region
+                && prev_end == Some(span.address)
+            {
+                prev.count += 1;
+                true
+            } else {
+                false
+            }
+        } else {
+            false
+        };
+        if !merged {
+            runs.push(RemoteSpanRun {
+                address: span.address,
+                bytes: span.bytes,
+                count: 1,
+                region: span.region,
+            });
+        }
+    }
+    (runs.len() < spans.len()).then_some(runs)
+}
+
+impl serde::Serialize for RemoteDescriptor {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        #[derive(serde::Serialize)]
+        struct Wire<'a> {
+            endpoint: &'a str,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            spans: Option<&'a [RemoteSpan]>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            span_runs: Option<Vec<RemoteSpanRun>>,
+            #[serde(skip_serializing_if = "is_false")]
+            device: bool,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            digests: Option<&'a Digests>,
+        }
+        let (spans, span_runs) = match compress_remote_spans(&self.spans) {
+            Some(runs) => (None, Some(runs)),
+            None => (Some(self.spans.as_slice()), None),
+        };
+        Wire {
+            endpoint: &self.endpoint,
+            spans,
+            span_runs,
+            device: self.device,
+            digests: self.digests.as_ref(),
+        }
+        .serialize(serializer)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for RemoteDescriptor {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Wire {
+            endpoint: String,
+            #[serde(default)]
+            spans: Option<Vec<RemoteSpan>>,
+            #[serde(default)]
+            span_runs: Option<Vec<RemoteSpanRun>>,
+            #[serde(default)]
+            device: bool,
+            #[serde(default)]
+            digests: Option<Digests>,
+        }
+        let wire = Wire::deserialize(deserializer)?;
+        let spans = match (wire.spans, wire.span_runs) {
+            (Some(_), Some(_)) => {
+                return Err(serde::de::Error::custom(
+                    "remote descriptor cannot specify both spans and span_runs",
+                ));
+            }
+            (Some(spans), None) => {
+                if spans.len() > MAX_REMOTE_DESCRIPTOR_SPANS {
+                    return Err(serde::de::Error::custom("remote descriptor span bound exceeded"));
+                }
+                spans
+            }
+            (None, Some(runs)) => {
+                let mut total = 0usize;
+                for run in &runs {
+                    if run.count == 0 {
+                        return Err(serde::de::Error::custom("remote descriptor span_run count must be positive"));
+                    }
+                    total = total
+                        .checked_add(run.count)
+                        .filter(|&n| n <= MAX_REMOTE_DESCRIPTOR_SPANS)
+                        .ok_or_else(|| serde::de::Error::custom("remote descriptor span_runs bound exceeded"))?;
+                }
+                let mut expanded = Vec::with_capacity(total);
+                for run in runs {
+                    let stride = u64::try_from(run.bytes)
+                        .map_err(|_| serde::de::Error::custom("remote descriptor span_run stride overflow"))?;
+                    for idx in 0..run.count {
+                        let offset = (idx as u64)
+                            .checked_mul(stride)
+                            .ok_or_else(|| serde::de::Error::custom("remote descriptor span_run address overflow"))?;
+                        let address = run
+                            .address
+                            .checked_add(offset)
+                            .ok_or_else(|| serde::de::Error::custom("remote descriptor span_run address overflow"))?;
+                        expanded.push(RemoteSpan {
+                            address,
+                            bytes: run.bytes,
+                            region: run.region,
+                        });
+                    }
+                }
+                expanded
+            }
+            (None, None) => {
+                return Err(serde::de::Error::missing_field("spans"));
+            }
+        };
+        Ok(RemoteDescriptor {
+            endpoint: wire.endpoint,
+            spans,
+            device: wire.device,
+            digests: wire.digests,
+        })
+    }
+}
 
 pub struct RemoteSource {
     prepared:Option<Vec<StoragePin>>,active:Option<IoGuard>,exports:Vec<ReadExport>,
@@ -144,7 +294,7 @@ impl RemoteSource {
         let channel=omni_native_runtime::io::unix::CompletionRead::new_tcp(channel,b"D")?;
         let spans = match self.spans_override.take() {
             Some(spans) => spans,
-            None => self.exports.iter().map(|e| RemoteSpan { address: e.address(), bytes: e.len() }).collect(),
+            None => self.exports.iter().map(|e| RemoteSpan { address: e.address(), bytes: e.len(), region: Some(e.region_id()) }).collect(),
         };
         let descriptor=RemoteDescriptor {endpoint:self.exports[0].endpoint().into(),device:self.exports.iter().any(ReadExport::is_device),
             spans,
@@ -208,12 +358,12 @@ impl RemoteRead {
         let spans=if let Some(slices)=&self.packed_slices {
             slices.iter().zip(&self.source_indices).map(|(&(local_offset,_),index)| {
                 let s=&self.descriptor.spans[*index];
-                TargetReadSpan {target:0,local_offset,remote_address:s.address,bytes:s.bytes}
+                TargetReadSpan {target:0,local_offset,remote_address:s.address,bytes:s.bytes,remote_region:s.region}
             }).collect::<Vec<_>>()
         } else {
             self.source_indices.iter().enumerate().map(|(target,index)| {
                 let s=&self.descriptor.spans[*index];
-                TargetReadSpan {target,local_offset:0,remote_address:s.address,bytes:s.bytes}
+                TargetReadSpan {target,local_offset:0,remote_address:s.address,bytes:s.bytes,remote_region:s.region}
             }).collect::<Vec<_>>()
         };
         let submitted=unsafe {self.engine.submit_targets(&self.targets,&self.descriptor.endpoint,&spans)};
@@ -419,7 +569,7 @@ impl MemoryPools {
             exports
                 .iter()
                 .zip(ranges)
-                .map(|(e, &(offset, bytes))| RemoteSpan { address: e.address() + offset as u64, bytes })
+                .map(|(e, &(offset, bytes))| RemoteSpan { address: e.address() + offset as u64, bytes, region: Some(e.region_id()) })
                 .collect()
         });
         let digest_ranges = byte_ranges.map(|ranges| ranges.to_vec());
@@ -437,7 +587,8 @@ impl MemoryPools {
         let pins = self.pin_many(&[(allocation.clone(), Access::Read)])?;
         let export = pins[0].registered_remote()?.export_read()?;
         let base = export.address();
-        let spans = slices.iter().map(|&(offset, bytes)| RemoteSpan { address: base + offset as u64, bytes }).collect();
+        let region = Some(export.region_id());
+        let spans = slices.iter().map(|&(offset, bytes)| RemoteSpan { address: base + offset as u64, bytes, region }).collect();
         Ok(RemoteSource {
             prepared: Some(pins),
             active: None,
@@ -616,5 +767,71 @@ mod integrity_tests {
                 std::thread::yield_now();
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod wire_codec_tests {
+    use super::*;
+
+    #[test]
+    fn remote_descriptor_run_length_wire_codec_compresses_contiguous_runs_and_preserves_legacy_compat() {
+        let mut spans = Vec::new();
+        for layer in 0..14u64 {
+            let base = 0x1000_0000 + layer * 0x0100_0000;
+            let mr = Some(1000 + layer);
+            for page in 0..65u64 {
+                spans.push(RemoteSpan {
+                    address: base + page * 73_728,
+                    bytes: 73_728,
+                    region: mr,
+                });
+            }
+        }
+        let desc = RemoteDescriptor {
+            endpoint: "10.10.0.1:15628".into(),
+            spans: spans.clone(),
+            device: true,
+            digests: None,
+        };
+        let encoded = serde_json::to_string(&desc).unwrap();
+        assert!(encoded.contains("\"span_runs\""), "expected run-length compression on contiguous spans");
+        assert!(!encoded.contains("\"spans\""), "compressed wire form should omit raw spans");
+        assert!(encoded.len() < 1500, "910 contiguous spans should fit in 1 Ethernet MTU, got {} bytes", encoded.len());
+        let decoded: RemoteDescriptor = serde_json::from_str(&encoded).unwrap();
+        assert_eq!(decoded.endpoint, desc.endpoint);
+        assert!(decoded.device);
+        assert_eq!(decoded.spans, spans);
+
+        // Non-contiguous or different-MR spans never merge incorrectly.
+        let mixed = RemoteDescriptor {
+            endpoint: "peer".into(),
+            spans: vec![
+                RemoteSpan { address: 0x1000, bytes: 64, region: Some(1) },
+                RemoteSpan { address: 0x1040, bytes: 64, region: Some(2) },
+                RemoteSpan { address: 0x2000, bytes: 64, region: Some(2) },
+                RemoteSpan { address: 0x2040, bytes: 64, region: Some(2) },
+            ],
+            device: false,
+            digests: None,
+        };
+        let mixed_json = serde_json::to_string(&mixed).unwrap();
+        let mixed_back: RemoteDescriptor = serde_json::from_str(&mixed_json).unwrap();
+        assert_eq!(mixed_back.spans, mixed.spans);
+
+        // Legacy raw spans JSON deserializes identically.
+        let legacy: RemoteDescriptor = serde_json::from_str(
+            r#"{"endpoint":"peer","spans":[{"address":4096,"bytes":64}]}"#,
+        )
+        .unwrap();
+        assert_eq!(legacy.spans, vec![RemoteSpan { address: 4096, bytes: 64, region: None }]);
+
+        // Reject invalid / oversized span_runs safely.
+        assert!(serde_json::from_str::<RemoteDescriptor>(
+            r#"{"endpoint":"peer","span_runs":[{"address":0,"bytes":64,"count":0}]}"#
+        ).is_err());
+        assert!(serde_json::from_str::<RemoteDescriptor>(
+            r#"{"endpoint":"peer","span_runs":[{"address":0,"bytes":64,"count":100000}]}"#
+        ).is_err());
     }
 }

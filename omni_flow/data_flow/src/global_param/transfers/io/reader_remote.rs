@@ -3,7 +3,153 @@ use super::*;
 use crate::{global_param::{metadata::redis::{RedisMetadata,RedisReadLease,PublishedReplica},replicas::SourceLease},
     memory::{RemoteSource,RemoteDescriptor,ProducerOutcome},lifecycle::RequestScope};
 use crate::global_param::request_refs::CompletedRangeRead;
-use std::{net::TcpStream,task::Poll};
+use std::{net::TcpStream,sync::atomic::{AtomicUsize, Ordering},task::Poll};
+
+fn bound_plan_signature(bound: &crate::core::layout::BoundPlan) -> Vec<u8> {
+    let mut key = Vec::new();
+    for (shard_id, extent) in bound.source_extents() {
+        key.extend_from_slice(shard_id.as_bytes());
+        key.push(0);
+        key.extend_from_slice(&extent.to_le_bytes());
+    }
+    key.push(0xff);
+    for (shard_id, extent) in bound.target_extents() {
+        key.extend_from_slice(shard_id.as_bytes());
+        key.push(0);
+        key.extend_from_slice(&extent.to_le_bytes());
+    }
+    key.push(0xfe);
+    for run in bound.strided_copies() {
+        key.extend_from_slice(run.source_id.as_bytes());
+        key.push(0);
+        key.extend_from_slice(run.target_id.as_bytes());
+        key.push(0);
+        key.extend_from_slice(&run.src_offset.to_le_bytes());
+        key.extend_from_slice(&run.dst_offset.to_le_bytes());
+        key.extend_from_slice(&run.src_stride.to_le_bytes());
+        key.extend_from_slice(&run.dst_stride.to_le_bytes());
+        key.extend_from_slice(&run.row_bytes.to_le_bytes());
+        key.extend_from_slice(&run.num_rows.to_le_bytes());
+    }
+    key
+}
+
+fn parse_rdma_nic_numa_nodes(infiniband_root: &std::path::Path, filter_env: Option<&str>) -> Vec<i32> {
+    let mut hcas: Vec<String> = Vec::new();
+    if let Some(raw) = filter_env {
+        for part in raw.split(',') {
+            let trimmed = part.trim();
+            if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("auto") {
+                continue;
+            }
+            let device_name = trimmed.split(':').next().unwrap_or("").trim();
+            if !device_name.is_empty() {
+                hcas.push(device_name.to_string());
+            }
+        }
+    }
+    if hcas.is_empty() {
+        if let Ok(entries) = std::fs::read_dir(infiniband_root) {
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                let ports_dir = entry.path().join("ports");
+                let has_active_port = std::fs::read_dir(&ports_dir)
+                    .ok()
+                    .into_iter()
+                    .flat_map(|ports| ports.flatten())
+                    .any(|port| {
+                        std::fs::read_to_string(port.path().join("state"))
+                            .map(|state| state.contains("ACTIVE"))
+                            .unwrap_or(false)
+                    });
+                if has_active_port {
+                    hcas.push(name);
+                }
+            }
+        }
+    }
+    let mut nodes = Vec::new();
+    for hca in hcas {
+        let numa_path = infiniband_root.join(&hca).join("device/numa_node");
+        if let Some(node) = std::fs::read_to_string(&numa_path)
+            .ok()
+            .and_then(|s| s.trim().parse::<i32>().ok())
+            .filter(|&n| n >= 0)
+        {
+            if !nodes.contains(&node) {
+                nodes.push(node);
+            }
+        }
+    }
+    nodes.sort_unstable();
+    nodes
+}
+
+fn cached_rdma_nic_numa_nodes() -> &'static [i32] {
+    static NODES: std::sync::OnceLock<Vec<i32>> = std::sync::OnceLock::new();
+    NODES.get_or_init(|| {
+        let filter = std::env::var("MC_TE_FILTERS")
+            .ok()
+            .filter(|v| {
+                let t = v.trim();
+                !t.is_empty() && !t.eq_ignore_ascii_case("auto")
+            })
+            .or_else(|| {
+                std::env::var("OMNI_FLOW_IB_DEVICE").ok().filter(|v| {
+                    let t = v.trim();
+                    !t.is_empty() && !t.eq_ignore_ascii_case("auto")
+                })
+            });
+        parse_rdma_nic_numa_nodes(std::path::Path::new("/sys/class/infiniband"), filter.as_deref())
+    })
+}
+
+/// Order candidate `device_staging` GPU ordinals to prefer GPUs that are
+/// NUMA-local to an active RDMA HCA (avoiding cross-UPI GPUDirect reads),
+/// only promoting non-source staging GPUs ahead of source GPUs when direct GPU
+/// P2P access is available from all source devices so non-P2P PCIe hosts never
+/// fall back from GPU strided kernels to CPU staging.
+fn select_device_staging_candidates(
+    available: &[u32],
+    source_devices: &[u32],
+    nic_numa_nodes: &[i32],
+    mut device_numa: impl FnMut(u32) -> Option<i32>,
+    mut can_access_peer: impl FnMut(u32, u32) -> bool,
+    rr_cursor: usize,
+) -> Vec<u32> {
+    let mut tier1 = Vec::new(); // source GPU + NIC-NUMA-local
+    let mut tier2 = Vec::new(); // other staging GPU + NIC-NUMA-local + P2P-reachable
+    let mut tier3 = Vec::new(); // source GPU (unknown or cross-NUMA)
+    let mut tier4 = Vec::new(); // remaining staging GPUs
+    for &ord in available {
+        let is_source = source_devices.contains(&ord);
+        let is_nic_local = !nic_numa_nodes.is_empty()
+            && device_numa(ord).is_some_and(|n| nic_numa_nodes.contains(&n));
+        match (is_nic_local, is_source) {
+            (true, true) => tier1.push(ord),
+            (true, false) => {
+                if source_devices.iter().all(|&src| can_access_peer(ord, src)) {
+                    tier2.push(ord);
+                } else {
+                    tier4.push(ord);
+                }
+            }
+            (false, true) => tier3.push(ord),
+            (false, false) => tier4.push(ord),
+        }
+    }
+    let mut out = Vec::with_capacity(available.len());
+    for mut tier in [tier1, tier2, tier3, tier4] {
+        if !tier.is_empty() {
+            let rot = rr_cursor % tier.len();
+            tier.rotate_left(rot);
+            out.extend(tier);
+        }
+    }
+    out
+}
+
+static DEVICE_STAGING_RR: AtomicUsize = AtomicUsize::new(0);
 
 pub(super) struct RemoteFence {
     source:Option<RemoteSource>,metadata:Arc<RedisMetadata>,lease:Option<RedisReadLease>,
@@ -155,29 +301,72 @@ impl RemoteSourceWork {
         let mut expected=Vec::with_capacity(flat_sources.len());
         let mut programs=Vec::with_capacity(self.plans.len());let mut sizes=Vec::with_capacity(self.plans.len());
         let mut direct_ranges: Option<Vec<(usize, usize)>> = Some(Vec::with_capacity(self.plans.len()));
-        let mut bound_cache: HashMap<Vec<u8>, Arc<crate::core::layout::BoundPlan>> = HashMap::new();
+        let mut layout_by_name: ahash::AHashMap<(&str, &str), (u32, Arc<crate::core::layout::LayoutSpec>)> = ahash::AHashMap::new();
+        let mut layout_ids: ahash::AHashMap<Arc<crate::core::layout::LayoutSpec>, u32> = ahash::AHashMap::new();
+        let mut target_ids: ahash::AHashMap<&crate::core::layout::LayoutSpec, u32> = ahash::AHashMap::new();
+        let mut bound_cache: ahash::AHashMap<(Vec<u32>, u32), Arc<crate::core::layout::BoundPlan>> = ahash::AHashMap::new();
+        let mut canonical_plans: ahash::AHashMap<Vec<u8>, Arc<crate::core::layout::BoundPlan>> = ahash::AHashMap::new();
+        let mut source_ids_buf: Vec<u32> = Vec::with_capacity(4);
+        let mut specs_buf: Vec<Arc<crate::core::layout::LayoutSpec>> = Vec::with_capacity(4);
         for plan in &self.plans {
-            let mut allocations=BTreeMap::new();let mut specs=Vec::new();
+            let mut allocations=BTreeMap::new();
+            source_ids_buf.clear();
+            specs_buf.clear();
+            let has_target = plan.target_layout.is_some();
             for (i,(page,key,descriptor)) in plan.sources.iter().enumerate() {
                 let reader=acquired.next().expect("acquired source lease");
                 allocations.insert(format!("s{i}"),reader.allocation().clone());
-                if plan.target_layout.is_some() {specs.push(store.component_layout(&key.layout,&page.component)?);}
+                if has_target {
+                    let lk = (key.layout.as_str(), page.component.as_ref());
+                    let (lid, spec_arc) = match layout_by_name.get(&lk) {
+                        Some((id, arc)) => (*id, arc.clone()),
+                        None => {
+                            let resolved = Arc::new(store.component_layout(&key.layout, &page.component)?);
+                            let id = match layout_ids.get(&resolved) {
+                                Some(&existing) => existing,
+                                None => {
+                                    let next_id = layout_ids.len() as u32;
+                                    layout_ids.insert(resolved.clone(), next_id);
+                                    next_id
+                                }
+                            };
+                            layout_by_name.insert(lk, (id, resolved.clone()));
+                            (id, resolved)
+                        }
+                    };
+                    source_ids_buf.push(lid);
+                    specs_buf.push(spec_arc);
+                }
                 readers.push(reader);expected.push((page.clone(),descriptor.clone()));
             }
             let bound=if let Some(target)=&plan.target_layout {
-                let signature=serde_json::to_vec(&(&specs,target))?;
-                let plan_arc = match bound_cache.get(&signature) {
-                    Some(cached) => cached.clone(),
+                let target_id = match target_ids.get(target) {
+                    Some(&id) => id,
                     None => {
-                        let bound_plan = Arc::new(store.bind_materialization_layout(specs,target.clone()).await?);
-                        bound_cache.insert(signature.clone(), bound_plan.clone());
-                        bound_plan
+                        let id = target_ids.len() as u32;
+                        target_ids.insert(target, id);
+                        id
                     }
                 };
-                Some((signature, plan_arc))
+                let cache_key = (source_ids_buf.clone(), target_id);
+                let plan_arc = match bound_cache.get(&cache_key) {
+                    Some(cached) => cached.clone(),
+                    None => {
+                        let owned_specs: Vec<_> = specs_buf.iter().map(|s| s.as_ref().clone()).collect();
+                        let bound_plan = Arc::new(store.bind_materialization_layout(owned_specs, target.clone()).await?);
+                        let sig = bound_plan_signature(&bound_plan);
+                        let canonical = canonical_plans
+                            .entry(sig)
+                            .or_insert_with(|| bound_plan)
+                            .clone();
+                        bound_cache.insert(cache_key, canonical.clone());
+                        canonical
+                    }
+                };
+                Some(plan_arc)
             } else {None};
             let (span_bytes, direct_slice) = match &bound {
-                Some((_, bound)) => {
+                Some(bound) => {
                     let target_bytes = bound.target_extents()["target"];
                     // Zero-copy direct-slice fast path: when a single source
                     // transforms into one contiguous byte span of the target
@@ -210,27 +399,35 @@ impl RemoteSourceWork {
         let mut staging = if needs_staging {
             let mut chosen = None;
             if all_transforms && self.allow_device && !self.device_staging.is_empty() {
-                let first_device = readers.iter().filter_map(|reader| match reader.allocation().location.storage {
-                    crate::memory::StorageMedium::Device { device } => Some(device),
-                    _ => None}).min();
                 let all_on_device = !readers.is_empty() && readers.iter().all(|reader| matches!(reader.allocation().location.storage, crate::memory::StorageMedium::Device { .. }));
                 if all_on_device {
-                    let mut candidates: Vec<&crate::memory::Location> = Vec::with_capacity(self.device_staging.len());
-                    if let Some(ord) = first_device {
-                        if let Some(loc) = self.device_staging.get(&ord) {
-                            candidates.push(loc);
+                    let mut source_devices: Vec<u32> = Vec::new();
+                    for reader in &readers {
+                        if let crate::memory::StorageMedium::Device { device } = reader.allocation().location.storage {
+                            if !source_devices.contains(&device) {
+                                source_devices.push(device);
+                            }
                         }
                     }
-                    for (ord, loc) in &self.device_staging {
-                        if Some(*ord) != first_device {
-                            candidates.push(loc);
-                        }
-                    }
-                    for dev_loc in candidates {
-                        if store.remote_direct(dev_loc).unwrap_or(false) {
-                            if let Ok(buf) = store.reserve_packed_staging(dev_loc, &sizes) {
-                                chosen = Some(buf);
-                                break;
+                    source_devices.sort_unstable();
+                    let available: Vec<u32> = self.device_staging.keys().copied().collect();
+                    let nic_nodes = cached_rdma_nic_numa_nodes();
+                    let rr = DEVICE_STAGING_RR.fetch_add(1, Ordering::Relaxed);
+                    let ordered = select_device_staging_candidates(
+                        &available,
+                        &source_devices,
+                        nic_nodes,
+                        crate::memory::device_numa_node,
+                        crate::memory::device_can_access_peer,
+                        rr,
+                    );
+                    for ord in ordered {
+                        if let Some(dev_loc) = self.device_staging.get(&ord) {
+                            if store.remote_direct(dev_loc).unwrap_or(false) {
+                                if let Ok(buf) = store.reserve_packed_staging(dev_loc, &sizes) {
+                                    chosen = Some(buf);
+                                    break;
+                                }
                             }
                         }
                     }
@@ -258,40 +455,23 @@ impl RemoteSourceWork {
             };
             if let Some((slab_alloc, slices)) = stage.packed_spans().map(|(alloc, spans)| (alloc.clone(), spans.to_vec())) {
                 let mut packed_copies: Vec<(Allocation, usize, usize)> = Vec::new();
-                let mut packed_transforms = BTreeMap::<Vec<u8>, (Arc<crate::core::layout::BoundPlan>, Vec<crate::memory::PackedLayoutPage>)>::new();
+                let mut packed_transforms: ahash::AHashMap<usize, (Arc<crate::core::layout::BoundPlan>, Vec<crate::memory::PackedLayoutPage>)> = ahash::AHashMap::new();
+                let mut packed_transform_order: Vec<usize> = Vec::new();
                 for ((bound, sources), (offset, bytes)) in programs.into_iter().zip(slices) {
-                    let Some((_, bound)) = bound else {
+                    let Some(bound) = bound else {
                         packed_copies.push((sources["s0"].clone(), offset, bytes));
                         continue;
                     };
-                    let mut key = Vec::new();
-                    for (shard_id, extent) in bound.source_extents() {
-                        key.extend_from_slice(shard_id.as_bytes());
-                        key.push(0);
-                        key.extend_from_slice(&extent.to_le_bytes());
-                    }
-                    key.push(0xff);
-                    for (shard_id, extent) in bound.target_extents() {
-                        key.extend_from_slice(shard_id.as_bytes());
-                        key.push(0);
-                        key.extend_from_slice(&extent.to_le_bytes());
-                    }
-                    key.push(0xfe);
-                    for run in bound.strided_copies() {
-                        key.extend_from_slice(run.source_id.as_bytes());
-                        key.push(0);
-                        key.extend_from_slice(run.target_id.as_bytes());
-                        key.push(0);
-                        key.extend_from_slice(&run.src_offset.to_le_bytes());
-                        key.extend_from_slice(&run.dst_offset.to_le_bytes());
-                        key.extend_from_slice(&run.src_stride.to_le_bytes());
-                        key.extend_from_slice(&run.dst_stride.to_le_bytes());
-                        key.extend_from_slice(&run.row_bytes.to_le_bytes());
-                        key.extend_from_slice(&run.num_rows.to_le_bytes());
-                    }
+                    let key = Arc::as_ptr(&bound) as usize;
                     let packed_sources = sources.into_iter().map(|(shard_id, alloc)| (shard_id, crate::memory::LayoutSpan { bytes: alloc.bytes, offset: 0, allocation: alloc })).collect();
                     let packed_targets = BTreeMap::from([("target".into(), crate::memory::LayoutSpan { allocation: slab_alloc.clone(), offset, bytes })]);
-                    packed_transforms.entry(key).or_insert_with(|| (bound, Vec::new())).1
+                    packed_transforms
+                        .entry(key)
+                        .or_insert_with(|| {
+                            packed_transform_order.push(key);
+                            (bound, Vec::new())
+                        })
+                        .1
                         .push(crate::memory::PackedLayoutPage { sources: packed_sources, targets: packed_targets });
                 }
                 let result: Result<()> = async {
@@ -300,8 +480,11 @@ impl RemoteSourceWork {
                         complete(stage, store.copy_allocations_to_packed(&slab_alloc, wave).await)?;
                         store.verify_materialization_copies_to_packed(&slab_alloc, wave).await?;
                     }
-                    for (_, (bound, pages)) in packed_transforms {
-                        let chunk_pages = (255usize / bound.source_extents().len().max(1)).clamp(1, 128);
+                    let max_wave = crate::global_param::limits::REMOTE_SOURCE_MAX_PAGES;
+                    for key in packed_transform_order {
+                        let (bound, pages) = packed_transforms.remove(&key).unwrap();
+                        let chunk_pages = (crate::memory::MAX_PIN_SLOTS.saturating_sub(1) / bound.source_extents().len().max(1))
+                            .clamp(1, max_wave);
                         for wave in pages.chunks(chunk_pages) {
                             stage.arm();
                             complete(stage, store.transform_packed_materialization(&bound, wave))?;
@@ -313,11 +496,21 @@ impl RemoteSourceWork {
                 if let Err(error) = result { if matches!(error, DataFlowError::Quarantined(_)) { std::mem::forget(readers); } return Err(error); }
             } else {
                 let mut copies = Vec::new();
-                let mut transforms = BTreeMap::<Vec<u8>, (Arc<crate::core::layout::BoundPlan>, Vec<crate::memory::LayoutPage>)>::new();
+                let mut transforms: ahash::AHashMap<usize, (Arc<crate::core::layout::BoundPlan>, Vec<crate::memory::LayoutPage>)> = ahash::AHashMap::new();
+                let mut transform_order: Vec<usize> = Vec::new();
                 for (((bound, sources), allocation), &span_bytes) in programs.into_iter().zip(stage.allocations().to_vec()).zip(&sizes) {
                     match bound {
-                        Some((signature, bound)) => transforms.entry(signature).or_insert_with(|| (bound, vec![])).1
-                            .push(crate::memory::LayoutPage { sources, targets: BTreeMap::from([("target".into(), allocation)]) }),
+                        Some(bound) => {
+                            let key = Arc::as_ptr(&bound) as usize;
+                            transforms
+                                .entry(key)
+                                .or_insert_with(|| {
+                                    transform_order.push(key);
+                                    (bound, Vec::new())
+                                })
+                                .1
+                                .push(crate::memory::LayoutPage { sources, targets: BTreeMap::from([("target".into(), allocation)]) });
+                        }
                         None => copies.push((sources["s0"].clone(), allocation, span_bytes)),
                     }
                 }
@@ -326,8 +519,12 @@ impl RemoteSourceWork {
                         stage.arm(); complete(stage, store.copy_allocations_bounded(wave).await)?;
                         store.verify_materialization_copies_bounded(wave).await?;
                     }
-                    for (_, (bound, pages)) in transforms {
-                        for wave in pages.chunks(128) {
+                    let max_wave = crate::global_param::limits::REMOTE_SOURCE_MAX_PAGES;
+                    for key in transform_order {
+                        let (bound, pages) = transforms.remove(&key).unwrap();
+                        let slots_per_page = bound.source_extents().len().saturating_add(1).max(1);
+                        let chunk_pages = (crate::memory::MAX_PIN_SLOTS / slots_per_page).clamp(1, max_wave);
+                        for wave in pages.chunks(chunk_pages) {
                             stage.arm(); complete(stage, store.transform_materialization(&bound, wave))?;
                             store.verify_materialization_layout(&bound, wave).await?;
                         }
@@ -379,12 +576,19 @@ impl PhysicalTransfers {
         }
         Ok(())
     }
-    pub fn validate_remote_layout(&self,id:&str,component:&str,expected:Option<&crate::core::layout::LayoutSpec>)->Result<()> {
+    pub fn resolve_remote_layout(&self,id:&str,component:&str)->Result<Option<crate::core::layout::LayoutSpec>> {
         match self.shared.store.component_layout(id,component) {
-            Ok(actual) if expected==Some(&actual)=>Ok(()),
-            Err(DataFlowError::NotFound(_)) if expected.is_none()=>Ok(()),
-            Ok(_)|Err(DataFlowError::NotFound(_))=>Err(DataFlowError::Invalid("remote physical layout differs from receiver registration".into())),
-            Err(error)=>Err(error)}
+            Ok(actual)=>Ok(Some(actual)),
+            Err(DataFlowError::NotFound(_))=>Ok(None),
+            Err(error)=>Err(error),
+        }
+    }
+    pub fn validate_remote_layout(&self,id:&str,component:&str,expected:Option<&crate::core::layout::LayoutSpec>)->Result<()> {
+        if self.resolve_remote_layout(id,component)?.as_ref()==expected {
+            Ok(())
+        } else {
+            Err(DataFlowError::Invalid("remote physical layout differs from receiver registration".into()))
+        }
     }
     pub fn submit_remote_source(&self,owner:OwnerToken,request:u64,operation:u64,
         pages:Vec<(PageIdentity,ReplicaKey,PublishedReplica)>,metadata:Arc<RedisMetadata>)->Result<Vec<OperationReport>> {
@@ -439,14 +643,18 @@ impl PhysicalTransfers {
                 }
             }
             let mut hinted=self.shared.store.ready_bytes_published_hint_batch_with_media(flat_refs.into_iter(),allowed_media)?.into_iter();
-            let mut bytes=0usize;let mut sizes=Vec::new();let mut locations=Vec::new();
+            let mut bytes=0usize;let mut sizes=Vec::with_capacity(plans.len());let mut locations=Vec::with_capacity(count);
+            let mut checked_layouts: ahash::AHashSet<(&str, &str)> = ahash::AHashSet::new();
             for plan in &plans {
                 let mut source_bytes=0usize;
+                let has_target = plan.target_layout.is_some();
                 for (page,key,_) in &plan.sources {
                     let (size, resolved_location)=hinted.next().expect("hinted source size");
                     source_bytes=source_bytes.checked_add(size).ok_or_else(||DataFlowError::Exhausted("remote source bytes".into()))?;
                     locations.push(resolved_location);
-                    if plan.target_layout.is_some() {self.shared.store.component_layout(&key.layout,&page.component)?;}
+                    if has_target && checked_layouts.insert((key.layout.as_str(), page.component.as_ref())) {
+                        self.shared.store.component_layout(&key.layout,&page.component)?;
+                    }
                 }
                 let size=match &plan.target_layout {
                     Some(target)=> {
@@ -751,6 +959,159 @@ mod source_ownership_tests {
         ).unwrap();
         let bound = plan.bind_sources(&BTreeSet::from(["s0".to_string()])).unwrap();
         assert_eq!(single_contiguous_source_slice(&bound, bound.target_extents()["target"]), None);
+    }
+
+    #[test]
+    fn nic_local_device_staging_prefers_hca_numa_and_round_robins_ties() {
+        // p2d1 topology: GPU 0 on NUMA 0, GPU 1 on NUMA 1, active HCA on NUMA 1.
+        // Every wave must prefer GPU 1 first regardless of round-robin cursor.
+        let numa_map = |ord: u32| Some(if ord == 0 { 0 } else { 1 });
+        let full_p2p = |_dst: u32, _src: u32| true;
+        let no_cross_p2p = |dst: u32, src: u32| dst == src;
+        for rr in 0..4 {
+            let ordered = select_device_staging_candidates(&[0, 1], &[0, 1], &[1], numa_map, full_p2p, rr);
+            assert_eq!(ordered, vec![1, 0], "NIC-local GPU 1 must precede cross-NUMA GPU 0 (rr={rr})");
+        }
+        // Non-source NIC-local GPU 1 is promoted ahead of source GPU 0 only when P2P is supported.
+        assert_eq!(
+            select_device_staging_candidates(&[0, 1], &[0], &[1], numa_map, full_p2p, 0),
+            vec![1, 0]
+        );
+        assert_eq!(
+            select_device_staging_candidates(&[0, 1], &[0], &[1], numa_map, no_cross_p2p, 0),
+            vec![0, 1],
+            "non-P2P cross-socket staging GPU must not precede local source GPU"
+        );
+        // Dual-NIC / tie: both GPU 0 and GPU 1 are NIC-local -> alternate round-robin.
+        let r0 = select_device_staging_candidates(&[0, 1], &[0, 1], &[0, 1], numa_map, full_p2p, 0);
+        let r1 = select_device_staging_candidates(&[0, 1], &[0, 1], &[0, 1], numa_map, full_p2p, 1);
+        assert_eq!(r0, vec![0, 1]);
+        assert_eq!(r1, vec![1, 0]);
+        // Unknown NIC NUMA fallback: source GPUs first (round-robin), then non-source staging GPUs.
+        let fb0 = select_device_staging_candidates(&[0, 1, 2], &[1, 2], &[], |_| None, full_p2p, 0);
+        let fb1 = select_device_staging_candidates(&[0, 1, 2], &[1, 2], &[], |_| None, full_p2p, 1);
+        assert_eq!(fb0, vec![1, 2, 0]);
+        assert_eq!(fb1, vec![2, 1, 0]);
+
+        // Verify sysfs HCA NUMA parsing respects filter_env and active port discovery.
+        let tmp = tempfile::tempdir().unwrap();
+        for (hca, port, state, numa) in [
+            ("mlx5_2", "ports/1", "4: ACTIVE\n", "0\n"),
+            ("mlx5_3", "ports/2", "4: ACTIVE\n", "1\n"),
+        ] {
+            let root = tmp.path().join(hca);
+            std::fs::create_dir_all(root.join(port)).unwrap();
+            std::fs::create_dir_all(root.join("device")).unwrap();
+            std::fs::write(root.join(port).join("state"), state).unwrap();
+            std::fs::write(root.join("device/numa_node"), numa).unwrap();
+        }
+        assert_eq!(parse_rdma_nic_numa_nodes(tmp.path(), Some("mlx5_3")), vec![1]);
+        assert_eq!(parse_rdma_nic_numa_nodes(tmp.path(), Some("mlx5_3:2")), vec![1]);
+        assert_eq!(parse_rdma_nic_numa_nodes(tmp.path(), Some("auto")), vec![0, 1]);
+        assert_eq!(parse_rdma_nic_numa_nodes(tmp.path(), None), vec![0, 1]);
+    }
+
+    #[test]
+    fn sender_512_page_packed_transform_executes_beyond_legacy_256_page_cap() {
+        use crate::core::layout::{Codec, DType, LayoutSpec, ShardSpec, TensorSchema};
+        use crate::global_param::local_transport::LocalTransport;
+        use crate::memory::{LayoutSpan, Location, PackedLayoutPage, StorageMedium};
+
+        let n_pages = 512usize;
+        let shard_bytes = 32usize;
+        let target_bytes = 64usize;
+        let transport = Arc::new(LocalTransport::for_endpoint("sender", 1).unwrap());
+        let loc_s0 = Location {
+            endpoint: "sender".into(),
+            epoch: 1,
+            pool: "src0".into(),
+            storage: StorageMedium::Host { numa: None, pinned: false },
+        };
+        let loc_s1 = Location {
+            endpoint: "sender".into(),
+            epoch: 1,
+            pool: "src1".into(),
+            storage: StorageMedium::Host { numa: None, pinned: false },
+        };
+        let loc_stage = Location {
+            endpoint: "sender".into(),
+            epoch: 1,
+            pool: "stage".into(),
+            storage: StorageMedium::Host { numa: None, pinned: false },
+        };
+        transport.register_location(loc_s0.clone(), n_pages, shard_bytes).unwrap();
+        transport.register_location(loc_s1.clone(), n_pages, shard_bytes).unwrap();
+        // One contiguous slab holding all 512 packed target pages (512 * 64 = 32768 B).
+        transport.register_location(loc_stage.clone(), 1, n_pages * target_bytes).unwrap();
+        let store = Arc::new(ReplicaStore::new(transport.clone()));
+
+        let s0_allocs = transport.allocate_replicas(&loc_s0, shard_bytes, n_pages).unwrap();
+        let s1_allocs = transport.allocate_replicas(&loc_s1, shard_bytes, n_pages).unwrap();
+        let slab = transport.allocate_replica(&loc_stage, n_pages * target_bytes).unwrap();
+        for i in 0..n_pages {
+            let b0 = vec![((i.wrapping_mul(2)) & 0xff) as u8; shard_bytes];
+            let b1 = vec![((i.wrapping_mul(2) + 1) & 0xff) as u8; shard_bytes];
+            assert!(matches!(transport.write_replica(&s0_allocs[i], &b0), crate::memory::Completion::Complete));
+            assert!(matches!(transport.write_replica(&s1_allocs[i], &b1), crate::memory::Completion::Complete));
+        }
+
+        let spec_s0 = LayoutSpec {
+            version: 2,
+            sub_axes: vec![vec!["k".into()]],
+            slice_axes: vec![vec!["h0".into()]],
+            tensor: TensorSchema { dtype: DType::U8, page_size: 4, mid_shape: vec![2], post_shape: vec![4], dummy_prefix_rows: 0, sliding_window: None },
+            codec: Codec::L1Block {},
+        };
+        let spec_s1 = LayoutSpec {
+            slice_axes: vec![vec!["h1".into()]],
+            ..spec_s0.clone()
+        };
+        let spec_dst = LayoutSpec {
+            slice_axes: vec![vec!["h0".into(), "h1".into()]],
+            ..spec_s0.clone()
+        };
+        let bound = omni_native_runtime::task::block_on(store.bind_layout_projection(
+            vec![
+                ShardSpec { id: "s0".into(), layout: spec_s0, peer: None, replica_group: None },
+                ShardSpec { id: "s1".into(), layout: spec_s1, peer: None, replica_group: None },
+            ],
+            vec![ShardSpec { id: "target".into(), layout: spec_dst, peer: None, replica_group: None }],
+        ))
+        .unwrap();
+
+        let packed_pages: Vec<PackedLayoutPage> = (0..n_pages)
+            .map(|i| PackedLayoutPage {
+                sources: BTreeMap::from([
+                    ("s0".into(), LayoutSpan { allocation: s0_allocs[i].clone(), offset: 0, bytes: shard_bytes }),
+                    ("s1".into(), LayoutSpan { allocation: s1_allocs[i].clone(), offset: 0, bytes: shard_bytes }),
+                ]),
+                targets: BTreeMap::from([
+                    ("target".into(), LayoutSpan { allocation: slab.clone(), offset: i * target_bytes, bytes: target_bytes }),
+                ]),
+            })
+            .collect();
+
+        // Directly invokes the physical transform_packed_replicas path with 512 pages (> old 256 cap).
+        assert!(matches!(
+            store.transform_packed_materialization(&bound, &packed_pages),
+            crate::memory::Completion::Complete
+        ));
+        let slab_bytes = transport.read_replica(&slab).unwrap();
+        // L1Block layout is [sub_axes, page_size, mid_shape, slice_axes, post_shape]:
+        // 4 * 2 = 8 rows per page, each row = [4 bytes h0 | 4 bytes h1].
+        for i in 0..n_pages {
+            let base = i * target_bytes;
+            let expected_s0 = ((i.wrapping_mul(2)) & 0xff) as u8;
+            let expected_s1 = ((i.wrapping_mul(2) + 1) & 0xff) as u8;
+            for row in 0..8usize {
+                let row_off = base + row * 8;
+                assert!(slab_bytes[row_off..row_off + 4].iter().all(|&b| b == expected_s0), "page {i} row {row} h0 mismatch");
+                assert!(slab_bytes[row_off + 4..row_off + 8].iter().all(|&b| b == expected_s1), "page {i} row {row} h1 mismatch");
+            }
+        }
+        transport.free_replicas(&s0_allocs).unwrap();
+        transport.free_replicas(&s1_allocs).unwrap();
+        transport.free_replica(&slab).unwrap();
     }
 }
 

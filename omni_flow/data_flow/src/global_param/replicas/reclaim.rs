@@ -260,7 +260,7 @@ pub(crate) struct ReclaimCursor<'a> {
     locations:Vec<Location>,
     member_inventories:Option<Vec<(Location,PhysicalSlotIndex)>>,
     protected:&'a HashSet<LogicalPageKey>,backed_only:bool,
-    key:ReplicaKey,after:Option<CandidateOrder>,finished:bool,examined:usize,max_tier:Option<u8>,preserve_colder:bool,refreshed:bool,saw_topology_blocked:bool}
+    key:ReplicaKey,after:Option<CandidateOrder>,finished:bool,examined:usize,max_tier:Option<u8>,preserve_colder:bool,refreshed:bool,saw_topology_blocked:bool,allow_backed_under_unbacked_child:bool}
 impl ReclaimCursor<'_> {
     // Pressure may offload a colder unbacked slot instead of immediately
     // discarding a hot backed one. This is policy only; backup pins still gate IO.
@@ -269,6 +269,9 @@ impl ReclaimCursor<'_> {
     }
     pub(crate) fn finished(&self)->bool {self.finished}
     pub(crate) fn examined(&self)->usize {self.examined}
+    pub(crate) fn allow_backed_under_unbacked_child(&mut self) {
+        self.allow_backed_under_unbacked_child = true;
+    }
     pub(crate) fn saw_topology_blocked(&self)->bool {self.saw_topology_blocked}
     pub(crate) fn rewind_after_topology_progress(&mut self) {
         self.after=None;
@@ -461,13 +464,22 @@ impl ReclaimCursor<'_> {
                         candidate.4.schema.clone(),
                     );
                     let policy = self.store.match_policy_for(&candidate.4.parameter).eviction_policy;
-                    if !self.store.prefix_topology().can_evict_fine_page(
-                        &ns,
-                        candidate.4.page_id,
-                        &anchor_loc,
-                        is_backed,
-                        policy,
-                    ) {
+                    let topology_ok = if self.allow_backed_under_unbacked_child && is_backed {
+                        self.store.prefix_topology().can_evict_backed_under_unbacked_children(
+                            &ns,
+                            candidate.4.page_id,
+                            &anchor_loc,
+                        )
+                    } else {
+                        self.store.prefix_topology().can_evict_fine_page(
+                            &ns,
+                            candidate.4.page_id,
+                            &anchor_loc,
+                            is_backed,
+                            policy,
+                        )
+                    };
+                    if !topology_ok {
                         self.saw_topology_blocked = true;
                         continue;
                     }
@@ -476,14 +488,23 @@ impl ReclaimCursor<'_> {
                     planned_total += 1;
                     let mut ancestors = Vec::new();
                     if planned_total < remaining_needed {
-                        let chain = self.store.prefix_topology().peel_tail_chain(
-                            &ns,
-                            candidate.4.page_id,
-                            &anchor_loc,
-                            is_backed,
-                            policy,
-                            (remaining_needed - planned_total) + 1,
-                        );
+                        let chain = if self.allow_backed_under_unbacked_child && is_backed {
+                            self.store.prefix_topology().peel_backed_tail_chain_under_unbacked_children(
+                                &ns,
+                                candidate.4.page_id,
+                                &anchor_loc,
+                                (remaining_needed - planned_total) + 1,
+                            )
+                        } else {
+                            self.store.prefix_topology().peel_tail_chain(
+                                &ns,
+                                candidate.4.page_id,
+                                &anchor_loc,
+                                is_backed,
+                                policy,
+                                (remaining_needed - planned_total) + 1,
+                            )
+                        };
                         for &ancestor_pid in chain.iter().skip(1) {
                             if planned_total >= remaining_needed { break; }
                             let ancestor_id = PageIdentity {
@@ -628,13 +649,22 @@ impl ReclaimCursor<'_> {
                 candidate.4.schema.clone(),
             );
             let policy = self.store.match_policy_for(&candidate.4.parameter).eviction_policy;
-            if !self.store.prefix_topology().can_evict_fine_page(
-                &ns,
-                candidate.4.page_id,
-                &anchor_loc,
-                is_backed,
-                policy,
-            ) {
+            let topology_ok = if self.allow_backed_under_unbacked_child && is_backed {
+                self.store.prefix_topology().can_evict_backed_under_unbacked_children(
+                    &ns,
+                    candidate.4.page_id,
+                    &anchor_loc,
+                )
+            } else {
+                self.store.prefix_topology().can_evict_fine_page(
+                    &ns,
+                    candidate.4.page_id,
+                    &anchor_loc,
+                    is_backed,
+                    policy,
+                )
+            };
+            if !topology_ok {
                 self.saw_topology_blocked = true;
                 continue;
             }
@@ -651,14 +681,23 @@ impl ReclaimCursor<'_> {
                 selected_ids.insert(candidate.4.clone());
                 output.push(ReclaimCandidate {identity:candidate.4.clone(),allocations:rows});
                 if output.len() < limit {
-                    let chain = self.store.prefix_topology().peel_tail_chain(
-                        &ns,
-                        candidate.4.page_id,
-                        &anchor_loc,
-                        is_backed,
-                        policy,
-                        (limit - output.len()) + 1,
-                    );
+                    let chain = if self.allow_backed_under_unbacked_child && is_backed {
+                        self.store.prefix_topology().peel_backed_tail_chain_under_unbacked_children(
+                            &ns,
+                            candidate.4.page_id,
+                            &anchor_loc,
+                            (limit - output.len()) + 1,
+                        )
+                    } else {
+                        self.store.prefix_topology().peel_tail_chain(
+                            &ns,
+                            candidate.4.page_id,
+                            &anchor_loc,
+                            is_backed,
+                            policy,
+                            (limit - output.len()) + 1,
+                        )
+                    };
                     for &ancestor_pid in chain.iter().skip(1) {
                         if output.len() >= limit {break;}
                         let ancestor_id = PageIdentity {
@@ -792,16 +831,42 @@ impl ReplicaStore {
                     }
                 }
                 page.changed=true;
-                let keys=page.replicas.iter().filter(|(key,entry)|!excluded.contains(&key.location)
-                    && entry.phase()==ReplicaPhase::Ready && entry.publication_owner.is_none() && entry.allocation.is_some())
-                    .map(|(key,_)|key.clone()).collect::<Vec<_>>();
+                // When a single target member is covered by an exact-layout Ready
+                // backup outside `excluded`, pin only that one backup replica (preferring
+                // the coldest tier so intermediate Host replicas stay unpinned for
+                // concurrent Host->SSD retirement) instead of locking every tier copy.
+                let exact_single = if group.len()==1 {
+                    let ((_,target),(allocation,_))=group[0];
+                    let tier_rank = |storage: &crate::memory::StorageMedium| match storage {
+                        crate::memory::StorageMedium::Device { .. } => 0u8,
+                        crate::memory::StorageMedium::Host { .. } => 1,
+                        crate::memory::StorageMedium::File { .. } => 2,
+                    };
+                    page.replicas.iter().filter(|(key,entry)|!excluded.contains(&key.location)
+                        && entry.phase()==ReplicaPhase::Ready && entry.publication_owner.is_none()
+                        && key.layout==target.layout
+                        && entry.allocation.as_deref().is_some_and(|a|a.bytes==allocation.bytes))
+                        .max_by_key(|(key,_)|tier_rank(&key.location.storage))
+                        .map(|(key,_)|key.clone())
+                } else {None};
                 let mut backups=Vec::new();
-                for backup in keys {
+                if let Some(backup)=exact_single {
                     let entry=&page.replicas[&backup];
                     entry.references().acquire()?;
                     let lease=ReplicaLease {page:handle.clone(),key:entry._scan_membership.key.clone(),
                         allocation:entry.allocation.clone().unwrap(),heat:entry._scan_membership.heat.clone(),session:std::sync::OnceLock::new(),column_gate:None,transport:self.transport.clone()};
                     backups.push((backup.as_ref().clone(),lease.allocation.clone()));retained._leases.push(Arc::new(lease));
+                } else {
+                    let keys=page.replicas.iter().filter(|(key,entry)|!excluded.contains(&key.location)
+                        && entry.phase()==ReplicaPhase::Ready && entry.publication_owner.is_none() && entry.allocation.is_some())
+                        .map(|(key,_)|key.clone()).collect::<Vec<_>>();
+                    for backup in keys {
+                        let entry=&page.replicas[&backup];
+                        entry.references().acquire()?;
+                        let lease=ReplicaLease {page:handle.clone(),key:entry._scan_membership.key.clone(),
+                            allocation:entry.allocation.clone().unwrap(),heat:entry._scan_membership.heat.clone(),session:std::sync::OnceLock::new(),column_gate:None,transport:self.transport.clone()};
+                        backups.push((backup.as_ref().clone(),lease.allocation.clone()));retained._leases.push(Arc::new(lease));
+                    }
                 }
                 backups
             };
@@ -1050,11 +1115,11 @@ impl ReplicaStore {
         let lock_ms=started.map_or(0.0,|s|s.elapsed().as_secs_f64()*1000.0);
         self.refresh_reclaim_index(key,&locations,&mut state,trace,started,lock_ms,None).await?;
         drop(state);
-        Ok(ReclaimCursor {store:self,state:index,locations,member_inventories:None,protected,key:key.clone(),backed_only,after:None,finished:false,examined:0,max_tier:None,preserve_colder:false,refreshed:true,saw_topology_blocked:false})
+        Ok(ReclaimCursor {store:self,state:index,locations,member_inventories:None,protected,key:key.clone(),backed_only,after:None,finished:false,examined:0,max_tier:None,preserve_colder:false,refreshed:true,saw_topology_blocked:false,allow_backed_under_unbacked_child:false})
     }
     pub(crate) fn reclaim_cursor_lazy<'a>(&'a self,key:&ReplicaKey,members:&[Location],protected:&'a HashSet<LogicalPageKey>,backed_only:bool)->Result<ReclaimCursor<'a>> {
         let (index,locations)=self.reclaim_index(key,members,false)?;
-        Ok(ReclaimCursor {store:self,state:index,locations,member_inventories:None,protected,key:key.clone(),backed_only,after:None,finished:false,examined:0,max_tier:None,preserve_colder:false,refreshed:false,saw_topology_blocked:false})
+        Ok(ReclaimCursor {store:self,state:index,locations,member_inventories:None,protected,key:key.clone(),backed_only,after:None,finished:false,examined:0,max_tier:None,preserve_colder:false,refreshed:false,saw_topology_blocked:false,allow_backed_under_unbacked_child:false})
     }
 
     /// Unified DP Master striped CP/DCP lockstep tail eviction: when an unbacked
@@ -3141,4 +3206,77 @@ mod batched_change_tests {
         drop(registry);task.join().unwrap();assert!(unlocked,"subscriber contention retained a canonical page lock");
         assert_eq!(pending.lock().slots.len(),2);
     });}
+
+    #[test]
+    fn retain_reclaim_backups_pins_single_coldest_exact_backup_leaving_warm_unpinned() {
+        omni_native_runtime::task::block_on(async {
+            use crate::{global_param::local_transport::LocalTransport, memory::{FileDurability, StorageMedium}};
+            let transport = Arc::new(LocalTransport::default());
+            let dir = tempfile::tempdir().unwrap();
+            let hot = ReplicaKey {
+                layout: "full".into(),
+                location: Location {
+                    endpoint: "local".into(),
+                    epoch: 1,
+                    pool: "hbm-sim".into(),
+                    storage: StorageMedium::Host { numa: None, pinned: false },
+                },
+            };
+            let warm = ReplicaKey {
+                layout: "full".into(),
+                location: Location {
+                    endpoint: "local".into(),
+                    epoch: 1,
+                    pool: "host-warm".into(),
+                    storage: StorageMedium::Host { numa: None, pinned: false },
+                },
+            };
+            let cold = ReplicaKey {
+                layout: "full".into(),
+                location: Location {
+                    endpoint: "local".into(),
+                    epoch: 1,
+                    pool: "ssd-cold".into(),
+                    storage: StorageMedium::File { volume: "ssd".into() },
+                },
+            };
+            transport.register_location(hot.location.clone(), 2, 8).unwrap();
+            transport.register_location(warm.location.clone(), 2, 8).unwrap();
+            transport
+                .register_temporary_file_location(cold.location.clone(), dir.path(), 2, 8, FileDurability::SyncData)
+                .unwrap();
+            let store = ReplicaStore::new(transport.clone());
+            let p = PageIdentity {
+                parameter: "kv".into(),
+                revision: "r".into(),
+                schema: "s".into(),
+                component: "kv".into(),
+                page_id: 7,
+            };
+            drop(store.initialize(&p, &hot, &[7; 8]).await.unwrap());
+            drop(store.copy(&p, &hot, &warm).await.unwrap());
+            drop(store.copy(&p, &warm, &cold).await.unwrap());
+
+            let handle = store.page(&p, false).unwrap();
+            let hot_alloc = handle.lock().replicas[&hot].allocation.as_deref().unwrap().clone();
+            let mut allocations = IndexMap::default();
+            allocations.insert((p.clone(), hot.clone()), (hot_alloc, Some(handle)));
+
+            let backups = store.retain_candidate_backups(allocations, std::slice::from_ref(&hot.location)).unwrap();
+            assert_eq!(backups._leases.len(), 1, "must pin exactly one exact-layout backup");
+            assert!(!store.is_idle_replica(&p, &cold), "coldest File backup must be pinned");
+            assert!(
+                store.is_idle_replica(&p, &warm),
+                "intermediate Host replica must remain unpinned for concurrent Host->SSD retirement"
+            );
+            // Concurrent eviction of `warm` must succeed while `hot`'s reclaim holds `backups` on `cold`.
+            let outcomes = store
+                .evict_if_backed_batch_partial(std::slice::from_ref(&p), &warm)
+                .await;
+            assert_eq!(outcomes, vec![None], "unpinned warm replica must retire concurrently");
+            assert!(!store.has_ready_replica(&p, &warm));
+            drop(backups);
+            assert!(store.is_idle_replica(&p, &cold), "cold backup must become idle once reclaim completes");
+        });
+    }
 }

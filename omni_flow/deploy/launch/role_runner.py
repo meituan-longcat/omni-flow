@@ -26,6 +26,13 @@ from omni_flow.deploy.launch.defaults import (
     ROLE_READY_REDIS_PREFIX,
 )
 
+if os.environ.get("REQUEST_CACHE_MODULE_PATH"):
+    from omni_flow.compute_flow.llm.backends.sglang.plugin import (
+        register_sglang_extensions as _register_sglang_extensions,
+    )
+
+    _register_sglang_extensions()
+
 
 def _write_health_endpoint_file(endpoint: str) -> None:
     path = os.environ.get(HEALTH_ENDPOINT_FILE_ENV, "").strip()

@@ -179,6 +179,358 @@ pub struct RemoteRequest {
     #[serde(default,skip_serializing_if="Option::is_none")]pub allowed_source_media:Option<crate::global_param::tier_cost::AllowedSourceMedia>,
     #[serde(default)]pub typed:Option<Vec<crate::global_param::transfers::RemoteTensorSelector>>}
 fn is_false(value:&bool)->bool {!*value}
+
+const COMPACT_REMOTE_WIRE_VERSION: u8 = 2;
+
+fn parse_remote_compact_wire_flag(raw: Option<&str>) -> bool {
+    !matches!(
+        raw.map(str::trim),
+        Some("0" | "false" | "FALSE" | "no" | "NO" | "off" | "OFF")
+    )
+}
+
+fn remote_compact_wire_enabled() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| {
+        parse_remote_compact_wire_flag(std::env::var("OMNI_FLOW_REMOTE_COMPACT_WIRE").ok().as_deref())
+    })
+}
+
+#[derive(Serialize,Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CompactPublishedHeader {
+    id: Arc<str>,
+    provider: String,
+    epoch: String,
+    layout: String,
+    state: String,
+}
+
+#[derive(Serialize,Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CompactPublishedReplica {
+    hdr: u32,
+    gen: String,
+    slot: String,
+    bytes: String,
+}
+
+#[derive(Serialize,Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CompactRemoteShard {
+    source_idx: u32,
+    published: CompactPublishedReplica,
+    layout_idx: u32,
+}
+
+#[derive(Serialize,Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CompactRemoteTransform {
+    #[serde(default,skip_serializing_if="Vec::is_empty")]
+    additional_sources: Vec<CompactRemoteShard>,
+    target_layout_idx: u32,
+}
+
+#[derive(Serialize,Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CompactRemotePage {
+    prefix_idx: u32,
+    comp_idx: u32,
+    page_id: u64,
+    source_idx: u32,
+    published: CompactPublishedReplica,
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    layout_idx: Option<u32>,
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    transform: Option<CompactRemoteTransform>,
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    valid_bytes: Option<usize>,
+}
+
+/// Backward-compatible compact wire encoding for bulk `RemoteRequest` waves.
+/// Interns repeated `LayoutSpec`, `ReplicaKey`, page prefix/component, and
+/// `PublishedReplica` header strings into per-wave tables while keeping the
+/// public `RemoteRequest` API unchanged. Can be disabled via
+/// `OMNI_FLOW_REMOTE_COMPACT_WIRE=0` during mixed-version rolling upgrades.
+#[derive(Serialize,Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CompactRemoteRequest {
+    wire_version: u8,
+    namespace: String,
+    token: String,
+    provider: String,
+    epoch: u64,
+    #[serde(default,skip_serializing_if="is_false")]
+    allow_device: bool,
+    #[serde(default,skip_serializing_if="is_false")]
+    speculative: bool,
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    transfer_protocol: Option<crate::transfer_engine::Protocol>,
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    allowed_source_media: Option<crate::global_param::tier_cost::AllowedSourceMedia>,
+    #[serde(default,skip_serializing_if="Vec::is_empty")]
+    layout_table: Vec<crate::core::layout::LayoutSpec>,
+    #[serde(default,skip_serializing_if="Vec::is_empty")]
+    source_table: Vec<ReplicaKey>,
+    #[serde(default,skip_serializing_if="Vec::is_empty")]
+    prefix_table: Vec<(Arc<str>, Arc<str>, Arc<str>)>,
+    #[serde(default,skip_serializing_if="Vec::is_empty")]
+    component_table: Vec<Arc<str>>,
+    #[serde(default,skip_serializing_if="Vec::is_empty")]
+    published_headers: Vec<CompactPublishedHeader>,
+    pages: Vec<CompactRemotePage>,
+}
+
+impl CompactRemoteRequest {
+    fn intern_layout<'a>(
+        spec: &'a crate::core::layout::LayoutSpec,
+        table: &mut Vec<crate::core::layout::LayoutSpec>,
+        index: &mut ahash::AHashMap<&'a crate::core::layout::LayoutSpec, u32>,
+    ) -> u32 {
+        if let Some(&idx) = index.get(spec) {
+            return idx;
+        }
+        let idx = table.len() as u32;
+        table.push(spec.clone());
+        index.insert(spec, idx);
+        idx
+    }
+
+    fn intern_source<'a>(
+        source: &'a ReplicaKey,
+        table: &mut Vec<ReplicaKey>,
+        index: &mut ahash::AHashMap<&'a ReplicaKey, u32>,
+    ) -> u32 {
+        if let Some(&idx) = index.get(source) {
+            return idx;
+        }
+        let idx = table.len() as u32;
+        table.push(source.clone());
+        index.insert(source, idx);
+        idx
+    }
+
+    fn intern_published<'a>(
+        p: &'a PublishedReplica,
+        table: &mut Vec<CompactPublishedHeader>,
+        index: &mut ahash::AHashMap<(&'a str, &'a str, &'a str, &'a str, &'a str), u32>,
+    ) -> CompactPublishedReplica {
+        let key = (p.id.as_ref(), p.provider.as_str(), p.epoch.as_str(), p.layout.as_str(), p.state.as_str());
+        let hdr = match index.get(&key) {
+            Some(&idx) => idx,
+            None => {
+                let idx = table.len() as u32;
+                table.push(CompactPublishedHeader {
+                    id: p.id.clone(),
+                    provider: p.provider.clone(),
+                    epoch: p.epoch.clone(),
+                    layout: p.layout.clone(),
+                    state: p.state.clone(),
+                });
+                index.insert(key, idx);
+                idx
+            }
+        };
+        CompactPublishedReplica {
+            hdr,
+            gen: p.generation.clone(),
+            slot: p.slot.clone(),
+            bytes: p.bytes.clone(),
+        }
+    }
+
+    fn encode(request: &RemoteRequest) -> Self {
+        let mut layout_table: Vec<crate::core::layout::LayoutSpec> = Vec::new();
+        let mut layout_index: ahash::AHashMap<&crate::core::layout::LayoutSpec, u32> = ahash::AHashMap::new();
+        let mut source_table: Vec<ReplicaKey> = Vec::new();
+        let mut source_index: ahash::AHashMap<&ReplicaKey, u32> = ahash::AHashMap::new();
+        let mut prefix_table: Vec<(Arc<str>, Arc<str>, Arc<str>)> = Vec::new();
+        let mut prefix_index: ahash::AHashMap<(&str, &str, &str), u32> = ahash::AHashMap::new();
+        let mut component_table: Vec<Arc<str>> = Vec::new();
+        let mut component_index: ahash::AHashMap<&str, u32> = ahash::AHashMap::new();
+        let mut published_headers: Vec<CompactPublishedHeader> = Vec::new();
+        let mut pub_hdr_index: ahash::AHashMap<(&str, &str, &str, &str, &str), u32> = ahash::AHashMap::new();
+
+        let mut pages = Vec::with_capacity(request.pages.len());
+        for rp in &request.pages {
+            let pkey = (rp.page.parameter.as_ref(), rp.page.revision.as_ref(), rp.page.schema.as_ref());
+            let prefix_idx = match prefix_index.get(&pkey) {
+                Some(&idx) => idx,
+                None => {
+                    let idx = prefix_table.len() as u32;
+                    prefix_table.push((rp.page.parameter.clone(), rp.page.revision.clone(), rp.page.schema.clone()));
+                    prefix_index.insert(pkey, idx);
+                    idx
+                }
+            };
+            let comp_idx = match component_index.get(rp.page.component.as_ref()) {
+                Some(&idx) => idx,
+                None => {
+                    let idx = component_table.len() as u32;
+                    component_table.push(rp.page.component.clone());
+                    component_index.insert(rp.page.component.as_ref(), idx);
+                    idx
+                }
+            };
+            let source_idx = Self::intern_source(&rp.source, &mut source_table, &mut source_index);
+            let published = Self::intern_published(&rp.published, &mut published_headers, &mut pub_hdr_index);
+            let layout_idx = rp
+                .layout
+                .as_ref()
+                .map(|spec| Self::intern_layout(spec, &mut layout_table, &mut layout_index));
+            let transform = rp.transform.as_ref().map(|tr| {
+                let additional_sources = tr
+                    .additional_sources
+                    .iter()
+                    .map(|shard| CompactRemoteShard {
+                        source_idx: Self::intern_source(&shard.source, &mut source_table, &mut source_index),
+                        published: Self::intern_published(&shard.published, &mut published_headers, &mut pub_hdr_index),
+                        layout_idx: Self::intern_layout(&shard.layout, &mut layout_table, &mut layout_index),
+                    })
+                    .collect();
+                let target_layout_idx = Self::intern_layout(&tr.target_layout, &mut layout_table, &mut layout_index);
+                CompactRemoteTransform { additional_sources, target_layout_idx }
+            });
+            pages.push(CompactRemotePage {
+                prefix_idx,
+                comp_idx,
+                page_id: rp.page.page_id,
+                source_idx,
+                published,
+                layout_idx,
+                transform,
+                valid_bytes: rp.valid_bytes,
+            });
+        }
+        Self {
+            wire_version: COMPACT_REMOTE_WIRE_VERSION,
+            namespace: request.namespace.clone(),
+            token: request.token.clone(),
+            provider: request.provider.clone(),
+            epoch: request.epoch,
+            allow_device: request.allow_device,
+            speculative: request.speculative,
+            transfer_protocol: request.transfer_protocol,
+            allowed_source_media: request.allowed_source_media,
+            layout_table,
+            source_table,
+            prefix_table,
+            component_table,
+            published_headers,
+            pages,
+        }
+    }
+
+    fn decode(self) -> Result<RemoteRequest> {
+        if self.wire_version != COMPACT_REMOTE_WIRE_VERSION {
+            return Err(DataFlowError::Invalid("unsupported compact remote wire version".into()));
+        }
+        let max_table = crate::global_param::limits::REMOTE_SOURCE_MAX_PAGES * 4;
+        if self.pages.len() > crate::global_param::limits::REMOTE_SOURCE_MAX_PAGES
+            || self.layout_table.len() > max_table
+            || self.source_table.len() > max_table
+            || self.prefix_table.len() > max_table
+            || self.component_table.len() > max_table
+            || self.published_headers.len() > max_table
+        {
+            return Err(DataFlowError::Invalid("compact remote wire table bound".into()));
+        }
+        let get_layout = |idx: u32| -> Result<crate::core::layout::LayoutSpec> {
+            self.layout_table
+                .get(idx as usize)
+                .cloned()
+                .ok_or_else(|| DataFlowError::Invalid("compact remote layout index out of bounds".into()))
+        };
+        let get_source = |idx: u32| -> Result<ReplicaKey> {
+            self.source_table
+                .get(idx as usize)
+                .cloned()
+                .ok_or_else(|| DataFlowError::Invalid("compact remote source index out of bounds".into()))
+        };
+        let decode_published = |cp: CompactPublishedReplica| -> Result<PublishedReplica> {
+            let hdr = self
+                .published_headers
+                .get(cp.hdr as usize)
+                .ok_or_else(|| DataFlowError::Invalid("compact remote published header out of bounds".into()))?;
+            Ok(PublishedReplica {
+                id: hdr.id.clone(),
+                provider: hdr.provider.clone(),
+                epoch: hdr.epoch.clone(),
+                layout: hdr.layout.clone(),
+                generation: cp.gen,
+                slot: cp.slot,
+                bytes: cp.bytes,
+                state: hdr.state.clone(),
+            })
+        };
+        let mut pages = Vec::with_capacity(self.pages.len());
+        for cp in self.pages {
+            let (parameter, revision, schema) = self
+                .prefix_table
+                .get(cp.prefix_idx as usize)
+                .ok_or_else(|| DataFlowError::Invalid("compact remote prefix index out of bounds".into()))?;
+            let component = self
+                .component_table
+                .get(cp.comp_idx as usize)
+                .ok_or_else(|| DataFlowError::Invalid("compact remote component index out of bounds".into()))?;
+            let source = get_source(cp.source_idx)?;
+            let published = decode_published(cp.published)?;
+            let layout = match cp.layout_idx {
+                Some(idx) => Some(get_layout(idx)?),
+                None => None,
+            };
+            let transform = match cp.transform {
+                Some(tr) => {
+                    let mut additional_sources = Vec::with_capacity(tr.additional_sources.len());
+                    for shard in tr.additional_sources {
+                        additional_sources.push(RemoteShard {
+                            source: get_source(shard.source_idx)?,
+                            published: decode_published(shard.published)?,
+                            layout: get_layout(shard.layout_idx)?,
+                        });
+                    }
+                    Some(RemoteTransform {
+                        additional_sources,
+                        target_layout: get_layout(tr.target_layout_idx)?,
+                    })
+                }
+                None => None,
+            };
+            pages.push(RemotePage {
+                page: PageIdentity {
+                    parameter: parameter.clone(),
+                    revision: revision.clone(),
+                    schema: schema.clone(),
+                    component: component.clone(),
+                    page_id: cp.page_id,
+                },
+                source,
+                published,
+                layout,
+                transform,
+                valid_bytes: cp.valid_bytes,
+            });
+        }
+        Ok(RemoteRequest {
+            frozen: None,
+            namespace: self.namespace,
+            token: self.token,
+            provider: self.provider,
+            epoch: self.epoch,
+            pages,
+            allow_device: self.allow_device,
+            speculative: self.speculative,
+            transfer_protocol: self.transfer_protocol,
+            allowed_source_media: self.allowed_source_media,
+            typed: None,
+        })
+    }
+}
+
+fn compact_frame_digest(frame: &[u8]) -> [u8; 32] {
+    let trimmed = frame.strip_suffix(b"\n").unwrap_or(frame);
+    *blake3::hash(trimmed).as_bytes()
+}
 #[derive(Serialize,Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AuthorizedRequestCopy {
@@ -198,13 +550,40 @@ pub struct RequestCopyRequest {
     pub namespace:String,pub token:String,pub provider:String,pub epoch:u64,
     pub request_copy:AuthorizedRequestCopy,
 }
+fn default_peer_read_page_count() -> usize { 1 }
+fn is_unit_peer_read_page_count(value: &usize) -> bool { *value == 1 }
+pub const PEER_SESSION_READ_MAX_PAGES: usize = 4096;
+
 #[derive(Clone,Debug,Serialize,Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PeerSessionReadItem {
     pub component:String,
     pub rank:u32,
     pub page_idx:usize,
+    #[serde(default="default_peer_read_page_count",skip_serializing_if="is_unit_peer_read_page_count")]
+    pub page_count:usize,
     pub expected_bytes:usize,
+}
+impl PeerSessionReadItem {
+    pub fn expanded_page_count(&self) -> Result<usize> {
+        if self.page_count == 0 {
+            return Err(DataFlowError::Invalid("peer session read item page_count must be positive".into()));
+        }
+        let _ = self.page_idx.checked_add(self.page_count)
+            .ok_or_else(|| DataFlowError::Invalid("peer session read item page range overflow".into()))?;
+        Ok(self.page_count)
+    }
+}
+impl PeerSessionReadSelector {
+    pub fn total_pages(&self) -> Result<usize> {
+        let mut total = 0usize;
+        for item in &self.items {
+            let count = item.expanded_page_count()?;
+            total = total.checked_add(count)
+                .ok_or_else(|| DataFlowError::Invalid("peer session read page count overflow".into()))?;
+        }
+        Ok(total)
+    }
 }
 #[derive(Clone,Debug,Serialize,Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -939,16 +1318,34 @@ async fn handle_connection(channel:&mut TcpStream,config:&RemoteConfig,token:&st
         Session(SessionRequest),
         Retirement(RetirementRequest),
         Preload(PreloadRequest),
+        CompactRemote(CompactRemoteRequest),
         Remote(RemoteRequest),
     }
-    // Stream-deserialize the common bulk RemoteRequest path directly without
-    // buffering the entire JSON payload into an untagged serde Content DOM.
-    // Small control frames fall back to the exact untagged enum.
-    let incoming:IncomingFrame=match serde_json::from_slice::<RemoteRequest>(&frame) {
-        Ok(request)=>IncomingFrame::Remote(request),
-        Err(_)=>serde_json::from_slice(&frame)?,
+    // Stream-deserialize the hot PeerSessionRead / PeerSessionControl /
+    // CompactRemoteRequest / RemoteRequest paths directly without buffering
+    // into an untagged serde Content DOM.
+    let incoming:IncomingFrame=if frame.windows(11).any(|w| w == b"\"peer_read\"") {
+        match serde_json::from_slice::<PeerSessionReadRequest>(&frame) {
+            Ok(request)=>IncomingFrame::PeerSessionRead(request),
+            Err(_)=>serde_json::from_slice(&frame)?,
+        }
+    } else if frame.windows(14).any(|w| w == b"\"peer_session\"") {
+        match serde_json::from_slice::<PeerSessionControlRequest>(&frame) {
+            Ok(request)=>IncomingFrame::PeerSessionControl(request),
+            Err(_)=>serde_json::from_slice(&frame)?,
+        }
+    } else if frame.windows(14).any(|w| w == b"\"wire_version\"") {
+        match serde_json::from_slice::<CompactRemoteRequest>(&frame) {
+            Ok(compact)=>IncomingFrame::CompactRemote(compact),
+            Err(_)=>serde_json::from_slice(&frame)?,
+        }
+    } else {
+        match serde_json::from_slice::<RemoteRequest>(&frame) {
+            Ok(request)=>IncomingFrame::Remote(request),
+            Err(_)=>serde_json::from_slice(&frame)?,
+        }
     };
-    if !matches!(incoming, IncomingFrame::Remote(_) | IncomingFrame::Preload(_) | IncomingFrame::PeerSessionControl(_) | IncomingFrame::PeerSessionRead(_)) && frame.len() > FRAME_BYTES {
+    if !matches!(incoming, IncomingFrame::CompactRemote(_) | IncomingFrame::Remote(_) | IncomingFrame::Preload(_) | IncomingFrame::PeerSessionControl(_) | IncomingFrame::PeerSessionRead(_)) && frame.len() > FRAME_BYTES {
         return Err(DataFlowError::Invalid("control handshake frame bound".into()));
     }
     if let IncomingFrame::PeerSessionControl(mut request)=incoming {
@@ -1005,7 +1402,8 @@ async fn handle_connection(channel:&mut TcpStream,config:&RemoteConfig,token:&st
     }
     if let IncomingFrame::PeerSessionRead(request)=incoming {
         authenticate_identity(config,token,provider,epoch,&request.namespace,&request.token,&request.provider,request.epoch)?;
-        if request.peer_read.items.is_empty() || request.peer_read.items.len()>crate::global_param::limits::REMOTE_SOURCE_MAX_PAGES {
+        let total_pages = request.peer_read.total_pages()?;
+        if total_pages == 0 || total_pages > PEER_SESSION_READ_MAX_PAGES {
             return Err(DataFlowError::Invalid("peer session remote read item bounds".into()));
         }
         let request_digest=crate::util::hash_json(&request.peer_read)?;
@@ -1060,9 +1458,18 @@ async fn handle_connection(channel:&mut TcpStream,config:&RemoteConfig,token:&st
         let admission=admit(request,channel.try_clone()?,count).await?;
         return send_reply(channel,&Reply::PreloadAccepted {provider:provider.into(),epoch,admission},config.handshake_ms).await;
     }
-    let IncomingFrame::Remote(request)=incoming else {unreachable!()};
+    let (request, request_digest) = match incoming {
+        IncomingFrame::CompactRemote(compact) => {
+            let digest = compact_frame_digest(&frame);
+            (compact.decode()?, digest)
+        }
+        IncomingFrame::Remote(request) => {
+            let digest = crate::util::hash_json(&(&request.pages,&request.typed,&request.frozen))?;
+            (request, digest)
+        }
+        _ => unreachable!(),
+    };
     authenticate(config,token,provider,epoch,&request)?;
-    let request_digest=crate::util::hash_json(&(&request.pages,&request.typed,&request.frozen))?;
     let request=Arc::new(request);
     let data=handler(request.clone(),channel.try_clone()?).await?;
     send_reply(channel,&Reply::Ok {provider:provider.into(),epoch,request_digest:Some(request_digest),pages:Vec::new(),typed:None,frozen:None,data},config.handshake_ms).await
@@ -1182,13 +1589,34 @@ pub async fn serve_with_device_staging(scheduler:&PhysicalTransfers,metadata:Arc
         return scheduler.export_remote_source(frozen.owner,frozen.request,frozen.operation,channel);
     }
     if request.typed.is_some() {return Err(DataFlowError::Invalid("typed sources require resource resolver".into()));}
-    let mut plans=Vec::new();
+    fn check_layout_cached<'a>(
+        scheduler: &PhysicalTransfers,
+        layout_cache: &mut ahash::AHashMap<(&'a str, &'a str), Option<crate::core::layout::LayoutSpec>>,
+        id: &'a str,
+        component: &'a str,
+        expected: Option<&crate::core::layout::LayoutSpec>,
+    ) -> Result<()> {
+        let actual = if let Some(cached) = layout_cache.get(&(id, component)) {
+            cached.as_ref()
+        } else {
+            let resolved = scheduler.resolve_remote_layout(id, component)?;
+            layout_cache.entry((id, component)).or_insert(resolved).as_ref()
+        };
+        if expected == actual {
+            Ok(())
+        } else {
+            Err(DataFlowError::Invalid("remote physical layout differs from receiver registration".into()))
+        }
+    }
+    let mut plans=Vec::with_capacity(request.pages.len());
+    let mut layout_cache: ahash::AHashMap<(&str, &str), Option<crate::core::layout::LayoutSpec>> = ahash::AHashMap::new();
     for page in &request.pages {
-        scheduler.validate_remote_layout(&page.source.layout,&page.page.component,page.layout.as_ref())?;
-        let mut sources=vec![(page.page.clone(),page.source.clone(),page.published.clone())];
+        check_layout_cached(scheduler, &mut layout_cache, &page.source.layout, &page.page.component, page.layout.as_ref())?;
+        let mut sources=Vec::with_capacity(1 + page.transform.as_ref().map_or(0, |t| t.additional_sources.len()));
+        sources.push((page.page.clone(),page.source.clone(),page.published.clone()));
         if let Some(transform)=&page.transform {
             for shard in &transform.additional_sources {
-                scheduler.validate_remote_layout(&shard.source.layout,&page.page.component,Some(&shard.layout))?;
+                check_layout_cached(scheduler, &mut layout_cache, &shard.source.layout, &page.page.component, Some(&shard.layout))?;
                 sources.push((page.page.clone(),shard.source.clone(),shard.published.clone()));
             }
         }
@@ -1212,7 +1640,17 @@ pub async fn serve_with_device_staging(scheduler:&PhysicalTransfers,metadata:Arc
 pub async fn connect(address:SocketAddr,request:&RemoteRequest,timeout:Duration)->Result<(RemoteDescriptor,TcpStream)> {
     if timeout.is_zero() || timeout>Duration::from_secs(60) {return Err(DataFlowError::Invalid("remote connect deadline".into()));}
     let mut channel=omni_native_runtime::io::tcp::connect(address,timeout).await?;channel.set_write_timeout(Some(timeout))?;
-    let mut frame=serde_json::to_vec(request)?;frame.push(b'\n');
+    let use_compact = remote_compact_wire_enabled()
+        && !request.pages.is_empty()
+        && request.typed.is_none()
+        && request.frozen.is_none();
+    let mut frame = if use_compact {
+        serde_json::to_vec(&CompactRemoteRequest::encode(request))?
+    } else {
+        serde_json::to_vec(request)?
+    };
+    let compact_digest = use_compact.then(|| *blake3::hash(&frame).as_bytes());
+    frame.push(b'\n');
     if frame.len()>REMOTE_REQUEST_FRAME_BYTES {return Err(DataFlowError::Invalid("remote frame bound".into()));}
     if let Err(write_err)=write_frame(&mut channel,&frame,timeout).await {
         let reset=matches!(&write_err,DataFlowError::Io(io_err) if matches!(io_err.kind(),
@@ -1234,9 +1672,10 @@ pub async fn connect(address:SocketAddr,request:&RemoteRequest,timeout:Duration)
         Reply::Ok {provider,epoch,request_digest,pages,typed,frozen,data}=>{
             let lengths=if let Some(selection)=&request.frozen {selection.ranges.iter().map(|row|row.allocation.bytes).collect::<Vec<_>>()} else {match &request.typed {Some(t)=>t.iter().map(crate::global_param::transfers::RemoteTensorSelector::transfer_bytes).collect::<Result<Vec<_>>>()?,
                 None=>request.pages.iter().map(RemotePage::output_bytes).collect::<Result<Vec<_>>>()?}};
-            let matched=match request_digest {
-                Some(digest)=>digest==crate::util::hash_json(&(&request.pages,&request.typed,&request.frozen))?,
-                None=>serde_json::to_vec(&pages)?==serde_json::to_vec(&request.pages)?
+            let matched=match (request_digest, compact_digest) {
+                (Some(digest), Some(expected)) => digest == expected,
+                (Some(digest), None) => digest == crate::util::hash_json(&(&request.pages,&request.typed,&request.frozen))?,
+                (None, _) => serde_json::to_vec(&pages)?==serde_json::to_vec(&request.pages)?
                     && serde_json::to_vec(&typed)?==serde_json::to_vec(&request.typed)?
                     && serde_json::to_vec(&frozen)?==serde_json::to_vec(&request.frozen)?,
             };
@@ -1393,11 +1832,24 @@ pub async fn connect_peer_session_read(
     write_frame(&mut channel,&frame,timeout).await?;
     let reply:Reply=serde_json::from_slice(&read_frame_bounded(&mut channel,REMOTE_REQUEST_FRAME_BYTES,timeout).await?)?;
     let expected_digest=crate::util::hash_json(&request.peer_read)?;
+    let expected_total_pages=request.peer_read.total_pages()?;
     let result=match reply {
         Reply::PeerSessionReadOk {provider,epoch,request_digest,data}=>{
+            let bytes_match = data.spans.len() == expected_total_pages && {
+                let mut span_iter = data.spans.iter();
+                let mut ok = true;
+                'outer: for item in &request.peer_read.items {
+                    for _ in 0..item.page_count {
+                        if span_iter.next().is_none_or(|span| span.bytes != item.expected_bytes) {
+                            ok = false;
+                            break 'outer;
+                        }
+                    }
+                }
+                ok && span_iter.next().is_none()
+            };
             if provider!=request.provider || epoch!=request.epoch || request_digest!=expected_digest
-                || data.spans.len()!=request.peer_read.items.len()
-                || request.peer_read.items.iter().zip(&data.spans).any(|(item,span)|item.expected_bytes!=span.bytes)
+                || !bytes_match
                 || (data.device && !request.allow_device)
             {
                 Err(DataFlowError::Stale("peer session read reply differs from requested spans".into()))
@@ -1925,5 +2377,240 @@ mod peer_control_keepalive_tests {
         allowlist.replace_dynamic([]);
         assert!(allowlist.contains(&static_ip));
         assert!(!allowlist.contains(&scaled_ip));
+    }
+
+    #[test]
+    fn compact_wire_roundtrips_pages_transforms_rejects_tampered_digest_and_keeps_legacy_compat() {
+        use crate::memory::{Location, RemoteSpan, StorageMedium};
+        assert!(parse_remote_compact_wire_flag(None));
+        assert!(parse_remote_compact_wire_flag(Some("1")));
+        assert!(!parse_remote_compact_wire_flag(Some("0")));
+        assert!(!parse_remote_compact_wire_flag(Some("false")));
+        let key = "DFV2_UNIT_COMPACT_WIRE_SECRET";
+        let secret = "unit-compact-wire-token-0000000000000000";
+        std::env::set_var(key, secret);
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let provider = address.to_string();
+        let src_layout: crate::core::layout::LayoutSpec = serde_json::from_value(serde_json::json!({
+            "version": 2,
+            "sub_axes": [["k"]],
+            "slice_axes": [["h0", "h1"]],
+            "tensor": {"dtype": "u8", "page_size": 16, "mid_shape": [2], "post_shape": [4], "dummy_prefix_rows": 0},
+            "codec": {"kind": "l1_block"}
+        })).unwrap();
+        let dst_layout: crate::core::layout::LayoutSpec = serde_json::from_value(serde_json::json!({
+            "version": 2,
+            "sub_axes": [["k"]],
+            "slice_axes": [["h0"]],
+            "tensor": {"dtype": "u8", "page_size": 16, "mid_shape": [2], "post_shape": [4], "dummy_prefix_rows": 0},
+            "codec": {"kind": "l1_block"}
+        })).unwrap();
+        let src_key = ReplicaKey {
+            location: Location {
+                endpoint: provider.clone(),
+                epoch: 7,
+                pool: "gpu0".into(),
+                storage: StorageMedium::Host { numa: None, pinned: false },
+            },
+            layout: "tp1".into(),
+        };
+        let mut pages = Vec::with_capacity(64);
+        for i in 0..64u64 {
+            let comp = if i % 2 == 0 { "l0_k" } else { "l0_v" };
+            let published = PublishedReplica {
+                id: Arc::from("canon-id-tp1"),
+                provider: provider.clone(),
+                epoch: "7".into(),
+                layout: "tp1".into(),
+                generation: "1".into(),
+                slot: i.to_string(),
+                bytes: "256".into(),
+                state: "ready".into(),
+            };
+            let transform = (i % 4 == 0).then(|| RemoteTransform {
+                additional_sources: vec![],
+                target_layout: dst_layout.clone(),
+            });
+            let valid_bytes = (i % 4 == 1).then_some(128usize);
+            pages.push(RemotePage {
+                page: PageIdentity {
+                    parameter: "model_kv".into(),
+                    revision: "rev1".into(),
+                    schema: "s1".into(),
+                    component: Arc::from(comp),
+                    page_id: i / 2,
+                },
+                source: src_key.clone(),
+                published,
+                layout: Some(src_layout.clone()),
+                transform,
+                valid_bytes,
+            });
+        }
+        let request = RemoteRequest {
+            frozen: None,
+            namespace: "compact-wire".into(),
+            token: secret.into(),
+            provider: provider.clone(),
+            epoch: 7,
+            pages,
+            allow_device: false,
+            speculative: true,
+            transfer_protocol: None,
+            allowed_source_media: None,
+            typed: None,
+        };
+        let legacy_json = serde_json::to_vec(&request).unwrap();
+        let compact_a = serde_json::to_vec(&CompactRemoteRequest::encode(&request)).unwrap();
+        let compact_b = serde_json::to_vec(&CompactRemoteRequest::encode(&request)).unwrap();
+        assert_eq!(compact_a, compact_b, "compact encoding must be deterministic across retries");
+        assert!(
+            compact_a.len() * 3 < legacy_json.len(),
+            "compact wire frame ({}) must shrink significantly vs legacy ({})",
+            compact_a.len(),
+            legacy_json.len()
+        );
+        let decoded = serde_json::from_slice::<CompactRemoteRequest>(&compact_a)
+            .unwrap()
+            .decode()
+            .unwrap();
+        assert_eq!(serde_json::to_vec(&decoded).unwrap(), legacy_json);
+
+        let observed_pages = Arc::new(AtomicUsize::new(0));
+        let observed_cb = observed_pages.clone();
+        let config = RemoteConfig {
+            bind: address,
+            namespace: "compact-wire".into(),
+            token_env: key.into(),
+            allowed_peers: vec!["127.0.0.1".parse().unwrap()],
+            max_connections: 8,
+            handshake_ms: 2000,
+            staging_pool: None,
+            preload_max_metadata_bytes: 0,
+            preload_collection_timeout_ms: 300_000,
+        };
+        let server = RemoteServer::start_with_peer_session_handlers(
+            config,
+            provider.clone(),
+            7,
+            Arc::new(move |req, _ch| {
+                let observed_cb = observed_cb.clone();
+                Box::pin(async move {
+                    observed_cb.fetch_add(req.pages.len(), Ordering::SeqCst);
+                    let spans = req
+                        .pages
+                        .iter()
+                        .enumerate()
+                        .map(|(i, rp)| RemoteSpan {
+                            address: 0x10000 + (i as u64) * 256,
+                            bytes: rp.output_bytes().unwrap(),
+                            region: None,
+                        })
+                        .collect();
+                    Ok(RemoteDescriptor {
+                        endpoint: "data".into(),
+                        spans,
+                        device: false,
+                        digests: None,
+                    })
+                })
+            }),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            Some(listener),
+        )
+        .unwrap();
+
+        // 1) Compact v2 client -> new server
+        let (desc, _ch) = omni_native_runtime::task::block_on(connect(
+            address,
+            &request,
+            Duration::from_secs(2),
+        ))
+        .unwrap();
+        assert_eq!(desc.spans.len(), 64);
+        assert_eq!(observed_pages.load(Ordering::SeqCst), 64);
+
+        // 2) Legacy non-interned client -> new server (backward compatibility)
+        let mut legacy_ch = TcpStream::connect(address).unwrap();
+        let mut legacy_frame = legacy_json.clone();
+        legacy_frame.push(b'\n');
+        legacy_ch.write_all(&legacy_frame).unwrap();
+        let raw_reply = omni_native_runtime::task::block_on(read_frame_bounded(
+            &mut legacy_ch,
+            REMOTE_REQUEST_FRAME_BYTES,
+            Duration::from_secs(2),
+        ))
+        .unwrap();
+        let reply: Reply = serde_json::from_slice(&raw_reply).unwrap();
+        match reply {
+            Reply::Ok { request_digest: Some(digest), data, .. } => {
+                let expected = crate::util::hash_json(&(&request.pages, &request.typed, &request.frozen)).unwrap();
+                assert_eq!(digest, expected);
+                assert_eq!(data.spans.len(), 64);
+            }
+            _ => panic!("expected Reply::Ok for legacy frame"),
+        }
+        assert_eq!(observed_pages.load(Ordering::SeqCst), 128);
+        omni_native_runtime::task::block_on(server.shutdown()).unwrap();
+
+        // 3) Tampered request_digest must fail with Stale
+        let bad_listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let bad_addr = bad_listener.local_addr().unwrap();
+        let mut bad_req = request;
+        bad_req.provider = bad_addr.to_string();
+        let bad_provider = bad_addr.to_string();
+        let bad_spans: Vec<RemoteSpan> = bad_req
+            .pages
+            .iter()
+            .enumerate()
+            .map(|(i, rp)| RemoteSpan {
+                address: 0x20000 + (i as u64) * 256,
+                bytes: rp.output_bytes().unwrap(),
+                region: None,
+            })
+            .collect();
+        let mock = thread::spawn(move || {
+            let (mut stream, _) = bad_listener.accept().unwrap();
+            let raw = omni_native_runtime::task::block_on(read_frame_bounded(
+                &mut stream,
+                REMOTE_REQUEST_FRAME_BYTES,
+                Duration::from_secs(2),
+            ))
+            .unwrap();
+            let mut tampered = compact_frame_digest(&raw);
+            tampered[0] ^= 0xff;
+            let reply = Reply::Ok {
+                provider: bad_provider,
+                epoch: 7,
+                request_digest: Some(tampered),
+                pages: vec![],
+                typed: None,
+                frozen: None,
+                data: RemoteDescriptor {
+                    endpoint: "data".into(),
+                    spans: bad_spans,
+                    device: false,
+                    digests: None,
+                },
+            };
+            let mut out = serde_json::to_vec(&reply).unwrap();
+            out.push(b'\n');
+            stream.write_all(&out).unwrap();
+        });
+        let err = omni_native_runtime::task::block_on(connect(
+            bad_addr,
+            &bad_req,
+            Duration::from_secs(2),
+        ))
+        .expect_err("tampered compact digest must be rejected");
+        assert!(matches!(err, DataFlowError::Stale(_)), "expected Stale, got {err:?}");
+        mock.join().unwrap();
+        std::env::remove_var(key);
     }
 }

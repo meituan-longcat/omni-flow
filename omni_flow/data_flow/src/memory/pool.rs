@@ -657,12 +657,24 @@ impl MemoryPools {
         if requests.is_empty() || requests.len() > MAX_SLOTS * 2 {
             return Err(DataFlowError::Invalid("invalid pin batch size".into()));
         }
-        let mut groups: BTreeMap<Location, BTreeMap<SlotKey, Access>> = BTreeMap::new();
+        let mut location_ids: ahash::AHashMap<&Location, usize> = ahash::AHashMap::new();
+        let mut group_locs: Vec<&Location> = Vec::new();
+        let mut groups: Vec<ahash::AHashMap<SlotKey, Access>> = Vec::new();
         let mut count = 0;
         // All identities and intra-batch hazards are checked before any pin/IO.
         for (allocation, access) in requests {
             let key = allocation.slot_key()?;
-            let group = groups.entry(allocation.location.clone()).or_default();
+            let loc_idx = match location_ids.get(&allocation.location) {
+                Some(&idx) => idx,
+                None => {
+                    let idx = group_locs.len();
+                    location_ids.insert(&allocation.location, idx);
+                    group_locs.push(&allocation.location);
+                    groups.push(ahash::AHashMap::new());
+                    idx
+                }
+            };
+            let group = &mut groups[loc_idx];
             if let Some(previous) = group.get(&key) {
                 if *previous != Access::Read || *access != Access::Read {
                     return Err(DataFlowError::Invalid("overlapping batch writes or read/write alias".into()));
@@ -670,9 +682,13 @@ impl MemoryPools {
             } else { group.insert(key, *access); count += 1; }
         }
         if count > MAX_SLOTS { return Err(DataFlowError::Invalid("pin batch exceeds distinct slot limit".into())); }
-        let mut pinned: BTreeMap<(Location, SlotKey), (Arc<PinGroup>, Option<usize>)> = BTreeMap::new();
-        for (location, keys) in groups {
-            let pool = self.pool(&location)?;
+        // Lock pools in deterministic ascending Location order to avoid lock-order inversion.
+        let mut order: Vec<usize> = (0..group_locs.len()).collect();
+        order.sort_by(|&a, &b| group_locs[a].cmp(group_locs[b]));
+        let mut pinned: ahash::AHashMap<(usize, SlotKey), (Arc<PinGroup>, Option<usize>)> = ahash::AHashMap::with_capacity(count);
+        for loc_idx in order {
+            let location = group_locs[loc_idx];
+            let pool = self.pool(location)?;
             match purpose {
                 PinPurpose::LocalIo if pool.authority.remote()=>return Err(DataFlowError::Invalid("remote slots have no local physical IO authority".into())),
                 #[cfg(test)]
@@ -680,7 +696,8 @@ impl MemoryPools {
                     return Err(DataFlowError::Invalid("remote copy pin requires original master slot authority".into())),
                 _=>{},
             }
-            let keys: Vec<_> = keys.into_iter().collect();
+            let mut keys: Vec<_> = groups[loc_idx].drain().collect();
+            keys.sort_unstable_by_key(|(k, _)| *k);
             let device=pool.physical.storage.device_io().filter(|d|d.is_on_demand());
             let _physical=device.map(|_|pool.physical.gate.lock());
             let pin = pool.arena()?.pin_batch(&keys)?;
@@ -690,13 +707,14 @@ impl MemoryPools {
             // exact allocation. A completed subview of one field must not keep
             // a sibling allocation pinned after its last backing owner drops.
             for (key,pin) in pin.into_allocations() {
-                pinned.insert((location.clone(),key), (Arc::new(PinGroup { physical:pool.physical.clone(), pin:PinAuthority::Allocated(pin) }), None));
+                pinned.insert((loc_idx, key), (Arc::new(PinGroup { physical:pool.physical.clone(), pin:PinAuthority::Allocated(pin) }), None));
             }
         }
         // A later pool failure above drops every earlier pin before returning.
         Ok(requests.iter().map(|(allocation, access)| {
             let key = allocation.slot_key().unwrap();
-            let (group, byte_offset) = &pinned[&(allocation.location.clone(), key)];
+            let loc_idx = location_ids[&allocation.location];
+            let (group, byte_offset) = &pinned[&(loc_idx, key)];
             StoragePin {
                 group: group.clone(), key: PinExtent::Allocated(key),
                 slot: allocation.slot as usize, byte_offset: *byte_offset, access: *access,

@@ -90,6 +90,10 @@ pub struct ServiceConfig {
     /// TTL and capacity-watermark GC.
     #[serde(default)]
     pub external_kv:Option<crate::memory::ExternalKvConfig>,
+    /// Optional ordered list of colder `tmp` backing pools (e.g. `["cpu-tmp", "ssd-tmp"]`)
+    /// for asynchronous non-blocking background demotion of cached temporary tensors.
+    #[serde(default)]
+    pub tmp_cache_tiers: Vec<String>,
     #[serde(default, skip_serializing_if = "crate::memory::DeviceKind::is_default")]
     pub device_kind: crate::memory::DeviceKind}
 
@@ -301,6 +305,7 @@ impl ServiceConfig {
             }
         }
         let mut names = HashSet::new(); let mut host_bytes = 0usize; let mut total_slots = 0usize;
+        let mut file_tmp_bytes = 0usize;
         for pool in &self.pools {
             pool.validate_geometry(self.transfers.max_active_bytes)?;
             if !names.insert(&pool.name) {return Err(invalid());}
@@ -319,14 +324,53 @@ impl ServiceConfig {
                 }
                 PoolStorage::File { directory, volume, .. } => {
                     if !directory.is_absolute() || !directory.is_dir() || volume.is_empty() { return Err(invalid()); }
+                    if self.pool_domains.get(&pool.name) == Some(&super::registry::PoolDomain::Tmp) {
+                        file_tmp_bytes = file_tmp_bytes.checked_add(bytes).ok_or_else(invalid)?;
+                    }
                 }
             }
         }
         if self.pool_domains.keys().any(|name|!names.contains(name)) {return Err(invalid());}
+        if !self.tmp_cache_tiers.is_empty() {
+            let mut seen_tiers = HashSet::new();
+            let mut last_rank = 0u8;
+            for tier_pool in &self.tmp_cache_tiers {
+                if !seen_tiers.insert(tier_pool.as_str()) {
+                    return Err(DataFlowError::Invalid("duplicate pool in tmp_cache_tiers".into()));
+                }
+                let pool = self.pools.iter().find(|p| p.name == *tier_pool).ok_or_else(|| {
+                    DataFlowError::Invalid(format!("tmp_cache_tiers pool {tier_pool:?} not configured"))
+                })?;
+                if !self.pool_domains.is_empty()
+                    && self.pool_domains.get(&pool.name) != Some(&super::registry::PoolDomain::Tmp)
+                {
+                    return Err(DataFlowError::Invalid(format!(
+                        "tmp_cache_tiers pool {tier_pool:?} must belong to tmp domain"
+                    )));
+                }
+                let rank = match pool.storage {
+                    PoolStorage::Host => 1u8,
+                    PoolStorage::File { .. } => 2u8,
+                    PoolStorage::Device { .. } => {
+                        return Err(DataFlowError::Invalid(format!(
+                            "tmp_cache_tiers pool {tier_pool:?} must be Host or File storage"
+                        )));
+                    }
+                };
+                if rank < last_rank {
+                    return Err(DataFlowError::Invalid(
+                        "tmp_cache_tiers must be ordered warmer-to-colder (Host before File)".into(),
+                    ));
+                }
+                last_rank = rank;
+            }
+        }
         // Typed tensors use native memory grants, not JSON byte vectors. Frame
         // bounds still apply to every RPC; they are not tensor-size limits.
         let preload_bytes=self.remote.as_ref().map(|remote|remote.preload_metadata_budget()).transpose()?.unwrap_or(0);
-        let required_host_bytes=host_bytes.checked_add(self.tmp.capacity_bytes)
+        // File/SSD pools in the `tmp` domain reside on disk, not host RAM.
+        let host_tmp_budget = self.tmp.capacity_bytes.saturating_sub(file_tmp_bytes);
+        let required_host_bytes=host_bytes.checked_add(host_tmp_budget)
             .and_then(|n|n.checked_add(self.weights.capacity_bytes))
             .and_then(|n|n.checked_add(self.sessions.max_retained_bytes))
             .and_then(|n|n.checked_add(preload_bytes))
@@ -334,7 +378,7 @@ impl ServiceConfig {
         if required_host_bytes>self.max_host_bytes {
             return Err(DataFlowError::Invalid(format!(
                 "host memory budget exceeded: required={required_host_bytes} limit={} (pools and pinned staging={host_bytes}, tmp={}, weights={}, sessions={}, preload={preload_bytes})",
-                self.max_host_bytes,self.tmp.capacity_bytes,self.weights.capacity_bytes,self.sessions.max_retained_bytes)));
+                self.max_host_bytes,host_tmp_budget,self.weights.capacity_bytes,self.sessions.max_retained_bytes)));
         }
         Ok(())
     }
@@ -517,5 +561,49 @@ mod local_staging_tests {
         assert!(cfg.resources.is_empty());
         assert!(cfg.pools.is_empty());
         cfg.validate().unwrap();
+    }
+
+    #[test]
+    fn tmp_cache_tiers_validates_ordering_and_excludes_ssd_tmp_from_host_ram_budget() {
+        let dir = tempfile::tempdir().unwrap();
+        let raw = serde_json::json!({
+            "transport": { "kind": "local" },
+            "socket": "/tmp/tiered-tmp-mm.sock",
+            "endpoint": "127.0.0.1:18081",
+            "namespace": "tiered-tmp-ns",
+            "redis_url_env": "OMNI_FLOW_V2_REDIS_URL",
+            "max_host_bytes": 1536usize * 1024 * 1024,
+            "pools": [
+                { "name": "cpu-tmp", "slots": 16, "page_bytes": 1024 * 1024, "storage": { "medium": "host" } },
+                { "name": "ssd-tmp", "slots": 2048, "page_bytes": 1024 * 1024, "storage": { "medium": "file", "directory": dir.path(), "volume": "tmp-ssd", "durability": "buffered" } }
+            ],
+            "pool_domains": { "cpu-tmp": "tmp", "ssd-tmp": "tmp" },
+            "tmp_cache_tiers": ["cpu-tmp", "ssd-tmp"],
+            "tmp": {
+                "capacity_bytes": (16usize + 2048usize) * 1024 * 1024,
+                "max_owners": 64,
+                "max_outputs_per_owner": 64,
+                "max_output_bytes": 64 * 1024 * 1024,
+                "max_cache_entries": 65536
+            },
+            "weights": {
+                "capacity_bytes": 16 * 1024 * 1024,
+                "max_weights": 16,
+                "max_weight_bytes": 16 * 1024 * 1024
+            },
+            "registration": {
+                "max_resources": 16,
+                "max_pools": 64,
+                "max_slots": 16384,
+                "max_device_bytes": 1024 * 1024 * 1024,
+                "max_file_bytes": 4usize * 1024 * 1024 * 1024
+            }
+        });
+        let mut cfg: ServiceConfig = serde_json::from_value(raw).unwrap();
+        cfg.validate().expect("2 GiB SSD tmp must not fail 1.5 GiB host RAM budget");
+        cfg.tmp_cache_tiers = vec!["ssd-tmp".into(), "cpu-tmp".into()];
+        assert!(cfg.validate().is_err(), "File before Host must be rejected");
+        cfg.tmp_cache_tiers = vec!["cpu-tmp".into(), "cpu-tmp".into()];
+        assert!(cfg.validate().is_err(), "duplicate tier pool must be rejected");
     }
 }

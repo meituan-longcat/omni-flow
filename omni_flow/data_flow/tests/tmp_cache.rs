@@ -13,7 +13,7 @@ fn put(p: &TmpParams, owner: OwnerId, name: &str, bytes: &[u8]) -> TmpLease {
 fn publication(name: &str, key: &str) -> CachePublication {
     CachePublication {name:name.into(),key:key.into(),aux:None}
 }
-fn query(name: &str, key: &str) -> CacheQuery { CacheQuery {name:name.into(),key:key.into()} }
+fn query(name: &str, key: &str) -> CacheQuery { CacheQuery {name:name.into(),key:key.into(),preferred_pools:vec![]} }
 fn publish(p: &TmpParams, owner: OwnerId, name: &str, key: &str) {
     assert_eq!(p.publish_cache_batch(owner,vec![publication(name,key)]).unwrap(),1);
 }

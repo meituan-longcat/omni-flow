@@ -25,6 +25,25 @@ impl PublicationView<'_> {
 impl<'a> From<&'a Publication> for PublicationView<'a> {
     fn from(request:&'a Publication)->Self {Self {pages:request.pages.iter().collect()}}
 }
+/// Borrowed-tuple publication view avoiding owned `(PageIdentity, ReplicaKey, Allocation)`
+/// materialization when rows live across separate fields (e.g. `IncomingItem`).
+pub struct PublicationRefView<'a> {
+    pub pages: Vec<(&'a PageIdentity, &'a ReplicaKey, &'a Allocation)>,
+}
+impl PublicationRefView<'_> {
+    pub fn to_owned(&self) -> Publication {
+        Publication {
+            pages: self.pages.iter().map(|&(p, k, a)| (p.clone(), k.clone(), a.clone())).collect(),
+        }
+    }
+}
+impl<'a> From<&'a PublicationView<'a>> for PublicationRefView<'a> {
+    fn from(view: &'a PublicationView<'a>) -> Self {
+        Self {
+            pages: view.pages.iter().map(|&&(ref p, ref k, ref a)| (p, k, a)).collect(),
+        }
+    }
+}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub enum StageWithdrawal {Withdrawn,Promoted}
 
@@ -98,6 +117,12 @@ pub trait ReplicaMetadata: Send + Sync {
     async fn publish_views(&self,requests:&[PublicationView<'_>])->Result<Vec<Result<()>>> {
         let owned=requests.iter().map(PublicationView::to_owned).collect::<Vec<_>>();
         self.publish_requests(&owned).await
+    }
+    /// Zero-clone borrowed publication entrypoint; defaults through `publish_views`.
+    async fn publish_ref_views(&self, requests: &[PublicationRefView<'_>]) -> Result<Vec<Result<()>>> {
+        let owned = requests.iter().map(PublicationRefView::to_owned).collect::<Vec<_>>();
+        let views = owned.iter().map(PublicationView::from).collect::<Vec<_>>();
+        self.publish_views(&views).await
     }
     async fn publish_staged_views(&self,requests:&[PublicationView<'_>],nonce:&str)->Result<Vec<Result<()>>> {
         let owned=requests.iter().map(PublicationView::to_owned).collect::<Vec<_>>();

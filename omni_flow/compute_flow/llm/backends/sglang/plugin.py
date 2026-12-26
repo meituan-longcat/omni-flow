@@ -83,6 +83,22 @@ def _register_attention_backends() -> None:
         _create_ascend_with_omni_extend._omni_extend_wrapped = True
         attention_registry.ATTENTION_BACKENDS["ascend"] = _create_ascend_with_omni_extend
 
+    orig_fa3 = attention_registry.ATTENTION_BACKENDS.get("fa3")
+    if orig_fa3 is not None and not getattr(orig_fa3, "_omni_fa3_fp8_wrapped", False):
+
+        def _create_fa3_with_optional_fp8_prefill(runner):
+            from omni_flow.compute_flow.llm.backends.sglang.fa3_fp8_prefill import (
+                create_fa3_fp8_prefill_backend,
+                fa3_fp8_prefill_enabled,
+            )
+
+            if fa3_fp8_prefill_enabled():
+                return create_fa3_fp8_prefill_backend(runner)
+            return orig_fa3(runner)
+
+        _create_fa3_with_optional_fp8_prefill._omni_fa3_fp8_wrapped = True
+        attention_registry.ATTENTION_BACKENDS["fa3"] = _create_fa3_with_optional_fp8_prefill
+
 
 def _register_bf16_gemv_operator() -> None:
     """Hook OmniFlow's bias-capable Hopper SM90 BF16 GEMV into SGLang unquant."""
@@ -105,10 +121,14 @@ def register_sglang_extensions() -> None:
         if _REGISTERED:
             return
         from omni_flow.compute_flow.ops.llm_npu import register_llm_npu_ops
+        from omni_flow.compute_flow.llm.backends.sglang.online_block_fp8 import (
+            register_online_block_fp8,
+        )
 
         register_llm_npu_ops()
         _register_attention_backends()
         _register_bf16_gemv_operator()
+        register_online_block_fp8()
         _REGISTERED = True
         logger.debug("Registered OmniFlow out-of-tree SGLang extensions")
 

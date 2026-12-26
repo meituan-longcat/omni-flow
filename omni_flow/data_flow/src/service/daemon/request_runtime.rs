@@ -41,7 +41,7 @@ impl ServiceRuntime {
                     return Err(DataFlowError::Invalid("copy plan exceeds delegated writer".into()));
                 }
                 self.transfers.validate_request_copy_grant(&grant)?;
-                *self.foreground_quiet_until.lock()=Instant::now()+crate::global_param::limits::TIER_RPC_ACTIVITY_QUIET_WINDOW;
+                *self.foreground_quiet_until.lock()=Instant::now()+crate::global_param::limits::TIER_FOREGROUND_QUIET_WINDOW;
                 self.copy_into_request(grant.owner,grant.request,request.operation_id,copy)
             },
             RequestCopyAction::Observe {wait_ms}=>{

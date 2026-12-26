@@ -278,6 +278,54 @@ impl PrefixGroups {
             per_id_bytes.saturating_mul(unique_ids),
         ))
     }
+    /// Compute `(templates_hash, sorted_deduped_page_ids)` for the subset of
+    /// compact prefix pages matching `(revision, parameters)` so `Mailbox::push`
+    /// can skip duplicate or already-covered `CompactPrefix` notices across
+    /// distinct request owners in the same session without materializing full
+    /// `PageIdentity` clones.
+    pub(in crate::global_param::transfers) fn compact_preload_dedup_key(
+        &self,
+        count: usize,
+        revision: &str,
+        parameters: &[String],
+    ) -> Option<([u8; 32], Vec<u64>)> {
+        let (templates, ids) = self.compact.as_ref()?;
+        if count == 0 {
+            return None;
+        }
+        let mut identities = templates
+            .iter()
+            .filter(|(template, _)| {
+                template.revision.as_ref() == revision
+                    && parameters.iter().any(|name| name.as_str() == template.parameter.as_ref())
+            })
+            .map(|(template, _)| {
+                let mut page = template.clone();
+                page.page_id = 0;
+                page
+            })
+            .collect::<Vec<_>>();
+        if identities.is_empty() {
+            return None;
+        }
+        identities.sort_unstable();
+        identities.dedup();
+        let mut hasher = blake3::Hasher::new();
+        for page in &identities {
+            hasher.update(&(page.parameter.len() as u32).to_le_bytes());
+            hasher.update(page.parameter.as_bytes());
+            hasher.update(&(page.revision.len() as u32).to_le_bytes());
+            hasher.update(page.revision.as_bytes());
+            hasher.update(&(page.schema.len() as u32).to_le_bytes());
+            hasher.update(page.schema.as_bytes());
+            hasher.update(&(page.component.len() as u32).to_le_bytes());
+            hasher.update(page.component.as_bytes());
+        }
+        let mut selected = ids.iter().take(count).copied().collect::<Vec<_>>();
+        selected.sort_unstable();
+        selected.dedup();
+        Some((*hasher.finalize().as_bytes(), selected))
+    }
     fn demand_ready(&self,shared:&Shared,scope:&RequestScope)->Result<bool> {
         if let Some((templates,ids))=&self.compact {
             preload::demand_ready(shared,scope,templates.iter().enumerate().flat_map(|(idx,(template,key))| {
@@ -351,11 +399,20 @@ pub(super) struct PrefixWork {
     /// failures propagate after bounded retries instead of silently degrading
     /// to `local_prefix()`.
     require_complete_request:bool,
+    /// Opportunistic early prefetch (e.g. inbound diamond arrival before
+    /// activation): never parks on capacity or remote-busy waits, releasing
+    /// partial pins/leases and aborting cleanly so active foreground work is
+    /// never stalled or deadlocked.
+    opportunistic_no_wait:bool,
     /// Bypass session-primary host filtering during remote directory discovery
     /// (used by checkpoint materialization whose immutable page identities were
     /// already lease-acquired from the checkpoint manifest and may reside on an
     /// upstream host after the downstream request activates session ownership).
     ignore_session_routing:bool,
+    /// Largest contiguous prefix column count already pushed to session preload
+    /// mailboxes immediately after discovery so commit-time notification does
+    /// not re-push the same prefix.
+    early_preload_notified_count:std::sync::atomic::AtomicUsize,
 }
 /// Short-lived admission proof of the original immutable source. It owns no IO
 /// or resource pins and is discarded after the original batch lock commits.
@@ -464,11 +521,21 @@ impl PhysicalTransfers {
         tail_partial_tokens:Option<(usize,usize)>,
         require_complete:bool,
         refs:Arc<GlobalRequestRefs>,metadata:Arc<RedisMetadata>,materializer:Option<Arc<dyn SequenceMaterializer>>)->Result<Vec<OperationReport>> {
+        self.submit_prefix_match_compact_striped_with_policy(
+            owner,request,operation,templates,stripes,ids,tail_partial_tokens,require_complete,false,refs,metadata,materializer
+        )
+    }
+    pub fn submit_prefix_match_compact_striped_with_policy(&self,owner:OwnerToken,request:u64,operation:u64,templates:Vec<PageRef>,
+        stripes:Option<Vec<crate::service::models::PageStripe>>,ids:Vec<u64>,
+        tail_partial_tokens:Option<(usize,usize)>,
+        require_complete:bool,
+        opportunistic_no_wait:bool,
+        refs:Arc<GlobalRequestRefs>,metadata:Arc<RedisMetadata>,materializer:Option<Arc<dyn SequenceMaterializer>>)->Result<Vec<OperationReport>> {
         if !refs.uses_store(&self.shared.store) {return Err(DataFlowError::Invalid("prefix store".into()));}
         let groups=Self::compact_prefix_groups(templates,stripes,ids)?;
-        self.submit_prefix_plan(owner,request,operation,groups,tail_partial_tokens,require_complete,refs,metadata,materializer)
+        self.submit_prefix_plan_with_policy(owner,request,operation,groups,tail_partial_tokens,require_complete,opportunistic_no_wait,refs,metadata,materializer)
     }
-    fn compact_prefix_groups(templates:Vec<PageRef>,stripes:Option<Vec<crate::service::models::PageStripe>>,ids:Vec<u64>)->Result<PrefixGroups> {
+    pub(in crate::global_param::transfers) fn compact_prefix_groups(templates:Vec<PageRef>,stripes:Option<Vec<crate::service::models::PageStripe>>,ids:Vec<u64>)->Result<PrefixGroups> {
         if templates.is_empty() || templates.len()>crate::types::MAX_MODEL_COMPONENTS
             || ids.is_empty() || templates.len().checked_mul(ids.len()).is_none_or(|n|n>1_048_576) {
             return Err(DataFlowError::Invalid("prefix store/component coverage or descriptor bound".into()));
@@ -504,6 +571,9 @@ impl PhysicalTransfers {
         Ok(self.prepare_prefix_work(scope,groups,tail_partial_tokens,require_complete,ignore_session_routing,refs,metadata,materializer))
     }
     fn prepare_prefix_work(&self,scope:Arc<RequestScope>,groups:PrefixGroups,tail_partial_tokens:Option<(usize,usize)>,require_complete_request:bool,ignore_session_routing:bool,refs:Arc<GlobalRequestRefs>,metadata:Arc<RedisMetadata>,materializer:Option<Arc<dyn SequenceMaterializer>>)->Pending {
+        self.prepare_prefix_work_with_policy(scope,groups,tail_partial_tokens,require_complete_request,false,ignore_session_routing,refs,metadata,materializer)
+    }
+    fn prepare_prefix_work_with_policy(&self,scope:Arc<RequestScope>,groups:PrefixGroups,tail_partial_tokens:Option<(usize,usize)>,require_complete_request:bool,opportunistic_no_wait:bool,ignore_session_routing:bool,refs:Arc<GlobalRequestRefs>,metadata:Arc<RedisMetadata>,materializer:Option<Arc<dyn SequenceMaterializer>>)->Pending {
         let pool_capacity=if let Some((templates,_))=&groups.compact {
             templates.iter().filter_map(|(_,key)|self.shared.store.pool_usage(&key.location).ok().map(|u|u.capacity)).min().unwrap_or(usize::MAX)
         } else {
@@ -515,15 +585,21 @@ impl PhysicalTransfers {
             state:omni_native_runtime::io::AsyncMutex::new(MatchState {initialized:false,count:0,matched_columns:None,grouped:None,local:HashMap::new(),pages:vec![],queried_macro_boundaries:vec![],readers:vec![],io_started:None,prepared:None,rediscover_attempts:0,excluded_sources:HashSet::with_hasher(ahash::RandomState::new()),excluded_exact:HashSet::with_hasher(ahash::RandomState::new()),last_rediscover_error:None,capacity_parked:false}),
             events:std::sync::OnceLock::new(),admitted_bytes:std::sync::atomic::AtomicUsize::new(0),retry:Mutex::new((None,0)),
             blocked_needs:Mutex::new(HashMap::new()),
-            in_flight:std::sync::atomic::AtomicBool::new(false),pool_capacity,prefix_signature,tail_partial_tokens,require_complete_request,ignore_session_routing}),
+            in_flight:std::sync::atomic::AtomicBool::new(false),pool_capacity,prefix_signature,tail_partial_tokens,require_complete_request,opportunistic_no_wait,ignore_session_routing,
+            early_preload_notified_count:std::sync::atomic::AtomicUsize::new(0)}),
             bytes:0,waiting_for:None,after:vec![],frontier:vec![]}
     }
     fn submit_prefix_plan(&self,owner:OwnerToken,request:u64,operation:u64,groups:PrefixGroups,tail_partial_tokens:Option<(usize,usize)>,require_complete:bool,
         refs:Arc<GlobalRequestRefs>,metadata:Arc<RedisMetadata>,materializer:Option<Arc<dyn SequenceMaterializer>>)->Result<Vec<OperationReport>> {
+        self.submit_prefix_plan_with_policy(owner,request,operation,groups,tail_partial_tokens,require_complete,false,refs,metadata,materializer)
+    }
+    fn submit_prefix_plan_with_policy(&self,owner:OwnerToken,request:u64,operation:u64,groups:PrefixGroups,tail_partial_tokens:Option<(usize,usize)>,require_complete:bool,
+        opportunistic_no_wait:bool,
+        refs:Arc<GlobalRequestRefs>,metadata:Arc<RedisMetadata>,materializer:Option<Arc<dyn SequenceMaterializer>>)->Result<Vec<OperationReport>> {
         let timer=HistoryTimer::sync(request,operation,"mm.prefix.submit_plan");
         let result=self.submit_request_work(owner,request,"prefix_match",vec![(operation,PrefixPlan {groups})],|mut plans| {
             let scope=self.request_scopes(&[(owner,request)])?.remove(0);let plan=plans.pop().unwrap().1;
-            Ok(vec![self.prepare_prefix_work(scope,plan.groups,tail_partial_tokens,require_complete,false,refs,metadata,materializer)])
+            Ok(vec![self.prepare_prefix_work_with_policy(scope,plan.groups,tail_partial_tokens,require_complete,opportunistic_no_wait,false,refs,metadata,materializer)])
         });
         timer.finish(result.is_ok());result
     }
@@ -537,6 +613,36 @@ impl PrefixWork {
         !self.require_complete_request && self.metadata.optional_match_failure(parameter, error)
     }
     pub(super) fn declaration(&self)->Arc<PrefixGroups> {self.groups.clone()}
+    pub(super) fn early_preload_notified_count(&self) -> usize {
+        self.early_preload_notified_count.load(Ordering::Acquire)
+    }
+    fn notify_early_preload(&self, shared: &Shared, id: u64, count: usize) {
+        if count == 0 || count <= self.early_preload_notified_count.load(Ordering::Acquire) {
+            return;
+        }
+        let mailboxes = {
+            let state = shared.state.lock();
+            match state.jobs.get(&id) {
+                Some(job) if !job.cancelled() && job.publication_batch.is_none() => job
+                    .binding
+                    .map(|binding| requests::preload_mailboxes(&state, binding))
+                    .unwrap_or_default(),
+                _ => Vec::new(),
+            }
+        };
+        if mailboxes.is_empty() {
+            return;
+        }
+        let notice = preload_source::Notice::CompactPrefix(self.declaration(), count);
+        for mailbox in mailboxes.iter().filter(|mailbox| mailbox.is_downstream()) {
+            mailbox.push(notice.clone());
+        }
+        for mailbox in mailboxes.iter().filter(|mailbox| !mailbox.is_downstream()) {
+            mailbox.push(notice.clone());
+        }
+        self.early_preload_notified_count.fetch_max(count, Ordering::AcqRel);
+        shared.events.notify();
+    }
     pub(super) fn is_unstarted(&self)->bool {
         !self.in_flight.load(Ordering::Acquire) && self.events.get().is_none()
     }
@@ -2174,7 +2280,12 @@ impl PrefixWork {
                     return Err(error);
                 }
             }
-            if !state.pages.is_empty() {return Ok(None);}
+            if !state.pages.is_empty() {
+                if state.count > 0 && state.matched_columns.is_none() {
+                    self.notify_early_preload(shared, id, state.count);
+                }
+                return Ok(None);
+            }
         } else if state.capacity_parked {
             // Re-acquire any locally resident targets (and drop pages that became
             // locally resident while parked, e.g. via preload) without re-running
@@ -2251,7 +2362,12 @@ impl PrefixWork {
                         return Err(error);
                     }
                 }
-                if !state.pages.is_empty() { return Ok(None); }
+                if !state.pages.is_empty() {
+                    if state.count > 0 && state.matched_columns.is_none() {
+                        self.notify_early_preload(shared, id, state.count);
+                    }
+                    return Ok(None);
+                }
             } else {
                 state.capacity_parked = false;
                 state.pages = still_remote;
@@ -2667,6 +2783,16 @@ pub(super) async fn run(shared:&Shared,mut wave:Vec<(u64,Pending)>)->worker::Fin
     let (id,mut pending)=wave.pop().unwrap();let WorkPlan::Prefix(work)=&pending.plan else {unreachable!()};
     if !shared.state.lock().jobs[&id].cancelled() && work.scope.check().is_ok() {
         if let Some(tickets) = work.blocked_wait_tickets(shared) {
+            if work.opportunistic_no_wait {
+                return vec![(
+                    id,
+                    pending,
+                    Event::AbortConfirmed,
+                    Some(Outcome::from_error(DataFlowError::OperationFailed(
+                        "opportunistic early prefix prefetch skipped under capacity pressure".into(),
+                    ))),
+                )];
+            }
             pending.waiting_for = Some(tickets);
             return vec![(id, pending, Event::CapacityUnavailable, None)];
         }
@@ -2743,7 +2869,45 @@ pub(super) async fn run(shared:&Shared,mut wave:Vec<(u64,Pending)>)->worker::Fin
                 state.capacity_parked = false;
             }
             work.release_for_capacity_retry(shared).await.map_err(|error|DataFlowError::Quarantined(format!("prefix remote-busy retry reader release unconfirmed: {error}")))?;
+            if work.opportunistic_no_wait {
+                return Err(DataFlowError::OperationFailed(
+                    "opportunistic early prefix prefetch skipped under remote busy pressure".into(),
+                ));
+            }
             return result;
+        }
+        if work.opportunistic_no_wait
+            && !io_started
+            && matches!(
+                result,
+                Ok(None) | Err(DataFlowError::Capacity(_) | DataFlowError::DeviceCapacity(_))
+            )
+        {
+            // Distinguish genuine wait/parking states (capacity still short after
+            // LRU reclaim, device-capacity wait, or retry backoff) from the normal
+            // non-blocking `discover -> byte-admission -> start_admitted` handoff
+            // where `state.prepared` is ready and `retry` is clear.
+            let should_abort = match &result {
+                Err(DataFlowError::DeviceCapacity(_)) => true,
+                Err(DataFlowError::Capacity(_)) => {
+                    reclaim_tickets.is_some() || work.retry.lock().0.is_some()
+                }
+                Ok(None) => work.retry.lock().0.is_some(),
+                _ => false,
+            };
+            if should_abort {
+                {
+                    let mut state = work.state.lock().await;
+                    state.pages.clear();
+                    state.count = 0;
+                    state.initialized = false;
+                    state.capacity_parked = false;
+                }
+                work.release_for_capacity_retry(shared).await.map_err(|error|DataFlowError::Quarantined(format!("opportunistic prefix capacity release unconfirmed: {error}")))?;
+                return Err(DataFlowError::OperationFailed(
+                    "opportunistic early prefix prefetch skipped under capacity pressure".into(),
+                ));
+            }
         }
         if matches!(result,Ok(None)|Err(DataFlowError::Capacity(_)|DataFlowError::DeviceCapacity(_)|DataFlowError::RemoteBusy(_))) {return result;}
         if matches!(result,Err(DataFlowError::Quarantined(_))) {
@@ -2758,7 +2922,9 @@ pub(super) async fn run(shared:&Shared,mut wave:Vec<(u64,Pending)>)->worker::Fin
         Ok(Some(_))=>run_timer.finish(true),
         Err(_)=>run_timer.finish(false),
         Ok(None)=>drop(run_timer)}
-    if let Some(tickets)=reclaim_tickets {pending.waiting_for=Some(tickets);}
+    if !work.opportunistic_no_wait {
+        if let Some(tickets)=reclaim_tickets {pending.waiting_for=Some(tickets);}
+    }
     let (event,outcome)=match result {
         Ok(Some(pages))=>(Event::CommitConfirmed,Some(Outcome::PrefixMatched(pages))),
         Ok(None)|Err(DataFlowError::Capacity(_)|DataFlowError::RemoteBusy(_))=>(Event::CapacityUnavailable,None),
@@ -3994,8 +4160,8 @@ fn prefix_capacity_park_refreshes_reclaim_ticket_after_dropping_local_pins() {
             None,
             true,
             false,
-            refs,
-            metadata,
+            refs.clone(),
+            metadata.clone(),
             None,
         );
         let WorkPlan::Prefix(work) = &pending.plan else { unreachable!() };
@@ -4046,6 +4212,72 @@ fn prefix_capacity_park_refreshes_reclaim_ticket_after_dropping_local_pins() {
             work.blocked_wait_tickets(&scheduler.shared).is_some(),
             "prefix must stay parked after dropping its own local pins"
         );
+        // Opportunistic early prefetch (opportunistic_no_wait=true) under the exact same
+        // capacity pressure must abort cleanly without parking or retaining wait tickets.
+        let scope_opp = scheduler.request_scopes(&[(owner, 8)]).unwrap().remove(0);
+        let groups_opp = PhysicalTransfers::compact_prefix_groups(
+            vec![(mk_page(0), hot_key.clone())],
+            None,
+            vec![1, 2, 10, 11],
+        )
+        .unwrap();
+        let mut pending_opp = scheduler.prepare_prefix_work_with_policy(
+            scope_opp,
+            groups_opp,
+            None,
+            false,
+            true,
+            false,
+            refs.clone(),
+            metadata.clone(),
+            None,
+        );
+        {
+            let WorkPlan::Prefix(work_opp) = &pending_opp.plan else { unreachable!() };
+            let mut state_opp = work_opp.state.lock().await;
+            state_opp.initialized = true;
+            state_opp.capacity_parked = true;
+            state_opp.count = 4;
+            for pid in [1u64, 2] {
+                let page = mk_page(pid);
+                let lease = store.acquire(&page, &hot_key).unwrap();
+                state_opp.local.insert((page, hot_key.clone()), Arc::new(lease));
+            }
+            for pid in [10u64, 11] {
+                state_opp.pages.push(SequencePageTarget {
+                    page: mk_page(pid),
+                    target: hot_key.clone(),
+                    valid_bytes: None,
+                    sources: Vec::new(),
+                });
+            }
+        }
+        let opp_job_id = {
+            let mut state = scheduler.shared.state.lock();
+            let id = state.next;
+            state.next += 1;
+            let mut job = Job::new(pending_opp, Instant::now(), None, false);
+            job.launch();
+            pending_opp = job.pending.take().unwrap();
+            state.jobs.insert(id, job);
+            state.begin_execution(id);
+            id
+        };
+        let opp_finished = run(&scheduler.shared, vec![(opp_job_id, pending_opp)]).await;
+        assert_eq!(opp_finished.len(), 1);
+        let (_, opp_returned, opp_event, opp_outcome) = opp_finished.into_iter().next().unwrap();
+        assert_eq!(
+            opp_event,
+            Event::AbortConfirmed,
+            "opportunistic_no_wait must abort cleanly instead of parking under capacity pressure"
+        );
+        assert!(opp_returned.waiting_for.is_none());
+        assert!(opp_outcome.is_some());
+        {
+            let mut state = scheduler.shared.state.lock();
+            let job = state.jobs.get_mut(&opp_job_id).unwrap();
+            job.pending = Some(opp_returned);
+        }
         {
             let mut state = scheduler.shared.state.lock();
             let job = state.jobs.get_mut(&job_id).unwrap();
@@ -5130,6 +5362,290 @@ fn local_macro_first_128k_and_10k_macro_eviction_micro_sanity() {
         eprintln!(
             "[phase6.bench] 128K(60L x 2048p): cold_build={cold_ms:.2}ms single_gate={gate_ms:.2}ms hot_cache={hot_ms:.2}ms | 10K_macro_evict_top8={evict_us:.1}us"
         );
+    });
+}
+
+#[test]
+fn prefix_work_notifies_session_preload_mailbox_on_discovery_before_materialization_completes() {
+    use crate::core::layout::{Codec, DType, LayoutSpec, TensorSchema};
+    use crate::global_param::{
+        local_transport::LocalTransport,
+        replicas::ReplicaStore,
+        transfers::preload_protocol::{PreloadDirection, PreloadPlacement, PreloadTarget},
+    };
+    use crate::memory::{Location, ReadOutcome, StorageMedium};
+    use crate::Transport;
+    use std::sync::atomic::AtomicBool;
+
+    omni_native_runtime::task::block_on(async {
+        let transport = Arc::new(LocalTransport::default());
+        let src_loc = Location {
+            endpoint: "local".into(),
+            epoch: 1,
+            pool: "src_cold".into(),
+            storage: StorageMedium::Host { numa: None, pinned: false },
+        };
+        let dst_loc = Location {
+            endpoint: "local".into(),
+            epoch: 1,
+            pool: "dst_gpu".into(),
+            storage: StorageMedium::Host { numa: None, pinned: false },
+        };
+        transport.register_location(src_loc.clone(), 8, 64).unwrap();
+        transport.register_location(dst_loc.clone(), 8, 64).unwrap();
+        let store = Arc::new(ReplicaStore::new(transport.clone()));
+        let spec = LayoutSpec {
+            version: 2,
+            sub_axes: vec![vec!["k".into()]],
+            slice_axes: vec![vec!["h0".into()]],
+            tensor: TensorSchema {
+                page_size: 16,
+                mid_shape: vec![],
+                post_shape: vec![2],
+                dtype: DType::Bf16,
+                dummy_prefix_rows: 0,
+                sliding_window: None,
+            },
+            codec: Codec::L1Block {},
+        };
+        store
+            .register_component_layout("whole".into(), "k".into(), spec)
+            .unwrap();
+        let metadata = Arc::new(RedisMetadata::new_local("early-preload-discovery-test").unwrap());
+        let src_key = ReplicaKey {
+            layout: "whole".into(),
+            location: src_loc.clone(),
+        };
+        let dst_key = ReplicaKey {
+            layout: "whole".into(),
+            location: dst_loc.clone(),
+        };
+        let template = PageIdentity {
+            parameter: "kv".into(),
+            revision: "v1".into(),
+            schema: "s".into(),
+            component: "k".into(),
+            page_id: 0,
+        };
+        let mut seeded_leases = Vec::new();
+        for page_id in [101u64, 102] {
+            let mut page = template.clone();
+            page.page_id = page_id;
+            let lease = store
+                .initialize(&page, &src_key, &[page_id as u8; 64])
+                .await
+                .unwrap();
+            seeded_leases.push(lease);
+        }
+
+        let scheduler = Arc::new(
+            PhysicalTransfers::new(
+                1,
+                store.clone(),
+                TransferLimits {
+                    workers: 2,
+                    capacity: 16,
+                    reserved_demand: 2,
+                    max_records: 32,
+                    max_active_bytes: 1024 * 1024,
+                    aging_ms: 100,
+                },
+            )
+            .unwrap(),
+        );
+        let refs = Arc::new(GlobalRequestRefs::new(1, 1024, store.clone()).unwrap());
+        let owner = scheduler.open_owner().unwrap();
+        refs.bind_owner(owner, Arc::new(AtomicBool::new(false))).unwrap();
+        let session = "sess-early-parallel".to_owned();
+        let scopes = scheduler.request_scopes(&[(owner, 1), (owner, 2)]).unwrap();
+        scopes[0].bind_session(&session).unwrap();
+        scopes[1].bind_session(&session).unwrap();
+
+        // Install a session-scoped forward preload mailbox under request 1 (distinct
+        // from request 2 running PrefixWork, mirroring graph-call vs residency).
+        let target = PreloadTarget {
+            placement: PreloadPlacement::Highest,
+            direction: PreloadDirection::Forward,
+            role: "decode".into(),
+            endpoint: "127.0.0.1:41002".into(),
+            parameters: vec!["kv".into()],
+            revision: "v1".into(),
+        };
+        let mailbox = Arc::new(preload_source::Mailbox::test_with_target(target.clone()));
+        {
+            let mut state = scheduler.shared.state.lock();
+            let job_id = 999_001u64;
+            let dummy_pending = Pending {
+                plan: WorkPlan::Reshard(crate::global_param::replicas::ReshardRequest {
+                    sources: vec![],
+                    targets: vec![],
+                }),
+                bytes: 0,
+                waiting_for: None,
+                after: vec![],
+                frontier: vec![],
+            };
+            let mut job = super::Job::new(
+                dummy_pending,
+                Instant::now(),
+                None,
+                false,
+            );
+            job.preload = Some(mailbox.clone());
+            state.jobs.insert(job_id, job);
+            state.preload_sessions.entry(session.clone()).or_default().insert(job_id);
+        }
+
+        struct GatedMaterialization {
+            store: Arc<ReplicaStore>,
+            transport: Arc<LocalTransport>,
+            dst_loc: Location,
+            pages: Vec<SequencePageTarget>,
+            release: Arc<AtomicBool>,
+            finished: bool,
+        }
+        impl SequenceMaterialization for GatedMaterialization {
+            fn poll(&mut self) -> std::task::Poll<ReadOutcome> {
+                if self.release.load(Ordering::Acquire) {
+                    std::task::Poll::Ready(ReadOutcome::Complete)
+                } else {
+                    std::task::Poll::Pending
+                }
+            }
+            fn cancel(&mut self) {}
+            fn finish(&mut self) -> MaterializerFuture<'_, ()> {
+                Box::pin(async move {
+                    if self.finished {
+                        return Ok(());
+                    }
+                    let mut rows = Vec::new();
+                    for target in &self.pages {
+                        let alloc = self.transport.allocate_replica(&self.dst_loc, 64).unwrap();
+                        rows.push((target.page.clone(), target.target.clone(), alloc));
+                    }
+                    let _leases = self.store.adopt_completed_local(&rows, |_| {}).await.unwrap();
+                    self.finished = true;
+                    Ok(())
+                })
+            }
+        }
+        struct GatedMaterializer {
+            store: Arc<ReplicaStore>,
+            transport: Arc<LocalTransport>,
+            dst_loc: Location,
+            started: Arc<AtomicBool>,
+            release: Arc<AtomicBool>,
+        }
+        impl SequenceMaterializer for GatedMaterializer {
+            fn begin(
+                &self,
+                _scope: Arc<RequestScope>,
+                pages: Vec<SequencePageTarget>,
+            ) -> MaterializerFuture<'_, Box<dyn SequenceMaterialization>> {
+                let store = self.store.clone();
+                let transport = self.transport.clone();
+                let dst_loc = self.dst_loc.clone();
+                let started = self.started.clone();
+                let release = self.release.clone();
+                Box::pin(async move {
+                    started.store(true, Ordering::Release);
+                    Ok(Box::new(GatedMaterialization {
+                        store,
+                        transport,
+                        dst_loc,
+                        pages,
+                        release,
+                        finished: false,
+                    }) as Box<dyn SequenceMaterialization>)
+                })
+            }
+        }
+        let started = Arc::new(AtomicBool::new(false));
+        let release = Arc::new(AtomicBool::new(false));
+        let materializer: Arc<dyn SequenceMaterializer> = Arc::new(GatedMaterializer {
+            store: store.clone(),
+            transport: transport.clone(),
+            dst_loc: dst_loc.clone(),
+            started: started.clone(),
+            release: release.clone(),
+        });
+        scheduler
+            .submit_prefix_match_compact_striped_with_policy(
+                owner,
+                2,
+                10,
+                vec![(template, dst_key)],
+                None,
+                vec![101, 102, 103],
+                None,
+                false,
+                true,
+                refs,
+                metadata,
+                Some(materializer),
+            )
+            .unwrap();
+
+        // Wait until materialization has started (still gated & incomplete).
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !started.load(Ordering::Acquire) {
+            if Instant::now() >= deadline {
+                let st = scheduler.poll_request_operation(owner, 2, Some(10));
+                panic!("gated materialization did not start; status={st:?}");
+            }
+            omni_native_runtime::io::sleep(Duration::from_millis(2)).await.unwrap();
+        }
+
+        // While Prefill materialization is still blocked, Decode's session preload
+        // mailbox MUST ALREADY have received `CompactPrefix` for `[101, 102]`!
+        assert!(
+            mailbox.has_undelivered_preload(),
+            "Decode mailbox must receive CompactPrefix right after discovery before Prefill materialization completes"
+        );
+        let status_mid = scheduler.poll_request_operation(owner, 2, Some(10)).unwrap().remove(0).status;
+        assert!(
+            !matches!(status_mid, TransferStatus::PrefixMatched { .. }),
+            "PrefixWork must still be in-flight while materialization is gated, got {status_mid:?}"
+        );
+        let queued = mailbox.take_queued_for_test().unwrap().unwrap();
+        assert_eq!(
+            queued.iter().map(|p| p.page_id).collect::<Vec<_>>(),
+            vec![101, 102]
+        );
+
+        // Now release Prefill materialization and wait for PrefixWork to commit.
+        release.store(true, Ordering::Release);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let status = scheduler.poll_request_operation(owner, 2, Some(10)).unwrap().remove(0).status;
+            if matches!(status, TransferStatus::PrefixMatched { pages: 2, .. }) {
+                break;
+            }
+            assert!(Instant::now() < deadline, "PrefixWork did not finish: {status:?}");
+            omni_native_runtime::io::sleep(Duration::from_millis(2)).await.unwrap();
+        }
+
+        // Commit MUST NOT push a duplicate CompactPrefix into the mailbox.
+        assert!(
+            !mailbox.has_undelivered_preload(),
+            "commit-time notification must not duplicate early CompactPrefix"
+        );
+
+        scheduler.shared.state.lock().jobs.remove(&999_001);
+        scheduler.shared.state.lock().preload_sessions.remove(&session);
+        scheduler.cancel_request(owner, 2).unwrap();
+        scheduler.cancel_request(owner, 1).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !scheduler.release_request(owner, 2).unwrap() {
+            assert!(Instant::now() < deadline);
+            omni_native_runtime::io::sleep(Duration::from_millis(2)).await.unwrap();
+        }
+        while !scheduler.release_request(owner, 1).unwrap() {
+            assert!(Instant::now() < deadline);
+            omni_native_runtime::io::sleep(Duration::from_millis(2)).await.unwrap();
+        }
+        scheduler.close_owner(owner).unwrap();
+        drop(seeded_leases);
     });
 }
 

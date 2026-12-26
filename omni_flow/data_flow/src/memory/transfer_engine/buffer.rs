@@ -9,7 +9,10 @@ struct BufferState {
     quarantined: bool,
     active:Vec<(usize,usize,Access)>,
 }
-pub(crate) trait DeviceMemory: Send+Sync { fn remote_write_visible(&self)->Result<()>; }
+pub(crate) trait DeviceMemory: Send+Sync {
+    fn remote_write_visible(&self)->Result<()>;
+    fn visibility_device_key(&self)->Option<u64> { None }
+}
 pub(super) enum BufferMemory {Owned(Box<[u8]>),Mapped {address:usize,bytes:usize,_owner:Arc<dyn Send+Sync>},
     Device {address:usize,bytes:usize,owner:Arc<dyn DeviceMemory>}}
 impl BufferMemory {
@@ -33,6 +36,18 @@ pub(crate) struct NativePin {
 impl NativePin {
     pub fn address(&self) -> u64 { self.address as u64 }
     pub fn len(&self) -> usize { self.bytes }
+    pub fn region_id(&self) -> u64 {
+        Arc::as_ptr(&self.buffer.inner) as usize as u64
+    }
+    pub fn visibility_key(&self) -> Option<u64> {
+        let state = self.buffer.inner.state.lock();
+        match state.bytes.as_ref().unwrap() {
+            BufferMemory::Device { owner, .. } => {
+                Some(owner.visibility_device_key().unwrap_or_else(|| self.region_id()))
+            }
+            _ => None,
+        }
+    }
     pub fn remote_write_visible(&self)->Result<()> {
         let owner={let state=self.buffer.inner.state.lock();
             match state.bytes.as_ref().unwrap() {BufferMemory::Device {owner,..}=>Some(owner.clone()),_=>None}};
@@ -63,6 +78,7 @@ impl ReadExport {
     pub fn len(&self) -> usize { self.pin.len() }
     pub fn is_empty(&self) -> bool { self.len() == 0 }
     pub fn endpoint(&self) -> &str { &self.pin.buffer.inner.engine.endpoint }
+    pub fn region_id(&self) -> u64 { Arc::as_ptr(&self.pin.buffer.inner) as usize as u64 }
     pub fn quarantine(self) { self.pin.quarantine(); }
 }
 

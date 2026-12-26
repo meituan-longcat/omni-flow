@@ -841,13 +841,13 @@ impl MemoryPools {
     pub fn transform_packed_batch(&self, plan: &BoundPlan, pages: &[PackedLayoutPage]) -> Completion {
         let prepared = (|| -> Result<_> {
             plan.validate_batch_size(pages.len()).map_err(|error| DataFlowError::Invalid(error.to_string()))?;
-            if pages.is_empty() || pages.len() > 256 {
+            if pages.is_empty() || pages.len() > crate::global_param::limits::REMOTE_SOURCE_MAX_PAGES {
                 return Err(DataFlowError::Invalid("layout physical batch bound".into()));
             }
             let source_extents = plan.source_extents();
             let target_extents = plan.target_extents();
-            let mut requests: Vec<(Allocation, Access)> = Vec::new();
-            let mut request_index: HashMap<(Location, u32, u64, bool), usize> = HashMap::new();
+            let mut requests: Vec<(Allocation, Access)> = Vec::with_capacity(pages.len().saturating_mul(source_extents.len()) + 1);
+            let mut request_index: ahash::AHashMap<(Location, u32, u64, bool), usize> = ahash::AHashMap::with_capacity(pages.len().saturating_mul(source_extents.len()) + 1);
             let mut bindings: Vec<(BTreeMap<String, (usize, usize)>, BTreeMap<String, (usize, usize)>)> = Vec::with_capacity(pages.len());
             let mut total = 0usize;
             for page in pages {

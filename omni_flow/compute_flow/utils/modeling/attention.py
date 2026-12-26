@@ -498,9 +498,12 @@ class FlashAttention3PackedAttentionBackend(PackedAttentionBackend):
         try:
             from sgl_kernel.flash_attn import flash_attn_varlen_func
         except ImportError:
-            from sglang.kernels.ops.attention.flash_attention import (
-                flash_attn_varlen_func,
-            )
+            try:
+                from sgl_fa3 import flash_attn_varlen_func
+            except ImportError:
+                from sglang.kernels.ops.attention.flash_attention import (
+                    flash_attn_varlen_func,
+                )
 
         return flash_attn_varlen_func(
             query,
@@ -512,6 +515,71 @@ class FlashAttention3PackedAttentionBackend(PackedAttentionBackend):
             max_seqlen_k=metadata.max_seqlen,
             causal=causal,
         )
+
+
+class FlashAttention3Fp8PackedAttentionBackend(PackedAttentionBackend):
+    """FP8 FlashAttention-3 packed backend with per-head dynamic E4M3 quantization."""
+
+    name = "fa3_fp8"
+
+    def forward(
+        self,
+        query: torch.Tensor,
+        key: torch.Tensor,
+        value: torch.Tensor,
+        sequence_lengths: PackedSequenceInput,
+        *,
+        causal: bool,
+        scale: float,
+    ) -> torch.Tensor:
+        expected_scale = query.shape[-1] ** -0.5
+        if not math.isclose(scale, expected_scale, rel_tol=1e-6, abs_tol=0.0):
+            raise ValueError("FA3 FP8 packed attention currently requires default scale")
+        metadata = materialize_packed_sequence_metadata(
+            sequence_lengths,
+            token_count=int(query.shape[0]),
+            device=query.device,
+        )
+        try:
+            from sgl_kernel.flash_attn import flash_attn_varlen_func
+        except ImportError:
+            from sgl_fa3 import flash_attn_varlen_func
+
+        num_q_heads = int(query.shape[1])
+        num_kv_heads = int(key.shape[1])
+        if num_q_heads % num_kv_heads != 0:
+            raise ValueError(
+                f"FA3 FP8 packed attention requires num_q_heads ({num_q_heads}) "
+                f"divisible by num_kv_heads ({num_kv_heads})"
+            )
+        group_size = num_q_heads // num_kv_heads
+        q_amax = query.abs().amax(dim=(0, 2)).float().clamp(min=1e-6)
+        if group_size > 1:
+            q_amax = q_amax.view(num_kv_heads, group_size).amax(dim=1)
+        q_scale = q_amax / 448.0
+        k_scale = key.abs().amax(dim=(0, 2)).float().clamp(min=1e-6) / 448.0
+        v_scale = value.abs().amax(dim=(0, 2)).float().clamp(min=1e-6) / 448.0
+        q_elem_scale = (
+            q_scale.repeat_interleave(group_size) if group_size > 1 else q_scale
+        )
+        q_fp8 = (query.float() / q_elem_scale.view(1, num_q_heads, 1)).to(torch.float8_e4m3fn)
+        k_fp8 = (key.float() / k_scale.view(1, -1, 1)).to(torch.float8_e4m3fn)
+        v_fp8 = (value.float() / v_scale.view(1, -1, 1)).to(torch.float8_e4m3fn)
+        batch_size = max(int(metadata.cu_seqlens.numel()) - 1, 1)
+        out = flash_attn_varlen_func(
+            q_fp8,
+            k_fp8,
+            v_fp8,
+            cu_seqlens_q=metadata.cu_seqlens,
+            cu_seqlens_k=metadata.cu_seqlens,
+            max_seqlen_q=metadata.max_seqlen,
+            max_seqlen_k=metadata.max_seqlen,
+            causal=causal,
+            q_descale=q_scale.view(1, num_kv_heads).expand(batch_size, num_kv_heads).contiguous(),
+            k_descale=k_scale.view(1, num_kv_heads).expand(batch_size, num_kv_heads).contiguous(),
+            v_descale=v_scale.view(1, num_kv_heads).expand(batch_size, num_kv_heads).contiguous(),
+        )
+        return out.to(dtype=query.dtype)
 
 
 @dataclass(frozen=True)
@@ -655,6 +723,13 @@ register_attention_backend(
 register_attention_backend(
     "fa3",
     FlashAttention3PackedAttentionBackend,
+    lambda device: device.type == "cuda"
+    and torch.cuda.get_device_capability(device)[0] == 9
+    and (_has_module("sgl_fa3") or _has_module("sgl_kernel.flash_attn")),
+)
+register_attention_backend(
+    "fa3_fp8",
+    FlashAttention3Fp8PackedAttentionBackend,
     lambda device: device.type == "cuda"
     and torch.cuda.get_device_capability(device)[0] == 9
     and (_has_module("sgl_fa3") or _has_module("sgl_kernel.flash_attn")),
